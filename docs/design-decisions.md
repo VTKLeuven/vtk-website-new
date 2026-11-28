@@ -7156,6 +7156,17 @@ PDF. Code in `apps/web/lib/ticketing/wallet/`.
   `.env.example`). Geen halfwerkende "Voeg toe aan Wallet"-knop die daarna een
   foutmelding geeft: ontbreekt de configuratie, dan bestaat de knop gewoon niet, net
   als de ticketmail die in dev stil wegvalt zonder `SMTP_HOST`.
+- **Een pas zonder eigen kleuren is navy, niet de lichte grond van de pdf.**
+  Het ticketontwerp kiest kleuren voor papier, en de accentkleur werd op de pas
+  de kleur van elk label (EVENT, DATUM, LOCATIE): geel op de lichte
+  standaardgrond haalde 1,3:1, en de pas oogde als een vaal grijs vlak. Bijna
+  geen enkel event kiest zelf kleuren, dus de standaard bepaalt hoe bijna elke
+  pas eruitziet. Nu krijgt een event met de standaardgrond een navy pas met
+  witte tekst, gele labels en het lichte VTK-logo, zoals de donkere banden van
+  de site. Een event met een eigen grond houdt die, maar een tekst- of
+  accentkleur die er geen 4,5:1 tegen haalt, wijkt voor wit of inkt
+  (`lib/ticketing/wallet/colours.ts`). De pdf blijft licht: daar is papier
+  wel juist. De QR tekent Wallet zelf, altijd zwart op wit.
 - **Wat er van het ticketontwerp meegaat: kleuren, logo, footer en de hero-foto.**
   Het *sjabloon* (vroeger Classic / Poster / Gesplitst, nu kleur en print) gaat bewust niet mee: een walletpas
   heeft een vaste, door iOS/Android opgelegde indeling, dus "foto bovenaan" versus

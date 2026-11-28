@@ -5,6 +5,7 @@ import { createTicketCredential } from "../crypto";
 import { formatMoney } from "../money";
 import { ticketDesignSnapshot } from "../design";
 import { absoluteArtworkUrl, absoluteLogoUrl } from "./assets";
+import { walletColours } from "./colours";
 import { googleWalletConfig } from "./config";
 import type { WalletTicketInput } from "./types";
 
@@ -21,6 +22,8 @@ export function generateGoogleWalletSaveUrl(input: WalletTicketInput): string {
   if (!config) throw new Error("GOOGLE_WALLET_NOT_CONFIGURED");
 
   const design = ticketDesignSnapshot(input.designSnapshot, input.event.id ?? "legacy");
+  // Dezelfde grond als de Apple-pas; Google kiest zelf de tekstkleur erbij.
+  const { background } = walletColours(design);
   const eventId = input.event.id ?? "legacy";
   const classId = `${config.issuerId}.vtk-event-${eventId}`;
   const objectId = `${config.issuerId}.vtk-ticket-${input.ticketId}`;
@@ -45,7 +48,7 @@ export function generateGoogleWalletSaveUrl(input: WalletTicketInput): string {
     ...(typeof input.event.latitude === "number" && typeof input.event.longitude === "number"
       ? { locations: [{ latitude: input.event.latitude, longitude: input.event.longitude }] }
       : {}),
-    hexBackgroundColor: design.backgroundColor,
+    hexBackgroundColor: background,
     // New classes start under review; the direct "Save" link already works
     // while that's pending, they just won't surface in Wallet's own search.
     reviewStatus: "UNDER_REVIEW",
@@ -57,7 +60,7 @@ export function generateGoogleWalletSaveUrl(input: WalletTicketInput): string {
     state: "ACTIVE",
     ticketHolderName: input.attendeeName,
     ticketNumber: input.publicId,
-    hexBackgroundColor: design.backgroundColor,
+    hexBackgroundColor: background,
     barcode: {
       type: "QR_CODE",
       value: createTicketCredential(input.publicId, input.qrVersion),

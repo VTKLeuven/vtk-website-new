@@ -8,20 +8,22 @@ import { getObjectBuffer } from "@vtk/storage";
 import { createTicketCredential } from "../crypto";
 import { formatMoney } from "../money";
 import { ticketDesignSnapshot, type TicketDesignSnapshot } from "../design";
+import { walletColours } from "./colours";
 import { appleWalletConfig } from "./config";
 import type { WalletTicketInput } from "./types";
 
-async function loadLogoSource(design: TicketDesignSnapshot): Promise<Buffer> {
-  if (design.eventLogoKey) {
-    try {
-      return await getObjectBuffer(design.eventLogoKey);
-    } catch (error) {
-      console.warn("Wallet logo asset unavailable, falling back to VTK shield", { key: design.eventLogoKey, error });
-    }
+async function loadEventLogo(design: TicketDesignSnapshot): Promise<Buffer | null> {
+  if (!design.eventLogoKey) return null;
+  try {
+    return await getObjectBuffer(design.eventLogoKey);
+  } catch (error) {
+    console.warn("Wallet logo asset unavailable, falling back to the VTK logo", { key: design.eventLogoKey, error });
+    return null;
   }
-  // Same default mark as the PDF ticket: every pass carries VTK branding even
-  // when an event never uploaded its own logo.
-  return readFileSync(join(process.cwd(), "public", "vtk-shield-favicon.png"));
+}
+
+function publicFile(path: string): Buffer {
+  return readFileSync(join(process.cwd(), "public", path));
 }
 
 function squareIcon(source: Buffer, size: number): Promise<Buffer> {
@@ -99,13 +101,20 @@ export async function generateAppleWalletPass(input: WalletTicketInput): Promise
   if (!config) throw new Error("APPLE_WALLET_NOT_CONFIGURED");
 
   const design = ticketDesignSnapshot(input.designSnapshot, input.event.id ?? "legacy");
-  const logoSource = await loadLogoSource(design);
-  const [icon1x, icon2x, icon3x, logo1x, logo2x, strips] = await Promise.all([
-    squareIcon(logoSource, 29),
-    squareIcon(logoSource, 58),
-    squareIcon(logoSource, 87),
+  const colours = walletColours(design);
+  const eventLogo = await loadEventLogo(design);
+  // Het icoon (meldingen, vergrendelscherm) blijft het schild, zoals op de
+  // pdf. Bovenaan de pas staat het VTK-logo zelf, licht op een donkere pas en
+  // in inkt op een lichte, net als de kop van de pdf.
+  const iconSource = eventLogo ?? publicFile("vtk-shield-favicon.png");
+  const logoSource = eventLogo ?? publicFile(colours.dark ? "vtk-logo.png" : "ticket-pdf/vtk-logo-ink.png");
+  const [icon1x, icon2x, icon3x, logo1x, logo2x, logo3x, strips] = await Promise.all([
+    squareIcon(iconSource, 29),
+    squareIcon(iconSource, 58),
+    squareIcon(iconSource, 87),
     fittedLogo(logoSource, 50),
     fittedLogo(logoSource, 100),
+    fittedLogo(logoSource, 150),
     stripImages(design),
   ]);
 
@@ -116,6 +125,7 @@ export async function generateAppleWalletPass(input: WalletTicketInput): Promise
       "icon@3x.png": icon3x,
       "logo.png": logo1x,
       "logo@2x.png": logo2x,
+      "logo@3x.png": logo3x,
       ...(strips ?? {}),
     },
     {
@@ -130,10 +140,12 @@ export async function generateAppleWalletPass(input: WalletTicketInput): Promise
       organizationName: config.organizationName,
       description: `${input.event.title} - ${input.orderNumber}`,
       serialNumber: input.ticketId,
-      logoText: "VTK",
-      backgroundColor: hexToRgbString(design.backgroundColor),
-      foregroundColor: hexToRgbString(design.textColor),
-      labelColor: hexToRgbString(design.accentColor),
+      // Het VTK-logo draagt de naam al; enkel naast het logo van een event
+      // zegt "VTK" nog wie het organiseert.
+      ...(eventLogo ? { logoText: "VTK" } : {}),
+      backgroundColor: hexToRgbString(colours.background),
+      foregroundColor: hexToRgbString(colours.foreground),
+      labelColor: hexToRgbString(colours.label),
     }
   );
 
