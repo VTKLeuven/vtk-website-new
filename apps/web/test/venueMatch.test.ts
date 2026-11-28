@@ -27,6 +27,17 @@ describe("findVenue", () => {
     expect(findVenue("ALMA 3", venues)).toBe(alma);
   });
 
+  it("herkent de namen zoals ze op vtk.be echt ingetypt worden", () => {
+    const elixir = { name: "Elixir", aliases: [], address: "Leuven", latitude: 50.87, longitude: 4.7 };
+    const all = [...venues, elixir];
+    expect(findVenue("'t Elixir", all)).toBe(elixir);
+    expect(findVenue("’t ElixIr", all)).toBe(elixir);
+    expect(findVenue("Waaiberg, Tervuursevest 60, 3000 Leuven", all)).toBe(waaiberg);
+    expect(findVenue("Tervuursevest 60, 3000 Leuven (Waaiberg)", all)).toBe(waaiberg);
+    expect(findVenue("De Waaiberg, Tervuursevest 60, 3000 Leuven", all)).toBe(waaiberg);
+    expect(findVenue("Alma 3 - eerste verdiep", all)).toBe(alma);
+  });
+
   it("herkent geen andere plek of een naam waarin de locatie enkel voorkomt", () => {
     expect(findVenue("Alma 2", venues)).toBeNull();
     expect(findVenue("Waaiberg en daarna Doc's", venues)).toBeNull();

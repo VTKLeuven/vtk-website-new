@@ -12,10 +12,9 @@ export type VenueLike = {
 };
 
 /**
- * "De Waaiberg", "waaiberg" en "Waaiberg!" zijn dezelfde plek, "Alma 3" en
- * "alma3" ook: hoofdletters, accenten, een lidwoord vooraan, spaties en leestekens
- * tellen niet mee. Meer niet: "Alma 2" is geen "Alma 3", en een naam waarin een
- * vaste locatie enkel voorkomt ("Waaiberg en daarna Doc's") herkennen we niet.
+ * "De Waaiberg", "waaiberg" en "Waaiberg!" zijn dezelfde plek, "'t Elixir" en
+ * "Elixir" ook, en "Alma 3" en "alma3": hoofdletters, accenten, een lidwoord
+ * vooraan, spaties en leestekens tellen niet mee.
  */
 export function normalizeVenueName(value: string): string {
   return value
@@ -23,19 +22,34 @@ export function normalizeVenueName(value: string): string {
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase()
     .trim()
-    .replace(/^(de|het|the)\s+/, "")
+    .replace(/^(?:de|het|the|['\u2019]t)\s+/, "")
     .replace(/[^a-z0-9]+/g, "");
 }
 
+/**
+ * De stukken van een locatie zoals mensen ze intypen: "Waaiberg, Tervuursevest
+ * 60, 3000 Leuven", "Tervuursevest 60, 3000 Leuven (Waaiberg)" of "Alma 3 -
+ * eerste verdiep". Een streepje telt enkel met spaties errond, anders valt
+ * "Sint-Pieters" in twee.
+ */
+function locationParts(location: string): string[] {
+  return [location, ...location.split(/[,()|:/]|\s[-\u2013\u2014]\s/)];
+}
+
+/**
+ * De vaste locatie die een event bedoelt: de hele naam, of één stuk ervan
+ * tussen komma's, haakjes of een streepje, is precies de naam (of een andere
+ * naam) van een vaste locatie. Meer raden we niet: "Alma 2" is geen "Alma 3",
+ * en "Waaiberg en daarna Doc's" herkennen we niet.
+ */
 export function findVenue<T extends Pick<VenueLike, "name" | "aliases">>(
   location: string | null | undefined,
   venues: readonly T[]
 ): T | null {
-  const wanted = location ? normalizeVenueName(location) : "";
-  if (!wanted) return null;
-  return (
-    venues.find((venue) => [venue.name, ...venue.aliases].some((name) => normalizeVenueName(name) === wanted)) ?? null
-  );
+  if (!location) return null;
+  const wanted = new Set(locationParts(location).map(normalizeVenueName).filter(Boolean));
+  if (wanted.size === 0) return null;
+  return venues.find((venue) => [venue.name, ...venue.aliases].some((name) => wanted.has(normalizeVenueName(name)))) ?? null;
 }
 
 export type ResolvedEventAddress = {

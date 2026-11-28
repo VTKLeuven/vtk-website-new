@@ -7206,10 +7206,13 @@ dezelfde handvol plekken doorgaan. Daarom is er een lijst vaste locaties op
 net als de voorwaarden).
 
 - **Herkend aan de naam die het event al draagt.** "De Waaiberg", "waaiberg" en
-  "Waaiberg!" zijn dezelfde plek (`normalizeVenueName` in
-  `lib/ticketing/venueMatch.ts`): hoofdletters, accenten, een lidwoord vooraan,
-  spaties en leestekens tellen niet. Meer raden we niet: "Alma 2" is geen
-  "Alma 3", en een naam waarin een vaste locatie enkel voorkomt, herkennen we
+  "Waaiberg!" zijn dezelfde plek, "'t Elixir" en "Elixir" ook
+  (`normalizeVenueName` in `lib/ticketing/venueMatch.ts`): hoofdletters,
+  accenten, een lidwoord vooraan, spaties en leestekens tellen niet. Op vtk.be
+  stond in november 2026 ook vaak het adres in de naam ("Waaiberg, Tervuursevest
+  60, 3000 Leuven", "Tervuursevest 60, 3000 Leuven (Waaiberg)"); daarom telt ook
+  één stuk tussen komma's, haakjes of een streepje met spaties. Meer raden we
+  niet: "Alma 2" is geen "Alma 3", en "Waaiberg en daarna Doc's" herkennen we
   niet. Wie een plek anders noemt, zet die naam bij "Ook herkend als".
 - **Een eigen adres bij een event gaat altijd voor**, ook zonder coördinaten:
   dan wist de beheerder iets dat de lijst niet weet.
