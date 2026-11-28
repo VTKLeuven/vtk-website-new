@@ -12,6 +12,7 @@ import {
 } from "@/lib/ticketing/authorization";
 import { slugify } from "@/lib/ticketing/slug";
 import { TicketEventCreate } from "@/components/ticketing/admin/TicketEventCreate";
+import { getTicketVenues } from "@/lib/ticketing/venues";
 import { listTicketBannerCategories } from "@/lib/ticketing/bannerCategories";
 import { publicUrl } from "@/lib/storage";
 import { listTicketEventTemplates } from "@/lib/ticketing/templateStore";
@@ -87,7 +88,7 @@ export default async function NewTicketEventPage({
     ? (calendarEvents.find((e) => e.id === requestedCalendarEventId) ?? null)
     : null;
   const base = ticketBase(locale);
-  const [templates, bannerCategories, accountingCodes, presaleGroups] = await Promise.all([
+  const [templates, bannerCategories, accountingCodes, presaleGroups, venues] = await Promise.all([
     listTicketEventTemplates(),
     listTicketBannerCategories(),
     listAccountingCodes(),
@@ -98,6 +99,7 @@ export default async function NewTicketEventPage({
       select: { id: true, nameNl: true, nameEn: true, type: true },
       orderBy: [{ type: "asc" }, { orderInPraesidium: "asc" }, { nameNl: "asc" }],
     }),
+    getTicketVenues(),
   ]);
   const canManageTemplates = hasPermission(session, "tickets.templates");
 
@@ -142,6 +144,7 @@ export default async function NewTicketEventPage({
           linkedImageUrl={publicUrl(linkedCalendarEvent?.imageKey)}
           bannerCategories={bannerCategories}
           accountingCodes={accountingCodes}
+          venues={venues.map(({ name, aliases, address }) => ({ name, aliases, address }))}
           baseEvent={
             linkedCalendarEvent
               ? { ownerGroupId: linkedCalendarEvent.groupId, slug: slugify(linkedCalendarEvent.titleNl) }

@@ -43,7 +43,8 @@ import { PrismaClient } from "@prisma/client";
 import { FIXTURE_DIR } from "../packages/db/src/fixtures";
 
 /**
- * The only `Setting` keys allowed through: editorial homepage content.
+ * The only `Setting` keys allowed through: editorial content, such as the
+ * homepage blocks and the venues of the ticketing (public places, no people).
  *
  * An allowlist and not a denylist. With a denylist the next configuration key
  * anyone adds leaks along automatically, and you find out once it is too late.
@@ -56,6 +57,7 @@ const SETTING_ALLOWLIST = [
   "media.aftermovies",
   "media.magazines",
   "site.linkPage",
+  "tickets.venues",
 ];
 
 /**

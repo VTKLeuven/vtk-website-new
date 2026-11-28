@@ -3,16 +3,7 @@ import Link from "@/components/ui/Link";
 import { notFound } from "next/navigation";
 import { prisma } from "@vtk/db";
 import { hasPermission } from "@vtk/auth";
-import {
-  ArrowRight,
-  BarChart3,
-  FileText,
-  Filter,
-  LayoutTemplate,
-  Plus,
-  Search,
-  Tickets,
-} from "lucide-react";
+import { ArrowRight, BarChart3, FileText, Filter, LayoutTemplate, Plus, Search, Tickets, MapPin } from "lucide-react";
 import { hasLocale } from "@/lib/locale";
 import { getAuthorizationPreview, requireSession } from "@/lib/session";
 import { hasLiveTicketManageAll } from "@/lib/ticketing/authorization";
@@ -158,6 +149,12 @@ export default async function TicketAdminOverview({
             <Link className="ticket-admin-button" href={`${base}/admin/tickets/sjablonen`}>
               <LayoutTemplate aria-hidden="true" size={16} />
               {locale === "nl" ? "Sjablonen" : "Templates"}
+            </Link>
+          ) : null}
+          {canManageAll ? (
+            <Link className="ticket-admin-button" href={`${base}/admin/tickets/locaties`}>
+              <MapPin aria-hidden="true" size={16} />
+              {locale === "nl" ? "Locaties" : "Venues"}
             </Link>
           ) : null}
           {canManageAll ? (

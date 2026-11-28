@@ -7196,6 +7196,39 @@ PDF. Code in `apps/web/lib/ticketing/wallet/`.
 
 ---
 
+## Vaste locaties voor tickets
+
+Een walletpas komt vanzelf op het vergrendelscherm wanneer iemand ter plaatse
+aankomt, maar enkel als het event coördinaten heeft. Die kwamen uit een apart,
+optioneel adresveld dat bijna niemand invulde, terwijl de meeste events op
+dezelfde handvol plekken doorgaan. Daarom is er een lijst vaste locaties op
+/admin/tickets/locaties (instelling `tickets.venues`, recht `tickets.manageAll`,
+net als de voorwaarden).
+
+- **Herkend aan de naam die het event al draagt.** "De Waaiberg", "waaiberg" en
+  "Waaiberg!" zijn dezelfde plek (`normalizeVenueName` in
+  `lib/ticketing/venueMatch.ts`): hoofdletters, accenten, een lidwoord vooraan,
+  spaties en leestekens tellen niet. Meer raden we niet: "Alma 2" is geen
+  "Alma 3", en een naam waarin een vaste locatie enkel voorkomt, herkennen we
+  niet. Wie een plek anders noemt, zet die naam bij "Ook herkend als".
+- **Een eigen adres bij een event gaat altijd voor**, ook zonder coördinaten:
+  dan wist de beheerder iets dat de lijst niet weet.
+- **Opgezocht wanneer het nodig is, niet bij het event bewaard.** De walletpas
+  (`withVenueCoordinates` in `lib/ticketing/wallet/index.ts`) en het adres op
+  de ticketpagina (`publicEventDto`) zoeken de vaste locatie op het moment zelf.
+  Zo krijgen ook bestaande events het adres, en geldt een gecorrigeerd adres
+  meteen overal. Een kopie per event zou bij elke correctie per event moeten
+  worden nagelopen.
+- **Een vaste locatie heeft altijd coördinaten**: zonder heeft ze geen zin. Een
+  getypt adres zonder keuze uit de lijst zoeken we bij het opslaan op; vinden we
+  het niet, dan bewaren we niets en zegt de melding dat je het uit de lijst moet
+  kiezen.
+- **In het eventformulier** staat de lijst als keuzes onder het locatieveld, en
+  zegt de uitleg onder het adres welk adres het event krijgt wanneer je het leeg
+  laat.
+
+---
+
 ## Wat er in Google mag staan (canonicals, sitemap, robots)
 
 De site draait op twee URL-vormen voor dezelfde pagina: Nederlands leeft op de root

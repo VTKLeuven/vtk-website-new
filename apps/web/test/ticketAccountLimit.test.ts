@@ -55,6 +55,10 @@ vi.mock("@/lib/ticketing/terms", () => ({
   ticketTermsPath: () => "/tickets/voorwaarden",
 }));
 
+vi.mock("@/lib/ticketing/venues", () => ({
+  getTicketVenues: async () => [],
+}));
+
 vi.mock("@/lib/ticketing/config", () => ({
   enabledPaymentMethods: () => ["mock"],
   reservationMinutes: () => 30,

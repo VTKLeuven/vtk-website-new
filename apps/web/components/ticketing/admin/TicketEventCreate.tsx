@@ -11,7 +11,7 @@ import {
   type TicketEventTemplate,
 } from "@/lib/ticketing/templates";
 import { localDateTimeToUtc } from "@/lib/ticketing/time";
-import { TicketEventForm, type LinkedCalendarEvent } from "./TicketEventForm";
+import { TicketEventForm, type LinkedCalendarEvent, type VenueOption } from "./TicketEventForm";
 import type { PresaleGroupOption } from "./PresaleFields";
 import type { TicketBannerCategory } from "@/lib/ticketing/bannerCategories";
 import type { AccountingCodeOption } from "@/lib/accounting/codes";
@@ -44,6 +44,7 @@ export function TicketEventCreate({
   linkedImageUrl = null,
   bannerCategories = [],
   accountingCodes,
+  venues = [],
   baseEvent,
   defaultOwnerGroupId,
   canManageTemplates,
@@ -61,6 +62,7 @@ export function TicketEventCreate({
   linkedImageUrl?: string | null;
   bannerCategories?: TicketBannerCategory[];
   accountingCodes: AccountingCodeOption[];
+  venues?: VenueOption[];
   /** Wat het formulier zonder sjabloon al meekreeg (een gekoppeld kalenderevent). */
   baseEvent?: { ownerGroupId?: string; slug?: string };
   /**
@@ -247,6 +249,7 @@ export function TicketEventCreate({
           linkedImageUrl={linkedImageUrl}
           bannerCategories={bannerCategories}
           accountingCodes={accountingCodes}
+          venues={venues}
           template={template}
           event={prefill}
           locale={locale}

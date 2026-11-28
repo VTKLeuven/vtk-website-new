@@ -96,6 +96,7 @@ export const AUDIT_ENTITIES = {
   ticketOrder: { nl: "Ticketbestelling", en: "Ticket order", group: "tickets" },
   ticketDesign: { nl: "Ticketontwerp", en: "Ticket design", group: "tickets" },
   ticketTerms: { nl: "Ticketvoorwaarden", en: "Ticket terms", group: "tickets" },
+  ticketVenue: { nl: "Vaste locatie", en: "Venue", group: "tickets" },
   ticketScanDevice: { nl: "Scantoestel", en: "Scan device", group: "tickets" },
   ticketTemplate: { nl: "Ticketsjabloon", en: "Ticket template", group: "tickets" },
 

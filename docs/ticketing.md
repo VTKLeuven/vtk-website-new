@@ -368,6 +368,11 @@ Team ID `6BNCVFMJA5`, Pass Type ID `pass.be.vtk.tickets` ("VTK Event Tickets").
 walletwallet.dev doet sindsdien enkel nog Google Wallet. Waarom er twee wegen
 zijn, staat in `docs/design-decisions.md`, "Apple/Google Wallet-tickets".
 
+De pas komt vanzelf op het vergrendelscherm bij aankomst wanneer het event
+coördinaten heeft: uit het eigen adres van het event, of anders uit de vaste
+locatie met dezelfde naam (/admin/tickets/locaties, `lib/ticketing/venues.ts`).
+Zie `docs/design-decisions.md`, "Vaste locaties voor tickets".
+
 - **Het certificaat verloopt elk jaar; het huidige op 28 december 2027.** Daarna
   blijft de knop staan (de configuratie is compleet) en tekent de site nog
   steeds, maar weigert een iPhone de pas. Vernieuw het dus vooraf.

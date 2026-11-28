@@ -8,6 +8,8 @@ import { prisma } from "@vtk/db";
 import { createTicketCredential, secureTokenHash, verifyOrderAccessToken } from "./crypto";
 import { orderAccessCookieName } from "./access";
 import { isAppleWalletAvailable, isGoogleWalletAvailable } from "./wallet";
+import { resolveEventAddress, type VenueLike } from "./venueMatch";
+import { getTicketVenues } from "./venues";
 import { ticketTermsPath } from "./terms";
 import {
   isTargetAudience,
@@ -123,7 +125,9 @@ function ticketTypeIsOnSale(
 function publicEventDto(
   event: PublicEventRecord,
   locale: PublicLocale,
-  viewer?: PresaleViewer
+  viewer?: PresaleViewer,
+  /** Een event zonder eigen adres toont dat van de vaste locatie met die naam. */
+  venues: readonly VenueLike[] = []
 ) {
   return {
     id: event.id,
@@ -142,7 +146,7 @@ function publicEventDto(
     moments: event.ownTimes ? [] : (event.calendarEvent?.moments ?? []),
     description: localized(event.descriptionNl ?? "", event.descriptionEn, locale),
     location: event.location,
-    locationAddress: event.locationAddress,
+    locationAddress: resolveEventAddress(event, venues).address,
     poster: ticketPoster(event),
     startsAt: event.startsAt,
     endsAt: event.endsAt,
@@ -372,13 +376,14 @@ export async function listPublishedTicketEvents(
     }),
     getSession(await headers()),
   ]);
-  const [profile, isMember, viewer] = await Promise.all([
+  const [profile, isMember, viewer, venues] = await Promise.all([
     ticketViewerProfile(session?.user.id),
     userIsMember(session?.user.id),
     presaleViewerFor(session, events),
+    getTicketVenues(),
   ]);
   return events.flatMap((event) => {
-    const dto = publicEventDto(event, locale, viewer);
+    const dto = publicEventDto(event, locale, viewer, venues);
     const opensLater = Boolean(dto.salesStart && new Date(dto.salesStart) > now);
     if (opensLater && !overview) return [];
     const takesMemberSeat = (type: PublicTicketTypeDto) =>
@@ -443,12 +448,13 @@ export async function getPublishedTicketEventBySlug(slug: string, locale: Public
   if (!(await hasPrivateTicketAccess(event))) return null;
 
   const session = await getSession(await headers());
-  const [profile, isMember, viewer] = await Promise.all([
+  const [profile, isMember, viewer, venues] = await Promise.all([
     ticketViewerProfile(session?.user.id),
     userIsMember(session?.user.id),
     presaleViewerFor(session, [event]),
+    getTicketVenues(),
   ]);
-  const dto = publicEventDto(event, locale, viewer);
+  const dto = publicEventDto(event, locale, viewer, venues);
   const visibleTypes = dto.ticketTypes.filter((type) => !ticketTypeIsHidden(type, profile));
   const loginHint = audienceLoginHint(
     dto.ticketTypes.filter((type) => ticketTypeIsHidden(type, profile)),
@@ -532,7 +538,7 @@ export async function getTicketEventPreviewBySlug(slug: string, locale: PublicLo
   const { session } = access;
 
   return {
-    ...publicEventDto(event, locale, session),
+    ...publicEventDto(event, locale, session, await getTicketVenues()),
     requiresLogin: false,
     audienceLoginHint: [] as TicketTargetAudience[],
     viewer: { id: session.user.id, name: session.user.name, email: session.user.email },

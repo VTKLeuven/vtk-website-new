@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Check, LoaderCircle, MapPin, X } from "lucide-react";
 import type { AdminLocale } from "./format";
 
@@ -21,11 +21,17 @@ export function AddressPicker({
   defaultLatitude,
   defaultLongitude,
   locale,
+  label,
+  emptyHint,
 }: {
   defaultAddress?: string | null;
   defaultLatitude?: number | null;
   defaultLongitude?: number | null;
   locale: AdminLocale;
+  /** Standaard "Adres (optioneel)". */
+  label?: string;
+  /** Wat er onder een leeg veld staat, bv. welk adres een event dan krijgt. */
+  emptyHint?: ReactNode;
 }) {
   const nl = locale === "nl";
   const inputId = useId();
@@ -95,7 +101,7 @@ export function AddressPicker({
 
   return (
     <div className="ticket-admin-field ticket-address-picker" ref={containerRef}>
-      <label htmlFor={inputId}>{nl ? "Adres (optioneel)" : "Address (optional)"}</label>
+      <label htmlFor={inputId}>{label ?? (nl ? "Adres (optioneel)" : "Address (optional)")}</label>
       {/* Alleen een gekozen adres levert coördinaten. Getypte tekst zonder
           keuze gaat als adres mee en wordt serverside alsnog opgezocht. */}
       <input type="hidden" name="locationAddress" value={chosen?.label ?? query.trim()} />
@@ -150,6 +156,8 @@ export function AddressPicker({
           nl
             ? "Kies een adres uit de lijst om het te bevestigen. Zonder keuze proberen we het bij het opslaan alsnog op te zoeken."
             : "Pick an address from the list to confirm it. Without a choice we still try to look it up on save."
+        ) : emptyHint ? (
+          emptyHint
         ) : nl ? (
           "Optioneel. Vul dit in om het walletticket automatisch te tonen wanneer iemand ter plaatse komt."
         ) : (

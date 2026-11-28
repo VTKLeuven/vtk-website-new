@@ -20,6 +20,7 @@ import {
 import { useActionState, useState } from "react";
 import { toDatetimeLocal, type AdminLocale } from "./format";
 import { AddressPicker } from "./AddressPicker";
+import { findVenue } from "@/lib/ticketing/venueMatch";
 import { PresaleFields, type PresaleGroupOption } from "./PresaleFields";
 import { SettingsPanel } from "./SettingsPanel";
 import { TicketSetupEditor } from "./TicketSetupEditor";
@@ -161,6 +162,10 @@ type CalendarOption = {
   start: Date;
 };
 
+/** Een vaste locatie van /admin/tickets/locaties, voor de keuzelijst en de uitleg
+ * bij het adres. De coördinaten hoeven niet naar de browser. */
+export type VenueOption = { name: string; aliases: string[]; address: string };
+
 /** Het gekoppelde kalenderevent waar dit ticketevent zijn gegevens van erft. */
 export type LinkedCalendarEvent = {
   id: string;
@@ -282,6 +287,7 @@ export function TicketEventForm({
   bannerCategories = [],
   linkedImageUrl = null,
   accountingCodes,
+  venues = [],
   locale,
 }: {
   event?: TicketEventFormValue;
@@ -307,9 +313,14 @@ export function TicketEventForm({
   linkedImageUrl?: string | null;
   /** De keuzelijst van /admin/boekhoudcodes. */
   accountingCodes: AccountingCodeOption[];
+  venues?: VenueOption[];
   locale: AdminLocale;
 }) {
   const isEdit = Boolean(event.id);
+  // Gecontroleerd, zodat de uitleg bij het adres meteen zegt welke vaste
+  // locatie (en dus welk adres) deze naam oplevert.
+  const [locationName, setLocationName] = useState(event.location ?? "");
+  const venue = findVenue(linkedCalendarEvent ? linkedCalendarEvent.location : locationName, venues);
   // Gecontroleerd, omdat de voorverkoop eronder de uitkomst toont: "48 uur
   // eerder" zegt pas iets samen met de datum waar het van afgetrokken wordt.
   const [salesStart, setSalesStart] = useState(toDatetimeLocal(event.salesStartAt));
@@ -531,11 +542,27 @@ export function TicketEventForm({
           {linkedCalendarEvent ? null : (
             <div className="ticket-admin-field">
               <label htmlFor="ticket-location">{locale === "nl" ? "Locatie" : "Location"}</label>
-              <input id="ticket-location" name="location" defaultValue={event.location ?? ""} />
+              <input
+                id="ticket-location"
+                name="location"
+                value={locationName}
+                onChange={(changed) => setLocationName(changed.target.value)}
+                list={venues.length > 0 ? "ticket-venue-options" : undefined}
+                autoComplete="off"
+              />
+              {venues.length > 0 ? (
+                <datalist id="ticket-venue-options">
+                  {venues.map((option) => (
+                    <option key={option.name} value={option.name}>
+                      {option.address}
+                    </option>
+                  ))}
+                </datalist>
+              ) : null}
               <small>
                 {locale === "nl"
-                  ? "De naam die bezoekers zien. Een vrije naam zoals \"Theokot\" mag."
-                  : "The name buyers see. A free-form name such as \"Theokot\" is fine."}
+                  ? "De naam die bezoekers zien. Kies een vaste locatie uit de lijst, dan krijgt het event ook haar adres; een vrije naam mag ook."
+                  : "The name buyers see. Pick a venue from the list and the event gets its address too; a free-form name is fine."}
               </small>
             </div>
           )}
@@ -836,6 +863,13 @@ export function TicketEventForm({
             defaultLatitude={event.locationLatitude}
             defaultLongitude={event.locationLongitude}
             locale={locale}
+            emptyHint={
+              venue
+                ? nl
+                  ? `Leeg gelaten krijgt dit event het adres van de vaste locatie ${venue.name}: ${venue.address}. Vul enkel iets in voor een andere plek.`
+                  : `Left empty, this event gets the address of the venue ${venue.name}: ${venue.address}. Only fill this in for a different place.`
+                : undefined
+            }
           />
           {linkedCalendarEvent ? null : (
             <div data-span="2">

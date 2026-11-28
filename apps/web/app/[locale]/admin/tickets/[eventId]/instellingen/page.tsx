@@ -22,6 +22,7 @@ import { readTicketDesignSettings } from "@/lib/ticketing/design";
 import { listTicketBannerCategories } from "@/lib/ticketing/bannerCategories";
 import { publicUrl } from "@/lib/storage";
 import { listAccountingCodes } from "@/lib/accounting/server";
+import { getTicketVenues } from "@/lib/ticketing/venues";
 import {
   SUGGESTION_WINDOW_DAYS,
   suggestCalendarEvents,
@@ -109,6 +110,7 @@ export default async function TicketEventSettingsPage({
   // betaalpoging en een bezoeker aan.
   const orderCount = canManageEvent ? await prisma.ticketOrder.count({ where: { eventId } }) : 0;
   const accountingCodes = canManageEvent ? await listAccountingCodes() : [];
+  const venues = canManageEvent ? await getTicketVenues() : [];
   const calendarLinkOptions =
     canManageEvent && !event.calendarEventId && !event.isPrivate
       ? await calendarLinkOptionsFor(event, locale)
@@ -151,6 +153,7 @@ export default async function TicketEventSettingsPage({
             linkedImageUrl={publicUrl(linkedCalendarEvent?.imageKey)}
             bannerCategories={bannerCategories}
             accountingCodes={accountingCodes}
+            venues={venues.map(({ name, aliases, address }) => ({ name, aliases, address }))}
             hasActiveTicketType={event.ticketTypes.some((ticketType) => ticketType.active)}
             locale={locale}
           />
