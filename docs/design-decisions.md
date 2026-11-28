@@ -7130,6 +7130,10 @@ PDF. Code in `apps/web/lib/ticketing/wallet/`.
   Google) klaar, dan wint die per platform altijd van walletwallet.dev
   (`apps/web/lib/ticketing/wallet/index.ts`): vol eigenaarschap gaat voor wanneer het
   er is.
+- **Sinds november 2026 heeft VTK dat eigen Apple-account**, en gaat Apple
+  direct. walletwallet.dev blijft voor Google Wallet, tot er een eigen Google
+  Wallet Issuer-account is. Hoe het certificaat jaarlijks vernieuwd wordt, staat
+  in `docs/ticketing.md`, "Apple Wallet".
 - **Op het gratis plan van walletwallet.dev gaan enkel gratis velden mee.**
   Kleur, logo, strip en locatie zijn Pro, en het gratis plan negeert zo'n veld
   niet maar weigert de hele pas. In oktober 2026 ging zo elke wallet-pas

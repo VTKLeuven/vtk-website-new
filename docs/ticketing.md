@@ -360,6 +360,42 @@ without the key and says which one accepts it.
   names and status values depend on the product in the merchant contract.
   Everything provider-specific sits in `packages/payments/src/bancontact.ts`.
 
+## Apple Wallet
+
+Sinds november 2026 ondertekent de site Apple Wallet-passen zelf
+(`lib/ticketing/wallet/apple.ts`), met het Apple Developer-account van VTK:
+Team ID `6BNCVFMJA5`, Pass Type ID `pass.be.vtk.tickets` ("VTK Event Tickets").
+walletwallet.dev doet sindsdien enkel nog Google Wallet. Waarom er twee wegen
+zijn, staat in `docs/design-decisions.md`, "Apple/Google Wallet-tickets".
+
+- **Het certificaat verloopt elk jaar; het huidige op 28 december 2027.** Daarna
+  blijft de knop staan (de configuratie is compleet) en tekent de site nog
+  steeds, maar weigert een iPhone de pas. Vernieuw het dus vooraf.
+- **De sleutel staat enkel in de `.env` van de server en in de
+  wachtwoordkluis**, nooit in de repo of in een image. Lekt ze, dan kan iemand
+  passen maken die eruitzien als die van VTK, maar geen geldig ticket: de qr
+  draagt een credential met een HMAC over `TICKETING_TOKEN_SECRET`, en de
+  scanner weigert al de rest. Trek het certificaat dan in op de pagina van de
+  Pass Type ID en maak een nieuw.
+
+Een certificaat maken of vernieuwen:
+
+1. Sleutel en CSR, op de server of op je eigen machine:
+   `openssl req -new -newkey rsa:2048 -nodes -keyout pass.key -out pass.csr -subj "/CN=VTK Event Tickets/O=Vlaamse Technische Kring/C=BE"`
+2. Op developer.apple.com: Identifiers, `pass.be.vtk.tickets`, Create
+   Certificate. Laad `pass.csr` op en download `pass.cer`.
+3. Naar PEM: `openssl x509 -inform DER -in pass.cer -out pass.pem`, en het
+   tussencertificaat (G4, niet het oude G1) ook:
+   `curl -O https://www.apple.com/certificateauthority/AppleWWDRCAG4.cer && openssl x509 -inform DER -in AppleWWDRCAG4.cer -out wwdr.pem`.
+4. Controle: `openssl x509 -in pass.pem -noout -pubkey` en
+   `openssl pkey -in pass.key -pubout` moeten hetzelfde geven, en de `UID` in
+   het onderwerp van `pass.pem` is de Pass Type ID, de `OU` de Team ID.
+5. `WALLET_APPLE_SIGNER_CERT`, `WALLET_APPLE_SIGNER_KEY` en
+   `WALLET_APPLE_WWDR_CERT` in de `.env`, op één regel met `\n` in plaats van
+   de regeleinden. Een container leest zijn `env_file` enkel bij het aanmaken:
+   wacht op de volgende deploy, of maak `web` opnieuw aan met
+   `docker compose -f infra/docker-compose.yml up -d --no-build web`.
+
 ## Boekhoudcodes
 
 Every ticket sale picks an accounting code (`TicketEvent.accountingCodeId`), and
