@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { getOrderForViewer } from "@/lib/ticketing/queries";
+import { canAddToAppleWallet } from "@/lib/ticketing/walletDevice";
 import { openBancontactForOrderPage } from "@/lib/ticketing/bancontactPayment";
 import { paymentMethodChoice } from "@/lib/ticketing/paymentMethods";
 import { hasLocale } from "@/lib/locale";
@@ -44,6 +46,7 @@ export default async function TicketOrderPage({ params }: { params: Params }) {
         locale={localeParam}
         paymentChoice={paymentMethodChoice(localeParam)}
         openBancontact={openBancontact}
+        appleWalletDevice={canAddToAppleWallet((await headers()).get("user-agent"))}
       />
     </div>
   );

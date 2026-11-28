@@ -7134,6 +7134,18 @@ PDF. Code in `apps/web/lib/ticketing/wallet/`.
   direct. walletwallet.dev blijft voor Google Wallet, tot er een eigen Google
   Wallet Issuer-account is. Hoe het certificaat jaarlijks vernieuwd wordt, staat
   in `docs/ticketing.md`, "Apple Wallet".
+- **Op de bestelpagina staat het officiële badge van Apple, enkel op een iPhone,
+  iPad of Mac.** Apple verbiedt een eigen versie van het badge, en ook een
+  rand, schaduw of hover-effect erop; de bestanden komen uit Apple's
+  badgepakket (`public/wallet/`, Nederlands en Engels, onder Apple's licentie
+  voor dat badge). Op Android of Windows levert het badge enkel een bestand op
+  waar niets mee te doen valt, dus daar staat het er niet. Apple stelt
+  instructies voor om de pagina op een iPhone te openen, maar dat is tekst bij
+  elk ticket voor een knop die je daar niet nodig hebt. De server beslist uit de
+  user-agent (`canAddToAppleWallet`), zodat het badge niet na het laden
+  verschijnt of verdwijnt. De knop voor Google Wallet blijft verborgen
+  (`SHOW_GOOGLE_WALLET_BUTTON` in `TicketPass.tsx`) tot die weg getest is; in
+  de bevestigingsmail staat ze wel.
 - **Op het gratis plan van walletwallet.dev gaan enkel gratis velden mee.**
   Kleur, logo, strip en locatie zijn Pro, en het gratis plan negeert zo'n veld
   niet maar weigert de hele pas. In oktober 2026 ging zo elke wallet-pas

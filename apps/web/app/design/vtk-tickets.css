@@ -902,6 +902,23 @@
   gap: 8px;
 }
 
+/* Het badge van Apple zoals Apple het levert: geen rand, schaduw of
+   hover-effect (zie hun richtlijnen voor het badge). Even hoog als de
+   pilknoppen ernaast; de 8px tussenruimte is meer dan de vrije ruimte van
+   0,1 x de hoogte die Apple vraagt. De afronding laat de focusring de vorm van
+   het badge volgen. */
+.ticket-wallet-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 8px;
+}
+
+.ticket-wallet-badge img {
+  display: block;
+  width: auto;
+  height: 42px;
+}
+
 /* --- Ticket QR Detailvenster (matches ShiftDialog / Kalenderblad) --- */
 
 dialog.ticket-dialog {

@@ -6,12 +6,20 @@ import type { PublicTicket } from "./types";
 import { TicketQrModal } from "./TicketQrModal";
 
 /**
- * De wallet-knoppen staan uit tot Apple/Google Wallet echt werkt: een knop die
- * niets oplevert, kost meer vertrouwen dan ze waard is. De routes en de links
- * in de bevestigingsmail blijven bestaan; zet dit op `true` zodra de passen
- * werken.
+ * Een wallet-knop staat pas aan wanneer die wallet echt werkt: een knop die
+ * niets oplevert, kost meer vertrouwen dan ze waard is. Apple Wallet werkt
+ * sinds november 2026 met het eigen certificaat van VTK. Google Wallet loopt
+ * nog via walletwallet.dev en is niet getest; de route en de knop in de
+ * bevestigingsmail blijven bestaan, zet dit op `true` zodra het werkt.
  */
-const SHOW_WALLET_BUTTONS = false;
+const SHOW_GOOGLE_WALLET_BUTTON = false;
+
+/** Het officiële badge van Apple, in de taal van de pagina. Ongewijzigd laten:
+ * Apple verbiedt een eigen versie, een rand, schaduw of ander effect erop. */
+const APPLE_WALLET_BADGE: Record<"nl" | "en", { src: string; alt: string }> = {
+  nl: { src: "/wallet/add-to-apple-wallet-nl.svg", alt: "Voeg toe aan Apple Wallet" },
+  en: { src: "/wallet/add-to-apple-wallet-en.svg", alt: "Add to Apple Wallet" },
+};
 
 /**
  * Eén toegangsbewijs: de QR op een navy strook links, de gegevens rechts.
@@ -23,12 +31,15 @@ export function TicketPass({
   eventTitle,
   eventDate,
   eventLocation,
+  appleWalletDevice = false,
 }: {
   ticket: PublicTicket;
   locale: "nl" | "en";
   eventTitle?: string;
   eventDate?: string | Date;
   eventLocation?: string | null;
+  /** Enkel op een iPhone, iPad of Mac staat het Apple Wallet-badge erbij. */
+  appleWalletDevice?: boolean;
 }) {
   const [modalOpen, setModalOpen] = useState(false);
   const closeModal = useCallback(() => {
@@ -144,12 +155,19 @@ export function TicketPass({
                 {nl ? "Printversie" : "Print version"}
               </a>
             ) : null}
-            {SHOW_WALLET_BUTTONS && ticket.walletAppleUrl ? (
-              <a className="ticket-secondary-button" href={ticket.walletAppleUrl}>
-                Apple Wallet
+            {appleWalletDevice && ticket.walletAppleUrl ? (
+              <a
+                className="ticket-wallet-badge"
+                href={ticket.walletAppleUrl}
+                aria-label={`${APPLE_WALLET_BADGE[locale].alt}: ${
+                  nl ? "ticket voor" : "ticket for"
+                } ${ticketDescriptor}`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={APPLE_WALLET_BADGE[locale].src} alt="" width={111} height={35} />
               </a>
             ) : null}
-            {SHOW_WALLET_BUTTONS && ticket.walletGoogleUrl ? (
+            {SHOW_GOOGLE_WALLET_BUTTON && ticket.walletGoogleUrl ? (
               <a
                 className="ticket-secondary-button"
                 href={ticket.walletGoogleUrl}

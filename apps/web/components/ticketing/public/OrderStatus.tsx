@@ -131,6 +131,7 @@ export function OrderStatus({
   locale,
   paymentChoice,
   openBancontact,
+  appleWalletDevice = false,
 }: {
   initialOrder: PublicOrder;
   locale: "nl" | "en";
@@ -142,6 +143,12 @@ export function OrderStatus({
    * niet vervallen is.
    */
   openBancontact?: { paymentId: string; expiresInMs: number | null } | null;
+  /**
+   * Of het toestel een Apple Wallet-pas kan toevoegen, bepaald op de server uit
+   * de user-agent (`canAddToAppleWallet`), zodat het badge niet na het laden
+   * verschijnt of verdwijnt.
+   */
+  appleWalletDevice?: boolean;
 }) {
   const base = locale === "nl" ? "" : "/en";
   const t = TEXT[locale];
@@ -286,6 +293,7 @@ export function OrderStatus({
                 eventTitle={order.event.title}
                 eventDate={order.event.startsAt}
                 eventLocation={order.event.location}
+                appleWalletDevice={appleWalletDevice}
               />
             ))}
           </div>
