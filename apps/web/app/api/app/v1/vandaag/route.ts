@@ -397,22 +397,20 @@ async function tasksFor(
       `${timeFormat.format(pickupStart)} tot ${timeFormat.format(pickupEnd)}`,
       `${timeFormat.format(pickupStart)} to ${timeFormat.format(pickupEnd)}`,
     );
-    const when = ready
-      ? L(`af te halen tot ${timeFormat.format(pickupEnd)}`, `pick up until ${timeFormat.format(pickupEnd)}`)
-      : pickupKey === todayKey
-        ? L(`af te halen vandaag van ${slot}`, `pick up today from ${slot}`)
+    // De titel zegt voor wanneer, de regel eronder wat en hoe laat. "Je broodje
+    // is besteld" zei niets wat je niet al wist.
+    const day =
+      pickupKey === todayKey
+        ? L("vandaag", "today")
         : pickupKey === tomorrowKey
-          ? L(`af te halen morgen van ${slot}`, `pick up tomorrow from ${slot}`)
-          : L(
-              `af te halen ${weekdayFormat.format(pickupStart)} van ${slot}`,
-              `pick up ${weekdayFormat.format(pickupStart)} from ${slot}`,
-            );
+          ? L("morgen", "tomorrow")
+          : weekdayFormat.format(pickupStart);
     tasks.push({
       kind: "theokot-pickup",
-      title: ready
-        ? L("Je broodje ligt klaar", "Your sandwich is ready")
-        : L("Je broodje is besteld", "Your sandwich is ordered"),
-      detail: `${what}, ${when}`,
+      title: ready ? L("Je broodje ligt klaar", "Your sandwich is ready") : L(`Je broodje voor ${day}`, `Your sandwich for ${day}`),
+      detail: ready
+        ? L(`${what}, af te halen tot ${timeFormat.format(pickupEnd)}`, `${what}, pick up until ${timeFormat.format(pickupEnd)}`)
+        : L(`${what}, af te halen van ${slot}`, `${what}, pick up from ${slot}`),
       path: "/broodjes",
       // Geen knop: er is geen code. Aan de balie scant men je studentenkaart.
       actionLabel: null,
