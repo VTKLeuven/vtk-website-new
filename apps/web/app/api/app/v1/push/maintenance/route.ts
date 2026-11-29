@@ -5,6 +5,7 @@ import {
   sendCalendarFollowPush,
   sendInterestReminderPush,
   sendTheokotOrderOpenPush,
+  sendTicketSalesStartPush,
   sendTheokotPickupPush,
 } from "@/lib/app-api/notifications";
 import { pruneStalePushDevices } from "@/lib/app-api/push";
@@ -26,7 +27,7 @@ export const dynamic = "force-dynamic";
  * daar is geen aparte worker voor nodig en het is goedkoop genoeg om er niet
  * over na te denken.
  *
- * Elk van de vier verzendingen claimt eerst en verstuurt dan, elk met zijn eigen
+ * Elk van de vijf verzendingen claimt eerst en verstuurt dan, elk met zijn eigen
  * markering. Draait deze route twee keer tegelijk, dan wint er per bericht één en
  * doet de andere niets; dat is precies de bedoeling.
  */
@@ -62,7 +63,7 @@ export async function POST(request: Request) {
 
   const now = new Date();
 
-  // Eén voor één en niet in een `Promise.all`: ze claimen alle vier in dezelfde
+  // Eén voor één en niet in een `Promise.all`: ze claimen alle vijf in dezelfde
   // databank. Elk met zijn eigen vangnet, want ze staan los van elkaar: dat de
   // kalender een slechte beurt heeft, is geen reden om broodjes niet aan te
   // kondigen. Wat faalt, gaat naar de logs en probeert het over een paar minuten
@@ -71,6 +72,7 @@ export async function POST(request: Request) {
   const theokotOpen = await guarded("theokot.open", () => sendTheokotOrderOpenPush(now));
   const calendarFollow = await guarded("calendar.follow", () => sendCalendarFollowPush(now));
   const calendarInterest = await guarded("calendar.interest", () => sendInterestReminderPush(now));
+  const ticketSales = await guarded("calendar.ticketSales", () => sendTicketSalesStartPush(now));
 
   const hour = Number(
     new Intl.DateTimeFormat("en-GB", {
@@ -82,7 +84,7 @@ export async function POST(request: Request) {
   const pruned = hour === PRUNE_HOUR ? await pruneStalePushDevices() : 0;
 
   return Response.json(
-    { theokotPickup, theokotOpen, calendarFollow, calendarInterest, pruned },
+    { theokotPickup, theokotOpen, calendarFollow, calendarInterest, ticketSales, pruned },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

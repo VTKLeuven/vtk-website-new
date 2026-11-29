@@ -347,6 +347,69 @@ export async function sendInterestReminderPush(now: Date = new Date()): Promise<
 }
 
 /**
+ * "De ticketverkoop is gestart", voor wie een ster zette bij het evenement.
+ *
+ * Geen bericht naar iedereen: enkel naar wie zelf aanduidde dat het evenement
+ * hem interesseert, en enkel wanneer er een verkoopstart is (een event dat
+ * meteen open staat, heeft geen moment om op te wachten). Bij een groot event
+ * is de verkoop soms binnen het uur op, en dan is dit precies het bericht dat
+ * iets van je vraagt. Zie docs/design-decisions.md.
+ *
+ * Op de algemene verkoopstart van het event (`salesStartAt`), niet op een
+ * voorverkoop: wie in de voorverkoop zit, weet dat al. Een eigen start per
+ * tickettype telt niet mee; het event als geheel gaat dan open.
+ *
+ * Eén claim per event (`salesStartPushedAt`). De ondergrens van twee uur is er
+ * voor wanneer de worker stillag: een bericht dat de verkoop gisteren startte,
+ * is nieuws en geen oproep meer.
+ */
+const TICKET_SALES_LATE_MS = 2 * 60 * 60 * 1000;
+
+export async function sendTicketSalesStartPush(now: Date = new Date()): Promise<NotificationRun> {
+  const events = await prisma.ticketEvent.findMany({
+    where: {
+      status: "PUBLISHED",
+      isPrivate: false,
+      salesStartPushedAt: null,
+      salesStartAt: { lte: now, gte: new Date(now.getTime() - TICKET_SALES_LATE_MS) },
+      calendarEvent: { publishedAt: { not: null } },
+    },
+    select: {
+      id: true,
+      slug: true,
+      titleNl: true,
+      calendarEvent: { select: { titleNl: true, interests: { select: { userId: true } } } },
+    },
+    take: 50,
+  });
+
+  let users = 0;
+  let devices = 0;
+
+  for (const event of events) {
+    const { count } = await prisma.ticketEvent.updateMany({
+      where: { id: event.id, salesStartPushedAt: null },
+      data: { salesStartPushedAt: now },
+    });
+    if (count === 0 || !event.calendarEvent) continue;
+
+    const interested = event.calendarEvent.interests.map((interest) => interest.userId);
+    const wanting = await usersWantingTopic(interested, "calendar.ticketSales");
+    if (wanting.length === 0) continue;
+
+    const outcome = await sendPushToUsers(wanting, {
+      title: event.calendarEvent.titleNl || event.titleNl,
+      body: "De ticketverkoop is gestart.",
+      path: `/ticket/${event.slug}`,
+    });
+    users += wanting.length;
+    devices += outcome.sent;
+  }
+
+  return { users, devices };
+}
+
+/**
  * Welke van deze leden bij minstens één van deze doelgroepen horen.
  *
  * Eén lezing voor de hele groep en niet één per persoon: een aankondiging gaat

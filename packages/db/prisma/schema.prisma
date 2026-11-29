@@ -2646,6 +2646,11 @@ model TicketEvent {
   timeZone              String            @default("Europe/Brussels")
   salesStartAt          DateTime?         @db.Timestamptz(3)
   salesEndAt            DateTime?         @db.Timestamptz(3)
+  // Wanneer het pushbericht "de ticketverkoop is gestart" voor dit event
+  // vertrok, naar wie een ster zette bij het gekoppelde evenement
+  // (lib/app-api/notifications.ts). De markering is de claim: enkel wie ze zet,
+  // verstuurt. Blijft NULL zolang er niets verstuurd is.
+  salesStartPushedAt    DateTime?         @db.Timestamptz(3)
   // Voorverkoop: hoeveel minuten voor `salesStartAt` de voorverkoopgroep al mag
   // kopen. `null` of 0 is geen voorverkoop. Bewust een duur en geen tweede
   // datum: verschuift de verkoopstart, dan schuift de voorverkoop mee, en twee

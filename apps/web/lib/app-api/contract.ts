@@ -1265,6 +1265,7 @@ export const APP_NOTIFICATION_TOPICS = [
   { topic: "shift.reminder", defaultOn: true },
   { topic: "calendar.follow", defaultOn: true },
   { topic: "calendar.interest", defaultOn: true },
+  { topic: "calendar.ticketSales", defaultOn: true },
   { topic: "study.groupStart", defaultOn: true },
 ] as const;
 

@@ -8565,6 +8565,12 @@ Wat er vandaag vanzelf vertrekt:
   vooraf. Je hebt er zelf om gevraagd door het aan te duiden, en een dag vooraf is
   het moment waarop je er nog iets aan kan doen: een ticket kopen, je avond
   vrijhouden, met iemand afspreken. Een kwartier vooraf is een verwijt.
+- **"De ticketverkoop is gestart"**, voor een evenement waar je een ster bij
+  zette (sinds eind november 2026). Enkel naar wie het zelf aanduidde, enkel
+  wanneer er een verkoopstart is, en op die start: bij een groot event is de
+  verkoop soms binnen het uur op, en dan is dit wél iets wat je moet doen. Eén
+  bericht per event, niet bij de voorverkoop, en niets meer wanneer de start al
+  meer dan twee uur voorbij is.
 - **"Nieuw in een categorie die je volgt."** Dit is de bewuste uitzondering op de
   regel hierboven, want dit ís nieuws. Het mag omdat een lid er zelf om vraagt,
   **per categorie**, en het met één tik weer uit kan. Iemand die "Cantus" volgt,
@@ -8574,11 +8580,11 @@ Wat er vandaag vanzelf vertrekt:
 
 Wat er bewust **niet** vanzelf vertrekt, en waarom:
 
-- **Tickets die in verkoop gaan.** Verleidelijk, maar het is het duidelijkste
-  voorbeeld van een bericht dat commercieel aanvoelt in plaats van behulpzaam.
-  Wil een post dat toch voor één groot event, dan kan dat met de hand via
-  Admin → Pushberichten. Wie een evenement aanduidde, krijgt sowieso al zijn
-  herinnering.
+- **Tickets die in verkoop gaan, naar iedereen.** Verleidelijk, maar het is het
+  duidelijkste voorbeeld van een bericht dat commercieel aanvoelt in plaats van
+  behulpzaam. Wil een post dat toch voor één groot event, dan kan dat met de
+  hand via Admin → Pushberichten. Wie het evenement zelf aanduidde, krijgt het
+  wel (zie hierboven): daar vroeg je er zelf om.
 - **Een nieuwe aankondiging.** Die staat al als venster over de homepage en in de
   app op het hoofdscherm; een push erbovenop is hetzelfde bericht een tweede keer.
 
