@@ -5,6 +5,7 @@ import { corsPreflight } from "@/lib/cors";
 import { currentWorkingYear } from "@/lib/workingYear";
 import { appLocaleFrom, type AppPraesidium } from "@/lib/app-api/contract";
 import { absoluteMediaUrl } from "@/lib/app-api/media";
+import { postAddress } from "@/lib/postAddress";
 import { appErrorResponse, appJson } from "@/lib/app-api/respond";
 
 export const runtime = "nodejs";
@@ -71,6 +72,7 @@ export async function GET(request: Request) {
           slug: group.slug,
           name: pick(group.nameNl, group.nameEn, locale),
           description: pick(group.descriptionNl ?? "", group.descriptionEn ?? "", locale) || null,
+          email: postAddress(group.code),
           people: group.memberships.map((membership) => ({
             name: membership.user.name,
             role: pick(membership.titleNl ?? "", membership.titleEn ?? "", locale) || null,

@@ -902,6 +902,8 @@ export type AppPraesidiumGroup = {
   slug: string;
   name: string;
   description: string | null;
+  /** Het adres van de post (`cultuur@vtk.be`), zoals op /praesidium. Optioneel voor een oudere server. */
+  email?: string;
   people: AppPerson[];
 };
 
