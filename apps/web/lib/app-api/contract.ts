@@ -2373,6 +2373,44 @@ export type AppAlma = {
 };
 
 // -----------------------------------------------------------------------------
+// Bibliotheken
+// -----------------------------------------------------------------------------
+
+/**
+ * De bibliotheken van KU Leuven in Leuven waar je een plaats reserveert in KURT,
+ * met hoeveel mensen er nu binnen zijn. KU Leuven Bibliotheken telt dat aan de
+ * deur en toont het op hun eigen pagina's (bib.kuleuven.be/agora); de site leest
+ * dezelfde bron (`lib/bib/`) en bewaart ze een minuut. Iedereen mag dit zien,
+ * ook zonder account.
+ */
+export type AppLibrary = {
+  /** De afkorting bij KU Leuven Bibliotheken: "cba", "agora", ... */
+  id: string;
+  name: string;
+  /** Korter, voor een smalle regel: "CBA", "AGORA". */
+  shortName: string;
+  /** Deze bibliotheek in KURT, om er een plaats te reserveren. */
+  kurtUrl: string;
+  /** De pagina op bib.kuleuven.be. */
+  url: string;
+  /** Hoeveel mensen er nu binnen zijn; `null` wanneer dat niet bekend is. */
+  occupancy: number | null;
+  /** Het aantal zitplaatsen; `null` wanneer dat niet bekend is. */
+  capacity: number | null;
+  openNow: boolean;
+  /** Eén regel: "tot 22:00", "opent 08:30", "morgen 08:30", "gesloten". */
+  detail: string;
+  /** De vensters van vandaag, in minuten sinds middernacht. */
+  today: AppHoursWindow[];
+  /** De bron kon niet gelezen worden; toon dan geen "gesloten" en geen 0. */
+  unavailable: boolean;
+};
+
+export type AppLibraries = {
+  libraries: AppLibrary[];
+};
+
+// -----------------------------------------------------------------------------
 // Gebruik: hoe de app gebruikt wordt, voor Admin › Website › App
 // -----------------------------------------------------------------------------
 

@@ -436,6 +436,19 @@ zinnen (`pollPanelData`). Insturen loopt langs `submitPollAnswers`
 Opnieuw insturen vervangt alles. **Geen tussenstand en geen telling** in het
 antwoord; zie `docs/poc-peilingen.md` voor waarom de antwoorden anoniem zijn.
 
+### `GET /api/app/v1/bib`
+
+De tien bibliotheken van KU Leuven waar je in KURT een plaats reserveert, met
+hoeveel mensen er nu binnen zijn, of ze open zijn en de link naar die bib in
+KURT (`kurt3.ghum.kuleuven.be/locations/<nr>`). Zonder login. De bron is de
+JSON-API achter de widget "Blokken in Leuven" van KU Leuven Bibliotheken
+(`bib.kuleuven.be/apps/ub/blokkeninleuven/api/libraries/`), dezelfde die de
+bezettingsbalk op bv. bib.kuleuven.be/agora tekent; ook de Quivr-app toont
+die cijfers. `lib/bib/` leest ze een minuut in de cache, de uren van volgende
+week (voor "morgen 08:30" op zondag) een uur. De open/dicht-regel is die van
+de Alma's (`almaStatus`). Lukt het niet, dan krijgt elke bib `unavailable` en
+toont de app de gewone kaart naar KURT.
+
 ## Pushberichten versturen
 
 `lib/app-api/push.ts`, over Expo's push-dienst en niet rechtstreeks over APNs en
