@@ -19,6 +19,7 @@ import { appAbilities } from "@/lib/app-api/abilities";
 import {
   appLocaleFrom,
   type AppCalendarEvent,
+  type AppLocale,
   type AppToday,
   type AppTodayTask,
 } from "@/lib/app-api/contract";
@@ -201,7 +202,7 @@ export async function GET(request: Request) {
           }
         : null,
       tasks: session
-        ? await tasksFor(session.user.id, session.user, now, horizon, {
+        ? await tasksFor(session.user.id, session.user, now, horizon, locale, {
             // Enkel een app die het scherm Peilingen kent, vraagt erom: een
             // oudere versie zou een kaart krijgen die nergens heen leidt.
             polls: url.searchParams.get("peilingen") === "1",
@@ -241,29 +242,35 @@ async function tasksFor(
   user: { onboarded: boolean; isStudent: boolean; studyConfirmedYear: number | null },
   now: Date,
   horizon: Date,
+  locale: AppLocale,
   include: { polls: boolean },
 ): Promise<AppTodayTask[]> {
   const tasks: AppTodayTask[] = [];
+  // De teksten van een taak in de taal van de app; tot eind november 2026 kwamen
+  // ze altijd in het Nederlands, ook in de Engelse app.
+  const en = locale === "en";
+  const L = (nl: string, english: string) => (en ? english : nl);
+  const dateLocale = en ? "en-GB" : "nl-BE";
 
   // De twee poorten uit `proxy.ts` staan bovenaan: zolang die openstaan, werkt de
   // helft van de app niet en zegt ze niet waarom.
   if (!user.onboarded) {
     tasks.push({
       kind: "gate",
-      title: "Werk je profiel af",
-      detail: "Zonder dat blijven bestellen en tickets gesloten.",
+      title: L("Werk je profiel af", "Complete your profile"),
+      detail: L("Zonder dat blijven bestellen en tickets gesloten.", "Until then, ordering and tickets stay closed."),
       path: "/poort?gate=onboarding",
-      actionLabel: "Nu doen",
+      actionLabel: L("Nu doen", "Do it now"),
       highlight: true,
       at: null,
     });
   } else if (needsStudyConfirmation(user)) {
     tasks.push({
       kind: "gate",
-      title: "Bevestig je studie",
-      detail: "Elk academiejaar geef je opnieuw op wat je studeert.",
+      title: L("Bevestig je studie", "Confirm your studies"),
+      detail: L("Elk academiejaar geef je opnieuw op wat je studeert.", "Every academic year you confirm what you study."),
       path: "/poort?gate=studie-bevestigen",
-      actionLabel: "Nu doen",
+      actionLabel: L("Nu doen", "Do it now"),
       highlight: true,
       at: null,
     });
@@ -282,7 +289,7 @@ async function tasksFor(
         id: true,
         session: { select: { pickupStart: true, pickupEnd: true } },
         lines: {
-          select: { quantity: true, sessionItem: { select: { nameNl: true } } },
+          select: { quantity: true, sessionItem: { select: { nameNl: true, nameEn: true } } },
           orderBy: { sessionItem: { order: "asc" } },
         },
       },
@@ -310,7 +317,7 @@ async function tasksFor(
       },
       select: {
         id: true,
-        event: { select: { titleNl: true, startsAt: true, location: true } },
+        event: { select: { titleNl: true, titleEn: true, startsAt: true, location: true } },
       },
     }),
     prisma.shiftParticipant.findMany({
@@ -336,7 +343,7 @@ async function tasksFor(
         },
       },
       select: {
-        event: { select: { id: true, titleNl: true, startsAt: true, location: true } },
+        event: { select: { id: true, titleNl: true, titleEn: true, startsAt: true, location: true } },
       },
       orderBy: { event: { startsAt: "asc" } },
     }),
@@ -351,12 +358,12 @@ async function tasksFor(
     include.polls ? getViewerPocPolls(userId).catch(() => []) : Promise.resolve([]),
   ]);
 
-  const timeFormat = new Intl.DateTimeFormat("nl-BE", {
+  const timeFormat = new Intl.DateTimeFormat(dateLocale, {
     timeZone: "Europe/Brussels",
     hour: "2-digit",
     minute: "2-digit",
   });
-  const dayFormat = new Intl.DateTimeFormat("nl-BE", {
+  const dayFormat = new Intl.DateTimeFormat(dateLocale, {
     timeZone: "Europe/Brussels",
     weekday: "long",
     day: "numeric",
@@ -370,7 +377,7 @@ async function tasksFor(
     month: "2-digit",
     day: "2-digit",
   });
-  const weekdayFormat = new Intl.DateTimeFormat("nl-BE", { timeZone: "Europe/Brussels", weekday: "long" });
+  const weekdayFormat = new Intl.DateTimeFormat(dateLocale, { timeZone: "Europe/Brussels", weekday: "long" });
   const todayKey = dayKey.format(now);
   const tomorrowKey = dayKey.format(new Date(now.getTime() + 24 * 60 * 60 * 1000));
 
@@ -378,22 +385,33 @@ async function tasksFor(
     const { pickupStart, pickupEnd } = order.session;
     const ready = pickupStart <= now;
     const what = order.lines
-      .map((line) => (line.quantity > 1 ? `${line.quantity}x ${line.sessionItem.nameNl}` : line.sessionItem.nameNl))
+      .map((line) => {
+        const name = (en && line.sessionItem.nameEn) || line.sessionItem.nameNl;
+        return line.quantity > 1 ? `${line.quantity}x ${name}` : name;
+      })
       .join(", ");
     // "Af te halen tot 16:00" klopt enkel als het afhalen al bezig is. Een broodje
     // voor morgen zegt wanneer, anders lijkt het alsof je vandaag te laat bent.
     const pickupKey = dayKey.format(pickupStart);
-    const slot = `${timeFormat.format(pickupStart)} tot ${timeFormat.format(pickupEnd)}`;
+    const slot = L(
+      `${timeFormat.format(pickupStart)} tot ${timeFormat.format(pickupEnd)}`,
+      `${timeFormat.format(pickupStart)} to ${timeFormat.format(pickupEnd)}`,
+    );
     const when = ready
-      ? `af te halen tot ${timeFormat.format(pickupEnd)}`
+      ? L(`af te halen tot ${timeFormat.format(pickupEnd)}`, `pick up until ${timeFormat.format(pickupEnd)}`)
       : pickupKey === todayKey
-        ? `af te halen vandaag van ${slot}`
+        ? L(`af te halen vandaag van ${slot}`, `pick up today from ${slot}`)
         : pickupKey === tomorrowKey
-          ? `af te halen morgen van ${slot}`
-          : `af te halen ${weekdayFormat.format(pickupStart)} van ${slot}`;
+          ? L(`af te halen morgen van ${slot}`, `pick up tomorrow from ${slot}`)
+          : L(
+              `af te halen ${weekdayFormat.format(pickupStart)} van ${slot}`,
+              `pick up ${weekdayFormat.format(pickupStart)} from ${slot}`,
+            );
     tasks.push({
       kind: "theokot-pickup",
-      title: ready ? "Je broodje ligt klaar" : "Je broodje is besteld",
+      title: ready
+        ? L("Je broodje ligt klaar", "Your sandwich is ready")
+        : L("Je broodje is besteld", "Your sandwich is ordered"),
       detail: `${what}, ${when}`,
       path: "/broodjes",
       // Geen knop: er is geen code. Aan de balie scant men je studentenkaart.
@@ -418,12 +436,12 @@ async function tasksFor(
   for (const door of doors) {
     tasks.push({
       kind: "scan",
-      title: `Aan de deur: ${door.event.titleNl}`,
+      title: L(`Aan de deur: ${door.event.titleNl}`, `At the door: ${door.event.titleEn || door.event.titleNl}`),
       detail: door.event.location
         ? `${timeFormat.format(door.event.startsAt)}, ${door.event.location}`
         : timeFormat.format(door.event.startsAt),
       path: `/scan/${door.event.id}`,
-      actionLabel: "Scannen",
+      actionLabel: L("Scannen", "Scan"),
       highlight: door.event.startsAt <= new Date(now.getTime() + 2 * 60 * 60 * 1000),
       at: door.event.startsAt.toISOString(),
     });
@@ -432,12 +450,12 @@ async function tasksFor(
   for (const ticket of tickets) {
     tasks.push({
       kind: "ticket",
-      title: ticket.event.titleNl,
+      title: (en && ticket.event.titleEn) || ticket.event.titleNl,
       detail: ticket.event.location
         ? `${timeFormat.format(ticket.event.startsAt)}, ${ticket.event.location}`
         : timeFormat.format(ticket.event.startsAt),
       path: "/tickets?tab=mijne",
-      actionLabel: "Toon ticket",
+      actionLabel: L("Toon ticket", "Show ticket"),
       highlight: false,
       at: ticket.event.startsAt.toISOString(),
     });
@@ -446,10 +464,13 @@ async function tasksFor(
   for (const session of openSessions) {
     tasks.push({
       kind: "theokot-order",
-      title: `Broodjes voor ${dayFormat.format(session.date)}`,
-      detail: `Bestellen kan tot ${timeFormat.format(session.orderCloseAt)}`,
+      title: L(`Broodjes voor ${dayFormat.format(session.date)}`, `Sandwiches for ${dayFormat.format(session.date)}`),
+      detail: L(
+        `Bestellen kan tot ${timeFormat.format(session.orderCloseAt)}`,
+        `Order until ${timeFormat.format(session.orderCloseAt)}`,
+      ),
       path: "/broodjes",
-      actionLabel: "Bestellen",
+      actionLabel: L("Bestellen", "Order"),
       highlight: false,
       at: session.orderCloseAt.toISOString(),
     });
@@ -458,7 +479,7 @@ async function tasksFor(
   for (const reservation of piano) {
     tasks.push({
       kind: "piano",
-      title: "Piano gereserveerd",
+      title: L("Piano gereserveerd", "Piano booked"),
       detail: timeFormat.format(reservation.startsAt),
       path: "/piano",
       actionLabel: null,
@@ -472,10 +493,15 @@ async function tasksFor(
     const closesAt = new Date(poll.closesAt);
     tasks.push({
       kind: "poll",
-      title: poll.pocId ? "Je RiVers vragen je mening" : "VTK Onderwijs vraagt je mening",
-      detail: `${poll.titleNl}, open tot ${dayFormat.format(closesAt)}`,
+      title: poll.pocId
+        ? L("Je RiVers vragen je mening", "Your course reps want your opinion")
+        : L("VTK Onderwijs vraagt je mening", "VTK Education wants your opinion"),
+      detail: L(
+        `${poll.titleNl}, open tot ${dayFormat.format(closesAt)}`,
+        `${poll.titleEn || poll.titleNl}, open until ${dayFormat.format(closesAt)}`,
+      ),
       path: "/peilingen",
-      actionLabel: "Antwoorden",
+      actionLabel: L("Antwoorden", "Answer"),
       // De laatste dag: dan is het dringend genoeg voor de gele rail.
       highlight: closesAt.getTime() - now.getTime() < TASK_HORIZON_MS,
       at: closesAt.toISOString(),
