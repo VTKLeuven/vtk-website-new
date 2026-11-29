@@ -1,4 +1,5 @@
 import { shiftYMD, ymdKey } from "@/lib/brussels";
+import { isMultiDaySpan } from "@/lib/theokotVerhuur";
 
 /**
  * De rekenkunde achter de verhuurkalenders, zonder React.
@@ -72,16 +73,79 @@ export function weekdayLabels(nl: boolean): string[] {
     : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 }
 
-/** De verhuren per dag, elke dag op beginuur gesorteerd. */
-export function groupByDay<T extends GridItem>(items: readonly T[]): Map<string, T[]> {
-  const map = new Map<string, T[]>();
+/**
+ * Welk deel van een verhuur op een dag valt.
+ *
+ * `whole` is een verhuur van één dag of één avond, ook wanneer die na middernacht
+ * doorloopt: zo'n avond staat in een maandraster enkel op de dag waarop ze
+ * begint. Een verhuur van meer dan 24 uur staat op elke dag die ze raakt, als
+ * `first` (vanaf het startuur), `middle` (de hele dag) en `last` (tot het
+ * einduur).
+ */
+export type DayPart = "whole" | "first" | "middle" | "last";
+
+export type DayEntry<T extends GridItem> = { item: T; part: DayPart };
+
+function dayAfter(day: string, offset: number): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return ymdKey(shiftYMD({ year: y!, month: m!, day: d! }, offset));
+}
+
+/**
+ * De dagen waarop een verhuur in een maandraster staat, als "YYYY-MM-DD".
+ * Een verhuur die precies om middernacht stopt, staat niet op de dag erna.
+ */
+export function coveredDays(item: GridItem): string[] {
+  if (!isMultiDaySpan(item.minutes, item.endMinutes)) return [item.day];
+  const count = Math.ceil(item.endMinutes / (24 * 60));
+  return Array.from({ length: count }, (_, offset) => dayAfter(item.day, offset));
+}
+
+/**
+ * De verhuren per dag zoals een maandraster ze toont: een avond op de dag waarop
+ * ze begint, een verhuur over meerdere dagen op elke dag die ze raakt. Per dag
+ * gesorteerd op het uur waarop ze die dag begint.
+ */
+export function groupByDay<T extends GridItem>(items: readonly T[]): Map<string, DayEntry<T>[]> {
+  const map = new Map<string, DayEntry<T>[]>();
   for (const item of items) {
-    const bucket = map.get(item.day);
-    if (bucket) bucket.push(item);
-    else map.set(item.day, [item]);
+    const days = coveredDays(item);
+    days.forEach((day, index) => {
+      const part: DayPart =
+        days.length === 1 ? "whole" : index === 0 ? "first" : index === days.length - 1 ? "last" : "middle";
+      const bucket = map.get(day);
+      if (bucket) bucket.push({ item, part });
+      else map.set(day, [{ item, part }]);
+    });
   }
-  for (const bucket of map.values()) bucket.sort((a, b) => a.minutes - b.minutes);
+  const startOnDay = (entry: DayEntry<T>) =>
+    entry.part === "whole" || entry.part === "first" ? entry.item.minutes : 0;
+  for (const bucket of map.values()) bucket.sort((a, b) => startOnDay(a) - startOnDay(b));
   return map;
+}
+
+/** "20:00" uit minuten sinds middernacht; boven de 1440 telt het door op de klok. */
+export function clockLabel(minutes: number): string {
+  const onDay = ((minutes % 1440) + 1440) % 1440;
+  return `${String(Math.floor(onDay / 60)).padStart(2, "0")}:${String(onDay % 60).padStart(2, "0")}`;
+}
+
+/**
+ * Wat er op één dag van een verhuur in een blokje staat: "vanaf 09:00", "hele
+ * dag" of "tot 18:00". `null` voor een verhuur van één dag of één avond; die
+ * toont gewoon haar eigen uren.
+ */
+export function dayPartLabel(part: DayPart, item: GridItem, nl: boolean): string | null {
+  switch (part) {
+    case "whole":
+      return null;
+    case "first":
+      return `${nl ? "vanaf" : "from"} ${clockLabel(item.minutes)}`;
+    case "middle":
+      return nl ? "hele dag" : "all day";
+    case "last":
+      return `${nl ? "tot" : "until"} ${clockLabel(item.endMinutes)}`;
+  }
 }
 
 export type TimeGridSegment<T extends GridItem> = {
@@ -90,45 +154,57 @@ export type TimeGridSegment<T extends GridItem> = {
   minutes: number;
   endMinutes: number;
   isContinuation: boolean;
+  /**
+   * Wat het blokje als uur toont. Het ochtenddeel van een avond is `last` ("tot
+   * 02:00"), het avonddeel zelf `whole`, zodat het de volledige uren draagt.
+   */
+  part: DayPart;
   item: T;
 };
 
 /**
- * Splitst verhuren die na middernacht doorlopen op in twee blokken voor het
- * tijdrooster: avonddeel (start tot 24:00) en ochtenddeel (00:00 tot einde).
+ * Splitst verhuren op in één blok per dag voor het tijdrooster: een avond die
+ * na middernacht doorloopt in een avond- en een ochtenddeel, een verhuur over
+ * meerdere dagen in een eerste dag (vanaf het startuur), volle dagen ertussen en
+ * een laatste dag (tot het einduur).
  */
 export function buildRentalTimeSegments<T extends GridItem>(
   items: readonly T[],
 ): Map<string, TimeGridSegment<T>[]> {
+  const DAY = 24 * 60;
   const map = new Map<string, TimeGridSegment<T>[]>();
   for (const item of items) {
-    const day1End = Math.min(item.endMinutes, 24 * 60);
-    const seg1: TimeGridSegment<T> = {
-      key: `${item.id}-start`,
-      day: item.day,
-      minutes: item.minutes,
-      endMinutes: day1End,
-      isContinuation: false,
-      item,
-    };
-    const b1 = map.get(item.day);
-    if (b1) b1.push(seg1);
-    else map.set(item.day, [seg1]);
-
-    if (item.endMinutes > 24 * 60) {
-      const [y, m, d] = item.day.split("-").map(Number);
-      const nextDay = ymdKey(shiftYMD({ year: y!, month: m!, day: d! }, 1));
-      const seg2: TimeGridSegment<T> = {
-        key: `${item.id}-cont`,
-        day: nextDay,
-        minutes: 0,
-        endMinutes: Math.min(item.endMinutes - 24 * 60, 24 * 60),
-        isContinuation: true,
+    const multiDay = isMultiDaySpan(item.minutes, item.endMinutes);
+    const count = Math.max(1, Math.ceil(item.endMinutes / DAY));
+    for (let offset = 0; offset < count; offset++) {
+      const day = offset === 0 ? item.day : dayAfter(item.day, offset);
+      const last = offset === count - 1;
+      const part: DayPart = multiDay
+        ? offset === 0
+          ? "first"
+          : last
+            ? "last"
+            : "middle"
+        : offset === 0
+          ? "whole"
+          : "last";
+      const segment: TimeGridSegment<T> = {
+        key:
+          offset === 0
+            ? `${item.id}-start`
+            : offset === 1
+              ? `${item.id}-cont`
+              : `${item.id}-cont-${offset}`,
+        day,
+        minutes: offset === 0 ? item.minutes : 0,
+        endMinutes: Math.min(item.endMinutes - offset * DAY, DAY),
+        isContinuation: offset > 0,
+        part,
         item,
       };
-      const b2 = map.get(nextDay);
-      if (b2) b2.push(seg2);
-      else map.set(nextDay, [seg2]);
+      const bucket = map.get(day);
+      if (bucket) bucket.push(segment);
+      else map.set(day, [segment]);
     }
   }
   for (const bucket of map.values()) {

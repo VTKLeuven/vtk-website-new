@@ -7,7 +7,6 @@ import { prisma } from "@vtk/db";
 import { deleteObject, newStorageKey, putObject } from "@vtk/storage";
 import { requirePermission } from "@/lib/session";
 import { RateLimiter, clientKeyFromHeaders, toMessageText, toSingleLine } from "@/lib/contactForm";
-import { brusselsWallClockMinutes, shiftYMD } from "@/lib/brussels";
 import { logAudit } from "@/lib/audit";
 import { saveError, saveOk, type SaveState } from "@/lib/saveState";
 import {
@@ -25,9 +24,9 @@ import {
   isKeyState,
   isRentalStatus,
   isRenterType,
-  parseDateField,
   parseRentalRequest,
-  parseTimeField,
+  rentalStart,
+  rentalWindow,
   type CoreQuestionKey,
   type RentalStatus,
 } from "@/lib/theokotVerhuur";
@@ -47,6 +46,8 @@ import {
   logRentalMessage,
   lookupDecisionToken,
   notifyNewRental,
+  rentalWhen,
+  rentalWhenSentence,
   revokeDecisionTokens,
   sendRentalMail,
 } from "@/lib/theokotVerhuur-server";
@@ -99,27 +100,6 @@ function revalidateRentals() {
   revalidatePath("/[locale]/admin/theokot/verhuur", "layout");
 }
 
-/** Wandklok naar instant; `null` wanneer datum of uur niet kloppen. */
-function toInstant(date: string, time: string): Date | null {
-  const ymd = parseDateField(date);
-  const minutes = parseTimeField(time);
-  if (!ymd || minutes === null) return null;
-  return brusselsWallClockMinutes(ymd, minutes);
-}
-
-/**
- * Het einde van een verhuur. Een fuif die om 02:00 stopt, stopt de volgende
- * ochtend; ligt het einduur voor het startuur, dan telt het als de dag erna.
- */
-function endInstant(date: string, startTime: string, endTime: string): Date | null {
-  const ymd = parseDateField(date);
-  const startMinutes = parseTimeField(startTime);
-  const endMinutes = parseTimeField(endTime);
-  if (!ymd || startMinutes === null || endMinutes === null) return null;
-  const endYmd = endMinutes <= startMinutes ? shiftYMD(ymd, 1) : ymd;
-  return brusselsWallClockMinutes(endYmd, endMinutes);
-}
-
 // -----------------------------------------------------------------------------
 // Publiek: de zaal aanvragen
 // -----------------------------------------------------------------------------
@@ -148,9 +128,12 @@ export async function requestRentalAction(
   if (!config.formOpen) return saveError("CLOSED");
 
   const date = toSingleLine(formData.get("date"));
+  const endDate = toSingleLine(formData.get("endDate"));
   const startTime = toSingleLine(formData.get("startTime"));
   const endTime = toSingleLine(formData.get("endTime"));
-  const startsAt = date && startTime ? toInstant(date, startTime) : null;
+  // Enkel het begin, voor de wachttijd en "te ver vooruit"; het einde volgt na
+  // de controle, wanneer vaststaat of het één dag is of meerdere.
+  const startsAt = date && startTime ? rentalStart(date, startTime) : null;
 
   const extra: Record<string, unknown> = {};
   for (const question of questions.extra) {
@@ -164,6 +147,8 @@ export async function requestRentalAction(
       phone: formData.get("phone"),
       email: formData.get("email"),
       date,
+      multiDay: formData.get("multiDay"),
+      endDate,
       startTime,
       endTime,
       purpose: formData.get("purpose"),
@@ -192,8 +177,9 @@ export async function requestRentalAction(
   }
 
   const request = parsed.request;
-  const endsAt = endInstant(request.date, request.startTime, request.endTime);
-  if (!startsAt || !endsAt) return saveError("DATE_INVALID");
+  const period = rentalWindow(request);
+  if (!startsAt || !period) return saveError("DATE_INVALID");
+  const endsAt = period.endsAt;
 
   const key = clientKeyFromHeaders(await headers());
   if (!limiter.take(key)) return saveError("RATE_LIMITED");
@@ -327,14 +313,13 @@ type RentalRow = {
 };
 
 function mailVarsForRow(rental: RentalRow, signature: string, locale: "nl" | "en") {
-  const start = formatRentalMoment(rental.startsAt, locale);
-  const end = formatRentalMoment(rental.endsAt, locale);
+  const when = rentalWhen(rental.startsAt, rental.endsAt, locale);
   return rentalMailVars(
     {
       responsibleName: rental.responsibleName,
-      mailDate: start.date,
-      startTime: start.time,
-      endTime: end.time,
+      mailDate: when.date,
+      startTime: when.startTime,
+      endTime: when.endTime,
       purpose: rental.purpose,
       attendees: rental.attendees,
       depositChoice: rental.depositChoice,
@@ -388,13 +373,16 @@ export async function updateRentalAction(
   }
 
   // De uren zijn achteraf bij te stellen: een verhuur schuift op, en dan moet de
-  // kalender dat volgen zonder dat de aanvrager opnieuw moet indienen.
+  // kalender dat volgen zonder dat de aanvrager opnieuw moet indienen. Het
+  // beheer kent geen bovengrens op het aantal dagen; dat is een drempel voor het
+  // publieke formulier, niet voor Theokot zelf.
   const date = toSingleLine(formData.get("date"));
+  const endDate = toSingleLine(formData.get("endDate"));
   const startTime = toSingleLine(formData.get("startTime"));
   const endTime = toSingleLine(formData.get("endTime"));
-  const startsAt = toInstant(date, startTime);
-  const endsAt = endInstant(date, startTime, endTime);
-  if (!startsAt || !endsAt) return saveError("TIME_REQUIRED");
+  const period = rentalWindow({ date, startTime, endTime, endDate });
+  if (!period) return saveError(endDate && endDate < date ? "DATE_ORDER" : "TIME_REQUIRED");
+  const { startsAt, endsAt } = period;
 
   const internalNote = toMessageText(formData.get("internalNote"));
   const decisionNote = toMessageText(formData.get("decisionNote"));
@@ -583,9 +571,8 @@ export type RentalDecisionPreview =
         depositLabel: string;
         statusLabel: { nl: string; en: string };
         alreadyDecided: boolean;
-        startDate: string;
-        startTime: string;
-        endTime: string;
+        /** "vrijdag 3 oktober 2025 van 20:00 tot 02:00", of over dagen heen. */
+        when: string;
       };
       /**
        * Elk sjabloon, al ingevuld met de gegevens van deze aanvraag. Dat is
@@ -657,9 +644,6 @@ export async function loadRentalDecision(token: string): Promise<RentalDecisionP
     select: { responsibleName: true, startsAt: true, endsAt: true, status: true },
   });
 
-  const start = formatRentalMoment(rental.startsAt, locale);
-  const end = formatRentalMoment(rental.endsAt, locale);
-
   return {
     status: "ok",
     action: lookup.action,
@@ -676,9 +660,7 @@ export async function loadRentalDecision(token: string): Promise<RentalDecisionP
       depositLabel: DEPOSIT_CHOICE_META[rental.depositChoice][locale],
       statusLabel: RENTAL_STATUS_META[rental.status],
       alreadyDecided: rental.status !== "UNANSWERED",
-      startDate: start.date,
-      startTime: start.time,
-      endTime: end.time,
+      when: rentalWhenSentence(rental.startsAt, rental.endsAt, locale),
     },
     templates: rendered,
     defaultTemplateId: template?.id ?? rendered[0]?.id ?? null,

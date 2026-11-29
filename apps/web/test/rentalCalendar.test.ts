@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { buildRentalTimeSegments, monthCells } from "@/components/theokot/rentalGrid";
+import {
+  buildRentalTimeSegments,
+  coveredDays,
+  dayPartLabel,
+  groupByDay,
+  monthCells,
+} from "@/components/theokot/rentalGrid";
 import type { RentalView } from "@/app/[locale]/admin/theokot/verhuur/types";
 
 function mockRental(overrides: Partial<RentalView> = {}): RentalView {
@@ -8,7 +14,9 @@ function mockRental(overrides: Partial<RentalView> = {}): RentalView {
     day: "2026-10-07",
     minutes: 18 * 60,
     endMinutes: 26 * 60, // 02:00 next day
+    multiDay: false,
     dateInput: "2026-10-07",
+    endDateInput: "",
     startInput: "18:00",
     endInput: "02:00",
     dateLabel: "woensdag 7 oktober 2026",
@@ -141,6 +149,74 @@ describe("buildRentalTimeSegments", () => {
       endMinutes: 180,
       isContinuation: true,
     });
+  });
+});
+
+describe("een verhuur over meerdere dagen", () => {
+  // Cudi, 30 januari 09:00 tot 1 februari 18:00: drie kalenderdagen.
+  const cudi = mockRental({
+    id: "cudi",
+    day: "2027-01-30",
+    minutes: 9 * 60,
+    endMinutes: 2 * 24 * 60 + 18 * 60,
+    multiDay: true,
+  });
+
+  it("deelt het tijdrooster op in een eerste dag, volle dagen en een laatste dag", () => {
+    const segments = buildRentalTimeSegments([cudi]);
+    expect(segments.get("2027-01-30")![0]).toMatchObject({
+      key: "cudi-start",
+      minutes: 9 * 60,
+      endMinutes: 24 * 60,
+      part: "first",
+      isContinuation: false,
+    });
+    expect(segments.get("2027-01-31")![0]).toMatchObject({
+      key: "cudi-cont",
+      minutes: 0,
+      endMinutes: 24 * 60,
+      part: "middle",
+      isContinuation: true,
+    });
+    expect(segments.get("2027-02-01")![0]).toMatchObject({
+      key: "cudi-cont-2",
+      minutes: 0,
+      endMinutes: 18 * 60,
+      part: "last",
+    });
+    expect(segments.has("2027-02-02")).toBe(false);
+  });
+
+  it("staat in het maandraster op elke dag die ze raakt", () => {
+    const byDay = groupByDay([cudi]);
+    expect([...byDay.keys()]).toEqual(["2027-01-30", "2027-01-31", "2027-02-01"]);
+    expect(byDay.get("2027-01-30")![0]!.part).toBe("first");
+    expect(byDay.get("2027-01-31")![0]!.part).toBe("middle");
+    expect(byDay.get("2027-02-01")![0]!.part).toBe("last");
+  });
+
+  it("zet een avond na middernacht enkel op de dag waarop ze begint", () => {
+    // Zo stond het altijd: een fuif van zaterdag hoort bij zaterdag, ook al
+    // stopt ze zondag om 02:00. In het tijdrooster loopt ze wel door.
+    const evening = mockRental({ id: "fuif" });
+    expect([...groupByDay([evening]).keys()]).toEqual(["2026-10-07"]);
+    expect(groupByDay([evening]).get("2026-10-07")![0]!.part).toBe("whole");
+    expect(buildRentalTimeSegments([evening]).get("2026-10-08")![0]!.part).toBe("last");
+  });
+
+  it("zet een verhuur die om middernacht stopt niet op de dag erna", () => {
+    expect(coveredDays({ id: "x", day: "2027-01-30", minutes: 9 * 60, endMinutes: 2 * 24 * 60 })).toEqual([
+      "2027-01-30",
+      "2027-01-31",
+    ]);
+  });
+
+  it("toont per dag wat er van de verhuur op die dag valt", () => {
+    expect(dayPartLabel("first", cudi, true)).toBe("vanaf 09:00");
+    expect(dayPartLabel("middle", cudi, true)).toBe("hele dag");
+    expect(dayPartLabel("last", cudi, true)).toBe("tot 18:00");
+    expect(dayPartLabel("last", cudi, false)).toBe("until 18:00");
+    expect(dayPartLabel("whole", cudi, true)).toBeNull();
   });
 });
 

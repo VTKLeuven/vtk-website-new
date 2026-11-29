@@ -8,9 +8,11 @@ import {
   addDays,
   buildRentalTimeSegments,
   dayKey,
+  dayPartLabel,
   groupByDay,
   mondayOf,
   weekdayLabels,
+  type DayPart,
 } from "@/components/theokot/rentalGrid";
 import { layoutDayEvents } from "@/lib/calendarLayout";
 import type { RentalView } from "./types";
@@ -241,11 +243,12 @@ export function RentalCalendar({
               return (
                 <>
                   <div className="tv-month-chips">
-                    {rentalsOnDay.map((rental) => (
+                    {rentalsOnDay.map(({ item: rental, part }) => (
                       <Chip
                         key={rental.id}
                         nl={nl}
                         rental={rental}
+                        part={part}
                         selected={rental.id === selectedId}
                         onSelect={onSelect}
                       />
@@ -253,7 +256,7 @@ export function RentalCalendar({
                   </div>
                   {rentalsOnDay.length > 0 && (
                     <span className="tv-dots" aria-hidden="true">
-                      {rentalsOnDay.slice(0, 3).map((r) => {
+                      {rentalsOnDay.slice(0, 3).map(({ item: r }) => {
                         const meta = RENTAL_STATUS_META[r.status];
                         return (
                           <i
@@ -279,11 +282,12 @@ export function RentalCalendar({
                 </p>
               ) : (
                 <div className="tv-admin-day-chips">
-                  {(byDay.get(selectedDayKey) ?? []).map((rental) => (
+                  {(byDay.get(selectedDayKey) ?? []).map(({ item: rental, part }) => (
                     <Chip
                       key={rental.id}
                       nl={nl}
                       rental={rental}
+                      part={part}
                       selected={rental.id === selectedId}
                       onSelect={onSelect}
                     />
@@ -351,7 +355,7 @@ export function RentalCalendar({
                           rental={rental}
                           selected={rental.id === selectedId}
                           onSelect={onSelect}
-                          isContinuation={segment.isContinuation}
+                          part={segment.part}
                         />
                       </div>
                     );
@@ -366,24 +370,26 @@ export function RentalCalendar({
   );
 }
 
-/** Eén verhuur als klikbaar blokje. */
+/**
+ * Eén verhuur als klikbaar blokje. Op een dag van een verhuur over meerdere
+ * dagen, of op de ochtend na een avond, toont het enkel dat deel ("hele dag",
+ * "tot 02:00"); de volledige periode staat in de tooltip en het paneel.
+ */
 function Chip({
   nl,
   rental,
   selected,
   onSelect,
-  isContinuation,
+  part = "whole",
 }: {
   nl: boolean;
   rental: RentalView;
   selected: boolean;
   onSelect: (rental: RentalView) => void;
-  isContinuation?: boolean;
+  part?: DayPart;
 }) {
   const meta = RENTAL_STATUS_META[rental.status];
-  const timeText = isContinuation
-    ? `${nl ? "tot" : "until"} ${rental.endInput}`
-    : rental.timeLabel;
+  const timeText = dayPartLabel(part, rental, nl) ?? rental.timeLabel;
   return (
     <button
       type="button"

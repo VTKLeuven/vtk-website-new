@@ -105,9 +105,17 @@ export default async function TheokotVerhuurPage({ params }: { params: Params })
     month: "long",
   });
 
+  const shortDayFmt = new Intl.DateTimeFormat(nl ? "nl-BE" : "en-GB", {
+    timeZone: "Europe/Brussels",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+
   const busySlots = toPublicRentalSlots(busyRows, {
     time: (date) => timeFmt.format(date),
     day: (date) => dayFmt.format(date),
+    shortDay: (date) => shortDayFmt.format(date),
   });
 
   const contactEmail = rentalContactEmail(config);
@@ -173,6 +181,7 @@ export default async function TheokotVerhuurPage({ params }: { params: Params })
                   formIntro: t.formIntro,
                   sectionContact: t.sectionContact,
                   sectionWhen: t.sectionWhen,
+                  multipleDays: t.multipleDays,
                   sectionEvent: t.sectionEvent,
                   sectionExtra: t.sectionExtra,
                   honeypotLabel: t.honeypotLabel,

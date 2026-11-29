@@ -10,7 +10,14 @@
  * en gebruikt dezelfde vragenlijst en dezelfde limieten.
  */
 
-import { brusselsMinutesOfDay, brusselsYMD, ymdKey } from "@/lib/brussels";
+import {
+  brusselsMinutesOfDay,
+  brusselsWallClockMinutes,
+  brusselsYMD,
+  shiftYMD,
+  ymdKey,
+  type YMD,
+} from "@/lib/brussels";
 import { isValidEmail, toMessageText, toSingleLine } from "@/lib/contactForm";
 
 // -----------------------------------------------------------------------------
@@ -198,13 +205,34 @@ export type RentalGridSlot = {
   minutes: number;
   /**
    * Het einde in minuten sinds diezelfde middernacht. Een fuif die om 02:00 stopt
-   * levert hier dus een getal boven de 1440; het raster kapt zelf af op 24:00 en
-   * de tekst ernaast toont het echte uur.
+   * levert hier dus een getal boven de 1440, een verhuur van twee weken een getal
+   * boven de 20.000; het raster deelt dat zelf op per dag en de tekst ernaast
+   * toont het echte uur.
    */
   endMinutes: number;
   /** `endsAt` met een dag erbij wanneer het einduur voor het startuur valt. */
   effectiveEndsAt: Date;
 };
+
+/** Hoeveel kalenderdagen `to` na `from` valt (negatief wanneer ervoor). */
+export function daysBetween(from: YMD, to: YMD): number {
+  return Math.round(
+    (Date.UTC(to.year, to.month - 1, to.day) - Date.UTC(from.year, from.month - 1, from.day)) /
+      86_400_000,
+  );
+}
+
+/**
+ * Loopt deze verhuur over meer dan één etmaal?
+ *
+ * Een avond die na middernacht stopt, is dat niet: die hoort bij de dag waarop
+ * ze begint, en zo toont elke kalender ze ook. Pas wat langer dan 24 uur duurt
+ * (in wandklok, zodat een nacht met een uurwissel niet plots twee dagen telt),
+ * staat op elke dag die ze raakt.
+ */
+export function isMultiDaySpan(minutes: number, endMinutes: number): boolean {
+  return endMinutes - minutes > 24 * 60;
+}
 
 /**
  * Twee instants naar de plaats die ze in een kalenderraster innemen, in
@@ -216,22 +244,20 @@ export type RentalGridSlot = {
  * publiek op een andere dag dan in het beheer.
  */
 export function rentalGridSlot(startsAt: Date, endsAt: Date): RentalGridSlot {
-  const day = ymdKey(brusselsYMD(startsAt));
+  const startYmd = brusselsYMD(startsAt);
   const minutes = brusselsMinutesOfDay(startsAt);
   const rawEndMinutes = brusselsMinutesOfDay(endsAt);
-  const isNextDay =
-    ymdKey(brusselsYMD(endsAt)) !== day ||
-    rawEndMinutes <= minutes ||
-    endsAt.getTime() <= startsAt.getTime();
+  // Een einde op of voor het begin is een oude rij waarin het einduur de
+  // volgende ochtend bedoelde, zonder dat de datum mee opschoof.
+  const wrapped = endsAt.getTime() <= startsAt.getTime();
+  let dayOffset = daysBetween(startYmd, brusselsYMD(endsAt));
+  if (dayOffset < 1 && (wrapped || rawEndMinutes <= minutes)) dayOffset = 1;
 
   return {
-    day,
+    day: ymdKey(startYmd),
     minutes,
-    endMinutes: rawEndMinutes + (isNextDay ? 24 * 60 : 0),
-    effectiveEndsAt:
-      isNextDay && endsAt.getTime() <= startsAt.getTime()
-        ? new Date(endsAt.getTime() + 86_400_000)
-        : endsAt,
+    endMinutes: rawEndMinutes + Math.max(0, dayOffset) * 24 * 60,
+    effectiveEndsAt: wrapped ? new Date(endsAt.getTime() + 86_400_000) : endsAt,
   };
 }
 
@@ -254,6 +280,9 @@ export function guessRenterType(purpose: string): RenterType {
  * De vragen die het systeem zelf nodig heeft. Hun tekst is bewerkbaar, hun
  * bestaan niet: op `day`, `startTime` en `endTime` hangt de kalender, op `email`
  * hangt elke mail, en zonder `responsible` weet niemand wie er tekent.
+ * `endDay` staat pas in het formulier na het vinkje "meerdere dagen" en is dan
+ * altijd verplicht; zonder vinkje is het één dag of één avond, zoals voor die
+ * vraag bestond. Verplicht maken in de instellingen kan daarom niet.
  */
 export const CORE_QUESTIONS = [
   "language",
@@ -261,6 +290,7 @@ export const CORE_QUESTIONS = [
   "phone",
   "email",
   "day",
+  "endDay",
   "startTime",
   "endTime",
   "purpose",
@@ -359,6 +389,16 @@ export const DEFAULT_RENTAL_QUESTIONS: RentalQuestions = {
         "On which day would you like to use the room? If the room is already booked that day, your request will be denied. The only exception is a request from a post or work group of VTK.",
       required: true,
     },
+    endDay: {
+      key: "endDay",
+      labelNl: "Tot en met (dag)",
+      labelEn: "Until (day)",
+      helpNl:
+        "De laatste dag dat je de zaal nodig hebt. Het startuur geldt voor de eerste dag, het einduur voor de laatste.",
+      helpEn:
+        "The last day you need the room. The starting hour applies to the first day, the ending hour to the last.",
+      required: false,
+    },
     startTime: {
       key: "startTime",
       labelNl: "Startuur",
@@ -437,7 +477,9 @@ export function parseRentalQuestions(value: unknown): RentalQuestions {
       helpEn: typeof entry.helpEn === "string" ? entry.helpEn : fallback.helpEn,
       required: REQUIRED_CORE_QUESTIONS.includes(key)
         ? true
-        : typeof entry.required === "boolean"
+        : key === "endDay"
+          ? false
+          : typeof entry.required === "boolean"
           ? entry.required
           : fallback.required,
     };
@@ -527,6 +569,15 @@ export const RENTAL_RATE_LIMIT = { max: 4, windowMs: 15 * 60 * 1000 } as const;
  *  voor een academiejaar dat nog niet bestaat. */
 export const RENTAL_MAX_LEAD_DAYS = 400;
 
+/**
+ * Hoeveel kalenderdagen één aanvraag mag beslaan, de eerste en de laatste
+ * meegeteld. Cudi had de zaal twee weken nodig voor de boekenverkoop; een maand
+ * laat daar ruimte boven. Daarboven is het eerder een tikfout in het jaar dan een
+ * echte aanvraag, en zo'n aanvraag zou een hele maand van het beheer vullen.
+ * Theokot kan dit getal veranderen; zie `docs/design-decisions.md`.
+ */
+export const RENTAL_MAX_DAYS = 31;
+
 export type RentalErrorCode =
   | "NAME_REQUIRED"
   | "NAME_TOO_LONG"
@@ -539,6 +590,9 @@ export type RentalErrorCode =
   | "DATE_INVALID"
   | "TIME_REQUIRED"
   | "TIME_ORDER"
+  | "DATE_ORDER"
+  | "END_DATE_REQUIRED"
+  | "TOO_LONG"
   | "IN_PAST"
   | "TOO_SOON"
   | "TOO_FAR"
@@ -562,6 +616,11 @@ export type RentalRequest = {
   email: string;
   /** Wandklok, zoals `<input type="date">` en `type="time"` ze teruggeven. */
   date: string;
+  /**
+   * De laatste dag van een aanvraag over meerdere dagen, of `""` voor één dag
+   * of één avond (ook wanneer de aanvrager dezelfde dag nog eens invulde).
+   */
+  endDate: string;
   startTime: string;
   endTime: string;
   purpose: string;
@@ -577,6 +636,9 @@ export type RawRentalInput = {
   phone?: unknown;
   email?: unknown;
   date?: unknown;
+  /** Het vinkje "meerdere dagen"; zonder vinkje telt een laatste dag niet. */
+  multiDay?: unknown;
+  endDate?: unknown;
   startTime?: unknown;
   endTime?: unknown;
   purpose?: unknown;
@@ -663,10 +725,21 @@ export function parseRentalRequest(
   const startMinutes = parseTimeField(startTime);
   const endMinutes = parseTimeField(endTime);
   if (startMinutes === null || endMinutes === null) return { status: "error", code: "TIME_REQUIRED" };
+
+  // De laatste dag telt enkel met het vinkje erbij: een tabblad dat nog van voor
+  // deze vraag openstond, of een veld dat de browser liet staan, maakt van een
+  // avond geen twee weken. Dezelfde dag nog eens invullen is gewoon één dag.
+  const severalDays = toSingleLine(raw.multiDay) !== "";
+  const endDateRaw = severalDays ? toSingleLine(raw.endDate) : "";
+  if (severalDays && endDateRaw === "") return { status: "error", code: "END_DATE_REQUIRED" };
+  const span = endDateRaw === "" || endDateRaw === date ? null : rentalSpan(date, endDateRaw);
+  if (span && span.status === "error") return span;
+
   // Een verhuur die na middernacht eindigt is de regel en niet de uitzondering,
-  // dus een einduur kleiner dan het startuur betekent "de volgende ochtend".
-  // Enkel exact hetzelfde uur is onmogelijk.
-  if (startMinutes === endMinutes) return { status: "error", code: "TIME_ORDER" };
+  // dus op één dag betekent een einduur kleiner dan het startuur "de volgende
+  // ochtend". Enkel exact hetzelfde uur is onmogelijk. Over meerdere dagen
+  // telt die regel niet: daar ligt het einde op de laatste dag.
+  if (!span && startMinutes === endMinutes) return { status: "error", code: "TIME_ORDER" };
 
   if (!options.startsAt) return { status: "error", code: "DATE_INVALID" };
   const now = options.now ?? new Date();
@@ -729,6 +802,7 @@ export function parseRentalRequest(
       phone,
       email,
       date,
+      endDate: span ? endDateRaw : "",
       startTime,
       endTime,
       purpose,
@@ -742,6 +816,68 @@ export function parseRentalRequest(
 
 function questionLabelKey(question: ExtraQuestion): string {
   return question.labelNl;
+}
+
+/**
+ * Controleert de laatste dag van een aanvraag over meerdere dagen: ze bestaat,
+ * ligt niet voor de eerste en de aanvraag blijft binnen `RENTAL_MAX_DAYS`.
+ * Het formulier gebruikt dit; het beheer kent geen bovengrens en roept
+ * `rentalWindow` rechtstreeks aan.
+ */
+export function rentalSpan(
+  date: string,
+  endDate: string,
+): { status: "ok"; days: number } | { status: "error"; code: RentalErrorCode } {
+  const startYmd = parseDateField(date);
+  const endYmd = parseDateField(endDate);
+  if (!startYmd || !endYmd) return { status: "error", code: "DATE_INVALID" };
+  const between = daysBetween(startYmd, endYmd);
+  if (between < 0) return { status: "error", code: "DATE_ORDER" };
+  if (between + 1 > RENTAL_MAX_DAYS) return { status: "error", code: "TOO_LONG" };
+  return { status: "ok", days: between + 1 };
+}
+
+/** Het begin als instant, uit een dag en een uur in Brussel-wandklok; `null` wanneer ze niet kloppen. */
+export function rentalStart(date: string, time: string): Date | null {
+  const ymd = parseDateField(date);
+  const minutes = parseTimeField(time);
+  if (!ymd || minutes === null) return null;
+  return brusselsWallClockMinutes(ymd, minutes);
+}
+
+/**
+ * Van de velden van het formulier (of het beheer) naar het begin en het einde
+ * als instants. `null` wanneer een datum of uur niet klopt, of wanneer het
+ * einde niet na het begin valt.
+ *
+ * Zonder laatste dag, of met dezelfde dag, is het één dag: een einduur op of
+ * voor het startuur is dan de volgende ochtend. Met een latere laatste dag ligt
+ * het einde op die dag, op het einduur.
+ */
+export function rentalWindow(input: {
+  date: string;
+  startTime: string;
+  endTime: string;
+  endDate?: string;
+}): { startsAt: Date; endsAt: Date } | null {
+  const startYmd = parseDateField(input.date);
+  const startMinutes = parseTimeField(input.startTime);
+  const endMinutes = parseTimeField(input.endTime);
+  const startsAt = rentalStart(input.date, input.startTime);
+  if (!startYmd || startMinutes === null || endMinutes === null || !startsAt) return null;
+
+  const endDate = input.endDate?.trim() ?? "";
+  let endYmd: YMD;
+  if (endDate === "" || endDate === input.date.trim()) {
+    endYmd = endMinutes <= startMinutes ? shiftYMD(startYmd, 1) : startYmd;
+  } else {
+    const parsed = parseDateField(endDate);
+    if (!parsed) return null;
+    endYmd = parsed;
+  }
+  const endsAt = brusselsWallClockMinutes(endYmd, endMinutes);
+  if (endsAt.getTime() <= startsAt.getTime()) return null;
+  return { startsAt, endsAt };
 }
 
 // -----------------------------------------------------------------------------

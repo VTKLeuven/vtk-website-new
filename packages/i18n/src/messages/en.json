@@ -1421,6 +1421,7 @@
     "formIntro": "Everything with an asterisk is required. You get a confirmation by email straight away.",
     "sectionContact": "The person in charge",
     "sectionWhen": "When",
+    "multipleDays": "Several days in a row",
     "sectionEvent": "The event",
     "sectionExtra": "Anything else",
     "honeypotLabel": "Leave this field empty",

@@ -1,4 +1,4 @@
-import { rentalGridSlot } from "@/lib/theokotVerhuur";
+import { isMultiDaySpan, rentalGridSlot } from "@/lib/theokotVerhuur";
 
 /**
  * Van een verhuur in de database naar wat een bezoeker ervan te zien krijgt.
@@ -24,7 +24,11 @@ export type PublicRentalSlot = {
   day: string;
   minutes: number;
   endMinutes: number;
-  /** "20:00 – 02:00", op de server geformatteerd. */
+  /**
+   * "20:00 – 02:00", op de server geformatteerd. Over meerdere dagen met de dag
+   * erbij ("za 30 jan 09:00 – vr 12 feb 18:00"); het raster toont per dag zelf
+   * "vanaf", "hele dag" of "tot" uit `minutes` en `endMinutes`.
+   */
   timeLabel: string;
   /** "vrijdag 3 oktober", voor de lijst op een smal scherm. */
   dayLabel: string;
@@ -35,6 +39,8 @@ export type PublicRentalSlot = {
 export type SlotFormatters = {
   time: (date: Date) => string;
   day: (date: Date) => string;
+  /** "za 30 jan", voor een verhuur over meerdere dagen; anders valt `day` in. */
+  shortDay?: (date: Date) => string;
 };
 
 export function toPublicRentalSlots(
@@ -43,12 +49,16 @@ export function toPublicRentalSlots(
 ): PublicRentalSlot[] {
   return rows.map((row) => {
     const grid = rentalGridSlot(row.startsAt, row.endsAt);
+    const shortDay = fmt.shortDay ?? fmt.day;
+    const timeLabel = isMultiDaySpan(grid.minutes, grid.endMinutes)
+      ? `${shortDay(row.startsAt)} ${fmt.time(row.startsAt)} – ${shortDay(grid.effectiveEndsAt)} ${fmt.time(grid.effectiveEndsAt)}`
+      : `${fmt.time(row.startsAt)} – ${fmt.time(row.endsAt)}`;
     return {
       id: row.id,
       day: grid.day,
       minutes: grid.minutes,
       endMinutes: grid.endMinutes,
-      timeLabel: `${fmt.time(row.startsAt)} – ${fmt.time(row.endsAt)}`,
+      timeLabel,
       dayLabel: fmt.day(row.startsAt),
       // Het vinkje staat per aanvraag in het beheer: een post geeft haar
       // activiteit vrij, een verjaardag blijft "bezet".

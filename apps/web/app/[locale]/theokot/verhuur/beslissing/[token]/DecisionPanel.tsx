@@ -160,7 +160,7 @@ export function DecisionPanel({
         </dd>
         <dt>{nl ? "Wanneer" : "When"}</dt>
         <dd>
-          {preview.rental.startDate}, {preview.rental.startTime}–{preview.rental.endTime}
+          {preview.rental.when}
         </dd>
         <dt>{nl ? "Activiteit" : "Activity"}</dt>
         <dd>{preview.rental.purpose}</dd>

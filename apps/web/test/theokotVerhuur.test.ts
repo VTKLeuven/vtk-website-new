@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_RENTAL_QUESTIONS,
   RENTAL_LIMITS,
+  RENTAL_MAX_DAYS,
   RENTAL_MAX_LEAD_DAYS,
   RENTAL_STATUS_META,
   blocksRoom,
@@ -12,6 +13,8 @@ import {
   parseRentalQuestions,
   parseRentalRequest,
   parseTimeField,
+  rentalSpan,
+  rentalWindow,
   questionHelp,
   questionLabel,
   type RawRentalInput,
@@ -103,6 +106,57 @@ describe("een aanvraag controleren", () => {
     expect(same).toEqual({ status: "error", code: "TIME_ORDER" });
   });
 
+  it("aanvaardt een aanvraag over meerdere dagen", () => {
+    // Cudi: de zaal van zaterdag 30 januari tot en met vrijdag 12 februari.
+    const result = parse(
+      { date: "2027-01-30", multiDay: "on", endDate: "2027-02-12", startTime: "09:00", endTime: "18:00" },
+      new Date("2027-01-30T08:00:00Z"),
+    );
+    expect(result.status).toBe("ok");
+    if (result.status !== "ok") return;
+    expect(result.request.endDate).toBe("2027-02-12");
+  });
+
+  it("leest dezelfde dag als laatste dag als één dag, met de regel voor na middernacht", () => {
+    const result = parse({ multiDay: "on", endDate: "2026-10-03" });
+    expect(result.status).toBe("ok");
+    if (result.status !== "ok") return;
+    expect(result.request.endDate).toBe("");
+    // Op één dag blijft hetzelfde uur onmogelijk; over twee dagen is het precies 24 uur.
+    expect(parse({ multiDay: "on", endDate: "2026-10-03", endTime: "20:00" })).toEqual({
+      status: "error",
+      code: "TIME_ORDER",
+    });
+    expect(parse({ multiDay: "on", endDate: "2026-10-04", endTime: "20:00" }).status).toBe("ok");
+  });
+
+  it("weigert een laatste dag voor de eerste en een aanvraag van meer dan een maand", () => {
+    const several = (endDate: string) => parse({ multiDay: "on", endDate });
+    expect(several("2026-10-01")).toEqual({ status: "error", code: "DATE_ORDER" });
+    // 3 oktober tot en met 2 november is 31 dagen, tot en met 3 november 32.
+    expect(several("2026-11-02").status).toBe("ok");
+    expect(several("2026-11-03")).toEqual({ status: "error", code: "TOO_LONG" });
+    expect(several("2026-10-33")).toEqual({ status: "error", code: "DATE_INVALID" });
+  });
+
+  it("vraagt een laatste dag zodra het vinkje aan staat", () => {
+    expect(parse({ multiDay: "on" })).toEqual({ status: "error", code: "END_DATE_REQUIRED" });
+  });
+
+  it("negeert een laatste dag zonder vinkje", () => {
+    // Een tabblad van voor deze vraag, of een veld dat de browser liet staan,
+    // maakt van een avond geen maand.
+    const result = parse({ endDate: "2026-10-20" });
+    expect(result.status).toBe("ok");
+    if (result.status !== "ok") return;
+    expect(result.request.endDate).toBe("");
+  });
+
+  it("laat de laatste dag niet verplicht zetten in de instellingen", () => {
+    const questions = parseRentalQuestions({ core: { endDay: { required: true } } });
+    expect(questions.core.endDay.required).toBe(false);
+  });
+
   it("meldt een honeypot als succes zonder iets terug te geven", () => {
     expect(parse({ honeypot: "http://spam" })).toEqual({ status: "honeypot" });
   });
@@ -169,6 +223,37 @@ describe("een aanvraag controleren", () => {
     expect(filled.status).toBe("ok");
     if (filled.status !== "ok") return;
     expect(filled.request.extraAnswers).toEqual({ geluid: "Ja, een kleine boxset" });
+  });
+});
+
+describe("begin en einde van een verhuur", () => {
+  it("telt dagen met de eerste en de laatste erbij", () => {
+    expect(rentalSpan("2027-01-30", "2027-02-12")).toEqual({ status: "ok", days: 14 });
+    expect(rentalSpan("2026-10-01", "2026-10-31")).toEqual({ status: "ok", days: RENTAL_MAX_DAYS });
+    expect(rentalSpan("2026-10-01", "2026-11-01")).toEqual({ status: "error", code: "TOO_LONG" });
+  });
+
+  it("legt een einduur voor het startuur op één dag op de volgende ochtend", () => {
+    expect(rentalWindow({ date: "2026-10-03", startTime: "20:00", endTime: "02:00" })).toEqual({
+      startsAt: new Date("2026-10-03T18:00:00Z"),
+      endsAt: new Date("2026-10-04T00:00:00Z"),
+    });
+  });
+
+  it("legt het einde over meerdere dagen op de laatste dag", () => {
+    expect(
+      rentalWindow({ date: "2027-01-30", startTime: "09:00", endTime: "18:00", endDate: "2027-02-12" }),
+    ).toEqual({
+      startsAt: new Date("2027-01-30T08:00:00Z"),
+      endsAt: new Date("2027-02-12T17:00:00Z"),
+    });
+  });
+
+  it("geeft niets terug wanneer het einde niet na het begin valt", () => {
+    expect(
+      rentalWindow({ date: "2027-01-30", startTime: "09:00", endTime: "18:00", endDate: "2027-01-29" }),
+    ).toBeNull();
+    expect(rentalWindow({ date: "2027-01-30", startTime: "9 uur", endTime: "18:00" })).toBeNull();
   });
 });
 

@@ -1,4 +1,9 @@
-import { RENTAL_LIMITS, RENTAL_MAX_LEAD_DAYS, type RentalErrorCode } from "@/lib/theokotVerhuur";
+import {
+  RENTAL_LIMITS,
+  RENTAL_MAX_DAYS,
+  RENTAL_MAX_LEAD_DAYS,
+  type RentalErrorCode,
+} from "@/lib/theokotVerhuur";
 
 /**
  * Foutcodes van de verhuuracties naar meldingen die zeggen wát er misging.
@@ -20,6 +25,10 @@ export function rentalRequestErrors(nl: boolean): Record<RentalErrorCode, string
         DATE_INVALID: "Niet verstuurd: die datum bestaat niet.",
         TIME_REQUIRED: "Niet verstuurd: vul een start- en een einduur in, in de vorm 20:00.",
         TIME_ORDER: "Niet verstuurd: het einduur mag niet gelijk zijn aan het startuur.",
+        DATE_ORDER: "Niet verstuurd: de laatste dag ligt voor de eerste.",
+        END_DATE_REQUIRED:
+          "Niet verstuurd: kies de laatste dag, of zet het vinkje \"meerdere dagen\" uit voor één dag.",
+        TOO_LONG: `Niet verstuurd: één aanvraag beslaat hoogstens ${RENTAL_MAX_DAYS} dagen. Mail ons voor een langere periode.`,
         IN_PAST: "Niet verstuurd: die datum is al voorbij.",
         TOO_SOON:
           "Niet verstuurd: deze aanvraag komt te laat. Kijk bij de richtlijnen hoeveel dagen op voorhand we ze nodig hebben.",
@@ -52,6 +61,10 @@ export function rentalRequestErrors(nl: boolean): Record<RentalErrorCode, string
         DATE_INVALID: "Not sent: that date does not exist.",
         TIME_REQUIRED: "Not sent: fill in a starting and an ending hour, like 20:00.",
         TIME_ORDER: "Not sent: the ending hour cannot be the same as the starting hour.",
+        DATE_ORDER: "Not sent: the last day comes before the first.",
+        END_DATE_REQUIRED:
+          "Not sent: pick the last day, or untick \"several days\" for a single day.",
+        TOO_LONG: `Not sent: one request covers at most ${RENTAL_MAX_DAYS} days. Email us for a longer period.`,
         IN_PAST: "Not sent: that date has already passed.",
         TOO_SOON:
           "Not sent: this request comes too late. The guidelines say how many days ahead we need it.",

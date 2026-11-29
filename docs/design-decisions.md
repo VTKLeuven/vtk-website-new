@@ -9963,6 +9963,61 @@ exact hetzelfde uur wordt geweigerd. De kalender rekent in minuten sinds
 middernacht van de startdag en kapt het blokje op 24:00 af, zodat het raster niet
 verschuift; het echte einduur staat in de tekst ernaast.
 
+Die regel geldt enkel voor een aanvraag van één dag. Met een laatste dag erbij
+(hieronder) ligt het einde op die laatste dag, op het einduur.
+
+### Een aanvraag over meerdere dagen, geen blokkering ernaast (november 2026)
+
+Cudi had het Theokot twee weken nodig, van 30 januari tot 12 februari 2027, en
+vroeg om "de verhuuragenda te blokkeren". Een aanvraag kon toen maar één dag of
+één avond beslaan, dus dat waren veertien aanvragen geweest.
+
+Een aparte knop "Blokkeren" in het beheer lag voor de hand en is bewust niet
+gebouwd. Hij zou terugdraaien wat hieronder bij "Wat er níét in zit" staat: alles
+komt via het formulier binnen, ook wanneer Theokot de zaal zelf blokkeert, zodat
+de gegevens op één plaats compleet zijn. En een post die de zaal twee weken nodig
+heeft, is gewoon een interne huurder: intern contract, geen waarborg,
+goedgekeurd door Theokot, met dezelfde mails. Een blokkering had een tweede soort
+item met eigen regels voor botsingen, een eigen blokje in beide kalenders en een
+eigen manier van verwijderen gevraagd, naast verhuren die dat al doen.
+
+Daarom heeft het formulier onder "Dag" een vinkje "Meerdere dagen na elkaar",
+dat de kernvraag "Tot en met (dag)" (`endDay`) tevoorschijn haalt:
+
+- **Zonder vinkje is het één dag of één avond**, precies zoals het formulier
+  altijd werkte, met de regel voor een einduur na middernacht. Een laatste dag
+  zonder vinkje (uit een oud tabblad, of een veld dat de browser liet staan)
+  telt niet.
+- **Een vinkje en geen veld dat altijd openstaat**: bijna elke aanvraag is één
+  avond, en een leeg optioneel veld ernaast laat mensen twijfelen of ze het
+  moeten invullen. Met het vinkje is de laatste dag verplicht; in de
+  instellingen is die vraag daarom niet verplicht of optioneel te zetten.
+- **Met een latere dag** geldt het startuur op de eerste dag en het einduur op
+  de laatste. Dezelfde dag nog eens invullen is gewoon één dag. Het beheer heeft
+  geen vinkje: daar staat "Tot en met (dag)" gewoon naast "Dag", en leeg is één
+  dag.
+- **Hoogstens 31 kalenderdagen** (`RENTAL_MAX_DAYS`), de eerste en de laatste
+  meegeteld. Elke aanvraag wordt toch met de hand goedgekeurd, dus de grens is er
+  niet tegen misbruik maar tegen een tikfout in het jaar, die anders een maand
+  van het beheer vult. Het beheer zelf kent die grens niet. Theokot mag dit getal
+  veranderen.
+- **Open voor iedereen**, niet enkel voor posten. Het formulier kan een post
+  enkel raden uit de vierkante haakjes vooraan de activiteit, dus een grens op
+  "enkel posten" zou op een gok rusten; een externe huurder die twee weken vraagt,
+  weigert Theokot met één klik.
+
+In de kalenders staat een verhuur van **meer dan 24 uur** (in wandklok) op elke
+dag die ze raakt, als "vanaf 09:00", "hele dag" en "tot 18:00"
+(`groupByDay` en `buildRentalTimeSegments` in `components/theokot/rentalGrid.ts`).
+Een avond die na middernacht stopt, blijft enkel op haar eerste dag staan in het
+maandraster, zoals voorheen.
+
+In de mails draagt `{einduur}` over meerdere dagen zijn eigen datum ("vrijdag 12
+februari 2027 om 18:00"), zodat "op {datum} van {startuur} tot {einduur}" in
+elk sjabloon juist leest, ook in een sjabloon dat Theokot zelf schreef. Er kwam
+geen nieuwe plaatshouder bij: een sjabloon dat die niet gebruikt, zou over twee
+weken stil een verkeerde zin sturen.
+
 ### De kalender toont wat de zaal bezet houdt
 
 Een goedgekeurde verhuur staat er vol op, een aanvraag die nog wacht dof met een
@@ -10123,7 +10178,8 @@ echte mail.
   weigeren blijft een klik.
 - **Geen aanvraag aanmaken in het beheer.** Alles komt via het formulier binnen;
   wil Theokot de zaal zelf blokkeren, dan dient ze een aanvraag in en keurt ze
-  die goed. Eén weg naar binnen betekent één plaats waar de gegevens compleet zijn.
+  die goed, ook voor meerdere dagen na elkaar (zie hierboven). Eén weg naar
+  binnen betekent één plaats waar de gegevens compleet zijn.
 
 ---
 

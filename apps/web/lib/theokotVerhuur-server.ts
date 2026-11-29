@@ -12,6 +12,8 @@ import {
   DEPOSIT_CHOICE_META,
   DEPOSIT_STATE_META,
   RENTAL_STATUS_META,
+  isMultiDaySpan,
+  rentalGridSlot,
   type DepositChoice,
   type RenterType,
 } from "@/lib/theokotVerhuur";
@@ -132,6 +134,44 @@ export function formatRentalMoment(
     minute: "2-digit",
   }).format(instant);
   return { date, time };
+}
+
+/**
+ * Wanneer een verhuur doorgaat, opgesplitst zoals de mailsjablonen het vragen:
+ * `{datum}`, `{startuur}` en `{einduur}`, in zinnen als "op {datum} van
+ * {startuur} tot {einduur}".
+ *
+ * Over meerdere dagen draagt het einduur zijn eigen datum ("vrijdag 12 februari
+ * 2027 om 18:00"). Zo leest dezelfde zin in een sjabloon dat Theokot ooit zelf
+ * schreef ook voor twee weken juist, zonder dat er een sjabloon bij moet. Een
+ * avond die na middernacht stopt, krijgt die datum niet: "van 20:00 tot 02:00"
+ * leest al als de nacht erna.
+ */
+export function rentalWhen(
+  startsAt: Date,
+  endsAt: Date,
+  locale: "nl" | "en",
+): { date: string; startTime: string; endTime: string; endDate: string; multiDay: boolean } {
+  const slot = rentalGridSlot(startsAt, endsAt);
+  const start = formatRentalMoment(startsAt, locale);
+  const end = formatRentalMoment(slot.effectiveEndsAt, locale);
+  const multiDay = isMultiDaySpan(slot.minutes, slot.endMinutes);
+  return {
+    date: start.date,
+    startTime: start.time,
+    endTime: multiDay ? `${end.date} ${locale === "nl" ? "om" : "at"} ${end.time}` : end.time,
+    endDate: end.date,
+    multiDay,
+  };
+}
+
+/** "vrijdag 3 oktober 2025 van 20:00 tot 02:00", of over dagen heen met beide datums. */
+export function rentalWhenSentence(startsAt: Date, endsAt: Date, locale: "nl" | "en"): string {
+  const when = rentalWhen(startsAt, endsAt, locale);
+  const [from, to] = locale === "nl" ? ["van", "tot"] : ["from", "to"];
+  if (when.multiDay) return `${when.date} ${from} ${when.startTime} ${to} ${when.endTime}`;
+  const nextMorning = when.endDate !== when.date ? ` (${when.endDate})` : "";
+  return `${when.date} ${from} ${when.startTime} ${to} ${when.endTime}${nextMorning}`;
 }
 
 export function depositChoiceLabel(choice: DepositChoice, locale: "nl" | "en"): string {
@@ -372,7 +412,7 @@ export function newRentalNotificationMail(input: {
 }): { subject: string; text: string; html: string } {
   const { rental } = input;
   const start = formatRentalMoment(rental.startsAt, "nl");
-  const end = formatRentalMoment(rental.endsAt, "nl");
+  const when = rentalWhenSentence(rental.startsAt, rental.endsAt, "nl");
 
   const lines = [
     `Verantwoordelijke: ${rental.responsibleName}`,
@@ -380,9 +420,7 @@ export function newRentalNotificationMail(input: {
     `Telefoon: ${rental.phone || "—"}`,
     `Taal: ${rental.locale === "nl" ? "Nederlands" : "Engels"}`,
     "",
-    `Wanneer: ${start.date} van ${start.time} tot ${end.time}${
-      start.date === end.date ? "" : ` (${end.date})`
-    }`,
+    `Wanneer: ${when}`,
     `Aard van de activiteit: ${rental.purpose}`,
     `Aantal aanwezigen: ${rental.attendees ?? "—"}`,
     `Waarborg: ${depositChoiceLabel(rental.depositChoice, "nl")}`,
@@ -425,7 +463,7 @@ export function newRentalNotificationMail(input: {
     { label: "Verantwoordelijke", value: rental.responsibleName },
     { label: "E-mail", value: rental.email },
     { label: "Telefoon", value: rental.phone || "—" },
-    { label: "Wanneer", value: `${start.date} van ${start.time} tot ${end.time}${start.date === end.date ? "" : ` (${end.date})`}` },
+    { label: "Wanneer", value: when },
     { label: "Activiteit", value: rental.purpose },
     { label: "Aanwezigen", value: rental.attendees ? String(rental.attendees) : "—" },
     { label: "Waarborg", value: depositChoiceLabel(rental.depositChoice, "nl") },
@@ -549,10 +587,8 @@ export function describeRentalWindow(
   rental: { responsibleName: string; startsAt: Date; endsAt: Date; status: keyof typeof RENTAL_STATUS_META },
   locale: "nl" | "en",
 ): string {
-  const start = formatRentalMoment(rental.startsAt, locale);
-  const end = formatRentalMoment(rental.endsAt, locale);
   const status = RENTAL_STATUS_META[rental.status][locale];
-  return `${rental.responsibleName} — ${start.date} ${start.time}-${end.time} (${status})`;
+  return `${rental.responsibleName} — ${rentalWhenSentence(rental.startsAt, rental.endsAt, locale)} (${status})`;
 }
 
 /** Het label van een waarborgtoestand, voor de plekken die enkel de server heeft. */

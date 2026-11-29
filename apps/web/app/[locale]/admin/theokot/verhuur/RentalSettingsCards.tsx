@@ -170,6 +170,7 @@ const CORE_TITLES: Record<CoreQuestionKey, { nl: string; en: string }> = {
   phone: { nl: "Telefoonnummer", en: "Phone number" },
   email: { nl: "E-mailadres", en: "Email address" },
   day: { nl: "Dag", en: "Day" },
+  endDay: { nl: "Tot en met (meerdere dagen)", en: "Until (several days)" },
   startTime: { nl: "Startuur", en: "Starting hour" },
   endTime: { nl: "Einduur", en: "Ending hour" },
   purpose: { nl: "Aard van de activiteit", en: "Type of activity" },
@@ -273,7 +274,9 @@ export function RentalQuestionsCard({
                     gridClassName="grid gap-3 sm:grid-cols-2"
                   />
                 </BilingualGroup>
-                {!locked && (
+                {/* De laatste dag is verplicht zodra het vinkje "meerdere dagen"
+                    aan staat en ontbreekt anders; een eigen keuze is er niet. */}
+                {!locked && key !== "endDay" && (
                   <label className="tv-check">
                     <input
                       type="checkbox"

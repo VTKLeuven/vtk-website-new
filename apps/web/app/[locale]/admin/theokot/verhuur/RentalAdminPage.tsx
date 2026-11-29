@@ -3,22 +3,24 @@ import { prisma } from "@vtk/db";
 import { Card } from "@vtk/ui";
 import type { Locale } from "@vtk/i18n";
 import { requireAnyPermission } from "@/lib/session";
-import { brusselsMinutesOfDay, brusselsYMD, ymdKey } from "@/lib/brussels";
+import { brusselsYMD, ymdKey } from "@/lib/brussels";
 import { Markdown } from "@/components/ui/Markdown";
 import {
   blocksRoom,
+  isMultiDaySpan,
   isOpenRental,
+  rentalGridSlot,
   RENTAL_STATUS_META,
 } from "@/lib/theokotVerhuur";
 import {
   depositChoiceLabel,
-  formatRentalMoment,
   getRentalConfig,
   getRentalFeedToken,
   getRentalGuide,
   getRentalQuestions,
   getRentalTemplates,
   rentalSenderLabel,
+  rentalWhen,
 } from "@/lib/theokotVerhuur-server";
 import { signatureForUser } from "@/lib/mailSignature-server";
 import { rentalMailVars, rentalReplyTo } from "@/lib/theokotVerhuurMail";
@@ -154,22 +156,21 @@ export async function RentalAdminPage({
 
   const extraById = new Map(questions.extra.map((question) => [question.id, question]));
 
-  const rentals: RentalView[] = rows.map((row) => {
-    const startYmd = brusselsYMD(row.startsAt);
-    const endYmd = brusselsYMD(row.endsAt);
-    const startDay = ymdKey(startYmd);
-    const minutes = brusselsMinutesOfDay(row.startsAt);
-    const rawEndMinutes = brusselsMinutesOfDay(row.endsAt);
-    const isNextDay =
-      ymdKey(endYmd) !== startDay ||
-      rawEndMinutes <= minutes ||
-      row.endsAt.getTime() <= row.startsAt.getTime();
-    const endMinutes = rawEndMinutes + (isNextDay ? 24 * 60 : 0);
+  /** "20:00–02:00", of met de dagen erbij wanneer een verhuur langer dan een etmaal loopt. */
+  const spanText = (startsAt: Date, endsAt: Date, separator: string) => {
+    const slot = rentalGridSlot(startsAt, endsAt);
+    return isMultiDaySpan(slot.minutes, slot.endMinutes)
+      ? `${shortFmt.format(startsAt)} ${timeFmt.format(startsAt)}${separator}${shortFmt.format(slot.effectiveEndsAt)} ${timeFmt.format(slot.effectiveEndsAt)}`
+      : `${timeFmt.format(startsAt)}${separator}${timeFmt.format(endsAt)}`;
+  };
 
-    const effectiveEndsAt =
-      isNextDay && row.endsAt.getTime() <= row.startsAt.getTime()
-        ? new Date(row.endsAt.getTime() + 86_400_000)
-        : row.endsAt;
+  const rentals: RentalView[] = rows.map((row) => {
+    // Dezelfde rekensom als de publieke kalender, zodat een verhuur in het
+    // beheer op dezelfde dagen staat als publiek.
+    const slot = rentalGridSlot(row.startsAt, row.endsAt);
+    const startDay = slot.day;
+    const { minutes, endMinutes, effectiveEndsAt } = slot;
+    const multiDay = isMultiDaySpan(minutes, endMinutes);
 
     const mailLocale = row.locale === "en" ? "en" : "nl";
     const answers = (row.extraAnswers ?? {}) as Record<string, string>;
@@ -185,23 +186,28 @@ export async function RentalAdminPage({
       })
       .map((other) => ({
         id: other.id,
-        label: `${other.responsibleName} (${RENTAL_STATUS_META[other.status][nl ? "nl" : "en"]}, ${timeFmt.format(other.startsAt)}–${timeFmt.format(other.endsAt)})`,
+        label: `${other.responsibleName} (${RENTAL_STATUS_META[other.status][nl ? "nl" : "en"]}, ${spanText(other.startsAt, other.endsAt, "–")})`,
       }));
 
-    const mailStart = formatRentalMoment(row.startsAt, mailLocale);
-    const mailEnd = formatRentalMoment(effectiveEndsAt, mailLocale);
+    const mailWhen = rentalWhen(row.startsAt, row.endsAt, mailLocale);
 
     return {
       id: row.id,
       day: startDay,
       minutes,
       endMinutes,
+      multiDay,
       dateInput: startDay,
+      endDateInput: multiDay ? ymdKey(brusselsYMD(effectiveEndsAt)) : "",
       startInput: timeFmt.format(row.startsAt),
       endInput: timeFmt.format(row.endsAt),
-      dateLabel: dateFmt.format(row.startsAt),
-      dayLabel: shortFmt.format(row.startsAt),
-      timeLabel: `${timeFmt.format(row.startsAt)} – ${timeFmt.format(row.endsAt)}`,
+      dateLabel: multiDay
+        ? `${dateFmt.format(row.startsAt)}, ${timeFmt.format(row.startsAt)} ${nl ? "tot" : "to"} ${dateFmt.format(effectiveEndsAt)}, ${timeFmt.format(effectiveEndsAt)}`
+        : dateFmt.format(row.startsAt),
+      dayLabel: multiDay
+        ? `${shortFmt.format(row.startsAt)} – ${shortFmt.format(effectiveEndsAt)}`
+        : shortFmt.format(row.startsAt),
+      timeLabel: spanText(row.startsAt, row.endsAt, " – "),
       status: row.status,
       deposit: row.deposit,
       contract: row.contract,
@@ -251,9 +257,9 @@ export async function RentalAdminPage({
       mailVars: rentalMailVars(
         {
           responsibleName: row.responsibleName,
-          mailDate: mailStart.date,
-          startTime: mailStart.time,
-          endTime: mailEnd.time,
+          mailDate: mailWhen.date,
+          startTime: mailWhen.startTime,
+          endTime: mailWhen.endTime,
           purpose: row.purpose,
           attendees: row.attendees,
           depositChoice: row.depositChoice,

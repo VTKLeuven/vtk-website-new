@@ -29,15 +29,27 @@ export type RentalView = {
    */
   endMinutes: number;
 
+  /**
+   * Loopt de verhuur over meer dan een etmaal? Een avond die na middernacht
+   * stopt niet; zie `isMultiDaySpan` in `lib/theokotVerhuur.ts`.
+   */
+  multiDay: boolean;
+
   /** Waarden voor de datum- en uurvelden in het beheer. */
   dateInput: string;
+  /** De laatste dag bij een verhuur over meerdere dagen, anders `""`. */
+  endDateInput: string;
   startInput: string;
   endInput: string;
 
-  /** "vrijdag 3 oktober 2025" en "20:00 – 02:00", al geformatteerd. */
+  /**
+   * "vrijdag 3 oktober 2025" en "20:00 – 02:00", al geformatteerd. Over
+   * meerdere dagen draagt `dateLabel` de hele periode met de uren, en
+   * `timeLabel` de korte vorm "za 30 jan 09:00 – vr 12 feb 18:00".
+   */
   dateLabel: string;
   timeLabel: string;
-  /** Korte vorm voor de lijst: "vr 3 okt". */
+  /** Korte vorm voor de lijst: "vr 3 okt", of "za 30 jan – vr 12 feb". */
   dayLabel: string;
 
   status: RentalStatus;

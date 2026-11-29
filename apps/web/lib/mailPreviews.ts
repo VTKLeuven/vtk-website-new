@@ -1023,6 +1023,30 @@ function theokotPreviews(): MailPreview[] {
     rejectUrl: "https://vtk.be/theokot/verhuur/beslissing/voorbeeld-nee",
     adminUrl: "https://vtk.be/admin/theokot/verhuur",
   });
+  // Dezelfde melding voor een aanvraag over twee weken: daar draagt "Wanneer"
+  // beide datums, en dat zie je anders pas wanneer een post de zaal zo vraagt.
+  const multiDayStart = new Date("2027-01-30T08:00:00.000Z");
+  const multiDayRental = newRentalNotificationMail({
+    rental: {
+      id: "voorbeeld-meerdaags",
+      responsibleName: "Wannes Voorbeeld",
+      email: "wannes@voorbeeld.test",
+      phone: "0470 00 00 00",
+      startsAt: multiDayStart,
+      endsAt: new Date("2027-02-12T17:00:00.000Z"),
+      purpose: "[Cudi] Boekenverkoop tweede semester",
+      attendees: 20,
+      depositChoice: "NVT",
+      remarks: null,
+      renterType: "INTERNAL",
+      locale: "nl",
+      extraAnswers: [],
+      clashes: [],
+    },
+    approveUrl: "https://vtk.be/theokot/verhuur/beslissing/voorbeeld-ja",
+    rejectUrl: "https://vtk.be/theokot/verhuur/beslissing/voorbeeld-nee",
+    adminUrl: "https://vtk.be/admin/theokot/verhuur",
+  });
   return [
     {
       id: "theokot-invalidated",
@@ -1093,6 +1117,18 @@ function theokotPreviews(): MailPreview[] {
       ...rental,
       notes: [
         "De twee links openen een bevestigingsscherm en versturen zelf niets: een mailclient die links vooruitlaadt zou anders een aanvraag kunnen goedkeuren.",
+      ],
+    },
+    {
+      id: "theokot-rental-multiday",
+      title: "Nieuwe verhuuraanvraag over meerdere dagen",
+      when: "Zodra iemand de zaal via het verhuurformulier voor meerdere dagen na elkaar aanvraagt (het veld \"Tot en met\").",
+      to: "De adressen uit de verhuur-instellingen",
+      source: "theokotRental",
+      file: "lib/theokotVerhuur-server.ts",
+      ...multiDayRental,
+      notes: [
+        "Over meerdere dagen staan beide datums bij \"Wanneer\". In de mails naar de aanvrager draagt {einduur} dan zijn eigen datum (\"vrijdag 12 februari 2027 om 18:00\"), zodat \"van {startuur} tot {einduur}\" in elk sjabloon juist blijft lezen.",
       ],
     },
   ];

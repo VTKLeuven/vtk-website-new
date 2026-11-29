@@ -31,6 +31,8 @@ export type RentalCopy = {
   formIntro?: string;
   sectionContact: string;
   sectionWhen: string;
+  /** Het vinkje dat de laatste dag tevoorschijn haalt. */
+  multipleDays: string;
   sectionEvent: string;
   sectionExtra: string;
   honeypotLabel: string;
@@ -66,6 +68,13 @@ export function RentalRequestForm({
   copy: RentalCopy;
 }) {
   const [sent, setSent] = useState(false);
+  // De laatste dag staat er pas na het vinkje: bijna elke aanvraag is één avond,
+  // en een leeg optioneel veld ernaast liet mensen twijfelen of ze het moesten
+  // invullen. Zonder vinkje stuurt het formulier geen laatste dag mee.
+  const [severalDays, setSeveralDays] = useState(false);
+  // Enkel om de laatste dag niet voor de eerste te laten kiezen; de server
+  // controleert het hoe dan ook.
+  const [firstDay, setFirstDay] = useState("");
   const sentPanelRef = useRef<HTMLDivElement>(null);
   const focusNameOnReturnRef = useRef(false);
   const core = questions.core;
@@ -79,7 +88,10 @@ export function RentalRequestForm({
     }
   }, [sent]);
 
-  const onSuccess = useCallback(() => setSent(true), []);
+  const onSuccess = useCallback(() => {
+    setSent(true);
+    setSeveralDays(false);
+  }, []);
 
   const label = (key: keyof typeof core) => questionLabel(core[key], nl);
   const help = (key: keyof typeof core) => questionHelp(core[key], nl);
@@ -229,6 +241,7 @@ export function RentalRequestForm({
               name="date"
               type="date"
               min={earliestDate(minLeadDays)}
+              onChange={(event) => setFirstDay(event.currentTarget.value)}
               aria-describedby={help("day") ? "tv-date-help" : undefined}
               required
             />
@@ -237,7 +250,37 @@ export function RentalRequestForm({
                 {help("day")}
               </p>
             )}
+            <label className="tv-check mt-2">
+              <input
+                type="checkbox"
+                name="multiDay"
+                checked={severalDays}
+                onChange={(event) => setSeveralDays(event.currentTarget.checked)}
+              />
+              <span>{copy.multipleDays}</span>
+            </label>
           </div>
+
+          {/* Over meerdere dagen geldt het startuur op de eerste dag en het
+              einduur op de laatste. Zie `rentalWindow` in lib/theokotVerhuur.ts. */}
+          {severalDays && (
+            <div className="tv-field">
+              <Label htmlFor="tv-end-date">{label("endDay")} *</Label>
+              <Input
+                id="tv-end-date"
+                name="endDate"
+                type="date"
+                min={firstDay || earliestDate(minLeadDays)}
+                aria-describedby={help("endDay") ? "tv-end-date-help" : undefined}
+                required
+              />
+              {help("endDay") && (
+                <p id="tv-end-date-help" className="tv-help">
+                  {help("endDay")}
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="tv-row">
             <div className="tv-field">

@@ -147,7 +147,7 @@ function RentalFacts({ nl, rental }: { nl: boolean; rental: RentalView }) {
       <dl className="tv-def">
         <dt>{nl ? "Wanneer" : "When"}</dt>
         <dd>
-          {rental.dateLabel}, {rental.timeLabel}
+          {rental.multiDay ? rental.dateLabel : `${rental.dateLabel}, ${rental.timeLabel}`}
         </dd>
         <dt>{nl ? "Contact" : "Contact"}</dt>
         <dd>
@@ -317,10 +317,20 @@ function StatusForm({
           </p>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <Label htmlFor={`date-${rental.id}`}>{nl ? "Dag" : "Day"}</Label>
             <Input id={`date-${rental.id}`} name="date" type="date" defaultValue={rental.dateInput} />
+          </div>
+          <div>
+            <Label htmlFor={`end-date-${rental.id}`}>{nl ? "Tot en met (dag)" : "Until (day)"}</Label>
+            <Input
+              id={`end-date-${rental.id}`}
+              name="endDate"
+              type="date"
+              defaultValue={rental.endDateInput}
+              aria-describedby={`end-date-help-${rental.id}`}
+            />
           </div>
           <div>
             <Label htmlFor={`start-${rental.id}`}>{nl ? "Van" : "From"}</Label>
@@ -335,6 +345,11 @@ function StatusForm({
             <Label htmlFor={`end-${rental.id}`}>{nl ? "Tot" : "Until"}</Label>
             <Input id={`end-${rental.id}`} name="endTime" type="time" defaultValue={rental.endInput} />
           </div>
+          <p id={`end-date-help-${rental.id}`} className="text-xs text-[#5c667f] sm:col-span-2">
+            {nl
+              ? "Leeg voor één dag of avond; een einduur voor het startuur valt dan de volgende ochtend. Met een laatste dag geldt het startuur op de eerste dag en het einduur op de laatste."
+              : "Empty for a single day or evening; an ending hour before the starting hour then falls the next morning. With a last day, the starting hour applies to the first day and the ending hour to the last."}
+          </p>
         </div>
 
         <div>

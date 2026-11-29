@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { RentalMonthGrid, type MonthGridCell } from "./RentalMonthGrid";
-import { groupByDay } from "./rentalGrid";
+import { coveredDays, dayPartLabel, groupByDay } from "./rentalGrid";
 import type { PublicRentalSlot } from "./publicRentalSlots";
 
 export type { PublicRentalSlot };
@@ -163,7 +163,9 @@ export function PublicRentalCalendar({
     const state = stateOf(cell);
     const stateLabel = state && state in STATE_WORD ? STATE_WORD[state](copy) : "";
     const slotsOnDay = byDay.get(cell.key) ?? [];
-    const slotTexts = slotsOnDay.map((s) => `${s.timeLabel}: ${s.title ?? copy.busy}`).join(", ");
+    const slotTexts = slotsOnDay
+      .map(({ item: s, part }) => `${dayPartLabel(part, s, nl) ?? s.timeLabel}: ${s.title ?? copy.busy}`)
+      .join(", ");
     return [dayLabel, stateLabel, slotTexts].filter(Boolean).join(", ");
   };
 
@@ -179,7 +181,7 @@ export function PublicRentalCalendar({
   };
 
   const selectedState = selectedKey ? stateOfKey(selectedKey) : null;
-  const selectedSlots = selectedKey ? byDay.get(selectedKey) ?? [] : [];
+  const selectedSlots = (selectedKey ? byDay.get(selectedKey) ?? [] : []).map((entry) => entry.item);
 
   const detailTone = (
     state: "past" | "busy" | "soon" | "free" | "closed",
@@ -234,8 +236,10 @@ export function PublicRentalCalendar({
   // De lijst onder het raster is wat een bezoeker in lijstweergave
   // krijgt: alle bezette avonden in de actieve maand.
   const monthPrefix = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, "0")}`;
-  const listSlots = slots.filter(
-    (slot) => slot.day.startsWith(monthPrefix) && slot.day >= todayKey,
+  // Een verhuur over meerdere dagen hoort in de lijst van elke maand die ze
+  // raakt, zolang ze niet voorbij is; niet enkel in die van haar eerste dag.
+  const listSlots = slots.filter((slot) =>
+    coveredDays(slot).some((day) => day.startsWith(monthPrefix) && day >= todayKey),
   );
 
   return (
@@ -318,9 +322,9 @@ export function PublicRentalCalendar({
             const cellSlots = byDay.get(cell.key) ?? [];
             return (
               <>
-                {cellSlots.map((slot) => (
+                {cellSlots.map(({ item: slot, part }) => (
                   <span key={slot.id} className="tv-slot" aria-hidden="true">
-                    <strong>{slot.timeLabel}</strong>
+                    <strong>{dayPartLabel(part, slot, nl) ?? slot.timeLabel}</strong>
                     <span>{slot.title ?? copy.busy}</span>
                   </span>
                 ))}

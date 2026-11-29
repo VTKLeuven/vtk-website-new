@@ -95,6 +95,28 @@ describe("rentalGridSlot", () => {
     expect(slot.minutes).toBe(20 * 60);
     expect(slot.endMinutes).toBe(24 * 60);
   });
+
+  it("telt over meerdere dagen elke dag mee", () => {
+    // 30 januari 09:00 tot 12 februari 18:00 (winteruur, UTC+1).
+    const slot = rentalGridSlot(
+      new Date("2027-01-30T08:00:00.000Z"),
+      new Date("2027-02-12T17:00:00.000Z"),
+    );
+    expect(slot.day).toBe("2027-01-30");
+    expect(slot.minutes).toBe(9 * 60);
+    expect(slot.endMinutes).toBe(13 * 24 * 60 + 18 * 60);
+  });
+
+  it("rekent over meerdere dagen in wandklok, ook over de uurwissel heen", () => {
+    // Zaterdag 24 oktober 10:00 (zomeruur) tot maandag 26 oktober 18:00
+    // (winteruur): in instants 57 uur, op de klok twee dagen en acht uur.
+    const slot = rentalGridSlot(
+      new Date("2026-10-24T08:00:00.000Z"),
+      new Date("2026-10-26T17:00:00.000Z"),
+    );
+    expect(slot.minutes).toBe(10 * 60);
+    expect(slot.endMinutes).toBe(2 * 24 * 60 + 18 * 60);
+  });
 });
 
 describe("toPublicRentalSlots", () => {
@@ -103,6 +125,29 @@ describe("toPublicRentalSlots", () => {
     expect(slot!.title).toBeNull();
     expect(slot!.timeLabel).toBe("20:00 – 02:00");
     expect(slot!.dayLabel).toBe("zaterdag 3 oktober");
+  });
+
+  it("zet de dagen bij de uren van een verhuur over meerdere dagen", () => {
+    const shortDay = (date: Date) =>
+      new Intl.DateTimeFormat("nl-BE", {
+        timeZone: "Europe/Brussels",
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+      }).format(date);
+    const [slot] = toPublicRentalSlots(
+      [
+        row({
+          startsAt: new Date("2027-01-30T08:00:00.000Z"),
+          endsAt: new Date("2027-02-12T17:00:00.000Z"),
+        }),
+      ],
+      { ...fmt, shortDay },
+    );
+    expect(slot!.timeLabel).toBe(
+      `${shortDay(new Date("2027-01-30T08:00:00.000Z"))} 09:00 – ${shortDay(new Date("2027-02-12T17:00:00.000Z"))} 18:00`,
+    );
+    expect(slot!.dayLabel).toBe("zaterdag 30 januari");
   });
 
   it("toont ze wel wanneer het vinkje in het beheer aan staat", () => {
