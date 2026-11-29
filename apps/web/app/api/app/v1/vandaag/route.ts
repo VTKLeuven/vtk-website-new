@@ -363,17 +363,41 @@ async function tasksFor(
     month: "long",
   });
 
+  // De dag in Brussel als sleutel, om "vandaag" en "morgen" te herkennen.
+  const dayKey = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Brussels",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  const weekdayFormat = new Intl.DateTimeFormat("nl-BE", { timeZone: "Europe/Brussels", weekday: "long" });
+  const todayKey = dayKey.format(now);
+  const tomorrowKey = dayKey.format(new Date(now.getTime() + 24 * 60 * 60 * 1000));
+
   for (const order of theokotOrders) {
-    const ready = order.session.pickupStart <= now;
+    const { pickupStart, pickupEnd } = order.session;
+    const ready = pickupStart <= now;
     const what = order.lines
       .map((line) => (line.quantity > 1 ? `${line.quantity}x ${line.sessionItem.nameNl}` : line.sessionItem.nameNl))
       .join(", ");
+    // "Af te halen tot 16:00" klopt enkel als het afhalen al bezig is. Een broodje
+    // voor morgen zegt wanneer, anders lijkt het alsof je vandaag te laat bent.
+    const pickupKey = dayKey.format(pickupStart);
+    const slot = `${timeFormat.format(pickupStart)} tot ${timeFormat.format(pickupEnd)}`;
+    const when = ready
+      ? `af te halen tot ${timeFormat.format(pickupEnd)}`
+      : pickupKey === todayKey
+        ? `af te halen vandaag van ${slot}`
+        : pickupKey === tomorrowKey
+          ? `af te halen morgen van ${slot}`
+          : `af te halen ${weekdayFormat.format(pickupStart)} van ${slot}`;
     tasks.push({
       kind: "theokot-pickup",
       title: ready ? "Je broodje ligt klaar" : "Je broodje is besteld",
-      detail: `${what}, af te halen tot ${timeFormat.format(order.session.pickupEnd)}`,
+      detail: `${what}, ${when}`,
       path: "/broodjes",
-      actionLabel: "Toon code",
+      // Geen knop: er is geen code. Aan de balie scant men je studentenkaart.
+      actionLabel: null,
       highlight: ready,
       at: order.session.pickupStart.toISOString(),
     });
