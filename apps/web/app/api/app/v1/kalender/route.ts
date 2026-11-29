@@ -10,7 +10,12 @@ import { corsPreflight } from "@/lib/cors";
 import { getCurrentSession } from "@/lib/session";
 import { appLocaleFrom, type AppCalendar } from "@/lib/app-api/contract";
 import { followedCategorySlugs, interestedEventIds } from "@/lib/app-api/interest";
-import { absoluteMediaUrl } from "@/lib/app-api/media";
+import {
+  defaultEventImageFor,
+  eventCategorySlugs,
+  getDefaultEventImages,
+} from "@/lib/defaultEventImage";
+import { absoluteMediaUrl, absoluteUrl } from "@/lib/app-api/media";
 import { appImageCrop } from "@/lib/app-api/imageCrop";
 import { appErrorResponse, appJson } from "@/lib/app-api/respond";
 import { organiserName } from "@/lib/calendar/organiser";
@@ -121,11 +126,14 @@ export async function GET(request: Request) {
       followedCategorySlugs(session?.user.id ?? null),
     ]);
 
-    const [interested, publicCounts] = await Promise.all([
+    const [interested, publicCounts, defaultImages] = await Promise.all([
       interestedEventIds(session?.user.id ?? null, events.map((event) => event.id)),
       // Enkel de tellers die de drempel halen; zelfde regel als op de site, zodat
       // de app en de website hetzelfde getal tonen.
       publicInterestCounts(events.map((event) => event.id)),
+      // Zonder eigen affiche de standaardfoto van het thema, zoals op de site en
+      // in /vandaag; zie lib/defaultEventImage.ts.
+      getDefaultEventImages(),
     ]);
 
     const now = new Date();
@@ -149,7 +157,9 @@ export async function GET(request: Request) {
         end: event.end.toISOString(),
         allDay: event.allDay,
         location: event.location,
-        imageUrl: absoluteMediaUrl(request, event.imageKey),
+        imageUrl:
+          absoluteMediaUrl(request, event.imageKey) ??
+          absoluteUrl(request, defaultEventImageFor(defaultImages, eventCategorySlugs(event.categories))),
         imageCrop: appImageCrop(row, event),
         groupName: organiserName(event.organiserName, event.group, locale),
         groupSlug: event.group.slug,
