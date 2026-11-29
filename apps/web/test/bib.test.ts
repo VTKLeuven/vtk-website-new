@@ -60,11 +60,12 @@ describe("parseWeek", () => {
 
 describe("toLibrary", () => {
   it("geeft de bezetting, het aantal zitjes en de link naar KURT", () => {
-    const library = toLibrary(CBA, cbaRaw, undefined, brussels("2026-11-23T14:00:00"), "nl");
+    const library = toLibrary(CBA, cbaRaw, [], brussels("2026-11-23T14:00:00"), "nl");
     expect(library).toMatchObject({
       id: "cba",
       shortName: "CBA",
       kurtUrl: "https://kurt3.ghum.kuleuven.be/locations/1",
+      imageUrl: "https://bib.kuleuven.be/2bergen/cba/home/resolveuid/2a62acebfbf84b0aa1c6eeb499eaa84f/@@images/image/large",
       occupancy: 312,
       capacity: 700,
       openNow: true,
@@ -74,7 +75,7 @@ describe("toLibrary", () => {
   });
 
   it("leest zitjes ook als tekst en zet de link op https", () => {
-    const library = toLibrary(AGORA, agoraRaw, undefined, brussels("2026-11-29T12:00:00"), "en");
+    const library = toLibrary(AGORA, agoraRaw, [], brussels("2026-11-29T12:00:00"), "en");
     expect(library.capacity).toBe(500);
     expect(library.url).toBe("https://bib.kuleuven.be/english/agora/index");
     expect(library.name).toBe("AGORA Learning Centre");
@@ -84,15 +85,30 @@ describe("toLibrary", () => {
 
   it("kijkt op zondag naar de uren van volgende week", () => {
     const nextWeek = { "1": { date: "20261130", begin: "8.30", einde: "22.00" } };
-    const library = toLibrary(CBA, cbaRaw, nextWeek, brussels("2026-11-29T12:00:00"), "nl");
+    const library = toLibrary(CBA, cbaRaw, [nextWeek], brussels("2026-11-29T12:00:00"), "nl");
     expect(library.openNow).toBe(false);
     expect(library.detail).toBe("morgen 08:30");
   });
 
+  it("geeft de uren vanaf vandaag tot twee weken ver, in volgorde", () => {
+    const nextWeek = {
+      "1": { date: "20261130", begin: "8.30", einde: "22.00" },
+      "7": { date: "20261206", begin: "", einde: "" },
+    };
+    const weekAfter = { "7": { date: "20261213", begin: "10.00", einde: "18.00" } };
+    const library = toLibrary(CBA, cbaRaw, [nextWeek, weekAfter], brussels("2026-11-29T12:00:00"), "nl");
+    expect(library.days).toEqual([
+      { date: "2026-11-29", windows: [] },
+      { date: "2026-11-30", windows: [{ start: 510, end: 1320 }] },
+      { date: "2026-12-06", windows: [] },
+      // 13 december is de veertiende dag na vandaag en valt erbuiten.
+    ]);
+  });
+
   it("zegt niet 'gesloten' wanneer de uren ontbreken of de bron plat ligt", () => {
-    const noHours = toLibrary(CBA, { ...cbaRaw, hours: [] }, undefined, brussels("2026-11-23T14:00:00"), "nl");
+    const noHours = toLibrary(CBA, { ...cbaRaw, hours: [] }, [], brussels("2026-11-23T14:00:00"), "nl");
     expect(noHours.detail).toBe("Uren niet bekend");
-    const down = toLibrary(CBA, undefined, undefined, brussels("2026-11-23T14:00:00"), "nl");
+    const down = toLibrary(CBA, undefined, [], brussels("2026-11-23T14:00:00"), "nl");
     expect(down).toMatchObject({ unavailable: true, occupancy: null, capacity: null });
   });
 });

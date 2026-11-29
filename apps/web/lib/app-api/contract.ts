@@ -2393,6 +2393,8 @@ export type AppLibrary = {
   kurtUrl: string;
   /** De pagina op bib.kuleuven.be. */
   url: string;
+  /** Een foto van de bib, van bib.kuleuven.be; `null` als er geen is. Optioneel voor een oudere server. */
+  imageUrl?: string | null;
   /** Hoeveel mensen er nu binnen zijn; `null` wanneer dat niet bekend is. */
   occupancy: number | null;
   /** Het aantal zitplaatsen; `null` wanneer dat niet bekend is. */
@@ -2402,6 +2404,12 @@ export type AppLibrary = {
   detail: string;
   /** De vensters van vandaag, in minuten sinds middernacht. */
   today: AppHoursWindow[];
+  /**
+   * De uren van vandaag en de dagen erna, tot twee weken ver, in minuten sinds
+   * middernacht. Een dag zonder vensters is gesloten; een dag waarvan de bib de
+   * uren nog niet kent, ontbreekt. Optioneel voor een oudere server.
+   */
+  days?: { date: string; windows: AppHoursWindow[] }[];
   /** De bron kon niet gelezen worden; toon dan geen "gesloten" en geen 0. */
   unavailable: boolean;
 };
