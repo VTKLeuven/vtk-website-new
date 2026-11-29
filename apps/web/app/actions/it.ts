@@ -297,6 +297,7 @@ const vaultSchema = z.object({
   clientId: z.string().trim().min(1),
   clientSecret: z.string().trim().optional(),
   orgKey: z.string().trim().optional(),
+  adminToken: z.string().trim().optional(),
 });
 
 /**
@@ -320,9 +321,11 @@ export async function saveVaultConfigAction(
     clientId: ((formData.get("clientId") as string) ?? "").trim(),
     clientSecret: ((formData.get("clientSecret") as string) ?? "").trim() || undefined,
     orgKey: ((formData.get("orgKey") as string) ?? "").trim() || undefined,
+    adminToken: ((formData.get("adminToken") as string) ?? "").trim() || undefined,
   });
   if (!parsed.success) return saveError("INVALID_INPUT");
   const p = parsed.data;
+  const clearAdminToken = formData.get("clearAdminToken") === "on";
 
   if (!p.clientId.startsWith("user.")) return saveError("VAULT_CLIENT_ID");
 
@@ -345,12 +348,21 @@ export async function saveVaultConfigAction(
     return saveError("VAULT_ORG_KEY_REQUIRED");
   }
 
+  // Optioneel, en net als de andere geheimen blijft het staan bij een leeg veld.
+  // Het vinkje is de enige manier om het weg te halen.
+  const adminTokenEnc = clearAdminToken
+    ? undefined
+    : p.adminToken
+      ? encryptSecret(p.adminToken)
+      : existing?.adminTokenEnc;
+
   const value: StoredVault = {
     url: p.url.replace(/\/+$/, ""),
     orgId: p.orgId,
     clientId: p.clientId,
     clientSecretEnc,
     orgKeyEnc,
+    ...(adminTokenEnc ? { adminTokenEnc } : {}),
   };
 
   await prisma.setting.upsert({

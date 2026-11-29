@@ -4,8 +4,10 @@ import { currentWorkingYear } from "@vtk/auth";
 import type { Locale } from "@vtk/i18n";
 import { hasLocale } from "@/lib/locale";
 import { requirePermission } from "@/lib/session";
-import { getVaultStatus, vaultPublicUrl } from "@/lib/vault/config";
+import { getVaultAdminConfig, getVaultConfig, getVaultStatus, vaultPublicUrl } from "@/lib/vault/config";
+import { listAccounts } from "@/lib/vault/admin";
 import { VaultAdmin, type PostRow } from "./VaultAdmin";
+import { VaultAccounts, type AccountRow } from "./VaultAccounts";
 
 /**
  * Kluisbeheer voor IT: welke posten gekoppeld zijn, waar de synchronisatie staat
@@ -45,6 +47,8 @@ export default async function AdminVaultBeheer({
     getVaultStatus(),
     vaultPublicUrl(),
   ]);
+
+  const { accounts, error: accountsError } = await loadAccounts(year, nl);
 
   const dateFmt = new Intl.DateTimeFormat(nl ? "nl-BE" : "en-GB", {
     day: "2-digit",
@@ -107,6 +111,62 @@ export default async function AdminVaultBeheer({
       )}
 
       <VaultAdmin nl={nl} posts={rows} />
+
+      <VaultAccounts nl={nl} accounts={accounts} error={accountsError} />
     </div>
   );
+}
+
+/**
+ * De accounts in de kluis, naast wat de site over die adressen weet. `null`
+ * zonder admin-token: dan kan de site ze niet lezen en zegt het scherm waarom.
+ */
+async function loadAccounts(
+  year: number,
+  nl: boolean,
+): Promise<{ accounts: AccountRow[] | null; error: string | null }> {
+  const admin = await getVaultAdminConfig();
+  if (!admin) return { accounts: null, error: null };
+
+  let remote: Awaited<ReturnType<typeof listAccounts>>;
+  try {
+    remote = await listAccounts(admin);
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    return {
+      accounts: null,
+      error: nl
+        ? `De accounts konden niet gelezen worden: ${reason}`
+        : `Could not read the accounts: ${reason}`,
+    };
+  }
+
+  const [cfg, users, linkedMembers] = await Promise.all([
+    getVaultConfig(),
+    prisma.user.findMany({
+      where: { email: { in: remote.map((a) => a.email), mode: "insensitive" } },
+      select: { email: true, name: true },
+    }),
+    prisma.groupMembership.findMany({
+      where: { year, group: { vaultPost: { enabled: true } }, user: { active: true } },
+      select: { user: { select: { email: true } } },
+    }),
+  ]);
+  const nameByEmail = new Map(users.map((u) => [u.email.toLowerCase(), u.name]));
+  const linked = new Set(linkedMembers.map((m) => m.user.email.toLowerCase()));
+  const botId = cfg?.clientId.replace(/^user\./, "") ?? null;
+
+  const accounts = remote
+    .map((a) => ({
+      id: a.id,
+      email: a.email,
+      name: a.name,
+      memberName: nameByEmail.get(a.email) ?? null,
+      inLinkedPost: linked.has(a.email),
+      invitedOnly: a.invitedOnly,
+      lastActive: a.lastActive,
+      isBot: a.id === botId,
+    }))
+    .sort((x, y) => x.email.localeCompare(y.email));
+  return { accounts, error: null };
 }

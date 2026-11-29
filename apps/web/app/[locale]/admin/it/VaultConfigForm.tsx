@@ -81,6 +81,28 @@ export function VaultConfigForm({ status }: { status: VaultStatus }) {
               placeholder={status.hasOrgKey ? "Stored; leave empty to keep" : "Required"}
             />
           </div>
+          <div className="sm:col-span-2">
+            <Label htmlFor="vault-admin-token">Admin token (optional)</Label>
+            <Input
+              id="vault-admin-token"
+              name="adminToken"
+              type="password"
+              autoComplete="new-password"
+              aria-describedby="vault-admin-token-hint"
+              placeholder={status.hasAdminToken ? "Stored; leave empty to keep" : "Not set"}
+            />
+            <p id="vault-admin-token-hint" className="mt-1 text-xs text-zinc-500">
+              The plain token behind <code>VAULT_ADMIN_TOKEN</code> on the server. Only needed to
+              delete an account from Password vault › Management, for someone who forgot their
+              master password.
+            </p>
+            {status.hasAdminToken && (
+              <label className="mt-2 flex items-center gap-2 text-sm text-zinc-600">
+                <input type="checkbox" name="clearAdminToken" />
+                Remove the stored admin token
+              </label>
+            )}
+          </div>
         </div>
       </SaveForm>
     </div>

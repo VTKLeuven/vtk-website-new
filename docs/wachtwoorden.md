@@ -32,6 +32,7 @@ backup meegaan.
 | --------------------------------------------- | ---------------------------------------------------------------------------------- |
 | `apps/web/lib/vault/crypto.ts`                | Het Bitwarden-formaat in `node:crypto`: EncString, item-sleutels, RSA-wrap, de KDF |
 | `apps/web/lib/vault/client.ts`                | De API: token, collections, groepen, leden, ciphers                                |
+| `apps/web/lib/vault/admin.ts`                 | De admin-API (`/admin`): accounts lezen en verwijderen                             |
 | `apps/web/lib/vault/items.ts`                 | De grens tussen klare tekst en EncStrings                                          |
 | `apps/web/lib/vault/sync.ts`                  | `reconcileVault()` en `pushVaultMembership()`                                      |
 | `apps/web/lib/vault/config.ts`                | `Setting`-sleutel `vault.config`, geheimen versleuteld                             |
@@ -41,8 +42,8 @@ backup meegaan.
 | Route                        | Wat                                                         |
 | ---------------------------- | ----------------------------------------------------------- |
 | `/admin/wachtwoorden`        | De wachtwoorden van je eigen post(en)                       |
-| `/admin/wachtwoorden/beheer` | IT: posten koppelen, sync-status per post en per lid        |
-| `/admin/it`                  | Superadmin: URL, organisatie, API-key en organisatiesleutel |
+| `/admin/wachtwoorden/beheer` | IT: posten koppelen, sync-status, accounts verwijderen      |
+| `/admin/it`                  | Superadmin: URL, organisatie, API-key, organisatiesleutel en admin-token |
 
 Permissies, en let op dat het er **twee soorten** zijn:
 
@@ -134,6 +135,31 @@ dezelfde fout maken):
 
 5. **Posten koppelen** in `/admin/wachtwoorden/beheer`.
 
+6. **Admin-token (optioneel).** Nodig om in `/admin/wachtwoorden/beheer` een
+   account te verwijderen. Kies een lang willekeurig token, maak er een hash van
+   met `docker compose exec vaultwarden /vaultwarden hash`, zet die hash in de
+   `.env` van de server als `VAULT_ADMIN_TOKEN='$argon2id$...'` (enkele
+   aanhalingstekens) en herstart de container. Het gewone token vul je in bij
+   `/admin/it`. Lokaal staat het al aan: `dev-admin-token`.
+
+---
+
+## Iemand is zijn master password vergeten
+
+Dat wachtwoord kan niemand resetten: de persoonlijke kluis is ermee
+versleuteld, en Vaultwarden kent het niet. De weg die Bitwarden zelf aanbiedt
+("account verwijderen" vanaf het aanmeldscherm) stuurt een mail, en onze
+Vaultwarden heeft geen SMTP, dus die zegt enkel "contact the administrator".
+
+Verwijder het account in `/admin/wachtwoorden/beheer`, onder Accounts. De site
+draait meteen een sync; zit de persoon nog in een gekoppelde post, dan krijgt
+die een nieuwe uitnodiging, meldt zich aan met VTK en kiest een nieuw master
+password. De wachtwoorden van de post komen terug (die hangen aan de
+organisatiesleutel), die van de persoonlijke kluis niet.
+
+Het botaccount staat in die lijst zonder verwijderknop, en de action weigert
+het ook: zonder dat account kan de site niets meer rechtzetten.
+
 ---
 
 ## Vallen waar we in gelopen zijn
@@ -186,6 +212,19 @@ dezelfde fout maken):
   beheerders blijven met rust, want daar zit het botaccount tussen: een sync die
   zichzelf uit de organisatie gooit, kan nadien niets meer rechtzetten.
 
+- **De admin-API kent geen bearer-token.** Je stuurt het token als formulier
+  naar `POST /admin` en krijgt een cookie `VW_ADMIN` terug (20 minuten geldig);
+  `lib/vault/admin.ts` bewaart die per proces. Aanmelden heeft een rate limit
+  van drie keer per vijf minuten per IP, en de site komt altijd van hetzelfde
+  IP: een fout token in `/admin/it` sluit dus ook een correcte poging daarna
+  even buiten. De POST-routes eisen `content-type: application/json`, ook
+  zonder body; zonder die header krijg je een 404.
+
+- **Het admin-token zet ook het adminpaneel open** op `<kluis>/admin`. Daarom
+  staat in de `.env` enkel de Argon2-hash, en het token zelf versleuteld in de
+  database. Wie het paneel niet publiek wil, blokkeert `/admin` in Caddy en zet
+  in `/admin/it` een interne URL van de kluis.
+
 - **Uitnodigen levert de member-id niet meteen op.** Die kennen we pas de
   volgende ronde. Geen probleem (het lid kan toch niets lezen tot het bevestigd
   is), maar het verklaart waarom een verse post pas bij de tweede reconcile
@@ -201,5 +240,6 @@ dezelfde fout maken):
   recovery zijn jaren werk; de Bitwarden-clients doen dat al.
 - **Geen persoonlijke kluizen in de admin.** Wat een lid in zijn eigen kluis zet,
   is met zijn master password versleuteld en gaat ons niet aan.
-- **Geen automatische verwijdering van het Vaultwarden-account.** Zie
+- **Geen automatische verwijdering van het Vaultwarden-account**, enkel de
+  handmatige voor wie zijn master password vergeten is. Zie
   `docs/design-decisions.md`.

@@ -173,6 +173,7 @@ export const AUDIT_ENTITIES = {
   werkgroepAccount: { nl: "Werkgroepaccount", en: "Work group account", group: "google" },
   vaultPost: { nl: "Kluiskoppeling", en: "Vault link", group: "vault" },
   vaultAccess: { nl: "Kluistoegang", en: "Vault access", group: "vault" },
+  vaultAccount: { nl: "Kluisaccount", en: "Vault account", group: "vault" },
 
   // IT
   doorAccess: { nl: "Deurtoegang", en: "Door access", group: "door" },

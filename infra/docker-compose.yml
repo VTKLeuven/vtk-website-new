@@ -681,6 +681,13 @@ services:
       SSO_CLIENT_SECRET: ${VAULT_SSO_CLIENT_SECRET:-}
       SSO_SCOPES: 'openid profile email offline_access'
       SSO_PKCE: 'true'
+      # Het adminpaneel, zodat Kluisbeheer een account kan verwijderen voor wie
+      # zijn master password vergeten is (`lib/vault/admin.ts`). Zet in .env de
+      # Argon2-hash (`docker compose exec vaultwarden /vaultwarden hash`), tussen
+      # enkele aanhalingstekens, anders leest compose de `$` als variabelen; het
+      # gewone token gaat in /admin/it. Leeg laat het paneel uit (en Vaultwarden
+      # meldt dan bij elke start een waarschuwing, die je mag negeren).
+      ADMIN_TOKEN: ${VAULT_ADMIN_TOKEN:-}
       ROCKET_PORT: '80'
     volumes:
       - vaultwarden-data:/data

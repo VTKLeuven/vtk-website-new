@@ -25,6 +25,11 @@ export type StoredVault = {
   clientSecretEnc?: string;
   /** De organisatiesleutel (64 bytes, base64) versleuteld met `encryptSecret`. */
   orgKeyEnc?: string;
+  /**
+   * Het `ADMIN_TOKEN` van Vaultwarden, versleuteld. Optioneel: enkel nodig om
+   * vanuit Kluisbeheer een account te verwijderen (`lib/vault/admin.ts`).
+   */
+  adminTokenEnc?: string;
 };
 
 export type VaultConfig = {
@@ -80,6 +85,23 @@ export async function getVaultConfig(): Promise<VaultConfig | null> {
   };
 }
 
+/**
+ * Wat de admin-API van Vaultwarden nodig heeft, of `null` wanneer het token niet
+ * ingevuld is. Los van {@link getVaultConfig}: de sync draait prima zonder, en een
+ * kluis zonder admin-token hoort de rest van de koppeling niet stil te leggen.
+ */
+export async function getVaultAdminConfig(): Promise<{ url: string; token: string } | null> {
+  try {
+    const row = await prisma.setting.findUnique({ where: { key: VAULT_SETTING_KEY } });
+    const stored = (row?.value ?? null) as unknown as StoredVault | null;
+    if (!stored?.url || !stored.adminTokenEnc) return null;
+    const token = decryptSecret(stored.adminTokenEnc);
+    return token ? { url: stripTrailingSlash(stored.url), token } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Publieke URL van de kluis voor links in de admin, ook zonder volledige config. */
 export async function vaultPublicUrl(): Promise<string | null> {
   const configured = process.env.VAULT_PUBLIC_URL?.trim();
@@ -101,6 +123,7 @@ export type VaultStatus = {
   clientId: string | null;
   hasSecret: boolean;
   hasOrgKey: boolean;
+  hasAdminToken: boolean;
 };
 
 export async function getVaultStatus(): Promise<VaultStatus> {
@@ -118,5 +141,6 @@ export async function getVaultStatus(): Promise<VaultStatus> {
     clientId: stored?.clientId ?? null,
     hasSecret: Boolean(stored?.clientSecretEnc),
     hasOrgKey: Boolean(stored?.orgKeyEnc),
+    hasAdminToken: Boolean(stored?.adminTokenEnc),
   };
 }

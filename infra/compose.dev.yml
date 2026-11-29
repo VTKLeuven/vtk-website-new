@@ -111,6 +111,10 @@ services:
       # Bespaart het lid een klik op een uitnodigingsmail: inloggen volstaat,
       # de sync bevestigt daarna. Lokaal vertrekt er sowieso geen mail.
       ORGANIZATION_INVITE_AUTO_ACCEPT: "true"
+      # Lokaal een gewoon token, zodat je het verwijderen van een account in
+      # /admin/wachtwoorden/beheer kan proberen: vul "dev-admin-token" in bij
+      # /admin/it. Enkel op loopback bereikbaar, dus geen geheim.
+      ADMIN_TOKEN: "dev-admin-token"
       ROCKET_PORT: "80"
     ports:
       # Loopback only, net als Postgres en MinIO hierboven.

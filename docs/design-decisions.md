@@ -8336,6 +8336,18 @@ lidmaatschap verwijderen haalt élk VTK-wachtwoord bij hen weg, wat is wat we
 bedoelen. Komen ze het jaar daarop in een andere gekoppelde post, dan hoeven ze
 hun sleutelpaar niet opnieuw op te zetten.
 
+**Een vergeten master password: IT verwijdert het account, op vraag.** Niemand
+kan dat wachtwoord resetten, en de zelfbediening van Bitwarden loopt over een
+mail die onze kluis niet verstuurt. In Kluisbeheer staat daarom per account een
+verwijderknop. Dat neemt de persoonlijke kluis mee, en dat is aanvaardbaar: die
+was zonder het wachtwoord toch al voor niemand meer te openen. De wachtwoorden
+van de post komen terug na de nieuwe uitnodiging.
+
+Account recovery van Bitwarden (een beheerder zet een nieuw master password en
+de persoonlijke kluis blijft) is bewust niet gekozen: dan kan de organisatie,
+en dus de server met de organisatiesleutel, elke persoonlijke kluis openen. Dat
+breekt de regel hierboven dat die van het lid is en niet van VTK.
+
 **Uitgenodigd is een wachtstand, geen fout.** Een lid dat nog nooit ingelogd
 heeft, heeft geen publieke sleutel en kan dus niet bevestigd worden: er is niets
 om de organisatiesleutel naartoe te versleutelen. De sync probeert het elke ronde
