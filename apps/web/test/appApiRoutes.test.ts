@@ -30,6 +30,8 @@ vi.mock("@vtk/db", () => ({
     // echt, zodat de drempel meegetest wordt in plaats van weggemockt.
     calendarEventInterest: { groupBy: mocks.interestGroupBy, findMany: mocks.interestFindMany },
     calendarEventGuestInterest: { groupBy: mocks.guestInterestGroupBy },
+    // De sitebrede standaardfoto: niets ingesteld, dus de ingebouwde.
+    setting: { findUnique: vi.fn().mockResolvedValue(null) },
   },
 }));
 
@@ -112,6 +114,15 @@ describe("GET /api/app/v1/kalender", () => {
     // waarmee de telefoon binnenkwam. Een pad zou hier evenmin werken, want een
     // <Image source={{ uri }}> vult geen host aan.
     expect(body.events[0].imageUrl).toBe("https://vtk.be/api/media/events/gala.jpg");
+  });
+
+  it("geeft de standaardfoto aan een evenement zonder eigen foto, zoals de site", async () => {
+    const [event] = await mocks.calendarFindMany.getMockImplementation()!();
+    mocks.calendarFindMany.mockResolvedValue([{ ...event, imageKey: null }]);
+    const response = await calendarGet(appRequest("/api/app/v1/kalender"));
+    const body = await response.json();
+
+    expect(body.events[0].imageUrl).toBe("https://vtk.be/default-event.jpg");
   });
 
   it("kiest de vertaalde titel", async () => {
