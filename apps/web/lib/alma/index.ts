@@ -26,7 +26,7 @@ import { parseAlmaPage, type AlmaHoursKind, type AlmaPage, type AlmaWindow } fro
  */
 export const ALMA_RESTAURANTS = [
   { slug: "alma-3", name: "Alma 3", shortName: "Alma 3", arenberg: true },
-  { slug: "alma-quadrivium", name: "Alma Quadrivium", shortName: "Quadrivium", arenberg: true },
+  { slug: "alma-quadrivium", name: "Alma QDV", shortName: "QDV", arenberg: true },
   { slug: "de-moete", name: "De Moete", shortName: "De Moete", arenberg: true },
   { slug: "esat2", name: "ESAT2", shortName: "ESAT2", arenberg: true },
   { slug: "alma-1", name: "Alma 1", shortName: "Alma 1", arenberg: false },

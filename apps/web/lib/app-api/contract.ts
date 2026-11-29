@@ -2344,7 +2344,7 @@ export type AppAlmaMenuSection = {
 export type AppAlmaRestaurant = {
   slug: "alma-3" | "alma-quadrivium" | "de-moete" | "esat2" | "alma-1" | "alma-2" | "alma-gasthuisberg";
   name: string;
-  /** Korter, voor een pil of een smalle regel: "Quadrivium". */
+  /** Korter, voor een pil of een smalle regel: "QDV". */
   shortName: string;
   address: string | null;
   location: { lat: number; lng: number } | null;
