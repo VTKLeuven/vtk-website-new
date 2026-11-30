@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { b2cConfirmedUrl, b2cUrl, classifyB2cPage, readB2cResponse } from "@/lib/collectgo/b2c";
 import { cookieHeader, hasCookie, pruneJar, storeCookies } from "@/lib/collectgo/jar";
 import {
@@ -11,6 +11,7 @@ import {
   parseXtraCodeMail,
   type PdfTextItem,
 } from "@/lib/collectgo/receipts";
+import { describeRoute, NoRouteError, xtraRequest, xtraRoute } from "@/lib/collectgo/transport";
 
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/collectgo/${name}`, import.meta.url), "utf8");
 
@@ -182,5 +183,49 @@ describe("B2C-pagina's", () => {
     expect(readB2cResponse('{"status":"200"}')).toEqual({ ok: true, status: "200", message: null });
     expect(readB2cResponse('{"status":"400","message":"Fout wachtwoord"}')).toEqual({ ok: false, status: "400", message: "Fout wachtwoord" });
     expect(readB2cResponse("<html>")).toEqual({ ok: false, status: "", message: null });
+  });
+});
+
+describe("langs de relay naar Xtra", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("praat zonder relay niet met Xtra", async () => {
+    vi.stubEnv("COLLECTGO_PROXY", "");
+    vi.stubEnv("PRICE_BROWSER_PROXY", "");
+    expect(xtraRoute()).toBeNull();
+    await expect(xtraRequest("https://login.myxtra.be/", { method: "GET", headers: {} }, 1000)).rejects.toBeInstanceOf(NoRouteError);
+  });
+
+  it("neemt de relay van de prijsscan, tenzij COLLECTGO_PROXY een eigen zet", () => {
+    vi.stubEnv("COLLECTGO_PROXY", "");
+    vi.stubEnv("PRICE_BROWSER_PROXY", "http://door-pi:3128");
+    expect(describeRoute(xtraRoute())).toBe("http://door-pi:3128");
+    vi.stubEnv("COLLECTGO_PROXY", "socks5://gebruiker:geheim@100.64.0.9:1080");
+    // Het wachtwoord van de relay komt nooit op het scherm.
+    expect(describeRoute(xtraRoute())).toBe("socks5://100.64.0.9:1080");
+    vi.stubEnv("COLLECTGO_PROXY", "direct");
+    expect(xtraRoute()).toEqual({ kind: "direct" });
+  });
+
+  it("weigert een relay die het niet kent, in plaats van rechtstreeks te gaan", () => {
+    vi.stubEnv("COLLECTGO_PROXY", "ftp://relay:21");
+    expect(xtraRoute()).toBeNull();
+    vi.stubEnv("COLLECTGO_PROXY", "geen url");
+    expect(xtraRoute()).toBeNull();
+  });
+});
+
+describe("geen sms", () => {
+  // De sms vertrekt pas op `Phonefactor/verify` met `VERIFICATION_REQUEST`. Die
+  // aanvraag hoort nergens in de code te staan; zie xtra.ts.
+  it("de code naar Xtra doet nooit de aanvraag die een sms verstuurt", () => {
+    for (const file of ["xtra.ts", "sync.ts", "transport.ts"]) {
+      const source = readFileSync(new URL(`../lib/collectgo/${file}`, import.meta.url), "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/\/\/.*$/gm, "");
+      expect(source, file).not.toMatch(/VERIFICATION_REQUEST|Phonefactor\/verify|onewaysms/);
+    }
   });
 });

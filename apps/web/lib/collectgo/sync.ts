@@ -14,6 +14,7 @@ import type { CookieJar } from "./jar";
 import { codeMailSource, waitForXtraCode } from "./mailCode";
 import { receiptPdfText } from "./pdf";
 import { parseReceiptList, parseReceiptPdf } from "./receipts";
+import { xtraRoute } from "./transport";
 import { continueLogin, downloadReceiptPdf, openReceipts, submitLoginCode, type LoginOptions, type LoginOutcome } from "./xtra";
 
 /**
@@ -26,11 +27,17 @@ import { continueLogin, downloadReceiptPdf, openReceipts, submitLoginCode, type 
  *
  * Is de sessie verlopen, dan meldt de ronde zelf opnieuw aan zolang dat zonder
  * mens kan: met de blijvende sessie bij Xtra en de code die naar
- * `transport@vtk.be` gaat (gelezen via IMAP). Vraagt Xtra het wachtwoord of een
- * sms, dan stopt ze en zegt het scherm dat een beheerder moet aanmelden.
+ * `transport@vtk.be` gaat (gelezen uit de mailbox). Vraagt Xtra het
+ * wachtwoord, dan stopt ze en zegt het scherm dat een beheerder moet aanmelden.
+ * Een sms laat de site nooit vertrekken, ook niet met een beheerder erbij (zie
+ * `xtra.ts`). Elke aanvraag naar Xtra loopt langs de relay (`transport.ts`);
+ * zonder relay doet een ronde niets.
  */
 
 export const KASTICKET_PREFIX = "bonnetjes/collectgo";
+
+export const NO_ROUTE_MESSAGE =
+  "Er is geen relay ingesteld (PRICE_BROWSER_PROXY of COLLECTGO_PROXY). Rechtstreeks vanaf de server praat de site niet met Xtra.";
 /**
  * Hoe vaak de achtergrondtaak een ronde doet. Niet vaker: Xtra vraagt voor de
  * kastickets na ongeveer een uur opnieuw een bevestiging, en elke bevestiging
@@ -140,7 +147,7 @@ function loginMessage(outcome: Exclude<LoginOutcome, { kind: "done" } | { kind: 
   if (outcome.kind === "human") {
     return outcome.reason === "password"
       ? "Xtra vraagt opnieuw het wachtwoord. Meld aan op het tabblad Verbinding."
-      : "Xtra vraagt een sms-code. Meld aan op het tabblad Verbinding.";
+      : "Xtra wilde een sms-code naar de telefoon van het account sturen. De site laat die nooit vertrekken: de aanmelding stopte hier en er is geen sms verstuurd. Probeer later opnieuw; Xtra vraagt een sms enkel wanneer een aanmelding er verdacht uitziet.";
   }
   return outcome.message;
 }
@@ -159,7 +166,7 @@ async function settle(state: ConnectionState, outcome: LoginOutcome, now: number
   }
   if (outcome.kind === "code") {
     state.status = "WAITING_FOR_CODE";
-    state.pending = { kind: outcome.via, settings: outcome.settings, maskedNumber: outcome.maskedNumber, requestedAt: now };
+    state.pending = { settings: outcome.settings, requestedAt: now };
     state.lastError = null;
     await saveConnectionState(state);
     return { status: state.status, imported: 0, remaining: 0, error: null };
@@ -190,18 +197,24 @@ async function importInto(state: ConnectionState, html: string, now: number): Pr
 
 async function loginOptions(human: boolean): Promise<LoginOptions> {
   const config = await getCollectGoConfig();
-  return { email: config.email, password: config.password, allowPassword: human, allowSms: human };
+  return { email: config.email, password: config.password, allowPassword: human };
 }
 
 /**
- * Eén ronde. Met `human` mag de aanmelding ook het wachtwoord intikken en een
- * sms laten vertrekken (de beheerder kijkt mee); zonder enkel wat vanzelf gaat.
+ * Eén ronde. Met `human` mag de aanmelding ook het wachtwoord intikken (de
+ * beheerder kijkt mee); zonder enkel wat vanzelf gaat. Een sms nooit.
  */
 async function runRound(human: boolean): Promise<SyncResult> {
   const now = Date.now();
   const state = await getConnectionState();
   const options = await loginOptions(human);
   state.lastSyncAt = now;
+
+  if (!xtraRoute()) {
+    state.lastError = NO_ROUTE_MESSAGE;
+    await saveConnectionState(state);
+    return { status: state.status, imported: 0, remaining: 0, error: state.lastError };
+  }
 
   let landing;
   try {
@@ -226,11 +239,11 @@ async function runRound(human: boolean): Promise<SyncResult> {
   }
 
   let outcome = await continueLogin(landing, options);
-  if (outcome.kind === "code" && outcome.via === "email") {
+  if (outcome.kind === "code") {
     // De code staat binnen enkele seconden in de mailbox; lees ze zelf.
     const mailed = await waitForXtraCode(now, human ? 45_000 : 90_000);
     if (mailed.code) {
-      const next = await submitLoginCode(outcome.jar, { via: "email", settings: outcome.settings }, mailed.code, options);
+      const next = await submitLoginCode(outcome.jar, { settings: outcome.settings }, mailed.code, options);
       outcome = next.kind === "wrongCode" ? { kind: "error", message: next.message, jar: next.jar } : next;
     } else if (!human) {
       // Niemand om ze in te tikken. De sessie zelf is niet weg, enkel deze
@@ -258,7 +271,7 @@ export async function syncCollectGoIfDue(now: Date): Promise<SyncResult | { skip
   // Wacht een aanmelding op een code van een mens, dan laten we ze staan: een
   // nieuwe ronde zou een nieuwe code vragen en de oude ongeldig maken.
   if (state.status === "WAITING_FOR_CODE") return { skipped: "wacht op een code" };
-  // Vroeg Xtra het wachtwoord of een sms, dan helpt opnieuw proberen niet; pas
+  // Vroeg Xtra het wachtwoord of wilde het een sms sturen, dan helpt opnieuw proberen niet; pas
   // na een aanmelding door een beheerder gaat het verder.
   if (state.status === "NEEDS_LOGIN") return { skipped: "aanmelden nodig" };
   if (state.lastSyncAt && now.getTime() - state.lastSyncAt < SYNC_INTERVAL_MS) return { skipped: "nog niet aan de beurt" };
@@ -274,31 +287,25 @@ export async function syncCollectGoNow(): Promise<ManualResult> {
   return locked.ok ? locked.value : { busy: true };
 }
 
-/** De code die een beheerder intikte (uit de sms, of uit de mail als IMAP er niet bij kon). */
-export async function submitCollectGoCode(code: string): Promise<ManualResult | { wrongCode: string } | { expired: true }> {
+/** De code uit de mail, ingetikt door een beheerder als de site de mailbox niet kon lezen. */
+export async function submitCollectGoCode(
+  code: string,
+): Promise<ManualResult | { wrongCode: string } | { expired: true } | { noRoute: true }> {
   const locked = await withConnectionLock(LOCK_TTL_MS, async () => {
     const now = Date.now();
     const state = await getConnectionState();
     if (state.status !== "WAITING_FOR_CODE" || !state.pending || now - state.pending.requestedAt > PENDING_LOGIN_TTL_MS) {
       return { expired: true as const };
     }
+    if (!xtraRoute()) return { noRoute: true as const };
     const options = await loginOptions(true);
-    const outcome = await submitLoginCode(state.jar, { via: state.pending.kind, settings: state.pending.settings }, code, options);
+    const outcome = await submitLoginCode(state.jar, { settings: state.pending.settings }, code, options);
     if (outcome.kind === "wrongCode") {
       state.jar = outcome.jar;
       await saveConnectionState(state);
       return { wrongCode: outcome.message };
     }
-    let next: LoginOutcome = outcome;
-    // Na de sms volgt vaak nog de stap voor de kastickets, met een mailcode.
-    if (next.kind === "code" && next.via === "email") {
-      const mailed = await waitForXtraCode(now, 45_000);
-      if (mailed.code) {
-        const after = await submitLoginCode(next.jar, { via: "email", settings: next.settings }, mailed.code, options);
-        next = after.kind === "wrongCode" ? { kind: "error", message: after.message, jar: after.jar } : after;
-      }
-    }
-    return settle(state, next, now);
+    return settle(state, outcome, now);
   });
   return locked.ok ? locked.value : { busy: true };
 }

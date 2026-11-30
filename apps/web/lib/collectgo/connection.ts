@@ -72,10 +72,8 @@ export async function saveCollectGoConfig(input: { email: string; password: stri
  * bij de cookies in dezelfde jar; samen bewaard, samen versleuteld.
  */
 export type PendingLogin = {
-  kind: "sms" | "email";
+  /** De stap die op de code uit de mail wacht. Een sms-code bestaat hier niet: de site laat er nooit een vertrekken. */
   settings: B2cSettings;
-  /** "XXX-XXX-179" bij een sms. */
-  maskedNumber: string | null;
   /** Epoch-ms: wanneer de code gevraagd werd. Een mail van vóór dit moment is een oude code. */
   requestedAt: number;
 };
@@ -86,7 +84,7 @@ export type ConnectionStatus =
   | "CONNECTED"
   /** De sessie is verlopen en de site raakt er zelf niet meer in. */
   | "NEEDS_LOGIN"
-  /** Een aanmelding wacht op een code die een mens moet geven. */
+  /** Een aanmelding wacht op de code uit de mail, die de site niet zelf kon lezen. */
   | "WAITING_FOR_CODE";
 
 export type ConnectionState = {

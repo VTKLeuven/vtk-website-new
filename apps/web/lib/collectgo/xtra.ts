@@ -11,6 +11,7 @@ import {
   type B2cStep,
 } from "./b2c";
 import { cookieHeader, storeCookies, type CookieJar } from "./jar";
+import { xtraRequest } from "./transport";
 
 /**
  * Het gesprek met Xtra, zonder browser: gewone HTTP-aanvragen met een eigen
@@ -23,11 +24,13 @@ import { cookieHeader, storeCookies, type CookieJar } from "./jar";
  *   `profiel.mijnxtra.be` geeft `/receipts` de volledige lijst en
  *   `/receipts/file/<id>` de PDF. Al de rest hieronder is het verkrijgen van
  *   die cookie.
- * - **Een wachtwoord intikken vraagt bijna altijd een sms.** Xtra beslist met
- *   reCAPTCHA of een aanmelding verdacht is, en een server zonder browser heeft
- *   geen reCAPTCHA-token. Daarom tikt de achtergrondtaak nooit zelf het
- *   wachtwoord in; dat doet enkel een beheerder die op "Aanmelden" klikt en de
- *   sms-code kan doorgeven. Zie `allowPassword` hieronder.
+ * - **De site laat nooit een sms vertrekken.** Xtra vraagt op eigen inschatting
+ *   een sms-code naar de telefoon van het account. Dat versturen is een aparte
+ *   aanvraag (`Phonefactor/verify` met `VERIFICATION_REQUEST`), en die staat
+ *   bewust nergens in deze code: komt de aanmelding op die stap, dan stopt ze.
+ *   Om die stap te vermijden loopt elke aanvraag langs de relay
+ *   (`transport.ts`), en tikt enkel een beheerder het wachtwoord in, nooit de
+ *   achtergrondtaak (`allowPassword`).
  */
 
 const USER_AGENT =
@@ -37,37 +40,40 @@ const MAX_REDIRECTS = 20;
 
 type Page = { status: number; url: string; contentType: string; body: Buffer; jar: CookieJar };
 
+/** Enkel deze hosts; een redirect naar elders volgt de site niet. */
+const XTRA_HOSTS = new Set(["login.myxtra.be", "profiel.mijnxtra.be"]);
+
 async function send(jar: CookieJar, url: string, init: { method?: string; body?: URLSearchParams; headers?: Record<string, string> } = {}) {
-  const res = await fetch(url, {
-    method: init.method ?? "GET",
-    body: init.body,
-    redirect: "manual",
-    cache: "no-store",
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-    headers: {
-      "user-agent": USER_AGENT,
-      "accept-language": "nl-BE,nl;q=0.9",
-      accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-      ...(cookieHeader(jar, url) ? { cookie: cookieHeader(jar, url) } : {}),
-      ...(init.headers ?? {}),
+  if (!XTRA_HOSTS.has(new URL(url).hostname)) throw new Error(`Xtra stuurde door naar ${new URL(url).hostname}; daar gaat de site niet heen.`);
+  const cookie = cookieHeader(jar, url);
+  const res = await xtraRequest(
+    url,
+    {
+      method: init.method ?? "GET",
+      body: init.body?.toString(),
+      headers: {
+        "user-agent": USER_AGENT,
+        "accept-language": "nl-BE,nl;q=0.9",
+        accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        ...(cookie ? { cookie } : {}),
+        ...(init.headers ?? {}),
+      },
     },
-  });
-  return { res, jar: storeCookies(jar, url, res.headers.getSetCookie()) };
+    TIMEOUT_MS,
+  );
+  return { res, jar: storeCookies(jar, url, res.setCookies) };
 }
 
 /** Een GET die redirects volgt, met de cookies bij elke stap. */
-async function follow(jar: CookieJar, url: string, first?: { method: string; body: URLSearchParams; headers: Record<string, string> }): Promise<Page> {
+async function follow(jar: CookieJar, url: string): Promise<Page> {
   let current = url;
-  let step = await send(jar, current, first);
+  let step = await send(jar, current);
   for (let hop = 0; step.res.status >= 300 && step.res.status < 400 && hop < MAX_REDIRECTS; hop += 1) {
-    const location = step.res.headers.get("location");
-    if (!location) break;
-    await step.res.arrayBuffer().catch(() => undefined);
-    current = new URL(location, current).toString();
+    if (!step.res.location) break;
+    current = new URL(step.res.location, current).toString();
     step = await send(step.jar, current);
   }
-  const body = Buffer.from(await step.res.arrayBuffer());
-  return { status: step.res.status, url: current, contentType: step.res.headers.get("content-type") ?? "", body, jar: step.jar };
+  return { status: step.res.status, url: current, contentType: step.res.contentType, body: step.res.body, jar: step.jar };
 }
 
 /** Een POST naar een B2C-stap, zoals `$i2e.sendDataWithRetry` het doet. */
@@ -83,7 +89,7 @@ async function postStep(jar: CookieJar, settings: B2cSettings, path: string, fie
       origin: "https://login.myxtra.be",
     },
   });
-  return { result: readB2cResponse(await res.text()), jar: next };
+  return { result: readB2cResponse(res.body.toString("utf8")), jar: next };
 }
 
 function isReceiptsPage(page: Page): boolean {
@@ -131,15 +137,13 @@ export type LoginOptions = {
   password: string;
   /** Mag het wachtwoord ingetikt worden? Enkel bij een beheerder die meekijkt. */
   allowPassword: boolean;
-  /** Mag er een sms vertrekken? Idem: iemand moet de code kunnen doorgeven. */
-  allowSms: boolean;
 };
 
 export type LoginOutcome =
   | { kind: "done"; html: string; jar: CookieJar }
-  /** Er is een code nodig; de stap staat in `settings`, de jar hoort erbij. */
-  | { kind: "code"; via: "sms" | "email"; settings: B2cSettings; maskedNumber: string | null; jar: CookieJar }
-  /** Verder kan enkel met een mens erbij: het wachtwoord, of een sms. */
+  /** De code die Xtra mailde; de stap staat in `settings`, de jar hoort erbij. */
+  | { kind: "code"; settings: B2cSettings; jar: CookieJar }
+  /** Hier stopt het: het wachtwoord zonder beheerder, of Xtra wil een sms sturen. */
   | { kind: "human"; reason: "password" | "sms"; jar: CookieJar }
   | { kind: "error"; message: string; jar: CookieJar };
 
@@ -180,16 +184,9 @@ export async function continueLogin(start: Landing, options: LoginOptions): Prom
         landing = land(await follow(posted.jar, confirmed));
         break;
       }
-      case "sms": {
-        if (!options.allowSms) return { kind: "human", reason: "sms", jar };
-        const posted = await postStep(jar, step.settings, "Phonefactor/verify", {
-          request_type: "VERIFICATION_REQUEST",
-          auth_type: "onewaysms",
-          id: step.phoneId,
-        });
-        if (!posted.result.ok) return stepError(posted.result.message, "Xtra kon geen sms sturen.", posted.jar);
-        return { kind: "code", via: "sms", settings: step.settings, maskedNumber: step.maskedNumber, jar: posted.jar };
-      }
+      case "sms":
+        // Nooit verder: de sms vertrekt pas op een aanvraag die de site niet doet.
+        return { kind: "human", reason: "sms", jar };
       case "stepupChoice": {
         const posted = await postStep(jar, step.settings, "SelfAsserted", { mfaMethod: "email", request_type: "RESPONSE" });
         if (!posted.result.ok) return stepError(posted.result.message, "Xtra aanvaardde de keuze voor e-mail niet.", posted.jar);
@@ -199,7 +196,7 @@ export async function continueLogin(start: Landing, options: LoginOptions): Prom
       case "stepupEmail": {
         const posted = await postStep(jar, step.settings, SEND_EMAIL_CODE, { email: options.email });
         if (!posted.result.ok) return stepError(posted.result.message, "Xtra kon geen code mailen.", posted.jar);
-        return { kind: "code", via: "email", settings: step.settings, maskedNumber: null, jar: posted.jar };
+        return { kind: "code", settings: step.settings, jar: posted.jar };
       }
       default:
         return { kind: "error", message: `Onbekende stap bij Xtra ("${step.settings.api}").`, jar };
@@ -208,23 +205,13 @@ export async function continueLogin(start: Landing, options: LoginOptions): Prom
   return { kind: "error", message: "De aanmelding bij Xtra bleef rondgaan.", jar: landing.jar };
 }
 
-/** Een code insturen en daarna verder aanmelden. */
+/** De code uit de mail insturen en daarna verder aanmelden. */
 export async function submitLoginCode(
   jar: CookieJar,
-  pending: { via: "sms" | "email"; settings: B2cSettings },
+  pending: { settings: B2cSettings },
   code: string,
   options: LoginOptions,
 ): Promise<LoginOutcome | { kind: "wrongCode"; message: string; jar: CookieJar }> {
-  if (pending.via === "sms") {
-    const posted = await postStep(jar, pending.settings, "Phonefactor/verify", {
-      request_type: "VALIDATION_REQUEST",
-      verification_code: code,
-    });
-    if (!posted.result.ok) {
-      return { kind: "wrongCode", message: posted.result.message ?? "Xtra aanvaardde de code niet.", jar: posted.jar };
-    }
-    return continueLogin(land(await follow(posted.jar, b2cConfirmedUrl(pending.settings))), options);
-  }
   const verified = await postStep(jar, pending.settings, VERIFY_EMAIL_CODE, { email: options.email, verificationCode: code });
   if (!verified.result.ok) {
     return { kind: "wrongCode", message: verified.result.message ?? "Xtra aanvaardde de code niet.", jar: verified.jar };

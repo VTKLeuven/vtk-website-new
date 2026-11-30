@@ -304,10 +304,14 @@ uit het Xtra-profiel van de kring (`apps/web/lib/collectgo`). Lees zeker
 "Vallen waar we in gelopen zijn". De kringkeuzes staan in
 `docs/design-decisions.md`.
 
-- **De server tikt nooit zelf het Xtra-wachtwoord in en stuurt nooit zelf een
-  sms** (`allowPassword`/`allowSms` in `lib/collectgo/xtra.ts`): enkel een
-  beheerder op het tabblad Verbinding. Het wachtwoord staat versleuteld in
-  `collectgo.config`, nooit in de code of een env-var.
+- **De site laat nooit een sms vertrekken**, ook niet met een beheerder erbij:
+  komt de aanmelding op de sms-stap, dan stopt ze. Zet nooit de aanvraag die de
+  sms verstuurt (`Phonefactor/verify`) in de code; `test/collectgo.test.ts`
+  faalt dan. Het wachtwoord tikt enkel een beheerder in (`allowPassword`), en
+  het staat versleuteld in `collectgo.config`, nooit in de code of een env-var.
+- **Elke aanvraag naar Xtra loopt langs de relay** (`lib/collectgo/transport.ts`,
+  `PRICE_BROWSER_PROXY` of `COLLECTGO_PROXY`). Gebruik er geen `fetch` voor:
+  zonder relay hoort de site niet met Xtra te praten.
 - **Niet vaker dan om de zes uur** (`SYNC_INTERVAL_MS`): elke ronde na een uur
   is een mail "XTRA: Je verificatiecode" aan de groep Logistiek.
 - Probeer je het protocol uit, gebruik dan een bewaarde sessie en geen verse

@@ -7,6 +7,7 @@ import { hasLocale } from "@/lib/locale";
 import { collectGoPageAccess } from "@/lib/collectgo/access";
 import { getCollectGoConfig, getConnectionState } from "@/lib/collectgo/connection";
 import { codeMailSource } from "@/lib/collectgo/mailCode";
+import { describeRoute, xtraRoute } from "@/lib/collectgo/transport";
 import {
   forgetCollectGoSessionAction,
   saveCollectGoConfigAction,
@@ -19,7 +20,7 @@ import { collectGoErrorMessages } from "../messages";
  * Verbinding met Xtra (Beheer): het account, de toestand van de sessie, en de
  * aanmelding met een beheerder erbij. De achtergrondtaak haalt om de zes uur
  * nieuwe kastickets; hier start je een ronde met de hand, of meld je opnieuw
- * aan als Xtra het wachtwoord of een sms-code vraagt.
+ * aan als Xtra het wachtwoord vraagt. Een sms laat de site nooit vertrekken.
  */
 export default async function CollectGoConnectionPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale: localeParam } = await params;
@@ -48,6 +49,7 @@ export default async function CollectGoConnectionPage({ params }: { params: Prom
       }
     : { NOT_CONNECTED: "Not connected", CONNECTED: "Connected", NEEDS_LOGIN: "Sign-in needed", WAITING_FOR_CODE: "Waiting for a code" };
   const configured = Boolean(config.email && config.password);
+  const route = describeRoute(xtraRoute());
   const common = {
     savingLabel: nl ? "Bezig met Xtra..." : "Talking to Xtra...",
     fallbackErrorMessage: nl ? "Het gesprek met Xtra liep mis." : "Talking to Xtra failed.",
@@ -69,6 +71,16 @@ export default async function CollectGoConnectionPage({ params }: { params: Prom
             {when(state.lastSyncOkAt)}
             {state.lastSyncOkAt ? (nl ? ` (${state.lastImported} nieuw)` : ` (${state.lastImported} new)`) : ""}
           </dd>
+          <dt className="text-vtk-muted">{nl ? "Langs" : "Route"}</dt>
+          <dd>
+            {route
+              ? nl
+                ? `De relay ${route}; de site praat nooit rechtstreeks vanaf de server met Xtra.`
+                : `The relay ${route}; the site never talks to Xtra directly from the server.`
+              : nl
+                ? "Geen relay ingesteld (PRICE_BROWSER_PROXY of COLLECTGO_PROXY). Zonder relay praat de site niet met Xtra."
+                : "No relay configured (PRICE_BROWSER_PROXY or COLLECTGO_PROXY). Without a relay the site does not talk to Xtra."}
+          </dd>
           <dt className="text-vtk-muted">{nl ? "Code uit de mailbox" : "Code from the mailbox"}</dt>
           <dd>
             {mailSource
@@ -89,22 +101,12 @@ export default async function CollectGoConnectionPage({ params }: { params: Prom
         {state.status === "WAITING_FOR_CODE" && state.pending ? (
           <div className="mt-5">
             <h3 className="font-semibold">
-              {state.pending.kind === "sms"
-                ? nl
-                  ? `Sms-code (verstuurd naar ${state.pending.maskedNumber ?? "het nummer van het account"})`
-                  : `SMS code (sent to ${state.pending.maskedNumber ?? "the account's number"})`
-                : nl
-                  ? `Code uit de mail aan ${config.email}`
-                  : `Code from the email to ${config.email}`}
+              {nl ? `Code uit de mail aan ${config.email}` : `Code from the email to ${config.email}`}
             </h3>
             <p className="mb-3 mt-1 text-sm text-vtk-muted">
-              {state.pending.kind === "sms"
-                ? nl
-                  ? "Vraag de code aan wie die telefoon heeft. Ze blijft een halfuur geldig."
-                  : "Ask whoever has that phone for the code. It stays valid for half an hour."
-                : nl
-                  ? 'De mail heet "XTRA: Je verificatiecode" en komt via de groep Logistiek binnen.'
-                  : 'The email is called "XTRA: Je verificatiecode" and arrives via the Logistiek group.'}
+              {nl
+                ? 'De site kon de mailbox niet zelf lezen. De mail heet "XTRA: Je verificatiecode" en komt via de groep Logistiek binnen.'
+                : 'The site could not read the mailbox itself. The email is called "XTRA: Je verificatiecode" and arrives via the Logistiek group.'}
             </p>
             <SaveForm
               {...common}
@@ -127,7 +129,7 @@ export default async function CollectGoConnectionPage({ params }: { params: Prom
             action={syncCollectGoNowAction}
             submitLabel={state.status === "CONNECTED" ? (nl ? "Nu synchroniseren" : "Sync now") : nl ? "Aanmelden en synchroniseren" : "Sign in and sync"}
             savedMessage={nl ? "Klaar" : "Done"}
-            submitDisabled={!configured}
+            submitDisabled={!configured || !route}
           />
           {state.jar.length > 0 ? (
             <DeleteButton
@@ -136,8 +138,8 @@ export default async function CollectGoConnectionPage({ params }: { params: Prom
               title={nl ? "Sessie bij Xtra vergeten?" : "Forget the Xtra session?"}
               description={
                 nl
-                  ? "De site gooit de cookies van Xtra weg. De binnengehaalde kastickets en de gemelde bestellingen blijven. Daarna moet een beheerder opnieuw aanmelden, wellicht met een sms-code."
-                  : "The site discards the Xtra cookies. Imported receipts and registered orders stay. Afterwards an administrator has to sign in again, probably with an SMS code."
+                  ? "De site gooit de cookies van Xtra weg. De binnengehaalde kastickets en de gemelde bestellingen blijven. Daarna moet een beheerder opnieuw aanmelden met het wachtwoord, en kan Xtra een sms willen sturen: dan stopt de aanmelding."
+                  : "The site discards the Xtra cookies. Imported receipts and registered orders stay. Afterwards an administrator has to sign in again with the password, and Xtra may want to send an SMS: the sign-in then stops."
               }
               confirmLabel={nl ? "Vergeten" : "Forget"}
               cancelLabel={nl ? "Annuleren" : "Cancel"}
@@ -151,11 +153,15 @@ export default async function CollectGoConnectionPage({ params }: { params: Prom
           <p className="mt-3 text-sm font-medium">
             {nl ? "Vul eerst hieronder het Xtra-account in; daarna kan je aanmelden." : "Fill in the Xtra account below first; then you can sign in."}
           </p>
+        ) : !route ? (
+          <p className="mt-3 text-sm font-medium">
+            {nl ? "Zet eerst de relay in de omgeving van de server; zonder relay blijft deze knop uit." : "Set the relay in the server environment first; without a relay this button stays off."}
+          </p>
         ) : null}
         <p className="mt-3 max-w-3xl text-sm text-vtk-muted">
           {nl
-            ? "Xtra vraagt bij een aanmelding vanaf de server bijna altijd een sms-code, naar het telefoonnummer van het account. Hou die telefoon bij de hand. Daarna haalt de site om de zes uur zelf nieuwe kastickets. Xtra vraagt daarbij telkens een bevestiging per mail; die mail (\"XTRA: Je verificatiecode\") leest de site zelf, en mag je negeren."
-            : "When signing in from the server, Xtra almost always asks for an SMS code, sent to the account's phone number. Keep that phone at hand. Afterwards the site fetches new receipts every six hours. Each time Xtra asks for a confirmation by email; the site reads that email (\"XTRA: Je verificatiecode\") itself, and you can ignore it."}
+            ? "De site laat nooit een sms vertrekken. Wil Xtra er een sturen, dan stopt de aanmelding en staat hierboven waarom; er gaat dan niets naar de telefoon van het account. De site haalt om de zes uur zelf nieuwe kastickets. Xtra vraagt daarbij telkens een bevestiging per mail; die mail (\"XTRA: Je verificatiecode\") leest de site zelf, en mag je negeren."
+            : "The site never lets an SMS go out. If Xtra wants to send one, the sign-in stops and the reason shows above; nothing goes to the account's phone. The site fetches new receipts every six hours. Each time Xtra asks for a confirmation by email; the site reads that email (\"XTRA: Je verificatiecode\") itself, and you can ignore it."}
         </p>
       </Card>
 

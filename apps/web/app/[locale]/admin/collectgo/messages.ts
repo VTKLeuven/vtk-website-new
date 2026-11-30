@@ -23,6 +23,7 @@ export function collectGoErrorMessages(locale: Locale): Record<string, string> {
       BUSY: "Er loopt al een gesprek met Xtra (de achtergrondtaak of een collega). Probeer het over een minuut opnieuw.",
       INVALID_CODE: "Een code bestaat uit cijfers, meestal zes.",
       CODE_EXPIRED: "Die aanmelding is verlopen. Klik opnieuw op Aanmelden; Xtra stuurt dan een nieuwe code.",
+      NO_ROUTE: "Niet verstuurd: er is geen relay ingesteld (PRICE_BROWSER_PROXY of COLLECTGO_PROXY), en rechtstreeks vanaf de server praat de site niet met Xtra.",
     };
   }
   return {
@@ -38,5 +39,6 @@ export function collectGoErrorMessages(locale: Locale): Record<string, string> {
     BUSY: "Xtra is already being contacted (the background task or a colleague). Try again in a minute.",
     INVALID_CODE: "A code is digits only, usually six.",
     CODE_EXPIRED: "That sign-in expired. Click Sign in again; Xtra then sends a new code.",
+    NO_ROUTE: "Not sent: no relay is configured (PRICE_BROWSER_PROXY or COLLECTGO_PROXY), and the site never talks to Xtra directly from the server.",
   };
 }

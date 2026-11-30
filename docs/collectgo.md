@@ -27,6 +27,7 @@ erna. De kringkeuzes staan in `docs/design-decisions.md`, "Collect&Go-kastickets
 | `lib/collectgo/jar.ts` | Cookie-jar voor de aanvragen naar Xtra (puur) |
 | `lib/collectgo/receipts.ts` | Kasticketlijst, PDF-velden, ordernummer, verificatiemail (puur) |
 | `lib/collectgo/xtra.ts` | Het gesprek met Xtra: lijst, PDF, aanmelden |
+| `lib/collectgo/transport.ts` | Elke aanvraag naar Xtra, langs de relay |
 | `lib/collectgo/pdf.ts` | Tekst met positie uit een PDF (pdf.js) |
 | `lib/collectgo/mailCode.ts` | De verificatiecode uit de mailbox (Gmail-API, of IMAP) |
 | `lib/collectgo/connection.ts` | Account en sessie in `Setting`, versleuteld; de lock |
@@ -51,11 +52,11 @@ de site doet, is precies wat de JavaScript van die pagina's doet, zonder browser
   `<tenant>/api/<api>/confirmed?csrf_token=..`, die doorstuurt naar de volgende
   stap of terug naar het profiel.
 - **Aanmelden** (`CombinedSigninAndSignup`): `signInName` en `password`.
-- **Sms** (`Phonefactor`): Xtra vraagt die op eigen inschatting, met reCAPTCHA.
-  Een server heeft geen reCAPTCHA-token, dus vanaf de server volgt na het
-  wachtwoord bijna altijd een sms naar het telefoonnummer van het account
-  (`Phonefactor/verify`, eerst `VERIFICATION_REQUEST`, dan `VALIDATION_REQUEST`
-  met de code).
+- **Sms** (`Phonefactor`): Xtra vraagt die op eigen inschatting, wanneer een
+  aanmelding er verdacht uitziet (een nieuw toestel, een IP van een datacenter).
+  De pagina zelf verstuurt nog niets: de sms vertrekt pas op een aparte aanvraag
+  (`Phonefactor/verify` met `VERIFICATION_REQUEST`). **Die aanvraag doet de site
+  nooit**; ze stopt op die pagina (zie hieronder).
 - **Bevestiging voor de kastickets** (beleid `B2C_1A_stepup_hinted`): wie
   aangemeld is, moet voor de kastickets zijn identiteit nog eens bevestigen, en
   dat verloopt na ongeveer een uur. Keuze "via e-mail" (`mfaMethod=email`), dan
@@ -73,12 +74,35 @@ de site doet, is precies wat de JavaScript van die pagina's doet, zonder browser
 | Kastickets lezen met een geldige sessie | ja | ja |
 | Bevestiging per mail (elke ronde na een uur) | ja, code uit de mailbox | ja, of code intikken |
 | Wachtwoord intikken | **nooit** | ja |
-| Sms laten vertrekken | **nooit** | ja, en de code doorgeven |
+| Sms laten vertrekken | **nooit** | **nooit** |
 
-De achtergrondtaak tikt bewust nooit het wachtwoord in: dat zou telkens een sms
-naar iemands telefoon sturen zonder dat iemand de code kan doorgeven. Vraagt Xtra
-het wachtwoord of een sms, dan zet de ronde de status op "Aanmelden nodig" en
-wacht ze op een beheerder.
+De achtergrondtaak tikt bewust nooit het wachtwoord in. Vraagt Xtra het
+wachtwoord, dan zet de ronde de status op "Aanmelden nodig" en wacht ze op een
+beheerder. Wil Xtra een sms sturen, dan stopt de aanmelding daar, ook met een
+beheerder erbij, en zegt het scherm dat er geen sms vertrok.
+`test/collectgo.test.ts` faalt zodra de aanvraag die een sms verstuurt in de code
+belandt.
+
+### Langs de relay
+
+Elke aanvraag naar Xtra (`login.myxtra.be`, `profiel.mijnxtra.be`) loopt langs een
+relay, nooit rechtstreeks vanaf de server: `lib/collectgo/transport.ts`, met
+`node:http` en `node:tls` door een tunnel. Standaard is dat dezelfde relay als
+die van de prijsscan van Collect&Go, `PRICE_BROWSER_PROXY` in
+`infra/price-browser/.env` (de relay van de deurscanner); de website leest dat
+bestand al in. `COLLECTGO_PROXY` zet een eigen relay. Een HTTP-proxy (CONNECT) en
+SOCKS5 werken allebei, met `gebruiker:wachtwoord@` in de URL als dat moet; het
+scherm Verbinding toont de relay zonder dat wachtwoord.
+
+- **Zonder relay praat de site niet met Xtra.** De knop op Verbinding staat dan
+  uit, en de achtergrondtaak zet enkel een melding. `COLLECTGO_PROXY=direct` zet
+  dat bewust uit, voor lokaal testen vanop een gewone verbinding.
+- Waarom: Xtra vraagt een sms wanneer een aanmelding er verdacht uitziet, en een
+  IP van een datacenter (Hetzner) is verdacht. Langs de relay ziet Xtra een
+  gewone verbinding.
+- Een redirect buiten die twee hosts volgt de site niet.
+- De Gmail-API (de mailcode) en de bucket gaan niet langs de relay: die praten
+  niet met Xtra.
 
 ## In gebruik nemen
 
@@ -88,10 +112,13 @@ wacht ze op een beheerder.
    wachtwoord). Het wachtwoord staat versleuteld in `collectgo.config` en nergens
    in de code of de omgeving.
 3. Zorg dat de site de mail "XTRA: Je verificatiecode" kan lezen (zie hieronder).
-4. Klik op **Aanmelden en synchroniseren**, met de telefoon van het account bij de
-   hand: Xtra stuurt wellicht een sms. Tik de code in. Daarna haalt de site de
-   kastickets, maximaal 50 per ronde (de eerste keer een honderdtal, dus twee
-   rondes of twee keer klikken).
+4. Controleer op Verbinding bij **Langs** dat de relay erstaat (zie "Langs de
+   relay").
+5. Klik op **Aanmelden en synchroniseren**. De site haalt de kastickets, maximaal
+   50 per ronde (de eerste keer een honderdtal, dus twee rondes of twee keer
+   klikken). Wil Xtra een sms sturen, dan stopt de aanmelding en vertrekt er
+   niets; probeer het later opnieuw, of meld eenmaal aan in een browser op het
+   netwerk van de relay.
 
 ### De verificatiecode uit de mailbox
 
@@ -118,8 +145,8 @@ code zelf in, en doet de achtergrondtaak niets.
   twintig mails per dag in een groep waar mensen meelezen.
 - **Een herhaalde aanmelding vanaf een nieuw toestel vraagt een sms**, ook met een
   browser. Wie het protocol uitprobeert, doet dat dus best met een bewaarde sessie
-  en niet met een verse aanmelding per poging; elke poging is een sms naar de
-  telefoon van het account.
+  en niet met een verse aanmelding per poging. In een browser vertrekt die sms
+  met één klik; de site klikt nooit.
 - **Xtra geeft af en toe een 500 voor een PDF** die je vlak na een andere vraagt.
   Daarom een seconde pauze tussen twee PDF's, één nieuwe poging na vier seconden,
   en na drie fouten op rij stopt de ronde. Wat niet lukte, neemt de volgende ronde

@@ -181,7 +181,7 @@ function resultState(result: ManualResult): SaveState {
   );
 }
 
-/** "Aanmelden" of "Nu synchroniseren": met een beheerder erbij, dus ook met het wachtwoord en een sms. */
+/** "Aanmelden" of "Nu synchroniseren": met een beheerder erbij, dus ook met het wachtwoord. Een sms nooit. */
 export async function syncCollectGoNowAction(_prev: SaveState, _formData: FormData): Promise<SaveState> {
   void _formData;
   await requireCollectGoAccess("manage");
@@ -206,6 +206,7 @@ export async function submitCollectGoCodeAction(_prev: SaveState, formData: Form
   revalidateCollectGo();
   if ("wrongCode" in result) return saveError("WRONG_CODE", result.wrongCode);
   if ("expired" in result) return saveError("CODE_EXPIRED");
+  if ("noRoute" in result) return saveError("NO_ROUTE");
   if (!("busy" in result)) {
     await logAudit({ action: "sync", entity: "collectGoConnection", target: "Xtra", summary: result.error ?? "aangemeld met een code" });
   }

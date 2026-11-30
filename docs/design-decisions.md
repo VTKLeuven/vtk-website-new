@@ -15197,10 +15197,15 @@ Techniek en vallen: `docs/collectgo.md`.
   een uur vraagt Xtra een bevestiging per mail aan transport@vtk.be, die via de
   groep Logistiek bij mensen landt. Een kasticket dat een paar uur later
   binnenkomt, stoort Beheer niet; twintig mails per dag stoort Logistiek wel.
-- **De server tikt nooit zelf het wachtwoord in en stuurt nooit zelf een sms.**
-  Dat doet enkel een beheerder op het tabblad Verbinding, die de sms-code kan
-  doorgeven. Anders kreeg de telefoon van het account sms'en waar niemand op
-  reageert.
+- **De site laat nooit een sms vertrekken, ook niet met een beheerder erbij.**
+  Wil Xtra er een sturen, dan stopt de aanmelding en zegt het scherm waarom. De
+  aanvraag die de sms verstuurt, staat nergens in de code (een test bewaakt dat).
+  Het wachtwoord tikt enkel een beheerder in, nooit de achtergrondtaak.
+- **Elke aanvraag naar Xtra loopt langs de relay van de deurscanner**, dezelfde
+  als die van de prijsscan (`PRICE_BROWSER_PROXY`), en zonder relay praat de
+  site niet met Xtra. Xtra vraagt een sms wanneer een aanmelding er verdacht
+  uitziet, en een IP van een datacenter ziet er verdacht uit; langs een gewone
+  verbinding komt die vraag zelden.
 - **Het Xtra-wachtwoord staat in de site, versleuteld, en niet in de omgeving.**
   Beheer kan het zo zelf wijzigen wanneer het account een ander wachtwoord krijgt,
   zonder iemand met toegang tot de server.
