@@ -314,9 +314,9 @@ function browserSteps(nl: boolean, email: string): Array<{ id: string; name: str
         id: "chrome",
         name: "Chrome of Edge",
         steps: [
-          'Open een nieuw tabblad, dan de ontwikkelaarstools (Cmd+Option+I, of F12) en het tabblad Network. Vink "Preserve log" aan.',
+          'Open een nieuw tabblad, dan de ontwikkelaarstools (Cmd+Option+I, of F12) en het tabblad Network. Vink "Keep log" aan (in oudere versies "Preserve log").',
           signIn,
-          'Typ xtra in het filterveld van Network. Klik rechts op een aanvraag, kies Copy en dan "Copy all as cURL (bash)" (in nieuwere versies "Copy all listed as cURL (bash)").',
+          'Typ xtra in het filterveld van Network. Klik rechts op de bovenste rij van de lijst (welke rij maakt niet uit: je kopieert ze allemaal), kies Copy en dan "Copy all listed as cURL (bash)" (in oudere versies "Copy all as cURL (bash)").',
           "Plak alles in het tekstvak hieronder en klik op Sessie overnemen. Geen HAR: Chrome laat daar de cookies uit weg.",
         ],
       },
@@ -338,7 +338,7 @@ function browserSteps(nl: boolean, email: string): Array<{ id: string; name: str
         steps: [
           'Open een nieuw tabblad, dan de ontwikkelaarstools (Cmd+Option+I, of F12) en het tabblad Netwerk. Zet bij het tandwiel rechtsboven "Logboeken behouden" (Persist Logs) aan.',
           signIn,
-          'Klik rechts op een aanvraag en kies "Alles opslaan als HAR" (Save All As HAR).',
+          'Klik rechts op de bovenste rij van de lijst (welke rij maakt niet uit: je bewaart ze allemaal) en kies "Alles opslaan als HAR" (Save All As HAR).',
           "Kies dat bestand hieronder bij HAR-bestand en klik op Sessie overnemen.",
         ],
       },
@@ -349,9 +349,9 @@ function browserSteps(nl: boolean, email: string): Array<{ id: string; name: str
       id: "chrome",
       name: "Chrome or Edge",
       steps: [
-        'Open a new tab, then the developer tools (Cmd+Option+I, or F12) and the Network tab. Tick "Preserve log".',
+        'Open a new tab, then the developer tools (Cmd+Option+I, or F12) and the Network tab. Tick "Keep log" (in older versions "Preserve log").',
         signIn,
-        'Type xtra in the Network filter. Right-click a request, choose Copy, then "Copy all as cURL (bash)" (in newer versions "Copy all listed as cURL (bash)").',
+        'Type xtra in the Network filter. Right-click the top row of the list (any row will do: you copy them all), choose Copy, then "Copy all listed as cURL (bash)" (in older versions "Copy all as cURL (bash)").',
         "Paste everything into the text box below and click Take over session. No HAR: Chrome leaves the cookies out of it.",
       ],
     },
@@ -373,7 +373,7 @@ function browserSteps(nl: boolean, email: string): Array<{ id: string; name: str
       steps: [
         'Open a new tab, then the developer tools (Cmd+Option+I, or F12) and the Network tab. Turn on "Persist Logs" under the gear at the top right.',
         signIn,
-        'Right-click a request and choose "Save All As HAR".',
+        'Right-click the top row of the list (any row will do: you save them all) and choose "Save All As HAR".',
         "Choose that file below under HAR file and click Take over session.",
       ],
     },
