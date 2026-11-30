@@ -62,9 +62,9 @@ export async function SumUpCard({ nl }: { nl: boolean }) {
         ? "Een koppelcode heeft 8 of 9 letters en cijfers."
         : "A pairing code has 8 or 9 letters and digits.",
       PAIRING_CODE_UNKNOWN: nl
-        ? "SumUp kent die code niet. Is ze verlopen (5 minuten)? Vraag op de Solo een nieuwe."
-        : "SumUp does not know that code. Has it expired (5 minutes)? Ask the Solo for a new one.",
-      UNKNOWN_READER: nl ? "Die Solo staat niet (meer) bij SumUp." : "That Solo is not (or no longer) at SumUp.",
+        ? "SumUp kent die code niet. Is ze verlopen (5 minuten)? Vraag op de SumUp een nieuwe."
+        : "SumUp does not know that code. Has it expired (5 minutes)? Ask the SumUp for a new one.",
+      UNKNOWN_READER: nl ? "Dat toestel staat niet (meer) bij SumUp." : "That device is not (or no longer) at SumUp.",
     },
   };
 
@@ -78,13 +78,13 @@ export async function SumUpCard({ nl }: { nl: boolean }) {
         <InfoTip label={nl ? "Uitleg over SumUp" : "About SumUp"}>
           <p>
             {nl
-              ? "Met een Solo bij de balie-pc zet de balie wat er voor een bestelling nog te betalen is op de Solo, en ziet ze of de betaling lukte. Het geld zelf volgt SumUp: de export blijft de bron voor Inkomsten."
-              : "With a Solo at the counter PC, the counter puts what is still due for an order on the Solo and sees whether the payment went through. SumUp keeps the money itself: its export remains the source for Income."}
+              ? "Met een SumUp bij de balie-pc zet de balie wat er voor een bestelling nog te betalen is op de SumUp, en ziet ze of de betaling lukte. Het geld zelf volgt SumUp: de export blijft de bron voor Inkomsten."
+              : "With a SumUp at the counter PC, the counter puts what is still due for an order on the SumUp and sees whether the payment went through. SumUp keeps the money itself: its export remains the source for Income."}
           </p>
           <p>
             {nl
-              ? "De API-sleutel en de merchant code staan in het SumUp-dashboard bij Developers. De affiliate key maak je in me.sumup.com › Settings › For developers › Affiliate Keys; SumUp vraagt hem voor betalingen op een Solo."
-              : "The API key and merchant code are in the SumUp dashboard under Developers. Create the affiliate key at me.sumup.com › Settings › For developers › Affiliate Keys; SumUp asks for it for payments on a Solo."}
+              ? "De API-sleutel en de merchant code staan in het SumUp-dashboard bij Developers. De affiliate key maak je in me.sumup.com › Settings › For developers › Affiliate Keys; SumUp vraagt hem voor betalingen op een kaartlezer."
+              : "The API key and merchant code are in the SumUp dashboard under Developers. Create the affiliate key at me.sumup.com › Settings › For developers › Affiliate Keys; SumUp asks for it for payments on a card reader."}
           </p>
         </InfoTip>
       </div>
@@ -161,19 +161,19 @@ export async function SumUpCard({ nl }: { nl: boolean }) {
 
       {config && readersError ? (
         // Zonder de lijst van SumUp valt er niets te kiezen: een keuzelijst zou
-        // "Geen Solo" tonen bij een pc die er wel een heeft.
+        // "Geen SumUp" tonen bij een pc die er wel een heeft.
         <div className="mt-6 space-y-3 border-t border-vtk-navy/10 pt-5">
           <p className="text-sm text-vtk-danger" role="alert">
             {nl
-              ? `De Solo's ophalen bij SumUp lukte niet: ${readersError}. Kijk de koppeling hierboven na.`
-              : `Fetching the Solos from SumUp failed: ${readersError}. Check the connection above.`}
+              ? `De toestellen ophalen bij SumUp lukte niet: ${readersError}. Kijk de koppeling hierboven na.`
+              : `Fetching the devices from SumUp failed: ${readersError}. Check the connection above.`}
           </p>
           {devices.length > 0 ? (
             <dl className="grid grid-cols-[minmax(0,12rem)_1fr] gap-x-4 gap-y-1 text-sm">
               {devices.map((device) => (
                 <div key={device.id} className="contents">
                   <dt className="font-medium text-vtk-ink">{device.label}</dt>
-                  <dd className="text-vtk-muted">{device.sumupReaderName ?? (nl ? "Geen Solo" : "No Solo")}</dd>
+                  <dd className="text-vtk-muted">{device.sumupReaderName ?? (nl ? "Geen SumUp" : "No SumUp")}</dd>
                 </div>
               ))}
             </dl>
@@ -184,19 +184,19 @@ export async function SumUpCard({ nl }: { nl: boolean }) {
       {config && !readersError ? (
         <div className="mt-6 space-y-6 border-t border-vtk-navy/10 pt-5">
           <section>
-            <h3 className="mb-1 text-base font-semibold">{nl ? "Solo per balie-pc" : "Solo per counter PC"}</h3>
+            <h3 className="mb-1 text-base font-semibold">{nl ? "SumUp per balie-pc" : "SumUp per counter PC"}</h3>
             {devices.length === 0 ? (
               <p className="text-sm text-vtk-muted">
                 {nl
-                  ? "Er is nog geen balie-pc gekoppeld. Koppel eerst de pc hieronder, dan kies je hier zijn Solo."
-                  : "No counter PC is linked yet. Link the PC below first, then pick its Solo here."}
+                  ? "Er is nog geen balie-pc gekoppeld. Koppel eerst de pc, dan kies je hier zijn SumUp."
+                  : "No counter PC is linked yet. Link the PC first, then pick its SumUp here."}
               </p>
             ) : (
               <SaveForm
                 action={assignSumUpReadersAction}
                 className="grid gap-4 sm:grid-cols-2"
                 submitLabel={nl ? "Opslaan" : "Save"}
-                savedMessage={nl ? "Solo's opgeslagen." : "Solos saved."}
+                savedMessage={nl ? "Opgeslagen." : "Saved."}
                 disableAutoTranslate
                 {...common}
               >
@@ -206,7 +206,7 @@ export async function SumUpCard({ nl }: { nl: boolean }) {
                     <div key={device.id}>
                       <Label htmlFor={`reader-${device.id}`}>{device.label}</Label>
                       <Select id={`reader-${device.id}`} name={`reader:${device.id}`} defaultValue={device.sumupReaderId ?? ""}>
-                        <option value="">{nl ? "Geen Solo" : "No Solo"}</option>
+                        <option value="">{nl ? "Geen SumUp" : "No SumUp"}</option>
                         {readers.map((reader) => (
                           <option key={reader.id} value={reader.id}>
                             {readerLabel(reader)}
@@ -226,22 +226,22 @@ export async function SumUpCard({ nl }: { nl: boolean }) {
           </section>
 
           <section>
-            <h3 className="mb-1 text-base font-semibold">{nl ? "Nieuwe Solo koppelen" : "Link a new Solo"}</h3>
+            <h3 className="mb-1 text-base font-semibold">{nl ? "Nieuwe SumUp koppelen" : "Link a new SumUp"}</h3>
             <p className="mb-3 max-w-prose text-sm text-vtk-muted">
               {nl
-                ? "Log uit op de Solo (Settings › About › Log out), kies Connections › API › Connect en tik de code die hij toont hieronder in. Ze blijft vijf minuten geldig. Een Solo die al gekoppeld is, staat al in de lijst hierboven."
-                : "Log out on the Solo (Settings › About › Log out), choose Connections › API › Connect and type the code it shows below. It stays valid for five minutes. A Solo that is already linked is in the list above."}
+                ? "Log uit op de SumUp (Settings › About › Log out), kies Connections › API › Connect en tik de code die hij toont hieronder in. Ze blijft vijf minuten geldig. Een SumUp die al gekoppeld is, staat al in de lijst hierboven."
+                : "Log out on the SumUp (Settings › About › Log out), choose Connections › API › Connect and type the code it shows below. It stays valid for five minutes. A SumUp that is already linked is in the list above."}
             </p>
             <SaveForm
               action={pairSumUpReaderAction}
               className="grid gap-4 sm:grid-cols-3"
-              submitLabel={nl ? "Solo koppelen" : "Link Solo"}
-              savedMessage={nl ? "Solo gekoppeld." : "Solo linked."}
+              submitLabel={nl ? "SumUp koppelen" : "Link SumUp"}
+              savedMessage={nl ? "SumUp gekoppeld." : "SumUp linked."}
               disableAutoTranslate
               {...common}
             >
               <div>
-                <Label htmlFor="sumup-pairing">{nl ? "Code op de Solo" : "Code on the Solo"}</Label>
+                <Label htmlFor="sumup-pairing">{nl ? "Code op de SumUp" : "Code on the SumUp"}</Label>
                 <Input
                   id="sumup-pairing"
                   name="pairingCode"
@@ -253,7 +253,7 @@ export async function SumUpCard({ nl }: { nl: boolean }) {
               </div>
               <div>
                 <Label htmlFor="sumup-reader-name">{nl ? "Naam" : "Name"}</Label>
-                <Input id="sumup-reader-name" name="name" defaultValue="Solo Theokot" maxLength={100} autoComplete="off" />
+                <Input id="sumup-reader-name" name="name" defaultValue="SumUp Theokot" maxLength={100} autoComplete="off" />
               </div>
               <div>
                 <Label htmlFor="sumup-reader-device">{nl ? "Bij balie-pc" : "At counter PC"}</Label>

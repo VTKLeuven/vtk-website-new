@@ -13,7 +13,12 @@ import "server-only";
  * nooit, en deze module kent enkel de aanroepen die de balie nodig heeft.
  */
 
-const API = "https://api.sumup.com";
+/**
+ * Enkel om lokaal te testen tegen een nagebootste SumUp (`SUMUP_API_URL`); op
+ * de server staat die niet, en dan is het de echte API. Wie deze variabele kan
+ * zetten, kan ook de sleutel lezen, dus ze opent niets nieuws.
+ */
+const API = process.env.SUMUP_API_URL || "https://api.sumup.com";
 const TIMEOUT_MS = 10_000;
 
 export type SumUpCredentials = {

@@ -5,7 +5,9 @@ import {
   cardPaymentErrorMessage,
   cardPaymentOutcome,
   isSumUpSecretKey,
+  normalizeCardNote,
   normalizeMerchantCode,
+  parseEuroCents,
   normalizePairingCode,
   orderAmountDueCents,
   secretHint,
@@ -102,6 +104,35 @@ describe("invoer van de instellingen", () => {
   it("toont van een geheim enkel het einde", () => {
     expect(secretHint("sup_sk_ABCDEFGH12345678")).toBe("…5678");
     expect(secretHint("kort")).toBe("…");
+  });
+});
+
+describe("parseEuroCents", () => {
+  it("leest een bedrag zoals een shifter het tikt", () => {
+    expect(parseEuroCents("2,50")).toBe(250);
+    expect(parseEuroCents("2.5")).toBe(250);
+    expect(parseEuroCents("3")).toBe(300);
+    expect(parseEuroCents("€ 1,20")).toBe(120);
+    expect(parseEuroCents("0,05")).toBe(5);
+  });
+
+  it("weigert wat geen bedrag is, nul en duizendtallen", () => {
+    expect(parseEuroCents("")).toBeNull();
+    expect(parseEuroCents("0")).toBeNull();
+    expect(parseEuroCents("-2")).toBeNull();
+    expect(parseEuroCents("2,505")).toBeNull();
+    // Aan de balie bestaat geen 1.250 euro; dit is een tikfout.
+    expect(parseEuroCents("1.250")).toBeNull();
+    expect(parseEuroCents("twee")).toBeNull();
+    expect(parseEuroCents(null)).toBeNull();
+  });
+});
+
+describe("normalizeCardNote", () => {
+  it("trimt, kort in en laat leeg weg", () => {
+    expect(normalizeCardNote("  cola   zero ")).toBe("cola zero");
+    expect(normalizeCardNote("   ")).toBeNull();
+    expect(normalizeCardNote("x".repeat(200))).toHaveLength(80);
   });
 });
 

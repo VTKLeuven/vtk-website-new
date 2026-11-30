@@ -7,7 +7,7 @@ import Link from "@/components/ui/Link";
 import { PickupCounter } from "@/components/theokot/PickupCounter";
 import { getTheokotConfig } from "@/lib/theokot-server";
 import { currentCounterDevice, getCounterActor } from "@/lib/theokotCounter-server";
-import { cardReaderAtCounter } from "@/lib/theokotCardPayment-server";
+import { cardReaderAtCounter, getCardTiles, listTodayCardPayments } from "@/lib/theokotCardPayment-server";
 import { CounterAccessGate } from "./CounterAccessGate";
 
 export async function generateMetadata({
@@ -36,14 +36,17 @@ export default async function TheokotBaliePage({ params }: { params: Promise<{ l
   if (!actor) return <CounterAccessGate locale={locale} path="/theokot/balie" />;
 
   const [config, cardReader] = await Promise.all([getTheokotConfig(), cardReaderAtCounter()]);
+  // Met een SumUp aan deze pc: de kassa ernaast, want het scherm van de SumUp werkt niet.
+  const sumup = cardReader
+    ? await Promise.all([getCardTiles(), listTodayCardPayments(cardReader.readerId)]).then(([tiles, today]) => ({
+        tiles,
+        today,
+      }))
+    : null;
 
   return (
     <>
-      <PickupCounter
-        nl={nl}
-        autoPickup={config.autoPickup}
-        cardReader={cardReader ? { readerName: cardReader.readerName } : null}
-      />
+      <PickupCounter nl={nl} autoPickup={config.autoPickup} sumup={sumup} />
       {/* Enkel voor wie Theokot beheert, en niet op de pc die het al is. */}
       {actor.kind === "user" && actor.manage && !device ? (
         <p className="text-sm text-vtk-muted print:hidden">

@@ -1,5 +1,5 @@
 /**
- * De pure regels van betalen met de SumUp Solo aan de afhaalbalie: hoeveel er
+ * De pure regels van betalen met de SumUp aan de afhaalbalie: hoeveel er
  * op de Solo komt, wat een transactie van SumUp voor de balie betekent, en hoe
  * de webhook en de foutcodes gelezen worden. De aanroepen naar SumUp staan in
  * `lib/sumup/client.ts`, de werking in `lib/theokotCardPayment-server.ts`.
@@ -12,7 +12,8 @@ export type CardPaymentStatus = "PENDING" | "SUCCESSFUL" | "FAILED" | "CANCELLED
 /**
  * Wat er voor een bestelling nog op de Solo moet: de bestelwaarde, min het
  * broodje dat medewerkersbonnetjes al betaalden. Exact wat de balie als "Nog te
- * betalen" toont, en niets meer: er is bewust geen losse verkoop aan de balie.
+ * betalen" toont. Een bijbestelling (een drankje) komt er apart bij, met een
+ * eigen bedrag en een notitie: zie {@link parseEuroCents}.
  */
 export function orderAmountDueCents(order: {
   totalCents: number;
@@ -75,13 +76,13 @@ export function cardPaymentErrorMessage(code: string | null, detail: string, sta
   }
   switch (code) {
     case "READER_BUSY":
-      return "De Solo is nog bezig met een andere betaling. Breek die af op de Solo of wacht even.";
+      return "De SumUp is nog bezig met een andere betaling. Breek die af op de SumUp of wacht even.";
     case "READER_OFFLINE":
-      return "De Solo is offline. Staat hij aan, en zit hij op de wifi?";
+      return "De SumUp is offline. Staat hij aan, en zit hij op de wifi?";
     case "INVALID_AFFILIATE_KEY":
       return "SumUp weigert de affiliate key. Kijk de SumUp-instellingen van Theokot na.";
     case "NOT_FOUND":
-      return "SumUp kent deze Solo niet (meer). Koppel hem opnieuw in de instellingen.";
+      return "SumUp kent dit toestel niet (meer). Koppel het opnieuw in de instellingen.";
     default:
       return `SumUp weigerde de betaling: ${detail}`;
   }
@@ -127,4 +128,35 @@ export function isSumUpSecretKey(raw: string): boolean {
 /** De laatste vier tekens, om te tonen welke sleutel er staat zonder hem te tonen. */
 export function secretHint(secret: string): string {
   return secret.length > 8 ? `…${secret.slice(-4)}` : "…";
+}
+
+/**
+ * Het hoogste bedrag dat de balie op de Solo zet, bestelling en bijbestelling
+ * samen. Aan de balie gaat het om broodjes en drankjes; wie 250 tikt voor 2,50
+ * hoort een fout te krijgen, geen betaalverzoek van 250 euro.
+ */
+export const CARD_PAYMENT_MAX_CENTS = 100_00;
+
+/** Zo lang mag de notitie bij een bijbestelling of een los bedrag zijn. */
+export const CARD_NOTE_MAX = 80;
+
+/**
+ * Een bedrag in euro zoals een shifter het tikt ("2,50", "2.5", "€ 3") in
+ * cent, of `null` wanneer het geen geldig, positief bedrag met hoogstens twee
+ * decimalen is. Geen duizendtallen: aan de balie bestaan die niet, en "1.250"
+ * zou anders 1250 euro kunnen zijn.
+ */
+export function parseEuroCents(raw: unknown): number | null {
+  if (typeof raw !== "string") return null;
+  const text = raw.replace(/€|eur(o)?|\s/gi, "");
+  const match = /^(\d{1,4})(?:[.,](\d{1,2}))?$/.exec(text);
+  if (!match) return null;
+  const cents = Number(match[1]) * 100 + Number((match[2] ?? "0").padEnd(2, "0"));
+  return cents > 0 ? cents : null;
+}
+
+/** De notitie bij een bijbestelling of los bedrag: getrimd, ingekort, of `null`. */
+export function normalizeCardNote(raw: unknown): string | null {
+  const note = typeof raw === "string" ? raw.replace(/\s+/g, " ").trim() : "";
+  return note ? note.slice(0, CARD_NOTE_MAX) : null;
 }

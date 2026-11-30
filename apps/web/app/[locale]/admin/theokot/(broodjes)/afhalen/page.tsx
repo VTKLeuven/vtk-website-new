@@ -7,7 +7,7 @@ import { requireSession } from "@/lib/session";
 import type { Locale } from "@vtk/i18n";
 import { PickupCounter } from "@/components/theokot/PickupCounter";
 import { getTheokotConfig } from "@/lib/theokot-server";
-import { cardReaderAtCounter } from "@/lib/theokotCardPayment-server";
+import { cardReaderAtCounter, getCardTiles, listTodayCardPayments } from "@/lib/theokotCardPayment-server";
 import { formatVouchers } from "@/lib/shift/rewards";
 
 import "@/app/design/vtk-basic.css";
@@ -44,6 +44,12 @@ export default async function TheokotPickupPage({ params }: { params: Promise<{ 
     // Enkel op de balie-pc met een Solo: zie `cardReaderAtCounter`.
     cardReaderAtCounter(),
   ]);
+  const sumup = cardReader
+    ? await Promise.all([getCardTiles(), listTodayCardPayments(cardReader.readerId)]).then(([tiles, today]) => ({
+        tiles,
+        today,
+      }))
+    : null;
   const dateTimeFormatter = new Intl.DateTimeFormat(nl ? "nl-BE" : "en-GB", {
     timeZone: "Europe/Brussels",
     dateStyle: "medium",
@@ -70,11 +76,7 @@ export default async function TheokotPickupPage({ params }: { params: Promise<{ 
           ? "De aparte pagina toont enkel de afhaalbalie (zonder admin-menu) — geef die link aan shifters die enkel broodjes mogen uitdelen."
           : "The separate page shows only the pickup counter (no admin menu) — share it with shifters who may only hand out sandwiches."}
       </p>
-      <PickupCounter
-        nl={nl}
-        autoPickup={config.autoPickup}
-        cardReader={cardReader ? { readerName: cardReader.readerName } : null}
-      />
+      <PickupCounter nl={nl} autoPickup={config.autoPickup} sumup={sumup} />
 
       <section className="space-y-3" aria-labelledby="voucher-history-heading">
         <div>

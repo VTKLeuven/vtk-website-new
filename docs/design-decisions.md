@@ -373,8 +373,9 @@ halen ze af aan de balie en betalen daar. Post **Theokot** beheert het systeem.
   zijne. Anders komt het stuk van de **oudste vrijgave** (wie het eerst
   annuleerde, is het eerst verlost). Het gaat bij de eigen reservatie van die
   dag of wordt er een, aan de prijs van nu en binnen dezelfde limieten. Een ban
-  houdt overnemen tegen. Bewust geen losse verkoop aan de balie: dat zou een
-  tweede kassaweg naast de bestellingen vragen.
+  houdt overnemen tegen. Bewust geen losse verkoop van broodjes aan de balie:
+  dat zou een tweede kassaweg naast de bestellingen vragen. (Een drankje of een
+  ander los bedrag op de SumUp kan wel; zie "Afhaalbalie: betalen met SumUp".)
 - **De balie geeft enkel mee wat op je naam staat.** Vrijgegeven broodjes staan
   aan de balie vermeld maar gaan niet mee en worden niet aangerekend; een
   bestelling die helemaal vrijgegeven is, kan niet als opgehaald gemarkeerd
@@ -714,10 +715,43 @@ een gedeelde pc. Dat zit nu in de site zelf (`lib/sumup`,
   (`TheokotCounterDevice.sumupReaderId`). Een verkoopdag duurt één dag; de Solo
   ligt elke dag naast dezelfde pc. Op een andere computer, ook met een
   ingelogde Theokotter, is er dus geen kaartknop.
-- **Op de Solo komt wat er nog te betalen is, niets anders**: de bestelwaarde
-  min het broodje van de bonnetjes, door de server uitgerekend. De extensie had
-  knoppen om er € 0,50 of € 1 bij te tellen; die zijn er bewust niet, want er is
-  geen losse verkoop aan de balie (zie hierboven bij het overnemen).
+- **Bij een bestelling komt op de Solo wat er nog te betalen is**: de
+  bestelwaarde min het broodje van de bonnetjes, door de server uitgerekend.
+  De shifter kiest dat bedrag niet.
+- **De balie is het toetsenbord van de Solo** (november 2026). Het
+  aanraakscherm van de Solo werkt niet, dus wat een shifter daar vroeger
+  intikte, gebeurt nu in **de SumUp-kassa naast de balie** (`SumUpKassa`): één
+  vast paneel rechts, met een ticket. Staat er links een student met iets te
+  betalen, dan staat zijn bestelling op het ticket ("Voor Arthur Claes"), en
+  wat erbij komt (een drankje) gaat samen met de bestelling op de Solo. Zonder
+  student is het ticket een **los bedrag**. Eén paneel en één knop "Naar de
+  SumUp sturen", geen betaalknop per bestelling plus een apart paneel: uit tien
+  ontwerpen koos Theokot deze kassa met tegels.
+  - Iets erbij gaat in twee tikken: een **bedragtegel** en, als je wil, een
+    **knop voor waarvoor**. Twee keer cola wordt één regel "2× cola"; een regel
+    gaat er met een kruisje weer af.
+  - **Theokot zet de tegels zelf** in Instellingen (`theokot.cardTiles`,
+    `lib/theokotCardTiles.ts`): de bedragen, en de knoppen voor waarvoor.
+    **Een knop mag een prijs hebben, maar moet niet.** Met een prijs (cola,
+    1,50) kiest de knop ook het bedrag; zonder (snack) geeft hij enkel de naam
+    en kiest de shifter het bedrag. Een tegel die je daarna kiest, wint: een
+    grote cola is een andere prijs, niet een andere knop. Zonder instelling
+    staan er vijf bedragen en geen knoppen: wat Theokot verkoopt en wat het
+    kost, staat niet in de code.
+  - "Ander…" en "anders…" openen een veld voor wat niet op een tegel staat.
+  - Een betaling die op de Solo staat, blijft in de kassa staan tot ze
+    afgelopen is, ook wanneer de shifter links al de volgende student zoekt.
+    Onderaan staat **"Vandaag op de SumUp"**: de laatste zes betalingen op deze
+    Solo, zodat de shifter ziet dat de vorige binnen is.
+
+  De namen op het ticket gaan als notitie ("2× cola, koffie") mee naar de
+  betaling, blijven bij ons en gaan niet naar SumUp. Nooit meer dan € 100
+  (`CARD_PAYMENT_MAX_CENTS`): wie 250 tikt voor 2,50, krijgt een fout en geen
+  betaalverzoek. Het overzicht per dag toont de bijbestelling bij de bestelling
+  en de losse bedragen apart.
+- **Broodjes blijven langs een bestelling gaan.** Het losse bedrag is voor wat
+  er naast de broodjes over de toog gaat. Een vrijgegeven broodje neemt een
+  student nog altijd online over (zie hierboven bij het overnemen).
 - **De uitkomst komt enkel uit de Transactions-API van SumUp.** De melding die
   SumUp naar `/api/sumup/solo` stuurt, is niet ondertekend en zegt dus enkel
   "kijk eens"; de balie vraagt daarnaast zelf om de twee seconden. Een

@@ -62,7 +62,14 @@ export type PickupOrder = {
    * De laatste betaling op de SumUp Solo die nog loopt of gelukt is, zodat een
    * student die opnieuw gescand wordt, niet twee keer betaalt. `null` zonder.
    */
-  cardPayment: { paymentId: string; status: "PENDING" | "SUCCESSFUL"; amountCents: number } | null;
+  cardPayment: {
+    paymentId: string;
+    status: "PENDING" | "SUCCESSFUL";
+    amountCents: number;
+    /** De bijbestelling die mee op de Solo ging, en waarvoor. */
+    extraCents: number;
+    note: string | null;
+  } | null;
   /**
    * Zoveel broodjes gaf deze student na de deadline vrij en zijn nog niet
    * overgenomen (`releaseOrder`). Ze staan niet in `lines` en zijn niet van
@@ -148,7 +155,7 @@ export async function pickupForUser(
           where: { status: { in: ["PENDING", "SUCCESSFUL"] } },
           orderBy: { createdAt: "desc" },
           take: 1,
-          select: { id: true, status: true, amountCents: true },
+          select: { id: true, status: true, amountCents: true, extraCents: true, note: true },
         },
         releases: { select: { quantity: true } },
         lines: {
@@ -197,6 +204,8 @@ export async function pickupForUser(
               paymentId: order.cardPayments[0].id,
               status: order.cardPayments[0].status === "SUCCESSFUL" ? "SUCCESSFUL" : "PENDING",
               amountCents: order.cardPayments[0].amountCents,
+              extraCents: order.cardPayments[0].extraCents,
+              note: order.cardPayments[0].note,
             }
           : null,
         released: order.releases.reduce((sum, release) => sum + release.quantity, 0),

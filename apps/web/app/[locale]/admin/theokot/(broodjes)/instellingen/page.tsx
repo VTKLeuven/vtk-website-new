@@ -15,6 +15,7 @@ import { ProductCatalogManager } from "../ProductCatalogManager";
 import type { OfferingRow } from "../OfferingRows";
 import { CounterDevicesCard } from "./CounterDevicesCard";
 import { SumUpCard } from "./SumUpCard";
+import { CardTilesCard } from "./CardTilesCard";
 
 export default async function TheokotSettingsPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale: localeParam } = await params;
@@ -290,6 +291,8 @@ export default async function TheokotSettingsPage({ params }: { params: Promise<
       <CounterDevicesCard nl={nl} />
 
       <SumUpCard nl={nl} />
+
+      <CardTilesCard nl={nl} />
     </div>
   );
 }

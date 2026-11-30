@@ -14,6 +14,8 @@ import {
 import { currentCounterDevice } from "@/lib/theokotCounter-server";
 import {
   CARD_PAYMENT_GIVE_UP_MS,
+  CARD_PAYMENT_MAX_CENTS,
+  normalizeCardNote,
   cardPaymentDescription,
   cardPaymentErrorMessage,
   cardPaymentOutcome,
@@ -21,9 +23,11 @@ import {
   type CardPaymentStatus,
 } from "@/lib/theokotCardPayment";
 import type { CounterActor } from "@/lib/theokotCounter";
+import { brusselsWallClockMinutes, brusselsYMD } from "@/lib/brussels";
+import { CARD_TILES_SETTING_KEY, parseCardTiles, type CardTiles } from "@/lib/theokotCardTiles";
 
 /**
- * Betalen met de SumUp Solo aan de afhaalbalie: een bedrag op de Solo zetten,
+ * Betalen met de SumUp aan de afhaalbalie: een bedrag op de Solo zetten,
  * de uitkomst bij SumUp opvragen en een betaling afbreken. De balie-acties
  * (`app/actions/theokot-card.ts`) en de webhook (`app/api/sumup/solo`) zijn
  * enkel de deuren ernaartoe.
@@ -59,25 +63,40 @@ export async function cardReaderAtCounter(): Promise<CardReaderAtCounter | null>
 export type CardPaymentView = {
   paymentId: string;
   status: CardPaymentStatus;
+  /** Het hele bedrag op de Solo. */
   amountCents: number;
+  /** Wat er bovenop de bestelling bijkwam; bij een los bedrag het hele bedrag. */
+  extraCents: number;
+  note: string | null;
   /** Wat de shifter leest bij een mislukte betaling. */
   message: string | null;
 };
 
 type StartResult = { ok: true; payment: CardPaymentView } | { ok: false; error: string };
 
+const euro = (cents: number) => (cents / 100).toFixed(2).replace(".", ",");
+
+const TOO_MUCH = `Meer dan ${euro(CARD_PAYMENT_MAX_CENTS)} euro zet de balie niet op de SumUp. Klopt het bedrag?`;
+
 /**
  * Zet wat er voor deze bestelling nog te betalen is op de Solo van deze
- * balie-pc. Het bedrag rekent de server zelf uit; `expectedCents` is wat de
- * balie de student zei, en wijkt dat af, dan gaat er niets naar de Solo.
+ * balie-pc, eventueel met een bijbestelling erbij (een drankje). Het bedrag
+ * van de bestelling rekent de server zelf uit; `expectedCents` is wat de balie
+ * de student zei, en wijkt dat af, dan gaat er niets naar de Solo.
  */
 export async function startCardPayment(input: {
   orderId: string;
   expectedCents: number;
+  extraCents?: number;
+  note?: string | null;
   actor: CounterActor;
 }): Promise<StartResult> {
+  const extraCents = input.extraCents ?? 0;
+  if (!Number.isInteger(extraCents) || extraCents < 0 || extraCents > CARD_PAYMENT_MAX_CENTS) {
+    return { ok: false, error: "Dat bedrag voor de bijbestelling klopt niet." };
+  }
   const reader = await cardReaderAtCounter();
-  if (!reader) return { ok: false, error: "Deze pc heeft geen SumUp Solo gekoppeld." };
+  if (!reader) return { ok: false, error: "Deze pc heeft geen SumUp gekoppeld." };
   const config = await getSumUpConfig();
   if (!config) return { ok: false, error: "SumUp is niet ingesteld." };
 
@@ -106,7 +125,10 @@ export async function startCardPayment(input: {
   if (order.lines.length === 0) return { ok: false, error: "Er staat niets meer op deze bestelling." };
 
   if (order.cardPayments.some((payment) => payment.status === "SUCCESSFUL")) {
-    return { ok: false, error: "Deze bestelling is al met de kaart betaald." };
+    return {
+      ok: false,
+      error: "Deze bestelling is al met de kaart betaald. Een drankje erbij gaat als los bedrag op de SumUp.",
+    };
   }
   // Een betaling die nog op de Solo staat, eerst afmaken of afbreken: anders
   // betaalt de student twee keer.
@@ -117,25 +139,83 @@ export async function startCardPayment(input: {
     return { ok: true, payment: await refreshCardPayment(running.id) };
   }
 
-  const amountCents = orderAmountDueCents({
+  const dueCents = orderAmountDueCents({
     totalCents: order.totalCents,
     voucherCoversCents: mostExpensiveSandwichCents(order.lines),
     voucherRedeemed: order.voucherRedemption !== null,
   });
-  if (amountCents <= 0) return { ok: false, error: "Er valt voor deze bestelling niets meer te betalen." };
-  if (amountCents !== input.expectedCents) {
+  if (dueCents !== input.expectedCents) {
     return {
       ok: false,
-      error: `Deze bestelling kost intussen ${(amountCents / 100).toFixed(2).replace(".", ",")} euro. Er staat niets op de Solo; zoek de student opnieuw op.`,
+      error: `Deze bestelling kost intussen ${euro(dueCents)} euro. Er staat niets op de SumUp; zoek de student opnieuw op.`,
     };
   }
+  const amountCents = dueCents + extraCents;
+  if (amountCents <= 0) return { ok: false, error: "Er valt voor deze bestelling niets meer te betalen." };
+  if (amountCents > CARD_PAYMENT_MAX_CENTS) return { ok: false, error: TOO_MUCH };
 
+  return sendToReader({
+    orderId: order.id,
+    amountCents,
+    extraCents,
+    note: extraCents > 0 ? normalizeCardNote(input.note) : null,
+    day: order.session.date,
+    actor: input.actor,
+    reader,
+    config,
+  });
+}
+
+/**
+ * Zet een los bedrag op de Solo, zonder bestelling: een drankje, een tweede
+ * koffie. Het aanraakscherm van de Solo is daarvoor niet nodig; de balie is
+ * zijn toetsenbord. Broodjes horen hier niet: die gaan langs een bestelling.
+ */
+export async function startDirectCardPayment(input: {
+  amountCents: number;
+  note?: string | null;
+  actor: CounterActor;
+}): Promise<StartResult> {
+  if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) {
+    return { ok: false, error: "Tik een bedrag in, zoals 1,50." };
+  }
+  if (input.amountCents > CARD_PAYMENT_MAX_CENTS) return { ok: false, error: TOO_MUCH };
+  const reader = await cardReaderAtCounter();
+  if (!reader) return { ok: false, error: "Deze pc heeft geen SumUp gekoppeld." };
+  const config = await getSumUpConfig();
+  if (!config) return { ok: false, error: "SumUp is niet ingesteld." };
+
+  return sendToReader({
+    orderId: null,
+    amountCents: input.amountCents,
+    extraCents: input.amountCents,
+    note: normalizeCardNote(input.note),
+    day: new Date(),
+    actor: input.actor,
+    reader,
+    config,
+  });
+}
+
+/** Maakt de rij aan en zet het bedrag op de Solo; gedeeld door een bestelling en een los bedrag. */
+async function sendToReader(input: {
+  orderId: string | null;
+  amountCents: number;
+  extraCents: number;
+  note: string | null;
+  day: Date;
+  actor: CounterActor;
+  reader: CardReaderAtCounter;
+  config: SumUpConfig;
+}): Promise<StartResult> {
   const payment = await prisma.theokotCardPayment.create({
     data: {
-      orderId: order.id,
-      deviceId: reader.deviceId,
-      readerId: reader.readerId,
-      amountCents,
+      orderId: input.orderId,
+      deviceId: input.reader.deviceId,
+      readerId: input.reader.readerId,
+      amountCents: input.amountCents,
+      extraCents: input.extraCents,
+      note: input.note,
       startedById: input.actor.kind === "user" ? input.actor.userId : null,
     },
     select: { id: true },
@@ -143,13 +223,15 @@ export async function startCardPayment(input: {
 
   const webhook = publicWebhookUrl(ticketingBaseUrl(), SOLO_WEBHOOK_PATH);
   try {
-    const { clientTransactionId } = await createReaderCheckout(config, reader.readerId, {
-      amountCents,
-      description: cardPaymentDescription(order.session.date),
+    const { clientTransactionId } = await createReaderCheckout(input.config, input.reader.readerId, {
+      amountCents: input.amountCents,
+      // Zonder de notitie: wat een shifter intikt, hoort niet in het
+      // verkoopoverzicht van SumUp.
+      description: cardPaymentDescription(input.day),
       // SumUp neemt enkel https; lokaal valt de balie terug op zelf opvragen.
       returnUrl: webhook?.startsWith("https://") ? webhook : null,
-      affiliate: config.affiliate
-        ? { appId: config.affiliate.appId, key: config.affiliate.key, foreignTransactionId: payment.id }
+      affiliate: input.config.affiliate
+        ? { appId: input.config.affiliate.appId, key: input.config.affiliate.key, foreignTransactionId: payment.id }
         : null,
     });
     await prisma.theokotCardPayment.update({
@@ -160,7 +242,7 @@ export async function startCardPayment(input: {
     const message =
       error instanceof SumUpError
         ? cardPaymentErrorMessage(error.code, error.message, error.status)
-        : "SumUp antwoordt niet. Probeer opnieuw, of reken af zonder de Solo.";
+        : "SumUp antwoordt niet. Probeer opnieuw, of reken af zonder de SumUp.";
     await prisma.theokotCardPayment.update({
       where: { id: payment.id },
       data: { status: "FAILED", failureReason: message, completedAt: new Date() },
@@ -169,24 +251,38 @@ export async function startCardPayment(input: {
     return { ok: false, error: message };
   }
 
-  return { ok: true, payment: { paymentId: payment.id, status: "PENDING", amountCents, message: null } };
+  return {
+    ok: true,
+    payment: {
+      paymentId: payment.id,
+      status: "PENDING",
+      amountCents: input.amountCents,
+      extraCents: input.extraCents,
+      note: input.note,
+      message: null,
+    },
+  };
 }
 
 function view(payment: {
   id: string;
   status: CardPaymentStatus;
   amountCents: number;
+  extraCents: number;
+  note: string | null;
   failureReason: string | null;
 }): CardPaymentView {
   return {
     paymentId: payment.id,
     status: payment.status,
     amountCents: payment.amountCents,
+    extraCents: payment.extraCents,
+    note: payment.note,
     message:
       payment.status === "FAILED"
-        ? payment.failureReason ?? "De betaling op de Solo is mislukt."
+        ? payment.failureReason ?? "De SumUp weigerde de kaart. Probeer opnieuw, of laat anders betalen."
         : payment.status === "CANCELLED"
-          ? "De betaling op de Solo is afgebroken."
+          ? "De betaling op de SumUp is afgebroken. Er is niets betaald."
           : null,
   };
 }
@@ -204,6 +300,8 @@ export async function refreshCardPayment(paymentId: string, configIn?: SumUpConf
       id: true,
       status: true,
       amountCents: true,
+      extraCents: true,
+      note: true,
       failureReason: true,
       clientTransactionId: true,
       createdAt: true,
@@ -225,7 +323,7 @@ export async function refreshCardPayment(paymentId: string, configIn?: SumUpConf
     if (!transaction && Date.now() - payment.createdAt.getTime() > CARD_PAYMENT_GIVE_UP_MS) {
       outcome = {
         status: "FAILED",
-        reason: "De Solo meldde geen betaling. Kijk op de Solo wat er gebeurde voor je opnieuw probeert.",
+        reason: "De SumUp meldde geen betaling. Kijk op de SumUp wat er gebeurde voor je opnieuw probeert.",
         code: null,
       };
     }
@@ -249,7 +347,7 @@ export async function refreshCardPayment(paymentId: string, configIn?: SumUpConf
   });
   const updated = await prisma.theokotCardPayment.findUniqueOrThrow({
     where: { id: payment.id },
-    select: { id: true, status: true, amountCents: true, failureReason: true },
+    select: { id: true, status: true, amountCents: true, extraCents: true, note: true, failureReason: true },
   });
   return view(updated);
 }
@@ -280,9 +378,61 @@ export async function cancelCardPayment(paymentId: string): Promise<{ ok: true }
     await terminateReaderCheckout(config, payment.readerId);
   } catch (error) {
     if (error instanceof SumUpError) {
-      return { ok: false, error: `De Solo brak de betaling niet af: ${error.message}` };
+      return { ok: false, error: `De SumUp brak de betaling niet af: ${error.message}` };
     }
     throw error;
   }
   return { ok: true };
+}
+
+/** De tegels van de kassa aan de balie, of de standaard zonder instelling. */
+export async function getCardTiles(): Promise<CardTiles> {
+  const row = await prisma.setting.findUnique({ where: { key: CARD_TILES_SETTING_KEY } });
+  return parseCardTiles(row?.value);
+}
+
+/** Eén rij onder "Vandaag op de SumUp". */
+export type TodayCardPayment = {
+  id: string;
+  /** "12:41", op de Brusselse klok. */
+  time: string;
+  /** Wie (bij een bestelling) of waarvoor (bij een los bedrag); `null` voor een los bedrag zonder notitie. */
+  label: string | null;
+  /** De notitie bij een bestelling ("cola"), apart van de naam. */
+  note: string | null;
+  amountCents: number;
+  status: CardPaymentStatus;
+};
+
+/** Zoveel rijen toont de kassa; meer staat in het overzicht per dag. */
+const TODAY_LIMIT = 6;
+
+/**
+ * Wat er vandaag op deze Solo liep, het laatste eerst: zodat de shifter ziet
+ * dat de vorige betaling binnen is zonder het overzicht te openen. Enkel deze
+ * Solo; de andere balie heeft haar eigen lijst.
+ */
+export async function listTodayCardPayments(readerId: string, now = new Date()): Promise<TodayCardPayment[]> {
+  const rows = await prisma.theokotCardPayment.findMany({
+    where: { readerId, createdAt: { gte: brusselsWallClockMinutes(brusselsYMD(now), 0) } },
+    orderBy: { createdAt: "desc" },
+    take: TODAY_LIMIT,
+    select: {
+      id: true,
+      createdAt: true,
+      amountCents: true,
+      status: true,
+      note: true,
+      order: { select: { user: { select: { name: true } } } },
+    },
+  });
+  const time = new Intl.DateTimeFormat("nl-BE", { timeZone: "Europe/Brussels", hour: "2-digit", minute: "2-digit" });
+  return rows.map((row) => ({
+    id: row.id,
+    time: time.format(row.createdAt),
+    label: row.order ? row.order.user.name : row.note,
+    note: row.order ? row.note : null,
+    amountCents: row.amountCents,
+    status: row.status,
+  }));
 }

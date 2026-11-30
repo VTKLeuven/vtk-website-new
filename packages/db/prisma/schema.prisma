@@ -10772,20 +10772,33 @@ enum TheokotCardPaymentStatus {
 
 /// Een kaartbetaling aan de afhaalbalie, op de SumUp Solo van de balie-pc.
 ///
+/// Twee soorten: voor een bestelling (`orderId`, met wat er nog te betalen
+/// was plus eventueel een bijbestelling) of een los bedrag zonder bestelling
+/// (`orderId` NULL), zoals een drankje. Het scherm van de Solo zelf hoeft
+/// daarvoor niet te werken: de balie is zijn toetsenbord.
+///
 /// SumUp is de bron van waarheid voor het geld, en /admin/inkomsten leest de
 /// export van SumUp; deze rij is er om de balie te laten zien of het gelukt is
-/// en om in het overzicht te tonen dat een bestelling met de kaart betaald werd.
+/// en om in het overzicht te tonen wat er met de kaart betaald werd.
 /// De status komt enkel uit de Transactions-API van SumUp, nooit uit wat de
 /// webhook zelf beweert: die is niet ondertekend. Zie docs/design-decisions.md,
 /// "Afhaalbalie: betalen met SumUp".
 model TheokotCardPayment {
   id                  String                   @id @default(cuid())
-  orderId             String
+  /// De bestelling, of NULL voor een los bedrag.
+  orderId             String?
   /// De balie-pc waarop de betaling startte.
   deviceId            String?
   /// De Solo waarop de betaling liep (`rdr_...`).
   readerId            String
+  /// Het hele bedrag op de Solo, bijbestelling inbegrepen.
   amountCents         Int
+  /// Wat er bovenop de bestelling bijkwam (een drankje). 0 zonder bijbestelling;
+  /// bij een los bedrag gelijk aan `amountCents`.
+  extraCents          Int                      @default(0)
+  /// Waarvoor de bijbestelling of het losse bedrag was, zoals de shifter het
+  /// intikte. Blijft hier: het gaat niet mee naar SumUp.
+  note                String?
   status              TheokotCardPaymentStatus @default(PENDING)
   /// Wat SumUp bij het aanmaken teruggeeft. Daarmee vragen we de uitkomst op en
   /// herkennen we de webhook. NULL zolang SumUp de opdracht niet aanvaardde.
@@ -10799,7 +10812,7 @@ model TheokotCardPayment {
   updatedAt           DateTime                 @updatedAt @db.Timestamptz(3)
   completedAt         DateTime?                @db.Timestamptz(3)
 
-  order     TheokotOrder          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  order     TheokotOrder?         @relation(fields: [orderId], references: [id], onDelete: Cascade)
   device    TheokotCounterDevice? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
   startedBy User?                 @relation("TheokotCardPaymentStartedBy", fields: [startedById], references: [id], onDelete: SetNull)
 

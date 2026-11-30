@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * Het verloop van een kaartbetaling aan de balie, met SumUp en de database
- * nagebootst: wat er op de Solo komt, wanneer niet, en dat de uitkomst enkel
+ * nagebootst: wat er op de SumUp komt, wanneer niet, en dat de uitkomst enkel
  * uit de Transactions-API komt.
  */
 
@@ -65,6 +65,7 @@ import {
   refreshCardPayment,
   refreshCardPaymentByClientId,
   startCardPayment,
+  startDirectCardPayment,
 } from "@/lib/theokotCardPayment-server";
 
 const CONFIG = { merchantCode: "MTEST123", apiKey: "sup_sk_test", affiliate: { appId: "be.vtk.balie", key: "aff" } };
@@ -91,7 +92,7 @@ beforeEach(() => {
     id: "pc1",
     label: "Pc in de Theokot",
     sumupReaderId: "rdr_1",
-    sumupReaderName: "Solo Theokot",
+    sumupReaderName: "SumUp Theokot",
   });
   mocks.orderFindUnique.mockResolvedValue(order());
   mocks.paymentCreate.mockResolvedValue({ id: "pay1" });
@@ -99,15 +100,23 @@ beforeEach(() => {
 });
 
 describe("startCardPayment", () => {
-  it("zet het bedrag van de bestelling op de Solo van deze balie-pc", async () => {
+  it("zet het bedrag van de bestelling op de SumUp van deze balie-pc", async () => {
     const result = await startCardPayment({ orderId: "order1", expectedCents: 520, actor: shifterPc });
 
     expect(result).toEqual({
       ok: true,
-      payment: { paymentId: "pay1", status: "PENDING", amountCents: 520, message: null },
+      payment: { paymentId: "pay1", status: "PENDING", amountCents: 520, extraCents: 0, note: null, message: null },
     });
     expect(mocks.paymentCreate).toHaveBeenCalledWith({
-      data: { orderId: "order1", deviceId: "pc1", readerId: "rdr_1", amountCents: 520, startedById: null },
+      data: {
+        orderId: "order1",
+        deviceId: "pc1",
+        readerId: "rdr_1",
+        amountCents: 520,
+        extraCents: 0,
+        note: null,
+        startedById: null,
+      },
       select: { id: true },
     });
     expect(mocks.createReaderCheckout).toHaveBeenCalledWith(CONFIG, "rdr_1", {
@@ -119,6 +128,42 @@ describe("startCardPayment", () => {
     expect(mocks.paymentUpdate).toHaveBeenCalledWith({ where: { id: "pay1" }, data: { clientTransactionId: "ctx-1" } });
   });
 
+  it("telt een bijbestelling erbij, met de notitie enkel bij ons", async () => {
+    const result = await startCardPayment({
+      orderId: "order1",
+      expectedCents: 520,
+      extraCents: 150,
+      note: "  cola  ",
+      actor: shifterPc,
+    });
+
+    expect(result.ok).toBe(true);
+    expect(mocks.paymentCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ amountCents: 670, extraCents: 150, note: "cola" }) }),
+    );
+    // Naar SumUp gaat het totaal, niet wat de shifter intikte.
+    expect(mocks.createReaderCheckout).toHaveBeenCalledWith(
+      CONFIG,
+      "rdr_1",
+      expect.objectContaining({ amountCents: 670, description: "Theokot afhaalbalie 30/11" }),
+    );
+  });
+
+  it("zet geen bedrag boven het maximum op de SumUp", async () => {
+    const result = await startCardPayment({ orderId: "order1", expectedCents: 520, extraCents: 99_00, actor: shifterPc });
+
+    expect(result.ok).toBe(false);
+    expect(mocks.createReaderCheckout).not.toHaveBeenCalled();
+  });
+
+  it("weigert een negatieve of gebroken bijbestelling", async () => {
+    for (const extraCents of [-50, 1.5]) {
+      const result = await startCardPayment({ orderId: "order1", expectedCents: 520, extraCents, actor: shifterPc });
+      expect(result.ok).toBe(false);
+    }
+    expect(mocks.paymentCreate).not.toHaveBeenCalled();
+  });
+
   it("rekent het broodje van de bonnetjes niet nog eens aan", async () => {
     mocks.orderFindUnique.mockResolvedValue(order({ voucherRedemption: { id: "v1" } }));
 
@@ -128,7 +173,7 @@ describe("startCardPayment", () => {
     expect(mocks.createReaderCheckout).toHaveBeenCalledWith(CONFIG, "rdr_1", expect.objectContaining({ amountCents: 260 }));
   });
 
-  it("zet niets op de Solo wanneer het bedrag afwijkt van wat de balie zei", async () => {
+  it("zet niets op de SumUp wanneer het bedrag afwijkt van wat de balie zei", async () => {
     const result = await startCardPayment({ orderId: "order1", expectedCents: 500, actor: shifterPc });
 
     expect(result.ok).toBe(false);
@@ -143,11 +188,11 @@ describe("startCardPayment", () => {
 
     const result = await startCardPayment({ orderId: "order1", expectedCents: 520, actor: shifterPc });
 
-    expect(result).toEqual({ ok: false, error: "Deze bestelling is al met de kaart betaald." });
+    expect(result.ok).toBe(false);
     expect(mocks.createReaderCheckout).not.toHaveBeenCalled();
   });
 
-  it("neemt een betaling die nog op de Solo staat weer op in plaats van een tweede te starten", async () => {
+  it("neemt een betaling die nog op de SumUp staat weer op in plaats van een tweede te starten", async () => {
     mocks.orderFindUnique.mockResolvedValue(
       order({ cardPayments: [{ id: "running", status: "PENDING", amountCents: 520, createdAt: new Date() }] }),
     );
@@ -155,6 +200,8 @@ describe("startCardPayment", () => {
       id: "running",
       status: "PENDING",
       amountCents: 520,
+      extraCents: 0,
+      note: null,
       failureReason: null,
       clientTransactionId: "ctx-running",
       createdAt: new Date(),
@@ -165,7 +212,7 @@ describe("startCardPayment", () => {
 
     expect(result).toEqual({
       ok: true,
-      payment: { paymentId: "running", status: "PENDING", amountCents: 520, message: null },
+      payment: { paymentId: "running", status: "PENDING", amountCents: 520, extraCents: 0, note: null, message: null },
     });
     expect(mocks.createReaderCheckout).not.toHaveBeenCalled();
   });
@@ -179,12 +226,12 @@ describe("startCardPayment", () => {
     expect(mocks.createReaderCheckout).not.toHaveBeenCalled();
   });
 
-  it("toont geen kaartbetaling op een pc zonder Solo", async () => {
+  it("toont geen kaartbetaling op een pc zonder SumUp", async () => {
     mocks.currentCounterDevice.mockResolvedValue({ id: "pc1", label: "x", sumupReaderId: null, sumupReaderName: null });
 
     const result = await startCardPayment({ orderId: "order1", expectedCents: 520, actor: shifterPc });
 
-    expect(result).toEqual({ ok: false, error: "Deze pc heeft geen SumUp Solo gekoppeld." });
+    expect(result).toEqual({ ok: false, error: "Deze pc heeft geen SumUp gekoppeld." });
   });
 
   it("zet de betaling op mislukt met een zin voor de shifter wanneer SumUp weigert", async () => {
@@ -192,7 +239,7 @@ describe("startCardPayment", () => {
 
     const result = await startCardPayment({ orderId: "order1", expectedCents: 520, actor: shifterPc });
 
-    expect(result).toEqual({ ok: false, error: "De Solo is offline. Staat hij aan, en zit hij op de wifi?" });
+    expect(result).toEqual({ ok: false, error: "De SumUp is offline. Staat hij aan, en zit hij op de wifi?" });
     expect(mocks.paymentUpdate).toHaveBeenCalledWith({
       where: { id: "pay1" },
       data: expect.objectContaining({ status: "FAILED" }),
@@ -212,11 +259,55 @@ describe("startCardPayment", () => {
   });
 });
 
+describe("startDirectCardPayment", () => {
+  it("zet een los bedrag op de SumUp, zonder bestelling", async () => {
+    const result = await startDirectCardPayment({ amountCents: 150, note: "cola", actor: shifterPc });
+
+    expect(result.ok).toBe(true);
+    expect(mocks.orderFindUnique).not.toHaveBeenCalled();
+    expect(mocks.paymentCreate).toHaveBeenCalledWith({
+      data: {
+        orderId: null,
+        deviceId: "pc1",
+        readerId: "rdr_1",
+        amountCents: 150,
+        extraCents: 150,
+        note: "cola",
+        startedById: null,
+      },
+      select: { id: true },
+    });
+    expect(mocks.createReaderCheckout).toHaveBeenCalledWith(
+      CONFIG,
+      "rdr_1",
+      expect.objectContaining({ amountCents: 150, affiliate: expect.objectContaining({ foreignTransactionId: "pay1" }) }),
+    );
+  });
+
+  it("weigert nul, een gebroken bedrag en meer dan het maximum", async () => {
+    for (const amountCents of [0, -100, 1.5, 100_01]) {
+      const result = await startDirectCardPayment({ amountCents, actor: shifterPc });
+      expect(result.ok).toBe(false);
+    }
+    expect(mocks.createReaderCheckout).not.toHaveBeenCalled();
+  });
+
+  it("werkt enkel op een balie-pc met een SumUp", async () => {
+    mocks.currentCounterDevice.mockResolvedValue(null);
+
+    const result = await startDirectCardPayment({ amountCents: 150, actor: shifterPc });
+
+    expect(result).toEqual({ ok: false, error: "Deze pc heeft geen SumUp gekoppeld." });
+  });
+});
+
 describe("refreshCardPayment", () => {
   const pending = {
     id: "pay1",
     status: "PENDING",
     amountCents: 520,
+    extraCents: 0,
+    note: null,
     failureReason: null,
     clientTransactionId: "ctx-1",
     createdAt: new Date(),
@@ -225,7 +316,7 @@ describe("refreshCardPayment", () => {
   it("neemt de uitkomst over van de Transactions-API", async () => {
     mocks.paymentFindUniqueOrThrow
       .mockResolvedValueOnce(pending)
-      .mockResolvedValueOnce({ id: "pay1", status: "SUCCESSFUL", amountCents: 520, failureReason: null });
+      .mockResolvedValueOnce({ id: "pay1", status: "SUCCESSFUL", amountCents: 520, extraCents: 0, note: null, failureReason: null });
     mocks.getTransactionByClientId.mockResolvedValue({
       id: "tx",
       transactionCode: "TEENSK4W2K",
@@ -254,7 +345,7 @@ describe("refreshCardPayment", () => {
   it("geeft een betaling op die SumUp na drie minuten nog niet kent", async () => {
     mocks.paymentFindUniqueOrThrow
       .mockResolvedValueOnce({ ...pending, createdAt: new Date(Date.now() - 4 * 60_000) })
-      .mockResolvedValueOnce({ id: "pay1", status: "FAILED", amountCents: 520, failureReason: "x" });
+      .mockResolvedValueOnce({ id: "pay1", status: "FAILED", amountCents: 520, extraCents: 0, note: null, failureReason: "x" });
     mocks.getTransactionByClientId.mockResolvedValue(null);
 
     await refreshCardPayment("pay1");

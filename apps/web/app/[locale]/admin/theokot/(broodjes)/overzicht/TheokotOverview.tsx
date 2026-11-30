@@ -3,7 +3,8 @@ import { prisma } from "@vtk/db";
 import type { TheokotOrderStatus } from "@prisma/client";
 import { Card } from "@vtk/ui";
 import type { Locale } from "@vtk/i18n";
-import { formatEuro } from "@/lib/theokot";
+import { brusselsTimeOnDay, formatEuro } from "@/lib/theokot";
+import { brusselsWallClock, brusselsYMD, shiftYMD } from "@/lib/brussels";
 import { getTheokotConfig } from "@/lib/theokot-server";
 import { formatVoucherCount, formatVouchers } from "@/lib/shift/rewards";
 import { mostExpensiveSandwichCents } from "@/lib/theokot-pickup";
@@ -195,7 +196,11 @@ export async function TheokotOverview({
           pickedUpByDevice: { select: { label: true } },
           voucherRedemption: { select: { amount: true } },
           // Betaald op de SumUp Solo van de balie-pc; SumUp blijft de bron voor het geld.
-          cardPayments: { where: { status: "SUCCESSFUL" }, select: { id: true }, take: 1 },
+          cardPayments: {
+            where: { status: "SUCCESSFUL" },
+            select: { id: true, extraCents: true, note: true },
+            take: 1,
+          },
           lines: {
             include: { sessionItem: { select: { nameNl: true, nameEn: true, order: true } } },
           },
@@ -205,6 +210,33 @@ export async function TheokotOverview({
         },
         orderBy: { user: { name: "asc" } },
       })
+    : [];
+
+  // Losse bedragen op de SumUp (een drankje, zonder bestelling) van die dag. Niet
+  // "plus 24 uur": op de dagen dat de klok verspringt, schuift dat een uur.
+  const directPayments = selected
+    ? await (() => {
+        const next = shiftYMD(brusselsYMD(selected.date), 1);
+        return prisma.theokotCardPayment.findMany({
+          where: {
+            orderId: null,
+            status: "SUCCESSFUL",
+            createdAt: {
+              gte: brusselsTimeOnDay(selected.date, "00:00"),
+              lt: brusselsWallClock(next.year, next.month, next.day, "00:00"),
+            },
+          },
+          orderBy: { createdAt: "asc" },
+          select: {
+            id: true,
+            amountCents: true,
+            note: true,
+            createdAt: true,
+            device: { select: { label: true } },
+            startedBy: { select: { name: true } },
+          },
+        });
+      })()
     : [];
 
   const byStatus = (status: TheokotOrderStatus) =>
@@ -536,9 +568,12 @@ export async function TheokotOverview({
                       {formatVoucherCount(order.voucherRedemption.amount, nl ? "nl" : "en")}
                     </span>
                   ) : null}
-                  {order.cardPayments.length > 0 ? (
+                  {order.cardPayments[0] ? (
                     <span className="ml-2 rounded-full bg-vtk-blue-soft px-2 py-0.5 text-xs font-medium text-vtk-ink">
                       {nl ? "kaart" : "card"}
+                      {order.cardPayments[0].extraCents > 0
+                        ? ` + ${formatEuro(order.cardPayments[0].extraCents)}${order.cardPayments[0].note ? ` ${order.cardPayments[0].note}` : ""}`
+                        : ""}
                     </span>
                   ) : null}
                 </span>
@@ -610,6 +645,39 @@ export async function TheokotOverview({
               extraHeading=""
               classes={{ th, td, num }}
             />
+          ) : null}
+
+          {directPayments.length > 0 ? (
+            <section className="space-y-2">
+              <h2 className="flex items-baseline gap-2 text-lg font-semibold text-vtk-ink">
+                {nl ? "Losse bedragen op de SumUp" : "Separate amounts on the SumUp"}
+                <span className="text-sm font-normal tabular-nums text-vtk-muted">{directPayments.length}</span>
+              </h2>
+              <Card className="relative overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="bg-vtk-blue-soft text-left">
+                    <tr>
+                      <th className={th}>{nl ? "Uur" : "Time"}</th>
+                      <th className={th}>{nl ? "Waarvoor" : "What for"}</th>
+                      <th className={`${th} !text-right`}>{nl ? "Bedrag" : "Amount"}</th>
+                      <th className={th}>{nl ? "Door" : "By"}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {directPayments.map((payment) => (
+                      <tr key={payment.id} className="border-t border-zinc-200">
+                        <td className={`${td} tabular-nums`}>{time(payment.createdAt)}</td>
+                        <td className={td}>{payment.note ?? "–"}</td>
+                        <td className={num}>{formatEuro(payment.amountCents)}</td>
+                        <td className={`${td} text-vtk-muted`}>
+                          {payment.startedBy?.name ?? payment.device?.label ?? "–"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </Card>
+            </section>
           ) : null}
 
           {caps.manage && pickupOver ? (
