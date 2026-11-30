@@ -96,6 +96,11 @@ export function classifyB2cPage(html: string): B2cStep | null {
     if (/stepUpPreferredMethod/i.test(settings.remoteResource) || /mfaMethod/.test(html)) {
       return { kind: "stepupChoice", settings };
     }
+    // Een stap rond een telefoon zonder e-mailcontrole: behandel ze als de
+    // sms-stap, zodat de aanmelding stopt in plaats van iets in te sturen.
+    if (/PhoneVerification|phoneNumber|Phonefactor|\bsms\b/i.test(html)) {
+      return { kind: "sms", settings, maskedNumber: null, phoneId: "" };
+    }
   }
   return { kind: "unknown", settings };
 }

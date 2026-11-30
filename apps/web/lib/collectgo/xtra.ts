@@ -43,8 +43,44 @@ type Page = { status: number; url: string; contentType: string; body: Buffer; ja
 /** Enkel deze hosts; een redirect naar elders volgt de site niet. */
 const XTRA_HOSTS = new Set(["login.myxtra.be", "profiel.mijnxtra.be"]);
 
+const SEND_EMAIL_CODE = "SelfAsserted/DisplayControlAction/vbeta/EmailVerificationForStepUpControl/SendCode";
+const VERIFY_EMAIL_CODE = "SelfAsserted/DisplayControlAction/vbeta/EmailVerificationForStepUpControl/VerifyCode";
+
+/**
+ * De enige drie dingen die de site ooit naar Xtra POST: een stap insturen
+ * (wachtwoord, de keuze "via e-mail", de mailcode), de mailcode laten sturen en
+ * ze nakijken. Een sms vertrekt pas op een POST die hier niet bij staat
+ * (`Phonefactor/verify`, of een `SendCode` van een telefooncontrole), en elke
+ * andere POST weigert `send` voor ze de server verlaat. Een GET verstuurt bij
+ * Xtra niets.
+ */
+const ALLOWED_POSTS = ["SelfAsserted", SEND_EMAIL_CODE, VERIFY_EMAIL_CODE];
+
+export function isAllowedXtraPost(url: string): boolean {
+  let target: URL;
+  try {
+    target = new URL(url);
+  } catch {
+    return false;
+  }
+  if (target.hostname !== "login.myxtra.be") return false;
+  if (/phone|sms/i.test(target.pathname)) return false;
+  return ALLOWED_POSTS.some((path) => target.pathname.endsWith(`/${path}`));
+}
+
+/** Velden die enkel bij een telefoonstap horen; die stuurt de site nooit in. */
+const PHONE_FIELD = /phone|sms|auth_type|verification_request/i;
+
 async function send(jar: CookieJar, url: string, init: { method?: string; body?: URLSearchParams; headers?: Record<string, string> } = {}) {
   if (!XTRA_HOSTS.has(new URL(url).hostname)) throw new Error(`Xtra stuurde door naar ${new URL(url).hostname}; daar gaat de site niet heen.`);
+  if ((init.method ?? "GET") !== "GET") {
+    if (!isAllowedXtraPost(url)) throw new SmsBlockedError(`De site weigerde een aanvraag naar ${new URL(url).pathname}: enkel de aanmelding per wachtwoord en per mail is toegelaten.`);
+    for (const [key, value] of init.body ?? []) {
+      if (PHONE_FIELD.test(key) || (key === "request_type" && value !== "RESPONSE")) {
+        throw new SmsBlockedError(`De site weigerde het veld "${key}" naar Xtra te sturen: dat hoort bij een sms.`);
+      }
+    }
+  }
   const cookie = cookieHeader(jar, url);
   const res = await xtraRequest(
     url,
@@ -147,8 +183,8 @@ export type LoginOutcome =
   | { kind: "human"; reason: "password" | "sms"; jar: CookieJar }
   | { kind: "error"; message: string; jar: CookieJar };
 
-const SEND_EMAIL_CODE = "SelfAsserted/DisplayControlAction/vbeta/EmailVerificationForStepUpControl/SendCode";
-const VERIFY_EMAIL_CODE = "SelfAsserted/DisplayControlAction/vbeta/EmailVerificationForStepUpControl/VerifyCode";
+/** Een aanvraag die tot een sms zou kunnen leiden, en die de site daarom niet verstuurde. */
+export class SmsBlockedError extends Error {}
 
 function stepError(message: string | null, fallback: string, jar: CookieJar): LoginOutcome {
   return { kind: "error", message: message ?? fallback, jar };
@@ -160,7 +196,20 @@ function stepError(message: string | null, fallback: string, jar: CookieJar): Lo
  * de keuze "via e-mail" en het insturen van een al gekende sessie.
  */
 export async function continueLogin(start: Landing, options: LoginOptions): Promise<LoginOutcome> {
+  try {
+    return await walkLogin(start, options);
+  } catch (error) {
+    // De blokkade hierboven: niets verstuurd, en de aanmelding stopt zoals bij de sms-stap.
+    if (error instanceof SmsBlockedError) return { kind: "human", reason: "sms", jar: start.jar };
+    throw error;
+  }
+}
+
+async function walkLogin(start: Landing, options: LoginOptions): Promise<LoginOutcome> {
   let landing = start;
+  // Na de keuze "via e-mail" moet de mailstap volgen. Komt er iets anders (Xtra
+  // bood geen e-mail aan, of koos zelf voor sms), dan stopt het hier.
+  let choseEmail = false;
   // Een B2C-reis heeft een handvol stappen; meer is een lus.
   for (let guard = 0; guard < 8; guard += 1) {
     if (landing.kind === "receipts") return { kind: "done", html: landing.html, jar: landing.jar };
@@ -188,12 +237,15 @@ export async function continueLogin(start: Landing, options: LoginOptions): Prom
         // Nooit verder: de sms vertrekt pas op een aanvraag die de site niet doet.
         return { kind: "human", reason: "sms", jar };
       case "stepupChoice": {
+        if (choseEmail) return { kind: "human", reason: "sms", jar };
+        choseEmail = true;
         const posted = await postStep(jar, step.settings, "SelfAsserted", { mfaMethod: "email", request_type: "RESPONSE" });
         if (!posted.result.ok) return stepError(posted.result.message, "Xtra aanvaardde de keuze voor e-mail niet.", posted.jar);
         landing = land(await follow(posted.jar, b2cConfirmedUrl(step.settings)));
         break;
       }
       case "stepupEmail": {
+        choseEmail = false;
         const posted = await postStep(jar, step.settings, SEND_EMAIL_CODE, { email: options.email });
         if (!posted.result.ok) return stepError(posted.result.message, "Xtra kon geen code mailen.", posted.jar);
         return { kind: "code", settings: step.settings, jar: posted.jar };

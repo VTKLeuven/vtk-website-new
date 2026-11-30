@@ -80,8 +80,22 @@ De achtergrondtaak tikt bewust nooit het wachtwoord in. Vraagt Xtra het
 wachtwoord, dan zet de ronde de status op "Aanmelden nodig" en wacht ze op een
 beheerder. Wil Xtra een sms sturen, dan stopt de aanmelding daar, ook met een
 beheerder erbij, en zegt het scherm dat er geen sms vertrok.
+
+Dat hangt niet af van één `if`, maar van drie lagen:
+
+1. **Een allowlist van wat de site POST** (`isAllowedXtraPost` in `xtra.ts`):
+   enkel `SelfAsserted` en de `SendCode`/`VerifyCode` van
+   `EmailVerificationForStepUpControl`. Al de rest, en elk pad of veld met
+   "phone" of "sms" erin, weigert `send` voor het de server verlaat. Een sms
+   vertrekt bij B2C enkel op zo'n POST; een pagina openen (GET) verstuurt niets.
+2. **Na "via e-mail" moet de mailstap volgen.** Krijgt de site na die keuze
+   opnieuw een keuzescherm of iets anders, dan bood Xtra geen e-mail aan of koos
+   het zelf voor sms, en stopt de aanmelding.
+3. **Een pagina over een telefoon zonder e-mailcontrole telt als de sms-stap**
+   (`classifyB2cPage`), en daar stopt de aanmelding altijd.
+
 `test/collectgo.test.ts` faalt zodra de aanvraag die een sms verstuurt in de code
-belandt.
+belandt, of de allowlist iets doorlaat dat een sms kan versturen.
 
 ### Langs de relay
 

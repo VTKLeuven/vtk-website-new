@@ -12,6 +12,7 @@ import {
   type PdfTextItem,
 } from "@/lib/collectgo/receipts";
 import { describeRoute, NoRouteError, xtraRequest, xtraRoute } from "@/lib/collectgo/transport";
+import { isAllowedXtraPost } from "@/lib/collectgo/xtra";
 
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/collectgo/${name}`, import.meta.url), "utf8");
 
@@ -175,6 +176,12 @@ describe("B2C-pagina's", () => {
     expect(classifyB2cPage(page(stepup, '<div id="EmailVerificationForStepUpControl"></div>'))?.kind).toBe("stepupEmail");
   });
 
+  it("ziet een telefoonstap zonder e-mail als de sms-stap, zodat de aanmelding stopt", () => {
+    const stepup = { ...base, hosts: { tenant: "/t/B2C_1A_stepup_hinted", policy: "B2C_1A_stepup_hinted" }, api: "SelfAsserted" };
+    expect(classifyB2cPage(page(stepup, '<div id="PhoneVerificationForStepUpControl"></div>'))?.kind).toBe("sms");
+    expect(classifyB2cPage(page(stepup, '<input id="strongAuthenticationPhoneNumber">'))?.kind).toBe("sms");
+  });
+
   it("geeft null voor een pagina die geen B2C is", () => {
     expect(classifyB2cPage("<html>Kastickets</html>")).toBeNull();
   });
@@ -218,6 +225,22 @@ describe("langs de relay naar Xtra", () => {
 });
 
 describe("geen sms", () => {
+  const tenant = "https://login.myxtra.be/dcsxtraprod.onmicrosoft.com/B2C_1A_stepup_hinted";
+
+  it("laat enkel de aanmelding per wachtwoord en per mail naar Xtra POSTen", () => {
+    expect(isAllowedXtraPost(`${tenant}/SelfAsserted?tx=a&p=b`)).toBe(true);
+    expect(isAllowedXtraPost(`${tenant}/SelfAsserted/DisplayControlAction/vbeta/EmailVerificationForStepUpControl/SendCode?tx=a`)).toBe(true);
+    expect(isAllowedXtraPost(`${tenant}/SelfAsserted/DisplayControlAction/vbeta/EmailVerificationForStepUpControl/VerifyCode?tx=a`)).toBe(true);
+  });
+
+  it("weigert elke POST die een sms kan versturen", () => {
+    expect(isAllowedXtraPost(`${tenant}/Phonefactor/verify?tx=a&p=b`)).toBe(false);
+    expect(isAllowedXtraPost(`${tenant}/SelfAsserted/DisplayControlAction/vbeta/PhoneVerificationForStepUpControl/SendCode?tx=a`)).toBe(false);
+    expect(isAllowedXtraPost(`${tenant}/SelfAsserted/DisplayControlAction/vbeta/SmsControl/SendCode`)).toBe(false);
+    expect(isAllowedXtraPost(`${tenant}/api/SelfAsserted/confirmed`)).toBe(false);
+    expect(isAllowedXtraPost("https://profiel.mijnxtra.be/SelfAsserted")).toBe(false);
+  });
+
   // De sms vertrekt pas op `Phonefactor/verify` met `VERIFICATION_REQUEST`. Die
   // aanvraag hoort nergens in de code te staan; zie xtra.ts.
   it("de code naar Xtra doet nooit de aanvraag die een sms verstuurt", () => {
