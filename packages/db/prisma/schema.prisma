@@ -791,9 +791,9 @@ model User {
   praesidiumShiftCells      PraesidiumShiftCellOverride[] @relation("PraesidiumShiftCellOverrideUser")
   praesidiumShiftCellsSet   PraesidiumShiftCellOverride[] @relation("PraesidiumShiftCellOverrideUpdatedBy")
 
-  createdShortLinks        ShortLink[]             @relation("ShortLinkCreatedBy")
-  alumniContacts           AlumniContact[]         @relation("AlumniContactCreatedBy")
-  accountEmailTokens       AccountEmailToken[]     @relation("AccountEmailTokenUser")
+  createdShortLinks  ShortLink[]         @relation("ShortLinkCreatedBy")
+  alumniContacts     AlumniContact[]     @relation("AlumniContactCreatedBy")
+  accountEmailTokens AccountEmailToken[] @relation("AccountEmailTokenUser")
 
   meetingsCreated           Meeting[]                  @relation("MeetingCreatedBy")
   meetingReservations       MeetingReservation[]       @relation("MeetingReservationUser")
@@ -908,32 +908,33 @@ model User {
   urenloopDownloadEmails   UrenloopDownloadEmail[] @relation("UrenloopDownloadEmailAddedBy")
   urenloopEditionsImported UrenloopEdition[]       @relation("UrenloopEditionImportedBy")
 
-  kiesploegMemberships KiesploegMember[]
+  kiesploegMemberships       KiesploegMember[]
   /// Extra accounts van een werkgroep (statix.voornaam.naam@vtk.be), naast het
   /// persoonlijke account in `googleEmail`.
-  werkgroepAccounts          WerkgroepAccount[] @relation("WerkgroepAccountUser")
-  werkgroepAccountSkips WerkgroepAccountSkip[]
-  werkgroepAccountsRequested WerkgroepAccount[] @relation("WerkgroepAccountRequestedBy")
-  werkgroepAccountsDecided   WerkgroepAccount[] @relation("WerkgroepAccountDecidedBy")
+  werkgroepAccounts          WerkgroepAccount[]     @relation("WerkgroepAccountUser")
+  werkgroepAccountSkips      WerkgroepAccountSkip[]
+  werkgroepAccountsRequested WerkgroepAccount[]     @relation("WerkgroepAccountRequestedBy")
+  werkgroepAccountsDecided   WerkgroepAccount[]     @relation("WerkgroepAccountDecidedBy")
   /// Rechtstreeks in een groepsadres gezet, zonder post (statix.pr@vtk.be).
   mailGroupMemberships       MailGroupExtra[]
 
   // Rekeningen (billsheet): ingediend, terugbetaald, ingeboekt.
-  expensesSubmitted      Expense[]            @relation("ExpenseSubmittedBy")
-  expensesPaid           Expense[]            @relation("ExpensePaidBy")
-  expensesBooked         Expense[]            @relation("ExpenseBookedBy")
-  cashRegistersRequested CashRegister[]       @relation("CashRegisterRequestedBy")
-  cashRegistersAccepted  CashRegister[]       @relation("CashRegisterAcceptedBy")
-  permanentCashEntries   PermanentCashEntry[] @relation("PermanentCashEntryCreatedBy")
-  cashBookEntries        CashBookEntry[]      @relation("CashBookEntryCreatedBy")
-  incomeImports          IncomeImport[]       @relation("IncomeImportedBy")
-  incomeAssignments      IncomeTransaction[]  @relation("IncomeAssignedBy")
-  incomeNameRules        IncomeNameRule[]     @relation("IncomeNameRuleCreatedBy")
-  incomePeriodsClosed    IncomePeriod[]       @relation("IncomePeriodClosedBy")
-  incomePayoutChecks     IncomePayoutCheck[]  @relation("IncomePayoutCheckedBy")
+  expensesSubmitted      Expense[]              @relation("ExpenseSubmittedBy")
+  expensesPaid           Expense[]              @relation("ExpensePaidBy")
+  expensesBooked         Expense[]              @relation("ExpenseBookedBy")
+  cashRegistersRequested CashRegister[]         @relation("CashRegisterRequestedBy")
+  collectGoOrdersCreated CollectGoOrder[]       @relation("CollectGoOrderCreatedBy")
+  cashRegistersAccepted  CashRegister[]         @relation("CashRegisterAcceptedBy")
+  permanentCashEntries   PermanentCashEntry[]   @relation("PermanentCashEntryCreatedBy")
+  cashBookEntries        CashBookEntry[]        @relation("CashBookEntryCreatedBy")
+  incomeImports          IncomeImport[]         @relation("IncomeImportedBy")
+  incomeAssignments      IncomeTransaction[]    @relation("IncomeAssignedBy")
+  incomeNameRules        IncomeNameRule[]       @relation("IncomeNameRuleCreatedBy")
+  incomePeriodsClosed    IncomePeriod[]         @relation("IncomePeriodClosedBy")
+  incomePayoutChecks     IncomePayoutCheck[]    @relation("IncomePayoutCheckedBy")
   incomeLendingsCreated  IncomeChannelLending[] @relation("IncomeLendingCreatedBy")
   incomeLendingsUpdated  IncomeChannelLending[] @relation("IncomeLendingUpdatedBy")
-  incomeBankStatements   IncomeBankStatement[] @relation("IncomeBankImportedBy")
+  incomeBankStatements   IncomeBankStatement[]  @relation("IncomeBankImportedBy")
   expenseViews           ExpenseView[]
 
   requestedLesbezoeken           Lesbezoek[]              @relation("LesbezoekRequester")
@@ -956,37 +957,37 @@ model User {
 }
 
 model Group {
-  id                String         @id @default(cuid())
+  id                String    @id @default(cuid())
   // Vrije, GUI-beheerde code (was een `GroupCode`-enum). Uniek, en de waarde die
   // shiften opslaan in `Shift.post` en de sessie meegeeft als `groups[].code`.
-  code              String         @unique
-  slug              String         @unique
+  code              String    @unique
+  slug              String    @unique
   nameNl            String
   nameEn            String
   descriptionNl     String?
   descriptionEn     String?
-  orderInPraesidium Int            @default(0)
+  orderInPraesidium Int       @default(0)
   photoKey          String?
   // Praesidiumpost of werkgroep. Een werkgroep gebruikt dezelfde leden/rollen
   // maar staat niet op /praesidium; ze krijgt /werkgroepen met haar eigen
   // infotekst (description*, door de leden zelf bewerkbaar) en optionele website.
-  type              GroupType      @default(PRAESIDIUM)
+  type              GroupType @default(PRAESIDIUM)
   // Hoe de verantwoordelijke (membership.role == LEAD) van deze werkgroep heet
   // op /werkgroepen en in het ledenbeheer. Vrije tekst die de werkgroep zelf
   // kiest: meestal G3 of G4, maar dat verschilt per werkgroep, en sommige
   // gebruiken een eigen naam. Wordt genegeerd voor praesidiumposten, die het bij
   // "Verantwoordelijke" houden.
-  leadLabel         String         @default("G3")
+  leadLabel         String    @default("G3")
   website           String?
   /// Voorvoegsel van de eigen adressen van een werkgroep, bv. "statix": de
   /// accounts heten dan statix.voornaam.achternaam@vtk.be en de lijsten die de
   /// werkgroep zelf aanmaakt beginnen met "statix.". Leeg = de werkgroep kan
   /// geen eigen lijsten of accounts aanvragen. Enkel IT vult dit in.
-  mailPrefix        String?        @unique
+  mailPrefix        String?   @unique
   // Een gedeactiveerde post verdwijnt uit de nieuwe-shift-keuzes en het
   // postenbeheer voor nieuwe jaren, maar de historiek (memberships per jaar)
   // blijft bewaard i.p.v. de post te verwijderen.
-  active            Boolean        @default(true)
+  active            Boolean   @default(true)
 
   memberships       GroupMembership[]
   /// Contentpagina's die deze post als werking tonen (agenda, ploeg, website).
@@ -1020,9 +1021,10 @@ model Group {
   /// Hoofdgroepen waarvan de jaargroepen uit deze post komen.
   yearlyMailGroups         MailGroup[]               @relation("MailGroupYearlyPost")
   werkgroepAccounts        WerkgroepAccount[]
-  werkgroepAccountSkips WerkgroepAccountSkip[]
+  werkgroepAccountSkips    WerkgroepAccountSkip[]
   expenses                 Expense[]
   cashRegisters            CashRegister[]
+  collectGoOrders          CollectGoOrder[]
   /// Het kasboek van de vaste kassa (enkel Cursusdienst, Theokot, Fakbar).
   permanentCashEntries     PermanentCashEntry[]
   /// De vaste taken van deze post (/admin/wie-doet-wat).
@@ -1214,7 +1216,7 @@ enum StudyConfirmationVia {
 /// bevestigde, heeft voor dat jaar geen rij, en de admin toont die groep apart
 /// als "niet geregistreerd" in plaats van ze te reconstrueren.
 model StudyConfirmation {
-  id     String @id @default(cuid())
+  id     String               @id @default(cuid())
   userId String
   /// Het bevestigde academiejaar; dezelfde waarde als `User.studyConfirmedYear`
   /// (2026 = "26-27").
@@ -1624,31 +1626,31 @@ enum KiesploegFunction {
 }
 
 model KiesploegMember {
-  id            String         @id @default(cuid())
-  kiesploegId   String
-  userId        String
+  id             String             @id @default(cuid())
+  kiesploegId    String
+  userId         String
   /// Leeg zolang de postverdeling nog niet gemaakt is: in het begin is enkel
   /// de g5 bekend.
-  postId        String?
-  role          MembershipRole @default(MEMBER)
+  postId         String?
+  role           MembershipRole     @default(MEMBER)
   /// De functie van dit lid in de g5 van de ploeg, los van de post. NULL = geen
   /// functie. Beheer ziet en beheert de rekeningen van de ploeg.
-  function      KiesploegFunction?
+  function       KiesploegFunction?
   /// Dit lid mag mailen, maar enkel vanaf zijn kiesploegadres. Vanaf zijn
   /// primaire adres mailt geen enkel kiesploeglid voor de ploeg aantreedt; wie
   /// dit niet heeft, ontvangt enkel.
-  sendFromAlias Boolean        @default(false)
+  sendFromAlias  Boolean            @default(false)
   /// Waar de mail naartoe gaat zolang de mailbox niet actief is.
-  forwardTo     String?
+  forwardTo      String?
   /// Het kiesploegadres zoals het effectief op het account gezet werd (een
   /// naamgenoot kan een cijfer krijgen). Leeg = nog geen alias.
-  aliasEmail    String?
+  aliasEmail     String?
   /// Wanneer de sync de alias weghaalde (na 15 juli van het werkingsjaar).
   aliasRemovedAt DateTime?
   /// Een beheerder hief de schorsing op: de sync schorst dit account niet
   /// opnieuw, ook al heeft het lid geen post.
-  keepAccount   Boolean        @default(false)
-  createdAt     DateTime       @default(now())
+  keepAccount    Boolean            @default(false)
+  createdAt      DateTime           @default(now())
 
   kiesploeg Kiesploeg      @relation(fields: [kiesploegId], references: [id], onDelete: Cascade)
   user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -1950,7 +1952,6 @@ enum AnnouncementScope {
 /**
  * Een bericht in de Nieuws-band op de homepage dat iemand zelf schrijft: een
  * mededeling of een woordje van de praeses.
- *
  * De automatische berichten (ticketverkoop, inschrijvingen, het Bakske,
  * Ir.Reëel, fotoalbums) staan níét in deze tabel: die worden bij het lezen
  * afgeleid uit hun bron, zodat een album dat verdwijnt of een verkoop die sluit
@@ -2148,7 +2149,7 @@ model PageAsset {
 // -----------------------------------------------------------------------------
 
 model CalendarEvent {
-  id            String    @id @default(cuid())
+  id                String    @id @default(cuid())
   /// De publieke URL-naam: `/kalender/galabal-2026`. Titel plus jaartal, want
   /// Galabal en Beiaardcantus komen elk jaar terug en het jaartal is precies wat
   /// iemand intikt. Zie packages/db/src/slug.ts.
@@ -2156,16 +2157,16 @@ model CalendarEvent {
   /// Deelt het routesegment `[slugOrId]` met de categorieslugs, dus uniek over
   /// beide tabellen; de action bewaakt dat. Het jaartal maakt een botsing daar in
   /// de praktijk al onmogelijk, want een categorieslug eindigt nooit op een jaar.
-  slug          String    @unique
-  titleNl       String
-  titleEn       String?
-  descriptionNl String?
-  descriptionEn String?
-  location      String?
-  start         DateTime
-  end           DateTime
-  allDay        Boolean   @default(false)
-  url           String?
+  slug              String    @unique
+  titleNl           String
+  titleEn           String?
+  descriptionNl     String?
+  descriptionEn     String?
+  location          String?
+  start             DateTime
+  end               DateTime
+  allDay            Boolean   @default(false)
+  url               String?
   /// De tekst op de knop naar `url`. Leeg = "Externe eventlink".
   ///
   /// Wél per taal, in tegenstelling tot `organiserName` hierboven: dit is geen
@@ -2173,9 +2174,9 @@ model CalendarEvent {
   /// "Sign-up link" te zijn. De Engelse valt terug op de Nederlandse, zodat één
   /// ingevuld veld al beter is dan de algemene standaardtekst. Zie
   /// lib/calendar/eventLink.ts.
-  urlLabelNl    String?
-  urlLabelEn    String?
-  imageKey      String?
+  urlLabelNl        String?
+  urlLabelEn        String?
+  imageKey          String?
   /// Welk punt van de foto in beeld moet blijven wanneer ze bijgesneden wordt:
   /// 0..1, met (0, 0) linksboven. De site toont dezelfde foto in drie
   /// verhoudingen (16/9 op de homepage, 16/10 op de eventpagina, 4/3 op een
@@ -2185,8 +2186,8 @@ model CalendarEvent {
   /// Bewust niet-destructief: de upload blijft ongewijzigd, zodat de uitsnede
   /// achteraf nog te verleggen is. Een affiche waar de tekst bovenaan staat is
   /// zo te redden zonder de foto opnieuw te uploaden.
-  imageFocusX   Float     @default(0.5)
-  imageFocusY   Float     @default(0.5)
+  imageFocusX       Float     @default(0.5)
+  imageFocusY       Float     @default(0.5)
   /// Een eigen uitsnede op een telefoon, waar de eventpagina de foto in 4/3
   /// toont en er links en rechts meer wegvalt: een eigen middelpunt en een zoom
   /// (1 = het kader net gevuld, kleiner = verder uitgezoomd, met de rest van het
@@ -2204,11 +2205,11 @@ model CalendarEvent {
   /// tonen in een kader van ongeveer 6/5, hoger dan elk kader op de site. Zelfde
   /// vorm als de telefoonuitsnede. Alle `null` = de app volgt de
   /// telefoonuitsnede, en anders `imageFocusX/Y`. Zie `lib/app-api/imageCrop.ts`.
-  imageFocusAppX Float?
-  imageFocusAppY Float?
-  imageZoomApp   Float?
-  imageRatioApp  Float?
-  groupId       String
+  imageFocusAppX    Float?
+  imageFocusAppY    Float?
+  imageZoomApp      Float?
+  imageRatioApp     Float?
+  groupId           String
   /// Wie het evenement organiseert, wanneer dat niet de groep is die het beheert.
   ///
   /// `groupId` bepaalt wie het evenement mag bewerken en blijft dus altijd een
@@ -2220,13 +2221,13 @@ model CalendarEvent {
   ///
   /// Eén taalloze naam: een organisator is een eigennaam ("Industria", "Bosch")
   /// en die vertaalt niet. Zie lib/calendar/organiser.ts.
-  organiserName String?
-  createdById   String?
+  organiserName     String?
+  createdById       String?
   // NULL = concept. Een concept blijft wel zichtbaar en bewerkbaar in de admin,
   // maar verschijnt nergens op de publieke site of in een agenda-feed.
-  publishedAt   DateTime? @db.Timestamptz(3)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  publishedAt       DateTime? @db.Timestamptz(3)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   // Zie de gelijknamige velden op `Page`: door een trigger onderhouden
   // zoekvectoren, enkel via ruwe SQL bevraagd.
@@ -2248,26 +2249,27 @@ model CalendarEvent {
   /// plaatsen dan zelf met de eerstvolgende evenementen. Zie lib/home/heroEvents.ts.
   homeFeaturedAt DateTime? @db.Timestamptz(3)
 
-  group          Group                        @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  createdBy      User?                        @relation("EventCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  group           Group                        @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  createdBy       User?                        @relation("EventCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   /// De ticketverkoop(en) van dit evenement; meestal één, soms meer (zie
   /// `TicketEvent.calendarEventId`).
-  ticketEvents   TicketEvent[]
-  form           Form?
+  ticketEvents    TicketEvent[]
+  form            Form?
   /// Het logistiek-evenement dat bij dit kalenderevenement hoort (E1). Ontstaat
   /// enkel wanneer iemand in de admin "Logistiek nodig" aanvinkt.
-  uitleenEvent   UitleenEvent?
-  categories     CalendarEventCategory[]
-  interests      CalendarEventInterest[]
-  signupMails    CalendarEventSignupMail[]
-  guestInterests CalendarEventGuestInterest[]
+  uitleenEvent    UitleenEvent?
+  categories      CalendarEventCategory[]
+  interests       CalendarEventInterest[]
+  signupMails     CalendarEventSignupMail[]
+  collectGoOrders CollectGoOrder[]
+  guestInterests  CalendarEventGuestInterest[]
   /// De losse momenten van dit evenement, wanneer het er meer dan één heeft. Leeg
   /// = het evenement loopt gewoon van `start` tot `end` door. Zie
   /// `CalendarEventMoment`.
-  moments        CalendarEventMoment[]
+  moments         CalendarEventMoment[]
   /// Waar dit evenement op Discord gepost is: hoogstens één keer per kanaal.
   /// Zie `DiscordWebhookPost`.
-  discordPosts   DiscordWebhookPost[]
+  discordPosts    DiscordWebhookPost[]
 
   @@index([start])
   @@index([publishedAt, announcedPushAt])
@@ -2445,15 +2447,15 @@ model CalendarFeedToken {
 
 /// Een Discord-kanaal dat nieuwe evenementen uit de kalender krijgt.
 model DiscordWebhook {
-  id      String  @id @default(cuid())
+  id        String   @id @default(cuid())
   /// De naam in het beheer, vrij te kiezen ("Studentendiscord #evenementen").
-  name    String
+  name      String
   /// De volledige webhook-URL, en **een geheim**: wie ze heeft, post in het
   /// kanaal. Ze verlaat de server nooit, ook niet naar het beheer; dat toont
   /// enkel het kanaal. Uniek, zodat één kanaal niet elke post twee keer krijgt.
-  url     String  @unique
+  url       String   @unique
   /// Uit = er vertrekt niets meer vanzelf. Handmatig posten en testen kan wel.
-  enabled Boolean @default(true)
+  enabled   Boolean  @default(true)
   /// Vanaf wanneer deze webhook vanzelf post. Een evenement verschijnt twee
   /// weken voor zijn start, of meteen wanneer het later gepubliceerd wordt;
   /// lag dat moment voor `autoSince`, dan post je het met de hand. Bij het
@@ -2581,17 +2583,17 @@ model AccountingCode {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
-  parent          AccountingCode?       @relation("AccountingCodeChildren", fields: [parentId], references: [id], onDelete: Cascade)
-  children        AccountingCode[]      @relation("AccountingCodeChildren")
-  ticketEvents    TicketEvent[]
-  eventTemplates  TicketEventTemplate[]
-  incomeNameRules IncomeNameRule[]
+  parent                AccountingCode?        @relation("AccountingCodeChildren", fields: [parentId], references: [id], onDelete: Cascade)
+  children              AccountingCode[]       @relation("AccountingCodeChildren")
+  ticketEvents          TicketEvent[]
+  eventTemplates        TicketEventTemplate[]
+  incomeNameRules       IncomeNameRule[]
   /// De kanalen die deze code als standaardcode hebben, vanaf een dag.
-  incomeChannelCodes IncomeChannelCode[]
+  incomeChannelCodes    IncomeChannelCode[]
   /// De uitleningen van een toestel onder deze code.
   incomeChannelLendings IncomeChannelLending[]
   /// De kassa's die deze code kregen, voor de online inkomsten.
-  cashRegisters   CashRegister[]
+  cashRegisters         CashRegister[]
 
   @@index([parentId])
 }
@@ -2735,11 +2737,11 @@ model TicketEvent {
   createdAt             DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt             DateTime          @updatedAt @db.Timestamptz(3)
 
-  calendarEvent CalendarEvent?    @relation(fields: [calendarEventId], references: [id], onDelete: SetNull)
-  imageCategory CalendarCategory? @relation(fields: [imageCategoryId], references: [id], onDelete: SetNull)
-  ownerGroup    Group             @relation("TicketEventOwnerGroup", fields: [ownerGroupId], references: [id], onDelete: Restrict)
-  createdBy     User?             @relation("TicketEventCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  accountingCode AccountingCode?  @relation(fields: [accountingCodeId], references: [id], onDelete: SetNull)
+  calendarEvent  CalendarEvent?    @relation(fields: [calendarEventId], references: [id], onDelete: SetNull)
+  imageCategory  CalendarCategory? @relation(fields: [imageCategoryId], references: [id], onDelete: SetNull)
+  ownerGroup     Group             @relation("TicketEventOwnerGroup", fields: [ownerGroupId], references: [id], onDelete: Restrict)
+  createdBy      User?             @relation("TicketEventCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  accountingCode AccountingCode?   @relation(fields: [accountingCodeId], references: [id], onDelete: SetNull)
 
   inventoryPools TicketInventoryPool[]
   ticketTypes    TicketType[]
@@ -2771,14 +2773,14 @@ model TicketEvent {
 // voor tickets met een eigen aantal (100 voor studenten, 50 voor proffen).
 // Zie docs/design-decisions.md, "Plaatsen: potten met een plafond voor leden".
 model TicketInventoryPool {
-  id            String   @id @default(cuid())
-  eventId       String
-  code          String
-  nameNl        String
-  nameEn        String?
-  capacity      Int
-  reservedCount Int      @default(0)
-  soldCount     Int      @default(0)
+  id                  String   @id @default(cuid())
+  eventId             String
+  code                String
+  nameNl              String
+  nameEn              String?
+  capacity            Int
+  reservedCount       Int      @default(0)
+  soldCount           Int      @default(0)
   // Optionele plafonds binnen `capacity`: hoeveel van deze plaatsen hoogstens
   // naar leden en hoeveel hoogstens naar niet-leden gaan. `null` = geen eigen
   // plafond; dan geldt enkel de capaciteit. "80 leden en 20 niet-leden" is 80
@@ -2789,12 +2791,12 @@ model TicketInventoryPool {
   // Het deel van `reservedCount` en `soldCount` dat ledenplaatsen zijn; de
   // niet-leden zijn het verschil. Altijd bijgehouden, ook zonder plafond: zo
   // klopt een plafond dat pas na de start van de verkoop gezet wordt meteen.
-  memberReservedCount Int @default(0)
-  memberSoldCount     Int @default(0)
-  version       Int      @default(0)
-  active        Boolean  @default(true)
-  createdAt     DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
+  memberReservedCount Int      @default(0)
+  memberSoldCount     Int      @default(0)
+  version             Int      @default(0)
+  active              Boolean  @default(true)
+  createdAt           DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime @updatedAt @db.Timestamptz(3)
 
   event       TicketEvent       @relation(fields: [eventId], references: [id], onDelete: Cascade)
   ticketTypes TicketType[]
@@ -2806,27 +2808,27 @@ model TicketInventoryPool {
 }
 
 model TicketType {
-  id               String         @id @default(cuid())
-  eventId          String
-  inventoryPoolId  String
-  code             String
-  nameNl           String
-  nameEn           String?
-  descriptionNl    String?
-  descriptionEn    String?
-  unitPriceCents   Int
+  id                    String         @id @default(cuid())
+  eventId               String
+  inventoryPoolId       String
+  code                  String
+  nameNl                String
+  nameEn                String?
+  descriptionNl         String?
+  descriptionEn         String?
+  unitPriceCents        Int
   // Optionele ledenprijs, enkel bij doelgroep PUBLIC. Is ze gezet, dan is dit
   // één ticket met twee prijzen: een lid ziet en koopt beide (de gewone prijs
   // bv. voor een vriend), een niet-lid ziet enkel `unitPriceCents`. Bewust geen
   // tweede tickettype: voorraad, verkoopvenster, vragen en scannerkleur zijn
   // dezelfde, en twee types die dat elk apart dragen lopen uit de pas.
-  memberPriceCents Int?
+  memberPriceCents      Int?
   // Optionele ereledenprijs: een erelid krijgt één ticket van dit type aan deze
   // prijs, als extra regel naast de gewone prijs(zen). 0 is gratis, `null` is
   // geen ereledenprijs. Hoogstens één erelidticket per erelid per ticketevent,
   // over al zijn bestellingen heen (`TicketOrderItem.honoraryPrice`). Zie
   // docs/design-decisions.md, "Ereledenprijs".
-  honoraryPriceCents Int?
+  honoraryPriceCents    Int?
   // Niet-leden pas later: hoeveel minuten na de verkoopstart van dit ticket de
   // plaatsen voor niet-leden te koop gaan. `null` of 0 is samen met de leden.
   // Enkel bij doelgroep PUBLIC, en enkel met een verkoopstart (van het type of
@@ -2834,21 +2836,21 @@ model TicketType {
   // te wachten. Net als de voorverkoop een duur en geen datum, zodat ze
   // meeschuift met de verkoopstart. Zie lib/ticketing/presale.ts.
   nonMemberDelayMinutes Int?
-  currency         String         @default("EUR")
-  audience         TicketAudience @default(PUBLIC)
+  currency              String         @default("EUR")
+  audience              TicketAudience @default(PUBLIC)
   // Key uit het palet in `apps/web/lib/ticketing/ticketColors.ts`, geen vrije
   // hexwaarde: de scanner kleurt hiermee een vlak van een halve telefoon groot
   // en een zelfgekozen kleur is daar vroeg of laat onleesbaar op. Aan een cantus
   // is dit het verschil tussen water, bier en eigen drank.
-  color            String         @default("navy")
-  salesStartAt     DateTime?      @db.Timestamptz(3)
-  salesEndAt       DateTime?      @db.Timestamptz(3)
-  minPerOrder      Int            @default(1)
-  maxPerOrder      Int            @default(8)
-  active           Boolean        @default(true)
-  sortOrder        Int            @default(0)
-  createdAt        DateTime       @default(now()) @db.Timestamptz(3)
-  updatedAt        DateTime       @updatedAt @db.Timestamptz(3)
+  color                 String         @default("navy")
+  salesStartAt          DateTime?      @db.Timestamptz(3)
+  salesEndAt            DateTime?      @db.Timestamptz(3)
+  minPerOrder           Int            @default(1)
+  maxPerOrder           Int            @default(8)
+  active                Boolean        @default(true)
+  sortOrder             Int            @default(0)
+  createdAt             DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime       @updatedAt @db.Timestamptz(3)
 
   event         TicketEvent         @relation(fields: [eventId], references: [id], onDelete: Cascade)
   inventoryPool TicketInventoryPool @relation(fields: [inventoryPoolId, eventId], references: [id, eventId], onDelete: Restrict)
@@ -3069,15 +3071,15 @@ model TicketOrderItemAnswer {
 }
 
 model TicketPayment {
-  id                 String              @id @default(cuid())
+  id                 String                 @id @default(cuid())
   orderId            String
   provider           String
   providerCheckoutId String?
   providerPaymentId  String?
   idempotencyKey     String
-  status             TicketPaymentStatus @default(CREATED)
+  status             TicketPaymentStatus    @default(CREATED)
   amountCents        Int
-  currency           String              @default("EUR")
+  currency           String                 @default("EUR")
   checkoutUrl        String?
   /// Sprong naar de betaalapp, voor een provider zonder gehoste checkoutpagina
   /// (Bancontact). `checkoutUrl` wijst dan naar onze eigen pagina, en die toont
@@ -3443,22 +3445,22 @@ model TicketEventTemplateType {
   descriptionNl String @default("")
   descriptionEn String @default("")
 
-  unitPriceCents   Int
+  unitPriceCents        Int
   /// Optionele ledenprijs, enkel bij doelgroep PUBLIC en lager dan de gewone
   /// prijs: dan is dit één ticket met twee prijzen, zoals `TicketType`.
-  memberPriceCents Int?
+  memberPriceCents      Int?
   /// Optionele ereledenprijs, 0 is gratis; zie `TicketType.honoraryPriceCents`.
-  honoraryPriceCents Int?
+  honoraryPriceCents    Int?
   /// Niet-leden pas zoveel minuten na de leden; zie `TicketType.nonMemberDelayMinutes`.
   nonMemberDelayMinutes Int?
-  audience         TicketAudience @default(PUBLIC)
+  audience              TicketAudience @default(PUBLIC)
   /// Sleutel uit `lib/ticketing/ticketColors.ts`, geen vrije hex.
-  color            String         @default("navy")
-  minPerOrder      Int            @default(1)
-  maxPerOrder      Int            @default(8)
+  color                 String         @default("navy")
+  minPerOrder           Int            @default(1)
+  maxPerOrder           Int            @default(8)
   /// De pot uit `TicketEventTemplate.pools` waar dit ticket van afgaat, op
   /// code. `null` = de eerste pot.
-  poolCode         String?
+  poolCode              String?
 
   /// Eigen verkoopvenster in minuten vóór de start; NULL = volgt het event.
   salesOpensMinutesBefore  Int?
@@ -4298,7 +4300,7 @@ model PraesidiumShiftExemption {
   user   User                @relation("PraesidiumShiftExemptionUser", fields: [userId], references: [id], onDelete: Cascade)
   /// Hoeveel deze lijst voor dit lid weegt, van 0 (overgeslagen) tot net onder
   /// 1. Zie `standings` in apps/web/lib/praesidiumShifts/stats.ts.
-  weight Float   @default(0)
+  weight Float               @default(0)
   /// Waarom, kort ("Logistiek"). Leeg = geen reden opgegeven.
   reason String?
 
@@ -4409,24 +4411,24 @@ model TheokotProduct {
 /// (order/pickup) worden bij aanmaak berekend uit config + Brussel-tijd en
 /// opgeslagen zodat ze daarna manueel bijgesteld kunnen worden.
 model TheokotSession {
-  id                   String    @id @default(cuid())
-  date                 DateTime  @unique // lokale middernacht van de verkoopdag
-  isOpen               Boolean   @default(true)
-  orderOpenAt          DateTime // vanaf wanneer studenten kunnen bestellen
-  orderCloseAt         DateTime // annulatie-/besteldeadline (turf-lijst wordt geprint)
-  pickupStart          DateTime
-  pickupEnd            DateTime
-  processedAt          DateTime? // wanneer no-shows verwerkt zijn (idempotentie)
-  processingStartedAt  DateTime? // lease/claim voor een actieve no-show-worker
+  id                  String    @id @default(cuid())
+  date                DateTime  @unique // lokale middernacht van de verkoopdag
+  isOpen              Boolean   @default(true)
+  orderOpenAt         DateTime // vanaf wanneer studenten kunnen bestellen
+  orderCloseAt        DateTime // annulatie-/besteldeadline (turf-lijst wordt geprint)
+  pickupStart         DateTime
+  pickupEnd           DateTime
+  processedAt         DateTime? // wanneer no-shows verwerkt zijn (idempotentie)
+  processingStartedAt DateTime? // lease/claim voor een actieve no-show-worker
   /// "Er liep iets mis" op deze dag: de no-shows tellen niet mee en de
   /// verwerking stuurt er geen mails voor. Zie `waiveSessionNoShows`.
-  noShowsWaivedAt      DateTime? @db.Timestamptz(3)
+  noShowsWaivedAt     DateTime? @db.Timestamptz(3)
   /// Wanneer het pushbericht "de bestelronde is open" voor deze dag vertrokken
   /// is. Zelfde claim-dan-versturen-aanpak als `TheokotOrder.pickupPushedAt`.
-  orderOpenPushedAt    DateTime? @db.Timestamptz(3)
-  createdById          String?
-  createdAt            DateTime  @default(now())
-  updatedAt            DateTime  @updatedAt
+  orderOpenPushedAt   DateTime? @db.Timestamptz(3)
+  createdById         String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   items  TheokotSessionItem[]
   orders TheokotOrder[]
@@ -4454,7 +4456,7 @@ model TheokotSessionItem {
   ingredientsEn   String?
   order           Int     @default(0)
 
-  session             TheokotSession       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  session             TheokotSession        @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   lines               TheokotOrderLine[]
   releases            TheokotOrderRelease[]
   /// Broodjes die voor een vergadering (GM/Bureau) op dit item gereserveerd zijn.
@@ -4836,44 +4838,44 @@ enum TheokotDishwashKind {
 /// en een afwas mag meerdere uren van dezelfde dag nemen. Telt nergens mee. Zie
 /// docs/design-decisions.md, "Theokot: afwasbeurten".
 model TheokotDishwash {
-  id          String   @id @default(cuid())
+  id                 String                @id @default(cuid())
   /// De kalenderdag in Brussel, zonder uur; null = nog geen namiddag gekozen
   /// (een regel die Theokot of Logistiek zette, of een post die eerst noteert
   /// wat er vuil is). Het uur komt uit het sjabloon, zodat een ander uur voor
   /// de namiddagshift ook de geboekte namiddagen volgt.
-  day         DateTime? @db.Date
+  day                DateTime?             @db.Date
   /// Welke uren van `day`; leeg zolang er geen namiddag is.
-  hours       TheokotDishwashHour[]
-  groupId     String
-  group       Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  hours              TheokotDishwashHour[]
+  groupId            String
+  group              Group                 @relation(fields: [groupId], references: [id], onDelete: Cascade)
   /// Wat er af te wassen valt; minstens één.
-  kinds       TheokotDishwashKind[]
+  kinds              TheokotDishwashKind[]
   /// Hoeveel, zoals de post het zegt ("3 bakken", "100 cavaglazen").
-  quantity    String
+  quantity           String
   /// De dag van het evenement waar het vuil van komt. De namiddag hoort in de
   /// week erna te vallen; buiten die week waarschuwt het scherm, het weigert niet.
-  eventDate   DateTime? @db.Date
+  eventDate          DateTime?             @db.Date
   /// Welk evenement, of een opmerking. Optioneel.
-  note        String?
+  note               String?
   /// Afgevinkt door de groep zelf, Theokot of Logistiek; null = nog af te wassen.
-  washedAt    DateTime? @db.Timestamptz(3)
-  washedById  String?
-  washedBy    User?    @relation("TheokotDishwashWashedBy", fields: [washedById], references: [id], onDelete: SetNull)
-  createdById String?
-  createdBy   User?    @relation("TheokotDishwashCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  createdAt   DateTime @default(now())
+  washedAt           DateTime?             @db.Timestamptz(3)
+  washedById         String?
+  washedBy           User?                 @relation("TheokotDishwashWashedBy", fields: [washedById], references: [id], onDelete: SetNull)
+  createdById        String?
+  createdBy          User?                 @relation("TheokotDishwashCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt          DateTime              @default(now())
   /// De herinnering van de dag ervoor aan de leden van de groep. Geclaimd vóór
   /// het mailen, zoals bij de shiften: liever geen mail dan twee.
-  reminderSentAt     DateTime? @db.Timestamptz(3)
+  reminderSentAt     DateTime?             @db.Timestamptz(3)
   /// De melding dat Theokot die dag toch niet open is (de week staat online
   /// zonder die dag). Eén keer per namiddag; opnieuw wanneer de namiddag wijzigt.
-  closedNoticeSentAt DateTime? @db.Timestamptz(3)
+  closedNoticeSentAt DateTime?             @db.Timestamptz(3)
   /// De mail aan de groep dat iemand anders (Theokot, Logistiek) afwas voor haar
   /// noteerde. Zette de groep het zelf, dan staat dit vanaf het aanmaken: daar
   /// valt niets te melden.
-  noticeSentAt       DateTime? @db.Timestamptz(3)
+  noticeSentAt       DateTime?             @db.Timestamptz(3)
   /// De herinnering dat er twee dagen na het noteren nog geen namiddag gekozen is.
-  pickReminderSentAt DateTime? @db.Timestamptz(3)
+  pickReminderSentAt DateTime?             @db.Timestamptz(3)
 
   @@index([groupId])
   @@index([washedAt])
@@ -6941,7 +6943,7 @@ model OauthClient {
   /// niet in een aparte VTK-tabel: de poort draait op het hete pad van élke
   /// autorisatie en moet zonder join te beantwoorden zijn. De plugin negeert
   /// kolommen die ze niet kent.
-  accessMode          SsoAccessMode @default(OPEN)
+  accessMode          SsoAccessMode     @default(OPEN)
   /// Welke KU Leuven-login deze client vraagt; zie SsoKulRequirement. Staat
   /// los van accessMode, zodat een beperkte client ook studenten kan vragen.
   kulRequirement      SsoKulRequirement @default(NONE)
@@ -7869,12 +7871,12 @@ model UrenloopDownloadCode {
 /// /admin/24urenloop. Een nieuwe upload voor hetzelfde jaar vervangt alle
 /// rondes van dat jaar; een ander jaar blijft staan.
 model UrenloopEdition {
-  year         Int       @id
+  year         Int      @id
   /// Start van de eerste ronde: het nulpunt voor "uur 3 van de race".
-  eventStart   DateTime  @db.Timestamptz(3)
+  eventStart   DateTime @db.Timestamptz(3)
   fileName     String?
   importedById String?
-  importedAt   DateTime  @default(now()) @db.Timestamptz(3)
+  importedAt   DateTime @default(now()) @db.Timestamptz(3)
 
   importedBy User?         @relation("UrenloopEditionImportedBy", fields: [importedById], references: [id], onDelete: SetNull)
   laps       UrenloopLap[]
@@ -7889,22 +7891,22 @@ model UrenloopEdition {
 /// die enkel binnen die upload iets betekent (`anon-12`), en niet onder de
 /// naam-hash van de export: een hash van een naam is met de naam terug te vinden.
 model UrenloopLap {
-  id          String   @id @default(cuid())
-  year        Int
+  id        String   @id @default(cuid())
+  year      Int
   /// `lap_sequence`: de ploegronde, vanaf 1.
-  sequence    Int
+  sequence  Int
   /// Het r-nummer, `anon-<n>` voor een loper zonder, of `unknown` voor een
   /// noodronde die niemand kon toewijzen.
-  runnerKey   String
+  runnerKey String
   /// Genormaliseerd ("r0123456"); null zonder r-nummer.
-  rNumber     String?
-  startedAt   DateTime @db.Timestamptz(3)
-  endedAt     DateTime @db.Timestamptz(3)
+  rNumber   String?
+  startedAt DateTime @db.Timestamptz(3)
+  endedAt   DateTime @db.Timestamptz(3)
   /// Rondetijd in milliseconden, na de correcties uit de telapp.
-  timeMs      Int
-  raining     Boolean  @default(false)
+  timeMs    Int
+  raining   Boolean  @default(false)
   /// `manual`, `camera` of `emergency`.
-  source      String
+  source    String
 
   edition UrenloopEdition @relation(fields: [year], references: [year], onDelete: Cascade)
 
@@ -8345,7 +8347,7 @@ model PalPlusSession {
   courseId    String
   /// Wat er in de sessie aan bod komt. Overgenomen uit de aanvraag en daarna
   /// door Onderwijs aan te passen.
-  description String @default("")
+  description String   @default("")
   /// Zoals bij een aanvraag; overgenomen bij het plannen en aan te passen.
   tags        String[] @default([])
 
@@ -8677,11 +8679,11 @@ model CalendarEventInterest {
   showGraduationYear Boolean @default(false)
   showWasInVtk       Boolean @default(false)
 
-  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
   /// Wanneer de herinnering voor dit evenement vertrokken is. Zelfde
   /// claim-dan-versturen-aanpak als bij de broodjes: eerst de markering in een
   /// voorwaardelijke update, dan pas het bericht.
-  remindedAt DateTime? @db.Timestamptz(3)
+  remindedAt     DateTime? @db.Timestamptz(3)
   /// Wanneer de herinneringsmail voor dit evenement vertrok: de dag ervoor om
   /// 12u, enkel voor wie de mailinglijst Evenementen aan heeft. Los van
   /// `remindedAt`, want de push en de mail lopen elk op hun eigen uur en hun
@@ -8715,7 +8717,7 @@ model CalendarEventInterest {
 /// container tegen), dan versturen, en bij een mislukte verzending weer weg.
 /// Zie apps/web/lib/calendar/signupOpened.ts en docs/design-decisions.md.
 model CalendarEventSignupMail {
-  id      String  @id @default(cuid())
+  id      String   @id @default(cuid())
   userId  String
   eventId String
   /// Wat er openging: `ticket:<TicketEvent.id>`, `form` (het formulier bij het
@@ -8725,7 +8727,7 @@ model CalendarEventSignupMail {
   /// Of de mail over de voorverkoop ging. Enkel ter info: de sleutel is
   /// dezelfde, zodat wie in de voorverkoop een mail kreeg, er bij de publieke
   /// start geen tweede krijgt.
-  presale Boolean @default(false)
+  presale Boolean  @default(false)
   sentAt  DateTime @default(now()) @db.Timestamptz(3)
 
   user  User          @relation("CalendarSignupMailUser", fields: [userId], references: [id], onDelete: Cascade)
@@ -8999,12 +9001,12 @@ model StudyGroupMember {
 
 /// Wat een lid voor zichzelf instelde. Bestaat pas zodra iemand iets wijzigt.
 model StudyProfile {
-  userId           String @id
+  userId           String    @id
   /// Het dagdoel in minuten; de reeks telt de dagen waarop je dat haalde.
-  dailyGoalMinutes Int    @default(240)
+  dailyGoalMinutes Int       @default(240)
   /// De vakken onder "Waaraan werk je?" in de app, zoals het lid ze zelf
   /// beheert (toevoegen, hernoemen, verwijderen), in die volgorde.
-  subjects         String[] @default([])
+  subjects         String[]  @default([])
   /// Wanneer het lid die lijst voor het laatst zelf bewaarde. `null` = nooit, en
   /// dan toont de app de vakken van zijn laatste sessies, zoals voordien.
   subjectsSetAt    DateTime? @db.Timestamptz(3)
@@ -9043,10 +9045,10 @@ model Expense {
 
   /// De post die de kost draagt. `SetNull` en niet `Cascade`: een gedeactiveerde
   /// of verwijderde post mag de boekhouding niet meenemen.
-  groupId   String?
+  groupId     String?
   /// Naam van de post op het moment van indienen. Staat zo op het blad dat naar
   /// de boekhouder gaat, en blijft dus staan ook als de post later hernoemt.
-  postLabel String
+  postLabel   String
   /// De post "Ploeg": een uitgave van een kiesploeg. Dan is `groupId` leeg en
   /// `postLabel` "Ploeg". `SetNull` om dezelfde reden als bij `groupId`.
   kiesploegId String?
@@ -9097,11 +9099,11 @@ model Expense {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
-  group       Group?     @relation(fields: [groupId], references: [id], onDelete: SetNull)
-  kiesploeg   Kiesploeg? @relation(fields: [kiesploegId], references: [id], onDelete: SetNull)
-  submittedBy User?  @relation("ExpenseSubmittedBy", fields: [submittedById], references: [id], onDelete: SetNull)
-  paidBy      User?  @relation("ExpensePaidBy", fields: [paidById], references: [id], onDelete: SetNull)
-  bookedBy    User?  @relation("ExpenseBookedBy", fields: [bookedById], references: [id], onDelete: SetNull)
+  group       Group?        @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  kiesploeg   Kiesploeg?    @relation(fields: [kiesploegId], references: [id], onDelete: SetNull)
+  submittedBy User?         @relation("ExpenseSubmittedBy", fields: [submittedById], references: [id], onDelete: SetNull)
+  paidBy      User?         @relation("ExpensePaidBy", fields: [paidById], references: [id], onDelete: SetNull)
+  bookedBy    User?         @relation("ExpenseBookedBy", fields: [bookedById], references: [id], onDelete: SetNull)
   views       ExpenseView[]
 
   @@index([workingYear])
@@ -9165,7 +9167,7 @@ model CashRegister {
   /// geen kassa verliezen omdat iemand achteraf de datum rechtzet.
   workingYear Int
   /// De dag van de activiteit, niet van het aanvragen.
-  date        DateTime @db.Date
+  date        DateTime  @db.Date
   /// Begin en einde van de activiteit, van de Brusselse klok omgezet naar een
   /// tijdstip; staat het einduur vroeger op de klok dan het begin, dan valt het
   /// de dag erna. Bepaalt wanneer een Bancontact-bakje of Payconiq-rekening
@@ -9233,16 +9235,16 @@ model CashRegister {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
-  group        Group?                    @relation(fields: [groupId], references: [id], onDelete: SetNull)
-  requestedBy  User?                     @relation("CashRegisterRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
-  acceptedBy   User?                     @relation("CashRegisterAcceptedBy", fields: [acceptedById], references: [id], onDelete: SetNull)
-  startFrom    CashRegister?             @relation("CashRegisterCarryOver", fields: [startFromId], references: [id], onDelete: SetNull)
+  group              Group?                    @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  requestedBy        User?                     @relation("CashRegisterRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
+  acceptedBy         User?                     @relation("CashRegisterAcceptedBy", fields: [acceptedById], references: [id], onDelete: SetNull)
+  startFrom          CashRegister?             @relation("CashRegisterCarryOver", fields: [startFromId], references: [id], onDelete: SetNull)
   /// De kassa die met de eindkassa van deze verderging.
-  carriedTo    CashRegister?             @relation("CashRegisterCarryOver")
-  payments     CashRegisterPayment[]
-  ticketEvents CashRegisterTicketEvent[]
+  carriedTo          CashRegister?             @relation("CashRegisterCarryOver")
+  payments           CashRegisterPayment[]
+  ticketEvents       CashRegisterTicketEvent[]
   /// `SetNull`: een verwijderde code laat de kassa zonder code.
-  accountingCode     AccountingCode?     @relation(fields: [accountingCodeId], references: [id], onDelete: SetNull)
+  accountingCode     AccountingCode?           @relation(fields: [accountingCodeId], references: [id], onDelete: SetNull)
   /// De online inkomsten die van deze kassa hun code kregen.
   incomeTransactions IncomeTransaction[]
 
@@ -9270,6 +9272,89 @@ model CashRegisterPayment {
   register CashRegister @relation(fields: [registerId], references: [id], onDelete: Cascade)
 
   @@index([registerId])
+}
+
+/// Een kasticket van Collect&Go, opgehaald uit het Xtra-profiel van de kring
+/// (`profiel.mijnxtra.be/receipts`). De facturen die Colruyt mailt dragen
+/// sinds november 2026 geen ordernummer meer; de kopie in het Xtra-profiel
+/// wel, en dat nummer is wat een kasticket aan een post koppelt. Zie
+/// docs/collectgo.md.
+///
+/// Elke rij komt van de synchronisatie (`lib/collectgo/sync.ts`); niemand maakt
+/// er met de hand een aan, en een kasticket wordt nooit verwijderd: het is een
+/// boekhoudstuk, en de PDF staat onder `bonnetjes/` (bewaarplicht, buiten de
+/// opruiming van de bucket).
+model CollectGoReceipt {
+  id                String    @id @default(cuid())
+  /// Het nummer van het kasticket bij Xtra (`/receipts/file/<xtraId>`). Uniek,
+  /// zodat een volgende ronde hetzelfde kasticket niet opnieuw binnenhaalt.
+  xtraId            String    @unique
+  /// "HEVERLEE (COLRUYT)", zoals de lijst bij Xtra het toont.
+  storeName         String
+  /// De dag zoals de lijst bij Xtra hem toont. Niet de datum uit de
+  /// bestandsnaam: die staat soms met dag en maand omgewisseld.
+  receiptDate       DateTime  @db.Date
+  /// Datum en uur rechtsboven op de PDF ("Datum: 30/11/2026 10:47"). NULL als
+  /// de PDF dat niet gaf.
+  purchasedAt       DateTime? @db.Timestamptz(3)
+  /// Het bedrag uit de lijst bij Xtra, in centen.
+  totalCents        Int
+  /// "Ordernummer" rechtsboven op de PDF. Hiermee hoort een kasticket bij de
+  /// bestelling die een post meldde (`CollectGoOrder.orderNumber`), zonder
+  /// vreemde sleutel: de bestelling kan voor of na het kasticket bestaan. NULL
+  /// als het niet op de PDF stond (een aankoop in de winkel met de Xtra-kaart
+  /// heeft er geen); dan vult Beheer het in.
+  orderNumber       String?
+  /// Vulde Beheer het ordernummer zelf in? Dan overschrijft opnieuw uitlezen
+  /// het niet.
+  orderNumberManual Boolean   @default(false)
+  /// "Kasticket" rechtsboven op de PDF (een volgnummer van de kassa).
+  ticketNumber      String?
+  /// `bonnetjes/collectgo/<hex>.pdf`, altijd volledig (zie de opruiming van de
+  /// bucket in CLAUDE.md). Enkel via `/api/admin/collectgo/kastickets/<id>`.
+  pdfKey            String
+  /// De bestandsnaam bij Xtra, voor de download.
+  pdfName           String
+  /// Wat er bij het uitlezen van de PDF ontbrak; NULL als alles gevonden werd.
+  parseError        String?
+  importedAt        DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@index([orderNumber])
+  @@index([receiptDate])
+}
+
+/// Een Collect&Go-bestelling zoals een post ze meldde: welk ordernummer bij
+/// welke post hoort, en waarvoor (een evenement, of een omschrijving). Het
+/// kasticket komt later en vindt zijn bestelling op `orderNumber`.
+///
+/// Beheer maakt er ook een aan voor een kasticket dat niemand meldde; dan is
+/// `createdById` de beheerder en niet de besteller.
+model CollectGoOrder {
+  id              String   @id @default(cuid())
+  /// Het ordernummer van Collect&Go ("42292007"), enkel cijfers. Uniek: één
+  /// bestelling hoort bij één post.
+  orderNumber     String   @unique
+  /// `SetNull`: een post die verdwijnt, neemt de koppeling niet mee; de naam
+  /// staat in `postLabel`.
+  groupId         String?
+  /// Naam van de post bij het melden, zoals bij `CashRegister.postLabel`.
+  postLabel       String
+  /// Het evenement waarvoor besteld werd. Optioneel: de kelder aanvullen is
+  /// geen evenement, en dan zegt `description` waarvoor het was.
+  calendarEventId String?
+  description     String?
+  createdById     String?
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
+
+  group         Group?         @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  calendarEvent CalendarEvent? @relation(fields: [calendarEventId], references: [id], onDelete: SetNull)
+  createdBy     User?          @relation("CollectGoOrderCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([groupId])
+  @@index([calendarEventId])
+  @@index([createdById])
 }
 
 /// Een ticketverkoop waarvan de online inkomsten bij deze kassa meetellen. Het
@@ -9317,12 +9402,12 @@ model PermanentCashEntry {
 
   /// Bonnen in de kassa (telling) of mee afgegeven aan Beheer (teruggegeven).
   /// Ze tellen in wat de post ziet, niet in het totaal en de winst bij Beheer.
-  shiftVouchers           Int @default(0)
-  elixirVouchers          Int @default(0)
+  shiftVouchers             Int @default(0)
+  elixirVouchers            Int @default(0)
   /// Wat één bon waard is, vastgeklikt uit de instellingen bij het ingeven,
   /// zoals bij `CashRegister`.
-  shiftVoucherValueCents  Int
-  elixirVoucherValueCents Int
+  shiftVoucherValueCents    Int
+  elixirVoucherValueCents   Int
   /// Guidobonnen en bonnen voor een gratis broodje (november 2026). De waarde
   /// staat op 0 bij een regel van daarvoor; die had er nooit.
   guidoVouchers             Int @default(0)
@@ -9467,7 +9552,7 @@ model IncomeImport {
 /// een kanaal aan zodra een export het noemt; Beheer vult de rest in. Niets
 /// hiervan staat in de code.
 model IncomeChannel {
-  id           String       @id @default(cuid())
+  id           String                     @id @default(cuid())
   source       IncomeSource
   /// Zoals in de export: `shop_name` bij Payconiq, "Mollie" bij Mollie, het
   /// account bij SumUp, het terminalnummer bij Europabank.
@@ -9480,8 +9565,8 @@ model IncomeChannel {
   /// in; meerdere kanalen kunnen één toestel zijn (de twee terminals van Cudi).
   cashMethod   CashRegisterPaymentMethod?
   cashTerminal String?
-  createdAt    DateTime     @default(now()) @db.Timestamptz(3)
-  updatedAt    DateTime     @updatedAt @db.Timestamptz(3)
+  createdAt    DateTime                   @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime                   @updatedAt @db.Timestamptz(3)
 
   accounts     IncomeChannelAccount[]
   codes        IncomeChannelCode[]
@@ -9603,14 +9688,14 @@ model IncomeTransaction {
   createdAt           DateTime    @default(now()) @db.Timestamptz(3)
   updatedAt           DateTime    @updatedAt @db.Timestamptz(3)
 
-  channel           IncomeChannel?     @relation(fields: [channelId], references: [id], onDelete: SetNull)
-  import            IncomeImport       @relation(fields: [importId], references: [id], onDelete: Cascade)
-  ticketPayment     TicketPayment?     @relation(fields: [ticketPaymentId], references: [id], onDelete: SetNull)
-  membershipPayment MembershipPayment? @relation(fields: [membershipPaymentId], references: [id], onDelete: SetNull)
-  uitleenPayment    UitleenPayment?    @relation(fields: [uitleenPaymentId], references: [id], onDelete: SetNull)
-  cashRegister      CashRegister?      @relation(fields: [cashRegisterId], references: [id], onDelete: SetNull)
+  channel           IncomeChannel?        @relation(fields: [channelId], references: [id], onDelete: SetNull)
+  import            IncomeImport          @relation(fields: [importId], references: [id], onDelete: Cascade)
+  ticketPayment     TicketPayment?        @relation(fields: [ticketPaymentId], references: [id], onDelete: SetNull)
+  membershipPayment MembershipPayment?    @relation(fields: [membershipPaymentId], references: [id], onDelete: SetNull)
+  uitleenPayment    UitleenPayment?       @relation(fields: [uitleenPaymentId], references: [id], onDelete: SetNull)
+  cashRegister      CashRegister?         @relation(fields: [cashRegisterId], references: [id], onDelete: SetNull)
   channelLending    IncomeChannelLending? @relation(fields: [channelLendingId], references: [id], onDelete: SetNull)
-  assignedBy        User?              @relation("IncomeAssignedBy", fields: [assignedById], references: [id], onDelete: SetNull)
+  assignedBy        User?                 @relation("IncomeAssignedBy", fields: [assignedById], references: [id], onDelete: SetNull)
 
   @@unique([source, externalKey])
   @@index([periodMonth])
@@ -9660,20 +9745,20 @@ model IncomePeriod {
 /// rekeningnummers en mededelingen van leden. Wat het afschrift dekt, staat
 /// hier, zodat de afstemming weet voor welke dagen ze een oordeel mag geven.
 model IncomeBankStatement {
-  id             String   @id @default(cuid())
+  id            String   @id @default(cuid())
   /// De eigen rekening uit het bestand: hoofdletters, zonder spaties. Vergeleken
   /// met de rekeningen van de kanalen in Instellingen, nooit met de code.
-  account        String
-  fileName       String
+  account       String
+  fileName      String
   /// De eerste en de laatste dag die het afschrift dekt.
-  coveredFrom    DateTime @db.Date
-  coveredTo      DateTime @db.Date
+  coveredFrom   DateTime @db.Date
+  coveredTo     DateTime @db.Date
   /// Regels in het bestand, ook die van leden (die niet bewaard worden).
-  lineCount      Int
+  lineCount     Int
   /// Bewaarde regels van providers.
-  providerCount  Int
-  importedById   String?
-  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  providerCount Int
+  importedById  String?
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
 
   importedBy User?            @relation("IncomeBankImportedBy", fields: [importedById], references: [id], onDelete: SetNull)
   lines      IncomeBankLine[]
@@ -10486,17 +10571,17 @@ model BoDocument {
 
   /// Een resultaat dat Groep 5 met de hand bij een budget zette, omdat de
   /// namen te ver uiteenlopen om vanzelf te koppelen.
-  pairedBudgetId String?
+  pairedBudgetId          String?
   /// Met de hand gekozen posten voor dit bestand (`g:<groupId>`, of een vak
   /// zoals `x:overige`), wanneer de naam het niet zegt. Leeg = uit de naam.
-  postKeys       String[] @default([])
+  postKeys                String[]  @default([])
   /// Een resultaat zonder budget op het BO: "grocomeet" (versneld
   /// goedgekeurd) of "geen" (geen budget nodig). Null = er hoort een budget bij.
-  budgetWaiver   String?
+  budgetWaiver            String?
   /// Groep 5 zette dit bestand uit het overzicht ("Niet meetellen"): een oude
   /// versie, een kopie, iets wat er niet hoort. In Drive verandert er niets, en
   /// de scan zet het niet terug. Null = telt mee.
-  hiddenAt       DateTime? @db.Timestamptz(3)
+  hiddenAt                DateTime? @db.Timestamptz(3)
   /// Telt wel mee in het overzicht (budget, resultaat, percentage), maar niet
   /// in de stand tegenover de begroting: een activiteit die de stad betaalt,
   /// of waarvan het blad nog maar half is. Groep 5 zet het terug zodra het

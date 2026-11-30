@@ -60,6 +60,8 @@ const nextConfig: NextConfig = {
     "@napi-rs/canvas",
     "archiver",
     "nodemailer",
+    // De verificatiecode van Xtra (lib/collectgo/mailCode.ts).
+    "imapflow",
     "@opentelemetry/semantic-conventions",
   ],
   // Pin the workspace root explicitly so Next.js / webpack / Turbopack do

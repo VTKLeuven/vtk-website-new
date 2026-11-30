@@ -3445,6 +3445,54 @@ a.vtk-shortcut-tile:hover {
   }
 }
 
+/* Collect&Go (/admin/collectgo): bestellingen en kastickets. Smal scherm:
+   zoals de kassa's een blok per rij met de kolomkop als label, anders
+   verdwijnen het kasticket en de acties achter een scrollbalk.
+   --------------------------------------------------------------------------- */
+@media (max-width: 640px) {
+  .vtk-collectgo-table thead {
+    display: none;
+  }
+
+  .vtk-collectgo-table,
+  .vtk-collectgo-table tbody,
+  .vtk-collectgo-table tr,
+  .vtk-collectgo-table td {
+    display: block;
+    width: 100% !important;
+  }
+
+  .vtk-collectgo-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    padding: 8px 0;
+  }
+
+  .vtk-collectgo-table tbody td[data-wide] {
+    grid-column: 1 / -1;
+  }
+
+  .vtk-admin-main .vtk-collectgo-table td {
+    padding: 6px 16px;
+    text-align: left;
+  }
+
+  .vtk-collectgo-table tbody td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 4px;
+    color: var(--muted);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .vtk-collectgo-table tbody td[data-row-action] > div {
+    justify-content: flex-start;
+  }
+}
+
 /* ---------------------------------------------------------------------------
    Bestuursorgaan (/admin/bestuursorgaan): de verkenner. Drie panelen naast
    elkaar zoals een mailprogramma: links posten, BO's of wat open staat, in het

@@ -107,6 +107,14 @@ export class GoogleError extends Error {
 
 type TokenCache = { token: string; expiresAt: number };
 
+/**
+ * Scope om de verificatiecode van Xtra uit een mailbox te lezen
+ * (`lib/collectgo/mailCode.ts`). Een eigen tokenaanvraag, net als Drive: staat
+ * de scope niet in de delegatie, dan faalt enkel het automatisch aanmelden bij
+ * Xtra, en typt een beheerder de code zelf in.
+ */
+export const GMAIL_READ_SCOPES = "https://www.googleapis.com/auth/gmail.readonly";
+
 // Per proces gecachet: een token is een uur geldig, en een nieuwe JWT-uitwisseling
 // per aanroep zou elke sync tientallen round-trips extra kosten.
 const tokens = new Map<string, TokenCache>();
@@ -1142,4 +1150,41 @@ function assertMembershipName(name: string): string {
     throw new GoogleError(`Ongeldig lidmaatschap: ${name}`, 0, null);
   }
   return name;
+}
+
+// -----------------------------------------------------------------------------
+// Gmail lezen (de verificatiecode van Xtra)
+// -----------------------------------------------------------------------------
+
+export type GmailPart = {
+  mimeType?: string;
+  headers?: Array<{ name: string; value: string }>;
+  body?: { data?: string; size?: number };
+  parts?: GmailPart[];
+};
+
+export type GmailMessage = { id: string; internalDate?: string; payload?: GmailPart };
+
+/** De id's van de berichten die op `query` passen (Gmail-zoeksyntax), nieuwste eerst. */
+export async function searchGmail(cfg: GoogleConfig, mailbox: string, query: string, max = 10): Promise<string[]> {
+  const params = new URLSearchParams({ q: query, maxResults: String(max) });
+  const res = await request<{ messages?: Array<{ id: string }> }>(
+    cfg,
+    "GET",
+    `${GMAIL}/${encodeURIComponent(mailbox)}/messages?${params.toString()}`,
+    undefined,
+    { subject: mailbox, scope: GMAIL_READ_SCOPES },
+  );
+  return (res?.messages ?? []).map((message) => message.id);
+}
+
+/** Eén bericht met kopregels en body (`format=full`); `null` als het weg is. */
+export async function getGmailMessage(cfg: GoogleConfig, mailbox: string, id: string): Promise<GmailMessage | null> {
+  return request<GmailMessage>(
+    cfg,
+    "GET",
+    `${GMAIL}/${encodeURIComponent(mailbox)}/messages/${encodeURIComponent(id)}?format=full`,
+    undefined,
+    { subject: mailbox, scope: GMAIL_READ_SCOPES },
+  );
 }

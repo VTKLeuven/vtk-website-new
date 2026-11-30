@@ -88,6 +88,9 @@ export async function visibleAdminNav(session: Session, locale: Locale): Promise
         session.permissions.includes('logistiek.manage')
       );
     }
+    // Collect&Go: elke groep meldt haar eigen bestellingen; Beheer ziet alles
+    // (zelfde regel als `collectGoAccess` in lib/collectgo/access.ts).
+    if (guard.collectGo) return session.groups.length > 0 || session.permissions.includes('collectgo.manage');
     if (guard.pocRep) return session.permissions.includes("pocs.manage") || pocRep;
     if (guard.mailGroups) return mailGroupsVisible;
     if (guard.posten) return postenVisible;

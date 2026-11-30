@@ -160,6 +160,7 @@ export const MCP_PERMISSION_POLICY = {
   // door dit endpoint, ook niet lezend.
   "cashRegisters.request": { reads: [], creates: [], blocked: ["request a cash register"] },
   "cashRegisters.manage": { reads: [], creates: [], blocked: ["read, accept, count or delete cash registers"] },
+  "collectgo.manage": { reads: [], creates: [], blocked: ["read receipts, link orders or log in to Xtra"] },
   // De budgetten en resultaten van elke post zijn voor Groep 5, en het IT-recht
   // admin draagt dit bewust niet; een agent leest ze dus ook niet.
   "bestuursorgaan.manage": { reads: [], creates: [], blocked: ["read budgets and results, scan the board folder or link posts"] },

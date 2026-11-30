@@ -49,6 +49,8 @@ export type NavGuard = {
   post?: boolean;
   /** Afwas Theokot: elk lid van een post, werkgroep of jaarwerking, plus `theokot.manage` en `logistiek.manage`. */
   afwas?: boolean;
+  /** Collect&Go: elk lid van een post, werkgroep of jaarwerking (om een bestelling te melden), plus `collectgo.manage`. */
+  collectGo?: boolean;
   /** Peilingen: de RiVers van dit werkingsjaar, en wie `pocs.manage` heeft. */
   pocRep?: boolean;
   /**
@@ -150,6 +152,9 @@ export function getAdminNav(): NavEntry[] {
       // Een post vraagt hier een kassa met wisselgeld aan, en Beheer maakt,
       // telt en boekt ze.
       item('cashRegisters', '/kassas', { anyPerm: ['cashRegisters.request', 'cashRegisters.manage'] }),
+      // Een post zet hier het ordernummer van een Collect&Go-bestelling, en
+      // Beheer ziet welke kastickets van Xtra bij welke post horen.
+      item('collectGo', '/collectgo', { collectGo: true }),
       // Het werk van de penning. De codes zelf kiest wie een ticketverkoop
       // maakt, in het eventformulier; hier wordt enkel de lijst beheerd.
       item('accountingCodes', '/boekhoudcodes', { perm: 'accounting.manage' }),

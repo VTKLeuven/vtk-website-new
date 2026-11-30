@@ -430,6 +430,17 @@ export const ADMIN_NAV_ICONS: Record<string, ReactNode> = {
       <path d="M6 7V4h12v3" />
     </Svg>
   ),
+  // collectGo: een winkelmandje met een kasticket erboven
+  collectGo: (
+    <Svg>
+      <path d="M3 10h18l-2 10H5Z" />
+      <path d="M8 10l2-4" />
+      <path d="M16 10l-2-4" />
+      <path d="M9 14v3" />
+      <path d="M12 14v3" />
+      <path d="M15 14v3" />
+    </Svg>
+  ),
   // accountingCodes: grootboek met een kolom codes naast de regels
   accountingCodes: (
     <Svg>

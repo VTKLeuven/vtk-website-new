@@ -1,0 +1,146 @@
+# Collect&Go-kastickets
+
+Op de factuur die Collect&Go (Colruyt) naar de financieel beheerder mailt, staat
+sinds eind 2026 geen ordernummer meer. Beheer kon een factuur daardoor niet meer
+aan een post koppelen, behalve als het praesidiumlid dat bestelde het nummer
+apart doorstuurde. Het kasticket in het Xtra-profiel van de kring heeft het nummer
+wel (rechtsboven: Ordernummer, Kasticket, Datum). `/admin/collectgo` doet twee
+dingen:
+
+1. **Een post meldt haar bestelling**: het ordernummer, de post die betaalt, en een
+   evenement of een korte omschrijving. Dat mag elk lid van een post, werkgroep of
+   jaarwerking voor zijn eigen groepen, zonder apart recht (tabblad Bestellingen).
+2. **De site haalt elk kasticket uit Xtra** (PDF), leest er ordernummer,
+   kasticketnummer, datum en uur uit, en zet het naast de gemelde bestelling.
+   Beheer (`collectgo.manage`) ziet welke kastickets gekoppeld zijn en welke niet,
+   en koppelt de rest met de hand (tabbladen Kastickets en Verbinding).
+
+Kasticket en bestelling horen samen op de **waarde** van het ordernummer, niet via
+een vreemde sleutel: een post meldt dagen voor het kasticket bestaat, of pas weken
+erna. De kringkeuzes staan in `docs/design-decisions.md`, "Collect&Go-kastickets".
+
+## Bestanden
+
+| Waar | Wat |
+| --- | --- |
+| `lib/collectgo/b2c.ts` | De pagina's van de Xtra-login lezen (puur) |
+| `lib/collectgo/jar.ts` | Cookie-jar voor de aanvragen naar Xtra (puur) |
+| `lib/collectgo/receipts.ts` | Kasticketlijst, PDF-velden, ordernummer, verificatiemail (puur) |
+| `lib/collectgo/xtra.ts` | Het gesprek met Xtra: lijst, PDF, aanmelden |
+| `lib/collectgo/pdf.ts` | Tekst met positie uit een PDF (pdf.js) |
+| `lib/collectgo/mailCode.ts` | De verificatiecode uit de mailbox (Gmail-API, of IMAP) |
+| `lib/collectgo/connection.ts` | Account en sessie in `Setting`, versleuteld; de lock |
+| `lib/collectgo/sync.ts` | Een ronde: aanmelden waar nodig, nieuwe kastickets importeren |
+| `lib/collectgo/access.ts`, `overview.ts` | Wie wat mag; lijsten voor de schermen |
+| `app/actions/collectgo.ts` | Server actions |
+| `app/api/admin/collectgo/kastickets/[id]` | De PDF, achter een login |
+
+De tests staan in `test/collectgo.test.ts`, met echte voorbeelden in
+`test/fixtures/collectgo/` (de lijst, de tekst van een PDF, de mail met de code).
+
+## Hoe Xtra werkt
+
+Xtra is Azure AD B2C (`login.myxtra.be`, tenant `dcsxtraprod`) voor
+`profiel.mijnxtra.be`, waar onder **Kastickets** elk kasticket als PDF staat. Wat
+de site doet, is precies wat de JavaScript van die pagina's doet, zonder browser:
+
+- Elke B2C-pagina draagt `var SETTINGS = {...}` met `csrf`, `transId`,
+  `hosts.tenant` (tenant en beleid samen, bv. `/dcsxtraprod.onmicrosoft.com/B2C_1A_signin`)
+  en `api`, de stap. Insturen is een POST naar `<tenant>/<pad>?tx=..&p=..` met
+  `X-CSRF-TOKEN`, het antwoord is `{"status":"200"}`, en daarna volgt een GET naar
+  `<tenant>/api/<api>/confirmed?csrf_token=..`, die doorstuurt naar de volgende
+  stap of terug naar het profiel.
+- **Aanmelden** (`CombinedSigninAndSignup`): `signInName` en `password`.
+- **Sms** (`Phonefactor`): Xtra vraagt die op eigen inschatting, met reCAPTCHA.
+  Een server heeft geen reCAPTCHA-token, dus vanaf de server volgt na het
+  wachtwoord bijna altijd een sms naar het telefoonnummer van het account
+  (`Phonefactor/verify`, eerst `VERIFICATION_REQUEST`, dan `VALIDATION_REQUEST`
+  met de code).
+- **Bevestiging voor de kastickets** (beleid `B2C_1A_stepup_hinted`): wie
+  aangemeld is, moet voor de kastickets zijn identiteit nog eens bevestigen, en
+  dat verloopt na ongeveer een uur. Keuze "via e-mail" (`mfaMethod=email`), dan
+  `EmailVerificationForStepUpControl/SendCode` en `/VerifyCode`, en de code in
+  `SelfAsserted`. Hier is **geen wachtwoord** voor nodig: de sessie bij Xtra
+  volstaat.
+- **Lezen**: met de cookie `__session` van het profiel geeft `/receipts` alle
+  kastickets van de laatste zes maanden op één pagina, en
+  `/receipts/file/<id>?filename=..` de PDF.
+
+### Wat er dus automatisch gaat, en wat niet
+
+| Stap | Achtergrondtaak | Beheerder op Verbinding |
+| --- | --- | --- |
+| Kastickets lezen met een geldige sessie | ja | ja |
+| Bevestiging per mail (elke ronde na een uur) | ja, code uit de mailbox | ja, of code intikken |
+| Wachtwoord intikken | **nooit** | ja |
+| Sms laten vertrekken | **nooit** | ja, en de code doorgeven |
+
+De achtergrondtaak tikt bewust nooit het wachtwoord in: dat zou telkens een sms
+naar iemands telefoon sturen zonder dat iemand de code kan doorgeven. Vraagt Xtra
+het wachtwoord of een sms, dan zet de ronde de status op "Aanmelden nodig" en
+wacht ze op een beheerder.
+
+## In gebruik nemen
+
+1. Geef Beheer het recht **Collect&Go-kastickets beheren** (`collectgo.manage`) in
+   /admin/roles. De rol admin krijgt het vanzelf.
+2. Zet op **/admin/collectgo/verbinding** het Xtra-account (mailadres en
+   wachtwoord). Het wachtwoord staat versleuteld in `collectgo.config` en nergens
+   in de code of de omgeving.
+3. Zorg dat de site de mail "XTRA: Je verificatiecode" kan lezen (zie hieronder).
+4. Klik op **Aanmelden en synchroniseren**, met de telefoon van het account bij de
+   hand: Xtra stuurt wellicht een sms. Tik de code in. Daarna haalt de site de
+   kastickets, maximaal 50 per ronde (de eerste keer een honderdtal, dus twee
+   rondes of twee keer klikken).
+
+### De verificatiecode uit de mailbox
+
+De mail gaat naar het mailadres van het Xtra-account (`transport@vtk.be`) en komt
+via de groep Logistiek ook bij het beheerdersaccount van de Google-koppeling. De
+site leest ze op een van twee manieren:
+
+- **Gmail-API** (voorkeur): het service-account van `lib/google` met de scope
+  `https://www.googleapis.com/auth/gmail.readonly` in de domeinbrede delegatie
+  (zie `docs/google-workspace.md`). De mailbox is het veld "Mailbox met de
+  verificatiecode" op Verbinding, en leeg de `subject` van de Google-koppeling.
+- **IMAP**, met dezelfde `COLLECTENGO_IMAP_*` als de uitleendienst, voor een
+  server zonder Google.
+
+Zonder een van beide werkt alles nog, maar typt een beheerder bij elke ronde de
+code zelf in, en doet de achtergrondtaak niets.
+
+## Vallen waar we in gelopen zijn
+
+- **Elke ronde na een uur is een mail aan Logistiek.** De bevestiging voor de
+  kastickets verloopt na ongeveer een uur, en elke nieuwe bevestiging is een mail
+  "XTRA: Je verificatiecode". Daarom doet de achtergrondtaak maar om de zes uur
+  een ronde (`SYNC_INTERVAL_MS`). Zet dat niet terug op een halfuur: dat waren
+  twintig mails per dag in een groep waar mensen meelezen.
+- **Een herhaalde aanmelding vanaf een nieuw toestel vraagt een sms**, ook met een
+  browser. Wie het protocol uitprobeert, doet dat dus best met een bewaarde sessie
+  en niet met een verse aanmelding per poging; elke poging is een sms naar de
+  telefoon van het account.
+- **Xtra geeft af en toe een 500 voor een PDF** die je vlak na een andere vraagt.
+  Daarom een seconde pauze tussen twee PDF's, één nieuwe poging na vier seconden,
+  en na drie fouten op rij stopt de ronde. Wat niet lukte, neemt de volgende ronde
+  mee.
+- **De datum in de bestandsnaam klopt niet altijd** (`Receipt_07102026_...` is een
+  kasticket van 10 juli). De datum komt uit de lijst, het uur uit de PDF.
+- **Label en waarde staan los in de PDF**, en niet altijd in die volgorde in de
+  tekststroom: de waarde bij "Kasticket:" komt na de datum. Daarom zoekt
+  `parseReceiptPdf` de waarde op dezelfde hoogte rechts van het label, en **per
+  bladzijde**: "Te betalen:" stond op bladzijde 2 op dezelfde hoogte als een
+  productregel "5.00" op bladzijde 1, en zo las de site een totaal van € 5.
+- **De mail komt via een groep binnen**: `From` is `logistiek@vtk.be`. De echte
+  afzender staat in `Reply-To` en `X-Original-From`; `parseXtraCodeMail` toetst
+  op `mailxtra.colruytgroup.com` in een van die kopregels.
+- **Eén gesprek met Xtra tegelijk.** Twee rondes met dezelfde cookies maken elkaars
+  B2C-transactie ongeldig, en een gevraagde code klopt dan niet meer. De lock is
+  een lease in `Setting` (`collectgo.lock`), geen advisory lock: Prisma neemt per
+  query een andere verbinding uit de pool.
+- **Een kasticket-PDF staat onder `bonnetjes/collectgo/`**: privé, nooit
+  opgeruimd door de nachtelijke opruiming, en enkel te openen via de route met
+  login (`/api/media` zou het aan iedereen geven die de key kent).
+- **Geheimen**: `collectgo.config` en `collectgo.state` (de cookies, waarmee je de
+  kastickets van de kring leest) staan versleuteld met `encryptSecret` en horen
+  niet in de allowlist van de MCP-server of in de fixtures.

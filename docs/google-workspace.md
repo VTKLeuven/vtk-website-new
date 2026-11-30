@@ -128,15 +128,18 @@ Chatruimtes de **Google Chat API**, en die moet ook geconfigureerd zijn; zie
    https://www.googleapis.com/auth/gmail.settings.sharing,
    https://www.googleapis.com/auth/drive.readonly,
    https://www.googleapis.com/auth/admin.reports.audit.readonly,
+   https://www.googleapis.com/auth/gmail.readonly,
    https://www.googleapis.com/auth/chat.admin.spaces,
    https://www.googleapis.com/auth/chat.admin.memberships,
    https://www.googleapis.com/auth/chat.admin.delete
    ```
 
    Ze staan ook in `apps/web/lib/google/client.ts` (`GOOGLE_SCOPES`,
-   `GMAIL_SCOPES`, `DRIVE_SCOPES`, `REPORTS_SCOPES`, `CHAT_SCOPES` en
-   `CHAT_DELETE_SCOPES`); dat is de bron van waarheid als er ooit één
-   bijkomt. De laatste drie zijn voor de chatruimtes en vragen elk een eigen
+   `GMAIL_SCOPES`, `DRIVE_SCOPES`, `REPORTS_SCOPES`, `GMAIL_READ_SCOPES`,
+   `CHAT_SCOPES` en `CHAT_DELETE_SCOPES`); dat is de bron van waarheid als er
+   ooit één bijkomt. `gmail.readonly` is enkel voor de verificatiecode van
+   Collect&Go (`docs/collectgo.md`) en heeft een eigen token: ontbreekt ze, dan
+   typt Beheer die code zelf in. De laatste drie zijn voor de chatruimtes en vragen elk een eigen
    token: ontbreken ze, dan faalt enkel dat scherm (en zonder
    `chat.admin.delete` enkel het verwijderen van een ruimte).
 

@@ -15169,3 +15169,38 @@ nog moet aanspreken.
 - Statistieken, wie heeft de app en de links naar de winkels zijn drie
   tabbladen (`ModuleAdminShell`); de links stonden eerst onderaan de
   statistieken.
+
+## Collect&Go-kastickets
+
+Sinds eind 2026 staat het ordernummer niet meer op de factuur die Collect&Go naar
+de financieel beheerder mailt. Een praesidiumlid stuurde het nummer daarom apart
+door. Dat doet nu de site: de post meldt haar bestelling op /admin/collectgo, en de
+site haalt de kastickets (met ordernummer) zelf uit het Xtra-profiel van de kring.
+Techniek en vallen: `docs/collectgo.md`.
+
+- **Wie bestelt, meldt, zonder apart recht.** Elk lid van een post, werkgroep of
+  jaarwerking zet een bestelling op een van zijn eigen groepen, zoals bij de afwas
+  van Theokot. Het nummer kennen enkel wie besteld heeft, en een recht dat Beheer
+  eerst moet uitdelen, maakt dat niemand het doet.
+- **Een post en een evenement of een omschrijving.** De post betaalt; het
+  evenement of de omschrijving zegt waarvoor. Een bestelling die bij geen
+  evenement op de site hoort (drank voor een vergadering), krijgt een paar woorden
+  in plaats van een verzonnen evenement.
+- **Beheer ziet alles en koppelt de rest** (`collectgo.manage`): een kasticket
+  waarvan niemand het nummer meldde, koppelt Beheer zelf aan een post, en dat telt
+  dan als een gemelde bestelling. Een post ziet enkel de bestellingen van haar
+  groepen, en enkel de kastickets daarvan.
+- **Het ordernummer is de sleutel, en uniek.** Een tweede melding van hetzelfde
+  nummer wordt geweigerd met de post waar het al op staat, in plaats van twee
+  posten dezelfde factuur te geven.
+- **De achtergrondtaak doet om de zes uur een ronde, niet vaker.** Elke ronde na
+  een uur vraagt Xtra een bevestiging per mail aan transport@vtk.be, die via de
+  groep Logistiek bij mensen landt. Een kasticket dat een paar uur later
+  binnenkomt, stoort Beheer niet; twintig mails per dag stoort Logistiek wel.
+- **De server tikt nooit zelf het wachtwoord in en stuurt nooit zelf een sms.**
+  Dat doet enkel een beheerder op het tabblad Verbinding, die de sms-code kan
+  doorgeven. Anders kreeg de telefoon van het account sms'en waar niemand op
+  reageert.
+- **Het Xtra-wachtwoord staat in de site, versleuteld, en niet in de omgeving.**
+  Beheer kan het zo zelf wijzigen wanneer het account een ander wachtwoord krijgt,
+  zonder iemand met toegang tot de server.

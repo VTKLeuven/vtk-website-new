@@ -296,6 +296,24 @@ of uitgeschakeld aangemaakt.
   over te nemen: die tabel bevat naast redactionele blokken ook `s3.config`,
   `vault.config`, `door.config` en `brevo.lists`.
 
+# Collect&Go-kastickets
+
+`docs/collectgo.md` is de referentie voor `/admin/collectgo`: posten melden het
+ordernummer van hun Collect&Go-bestelling, en de site haalt de kastickets zelf
+uit het Xtra-profiel van de kring (`apps/web/lib/collectgo`). Lees zeker
+"Vallen waar we in gelopen zijn". De kringkeuzes staan in
+`docs/design-decisions.md`.
+
+- **De server tikt nooit zelf het Xtra-wachtwoord in en stuurt nooit zelf een
+  sms** (`allowPassword`/`allowSms` in `lib/collectgo/xtra.ts`): enkel een
+  beheerder op het tabblad Verbinding. Het wachtwoord staat versleuteld in
+  `collectgo.config`, nooit in de code of een env-var.
+- **Niet vaker dan om de zes uur** (`SYNC_INTERVAL_MS`): elke ronde na een uur
+  is een mail "XTRA: Je verificatiecode" aan de groep Logistiek.
+- Probeer je het protocol uit, gebruik dan een bewaarde sessie en geen verse
+  aanmelding per poging: elke nieuwe aanmelding is een sms naar de telefoon van
+  het account.
+
 # Planning van Burgieclan
 
 `docs/burgieclan-planning.md` is de referentie: de app toont de planner van

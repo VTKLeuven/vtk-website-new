@@ -247,6 +247,14 @@ export const PERMISSIONS = [
   { code: "cashRegisters.request", labelNl: "Een kassa aanvragen", labelEn: "Request a cash register", category: "cashRegisters" },
   { code: "cashRegisters.manage", labelNl: "Kassa's beheren (aanvaarden, status zetten, tellen)", labelEn: "Manage cash registers (accept, set status, count)", category: "cashRegisters" },
 
+  // Collect&Go (/admin/collectgo): de kastickets die de site uit het
+  // Xtra-profiel van de kring haalt, en aan welke post en welk evenement ze
+  // horen. Een bestelling melden vraagt geen recht: elk lid van een post,
+  // werkgroep of jaarwerking kan dat voor zijn eigen groep. Dit recht is voor
+  // Beheer: alle kastickets zien, ze koppelen en de verbinding met Xtra
+  // beheren. Zie docs/collectgo.md.
+  { code: "collectgo.manage", labelNl: "Collect&Go-kastickets beheren (alle kastickets, koppelen, verbinding met Xtra)", labelEn: "Manage Collect&Go receipts (all receipts, linking, Xtra connection)", category: "collectgo" },
+
   // Boekhoudcodes: de lijst waaruit een ticketverkoop en het lidmaatschap hun
   // code kiezen. Kiezen mag iedereen die een event maakt; de lijst zelf
   // aanpassen is het werk van de penning. Zie docs/ticketing.md.

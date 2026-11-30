@@ -12,6 +12,7 @@ import { backfillMagazines } from "@/lib/magazineCover";
 import { processDuePalPlusReminders } from "@/lib/palPlusNotify";
 import { runNightlyStorageCleanup } from "@/lib/storage-cleanup";
 import { refreshDueBudgetPrices } from "@/lib/bo/budget/priceRound";
+import { syncCollectGoIfDue } from "@/lib/collectgo/sync";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -53,7 +54,7 @@ export async function POST(request: Request) {
   }
 
   const now = new Date();
-  const [theokot, lesbezoeken, mailinglijsten, kaften, palPlus, discord, interesse, inschrijvingen, weekmail, opruiming, peilingen, pocRollen, budgetprijzen] = await Promise.allSettled([
+  const [theokot, lesbezoeken, mailinglijsten, kaften, palPlus, discord, interesse, inschrijvingen, weekmail, opruiming, peilingen, pocRollen, budgetprijzen, collectgo] = await Promise.allSettled([
     processDueNoShows(now),
     processDueLesbezoekScheduledMails(now),
     // De stand van de mailinglijsten van vandaag, voor de grafiek in
@@ -93,12 +94,15 @@ export async function POST(request: Request) {
     // de vier uur per budget, ook als niemand het opent; zie
     // lib/bo/budget/priceRound.ts.
     refreshDueBudgetPrices(now),
+    // De kastickets van Collect&Go uit het Xtra-profiel van de kring, om de
+    // zes uur; meldt zelf opnieuw aan met de mailcode. Zie lib/collectgo/sync.ts.
+    syncCollectGoIfDue(now),
   ]);
 
   // 502 zodra een van de taken viel: de healthcheck van de worker ziet dan dat
   // er iets scheelt in plaats van stil niets te doen. De andere taken zijn wel
   // gedraaid, en alle zijn idempotent, dus de volgende ronde haalt het in.
-  const failed = [theokot, lesbezoeken, mailinglijsten, kaften, palPlus, discord, interesse, inschrijvingen, weekmail, opruiming, peilingen, pocRollen, budgetprijzen].some(
+  const failed = [theokot, lesbezoeken, mailinglijsten, kaften, palPlus, discord, interesse, inschrijvingen, weekmail, opruiming, peilingen, pocRollen, budgetprijzen, collectgo].some(
     (task) => task.status === "rejected",
   );
   if (failed) {
@@ -116,6 +120,7 @@ export async function POST(request: Request) {
       peilingen: describe(peilingen),
       pocRollen: describe(pocRollen),
       budgetprijzen: describe(budgetprijzen),
+      collectgo: describe(collectgo),
     });
   }
 
@@ -134,6 +139,7 @@ export async function POST(request: Request) {
       peilingen: describe(peilingen),
       pocRollen: describe(pocRollen),
       budgetprijzen: describe(budgetprijzen),
+      collectgo: describe(collectgo),
     },
     { status: failed ? 502 : 200, headers: { "Cache-Control": "no-store" } },
   );

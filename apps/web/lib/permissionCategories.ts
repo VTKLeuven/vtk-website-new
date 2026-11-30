@@ -27,6 +27,7 @@ const CATEGORY_LABELS: Record<string, { nl: string; en: string }> = {
   vault: { nl: "Wachtwoordkluis", en: "Password vault" },
   expenses: { nl: "Rekeningen", en: "Expenses" },
   cashRegisters: { nl: "Kassa's", en: "Cash registers" },
+  collectgo: { nl: "Collect&Go", en: "Collect&Go" },
   accounting: { nl: "Boekhouding", en: "Accounting" },
   bestuursorgaan: { nl: "Bestuursorgaan", en: "Board meeting" },
   google: { nl: "Google Workspace", en: "Google Workspace" },
