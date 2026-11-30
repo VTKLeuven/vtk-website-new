@@ -194,6 +194,8 @@ export async function TheokotOverview({
           pickedUpBy: { select: { name: true } },
           pickedUpByDevice: { select: { label: true } },
           voucherRedemption: { select: { amount: true } },
+          // Betaald op de SumUp Solo van de balie-pc; SumUp blijft de bron voor het geld.
+          cardPayments: { where: { status: "SUCCESSFUL" }, select: { id: true }, take: 1 },
           lines: {
             include: { sessionItem: { select: { nameNl: true, nameEn: true, order: true } } },
           },
@@ -532,6 +534,11 @@ export async function TheokotOverview({
                   {order.voucherRedemption ? (
                     <span className="ml-2 rounded-full bg-vtk-blue-soft px-2 py-0.5 text-xs font-medium text-vtk-ink">
                       {formatVoucherCount(order.voucherRedemption.amount, nl ? "nl" : "en")}
+                    </span>
+                  ) : null}
+                  {order.cardPayments.length > 0 ? (
+                    <span className="ml-2 rounded-full bg-vtk-blue-soft px-2 py-0.5 text-xs font-medium text-vtk-ink">
+                      {nl ? "kaart" : "card"}
                     </span>
                   ) : null}
                 </span>

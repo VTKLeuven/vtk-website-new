@@ -805,6 +805,7 @@ model User {
   theokotVoucherRedemptions TheokotVoucherRedemption[] @relation("TheokotVoucherUser")
   theokotVouchersProcessed  TheokotVoucherRedemption[] @relation("TheokotVoucherProcessedBy")
   theokotCounterDevices     TheokotCounterDevice[]     @relation("TheokotCounterDeviceCreatedBy")
+  theokotCardPayments       TheokotCardPayment[]       @relation("TheokotCardPaymentStartedBy")
   theokotBans               TheokotBan[]
   theokotDutyAvailability   TheokotDutyAvailability[]
   theokotDutyAssignments    TheokotDutyAssignment[]
@@ -4525,6 +4526,8 @@ model TheokotOrder {
   /// Broodjes die na de deadline vrijgegeven zijn en nog niet overgenomen.
   releases          TheokotOrderRelease[]
   voucherRedemption TheokotVoucherRedemption?
+  /// Betalingen op de SumUp Solo van de balie-pc, ook mislukte pogingen.
+  cardPayments      TheokotCardPayment[]
 
   @@unique([sessionId, userId])
   @@index([userId])
@@ -4571,18 +4574,24 @@ model TheokotVoucherRedemption {
 /// `UrenloopDeviceToken`. Ontkoppelen zet `revokedAt`: de rij blijft, zodat een
 /// afhaling van die pc haar naam houdt.
 model TheokotCounterDevice {
-  id          String    @id @default(cuid())
+  id              String    @id @default(cuid())
   /// Naam die de Theokotter bij het koppelen gaf, zoals "Balie-pc Theokot".
-  label       String
-  tokenHash   String    @unique
-  createdById String?
-  lastSeenAt  DateTime? @db.Timestamptz(3)
-  revokedAt   DateTime? @db.Timestamptz(3)
-  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  label           String
+  tokenHash       String    @unique
+  createdById     String?
+  lastSeenAt      DateTime? @db.Timestamptz(3)
+  revokedAt       DateTime? @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  /// De SumUp Solo naast deze pc (`rdr_...` uit de Readers-API van SumUp), of
+  /// NULL zonder kaartlezer. Gekozen in Theokot › Instellingen.
+  sumupReaderId   String?
+  /// Hoe die Solo bij SumUp heet, om hem te tonen zonder SumUp te vragen.
+  sumupReaderName String?
 
   createdBy          User?                      @relation("TheokotCounterDeviceCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   pickedUpOrders     TheokotOrder[]
   voucherRedemptions TheokotVoucherRedemption[]
+  cardPayments       TheokotCardPayment[]
 
   @@index([revokedAt])
   @@index([createdById])
@@ -10752,4 +10761,50 @@ model BoPostAlias {
   postKeys  String[] @default([])
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
+enum TheokotCardPaymentStatus {
+  PENDING
+  SUCCESSFUL
+  FAILED
+  CANCELLED
+}
+
+/// Een kaartbetaling aan de afhaalbalie, op de SumUp Solo van de balie-pc.
+///
+/// SumUp is de bron van waarheid voor het geld, en /admin/inkomsten leest de
+/// export van SumUp; deze rij is er om de balie te laten zien of het gelukt is
+/// en om in het overzicht te tonen dat een bestelling met de kaart betaald werd.
+/// De status komt enkel uit de Transactions-API van SumUp, nooit uit wat de
+/// webhook zelf beweert: die is niet ondertekend. Zie docs/design-decisions.md,
+/// "Afhaalbalie: betalen met SumUp".
+model TheokotCardPayment {
+  id                  String                   @id @default(cuid())
+  orderId             String
+  /// De balie-pc waarop de betaling startte.
+  deviceId            String?
+  /// De Solo waarop de betaling liep (`rdr_...`).
+  readerId            String
+  amountCents         Int
+  status              TheokotCardPaymentStatus @default(PENDING)
+  /// Wat SumUp bij het aanmaken teruggeeft. Daarmee vragen we de uitkomst op en
+  /// herkennen we de webhook. NULL zolang SumUp de opdracht niet aanvaardde.
+  clientTransactionId String?                  @unique
+  /// De code van de transactie bij SumUp (`transaction_code`), zoals in de export.
+  transactionCode     String?
+  failureReason       String?
+  /// Het account dat de betaling startte, wanneer er iemand ingelogd was.
+  startedById         String?
+  createdAt           DateTime                 @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime                 @updatedAt @db.Timestamptz(3)
+  completedAt         DateTime?                @db.Timestamptz(3)
+
+  order     TheokotOrder          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  device    TheokotCounterDevice? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  startedBy User?                 @relation("TheokotCardPaymentStartedBy", fields: [startedById], references: [id], onDelete: SetNull)
+
+  @@index([orderId, status])
+  @@index([status, createdAt])
+  @@index([deviceId])
+  @@index([startedById])
 }

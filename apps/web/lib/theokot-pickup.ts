@@ -59,6 +59,11 @@ export type PickupOrder = {
    */
   grocomeet: boolean;
   /**
+   * De laatste betaling op de SumUp Solo die nog loopt of gelukt is, zodat een
+   * student die opnieuw gescand wordt, niet twee keer betaalt. `null` zonder.
+   */
+  cardPayment: { paymentId: string; status: "PENDING" | "SUCCESSFUL"; amountCents: number } | null;
+  /**
    * Zoveel broodjes gaf deze student na de deadline vrij en zijn nog niet
    * overgenomen (`releaseOrder`). Ze staan niet in `lines` en zijn niet van
    * hem: de balie geeft ze niet mee en rekent ze niet aan. Wil hij er toch een,
@@ -139,6 +144,12 @@ export async function pickupForUser(
         // volgorde hieronder hangt hieraan: de duurste lijn bepaalt wat de
         // bonnetjes dekken.
         voucherRedemption: { select: { amount: true } },
+        cardPayments: {
+          where: { status: { in: ["PENDING", "SUCCESSFUL"] } },
+          orderBy: { createdAt: "desc" },
+          take: 1,
+          select: { id: true, status: true, amountCents: true },
+        },
         releases: { select: { quantity: true } },
         lines: {
           include: { sessionItem: { select: { nameNl: true, nameEn: true, badgeImageKey: true } } },
@@ -181,6 +192,13 @@ export async function pickupForUser(
         voucherCost: sandwichVoucherCost(voucherCoversCents, config.voucherHalfCents),
         isLate: order.status === "NO_SHOW" || order.session.pickupEnd < now,
         grocomeet: order.grocomeetId !== null,
+        cardPayment: order.cardPayments[0]
+          ? {
+              paymentId: order.cardPayments[0].id,
+              status: order.cardPayments[0].status === "SUCCESSFUL" ? "SUCCESSFUL" : "PENDING",
+              amountCents: order.cardPayments[0].amountCents,
+            }
+          : null,
         released: order.releases.reduce((sum, release) => sum + release.quantity, 0),
         lines: order.lines.map((line) => ({
           nameNl: line.sessionItem.nameNl,

@@ -14,6 +14,7 @@ import { ThemedSelect } from "@/components/ui/ThemedSelect";
 import { ProductCatalogManager } from "../ProductCatalogManager";
 import type { OfferingRow } from "../OfferingRows";
 import { CounterDevicesCard } from "./CounterDevicesCard";
+import { SumUpCard } from "./SumUpCard";
 
 export default async function TheokotSettingsPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale: localeParam } = await params;
@@ -287,6 +288,8 @@ export default async function TheokotSettingsPage({ params }: { params: Promise<
       </Card>
 
       <CounterDevicesCard nl={nl} />
+
+      <SumUpCard nl={nl} />
     </div>
   );
 }

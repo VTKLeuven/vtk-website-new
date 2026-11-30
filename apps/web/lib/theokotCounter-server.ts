@@ -50,12 +50,27 @@ export async function setCounterCookie(raw: string): Promise<void> {
  * De balie-pc waarop deze request binnenkomt, of `null` wanneer deze browser
  * niet (meer) gekoppeld is. Een ingetrokken pc is gewoon niet meer gekoppeld.
  */
-export const currentCounterDevice = cache(async (): Promise<{ id: string; label: string } | null> => {
+export type CounterDevice = {
+  id: string;
+  label: string;
+  /** De SumUp Solo naast deze pc, of `null` zonder kaartlezer. */
+  sumupReaderId: string | null;
+  sumupReaderName: string | null;
+};
+
+export const currentCounterDevice = cache(async (): Promise<CounterDevice | null> => {
   const raw = (await cookies()).get(COUNTER_DEVICE_COOKIE)?.value;
   if (!raw) return null;
   const device = await prisma.theokotCounterDevice.findUnique({
     where: { tokenHash: hashCounterToken(raw) },
-    select: { id: true, label: true, revokedAt: true, lastSeenAt: true },
+    select: {
+      id: true,
+      label: true,
+      revokedAt: true,
+      lastSeenAt: true,
+      sumupReaderId: true,
+      sumupReaderName: true,
+    },
   });
   if (!device || device.revokedAt) return null;
   if (!device.lastSeenAt || Date.now() - device.lastSeenAt.getTime() > SEEN_EVERY_MS) {
@@ -65,7 +80,12 @@ export const currentCounterDevice = cache(async (): Promise<{ id: string; label:
       .update({ where: { id: device.id }, data: { lastSeenAt: new Date() } })
       .catch(() => undefined);
   }
-  return { id: device.id, label: device.label };
+  return {
+    id: device.id,
+    label: device.label,
+    sumupReaderId: device.sumupReaderId,
+    sumupReaderName: device.sumupReaderName,
+  };
 });
 
 /**

@@ -7,6 +7,7 @@ import Link from "@/components/ui/Link";
 import { PickupCounter } from "@/components/theokot/PickupCounter";
 import { getTheokotConfig } from "@/lib/theokot-server";
 import { currentCounterDevice, getCounterActor } from "@/lib/theokotCounter-server";
+import { cardReaderAtCounter } from "@/lib/theokotCardPayment-server";
 import { CounterAccessGate } from "./CounterAccessGate";
 
 export async function generateMetadata({
@@ -34,11 +35,15 @@ export default async function TheokotBaliePage({ params }: { params: Promise<{ l
   const [actor, device] = await Promise.all([getCounterActor(), currentCounterDevice()]);
   if (!actor) return <CounterAccessGate locale={locale} path="/theokot/balie" />;
 
-  const config = await getTheokotConfig();
+  const [config, cardReader] = await Promise.all([getTheokotConfig(), cardReaderAtCounter()]);
 
   return (
     <>
-      <PickupCounter nl={nl} autoPickup={config.autoPickup} />
+      <PickupCounter
+        nl={nl}
+        autoPickup={config.autoPickup}
+        cardReader={cardReader ? { readerName: cardReader.readerName } : null}
+      />
       {/* Enkel voor wie Theokot beheert, en niet op de pc die het al is. */}
       {actor.kind === "user" && actor.manage && !device ? (
         <p className="text-sm text-vtk-muted print:hidden">

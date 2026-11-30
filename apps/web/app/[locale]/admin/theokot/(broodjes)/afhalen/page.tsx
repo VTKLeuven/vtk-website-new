@@ -7,6 +7,7 @@ import { requireSession } from "@/lib/session";
 import type { Locale } from "@vtk/i18n";
 import { PickupCounter } from "@/components/theokot/PickupCounter";
 import { getTheokotConfig } from "@/lib/theokot-server";
+import { cardReaderAtCounter } from "@/lib/theokotCardPayment-server";
 import { formatVouchers } from "@/lib/shift/rewards";
 
 import "@/app/design/vtk-basic.css";
@@ -25,7 +26,7 @@ export default async function TheokotPickupPage({ params }: { params: Promise<{ 
     return <p className="text-sm text-zinc-500">{nl ? "Geen toegang." : "No access."}</p>;
   }
 
-  const [redemptions, redemptionCount, redemptionTotal, redemptionStudents, config] = await Promise.all([
+  const [redemptions, redemptionCount, redemptionTotal, redemptionStudents, config, cardReader] = await Promise.all([
     prisma.theokotVoucherRedemption.findMany({
       orderBy: { createdAt: "desc" },
       take: 100,
@@ -40,6 +41,8 @@ export default async function TheokotPickupPage({ params }: { params: Promise<{ 
     prisma.theokotVoucherRedemption.aggregate({ _sum: { amount: true } }),
     prisma.theokotVoucherRedemption.groupBy({ by: ["userId"] }),
     getTheokotConfig(),
+    // Enkel op de balie-pc met een Solo: zie `cardReaderAtCounter`.
+    cardReaderAtCounter(),
   ]);
   const dateTimeFormatter = new Intl.DateTimeFormat(nl ? "nl-BE" : "en-GB", {
     timeZone: "Europe/Brussels",
@@ -67,7 +70,11 @@ export default async function TheokotPickupPage({ params }: { params: Promise<{ 
           ? "De aparte pagina toont enkel de afhaalbalie (zonder admin-menu) — geef die link aan shifters die enkel broodjes mogen uitdelen."
           : "The separate page shows only the pickup counter (no admin menu) — share it with shifters who may only hand out sandwiches."}
       </p>
-      <PickupCounter nl={nl} autoPickup={config.autoPickup} />
+      <PickupCounter
+        nl={nl}
+        autoPickup={config.autoPickup}
+        cardReader={cardReader ? { readerName: cardReader.readerName } : null}
+      />
 
       <section className="space-y-3" aria-labelledby="voucher-history-heading">
         <div>

@@ -703,6 +703,38 @@ mogelijk ook die sessie in de browser.
   dag toont er de lijsten, zoals voor een shifter, ook als er een Theokotter
   ingelogd is: het geld en de knoppen staan in de admin.
 
+### Afhaalbalie: betalen met SumUp
+
+Een Chrome-extensie las het bedrag uit de HTML van de balie en zette het met de
+Cloud API van SumUp op een Solo, met de API-sleutel in de opslag van Chrome op
+een gedeelde pc. Dat zit nu in de site zelf (`lib/sumup`,
+`lib/theokotCardPayment-server.ts`).
+
+- **De Solo hangt aan de balie-pc, niet aan een verkoopdag**
+  (`TheokotCounterDevice.sumupReaderId`). Een verkoopdag duurt één dag; de Solo
+  ligt elke dag naast dezelfde pc. Op een andere computer, ook met een
+  ingelogde Theokotter, is er dus geen kaartknop.
+- **Op de Solo komt wat er nog te betalen is, niets anders**: de bestelwaarde
+  min het broodje van de bonnetjes, door de server uitgerekend. De extensie had
+  knoppen om er € 0,50 of € 1 bij te tellen; die zijn er bewust niet, want er is
+  geen losse verkoop aan de balie (zie hierboven bij het overnemen).
+- **De uitkomst komt enkel uit de Transactions-API van SumUp.** De melding die
+  SumUp naar `/api/sumup/solo` stuurt, is niet ondertekend en zegt dus enkel
+  "kijk eens"; de balie vraagt daarnaast zelf om de twee seconden. Een
+  geslaagde betaling met een ander bedrag telt niet als betaald.
+- **Betalen en ophalen blijven twee dingen.** Een kaartbetaling zet een
+  bestelling niet op opgehaald, en opgehaald zegt niets over hoe er betaald
+  werd. Het overzicht per dag toont "kaart" bij wie zo betaalde.
+- **SumUp blijft de bron voor het geld.** `TheokotCardPayment` is er voor de
+  balie; /admin/inkomsten leest de export van SumUp zoals voordien. Bij SumUp
+  staat enkel "Theokot afhaalbalie" met de datum, geen naam of r-nummer; de
+  bestelling zit in `foreign_transaction_id`.
+- **De API-sleutel verlaat de server nooit.** Hij staat versleuteld in
+  `theokot.sumup` en het scherm toont enkel hoe hij eindigt. Met die sleutel kan
+  je op het SumUp-account terugbetalen; wie Theokot beheert (`theokot.manage`),
+  stelt hem in, zoals de extensie dat ook aan Theokot liet. Een nieuwe sleutel
+  wordt pas bewaard wanneer SumUp hem aanvaardt.
+
 ### Overzicht per dag en de historiek
 
 `/admin/theokot/overzicht` toont per verkoopdag wie nog moet komen, wie al

@@ -63,9 +63,10 @@ const SETTING_ALLOWLIST = [
 /**
  * Keys that may never go in, not even if someone adds them to the allowlist by
  * accident. Purely a safety net: the allowlist does the real work, this makes
- * the script fail hard if that list is ever edited wrongly.
+ * the script fail hard if that list is ever edited wrongly. `theokot.sumup`
+ * carries the SumUp API key (`apps/web/lib/sumup/config.ts`).
  */
-const SETTING_DENYLIST = [/^s3\./, /^sentry\./, /^door\./, /^brevo\./, /^fakscanner\./];
+const SETTING_DENYLIST = [/^s3\./, /^sentry\./, /^door\./, /^brevo\./, /^fakscanner\./, /^theokot\.sumup$/];
 
 /** "Eiffage Construction Belux" -> "eiffage-construction-belux". */
 export function partnerSlug(name: string): string {

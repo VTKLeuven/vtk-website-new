@@ -6,6 +6,8 @@ import { Button, Card, ConfirmDialog, Input, Label } from "@vtk/ui";
 import { formatEuro } from "@/lib/theokot";
 import { formatVoucherCount, formatVouchers } from "@/lib/shift/rewards";
 import { shouldRedirectToScanner } from "@/lib/scannerFocus";
+import { orderAmountDueCents } from "@/lib/theokotCardPayment";
+import { CardPaymentPanel } from "./CardPaymentPanel";
 import {
   lookupPickupByCardAction,
   lookupPickupByPassAction,
@@ -40,8 +42,20 @@ function candidateStatus(candidate: PickupCandidate, nl: boolean): string | null
  * Met `autoPickup` (Theokot-instellingen) staat een gewone reservatie meteen op
  * opgehaald zodra de student gevonden is; gebruikt hij bonnetjes, dan pas na die
  * vraag. "Ongedaan maken" staat er dan vlak onder, voor een foute match.
+ *
+ * `cardReader` is de SumUp Solo van deze balie-pc (`cardReaderAtCounter`); met
+ * een Solo krijgt elke bestelling een knop om wat er nog te betalen is op de
+ * Solo te zetten.
  */
-export function PickupCounter({ nl, autoPickup = false }: { nl: boolean; autoPickup?: boolean }) {
+export function PickupCounter({
+  nl,
+  autoPickup = false,
+  cardReader = null,
+}: {
+  nl: boolean;
+  autoPickup?: boolean;
+  cardReader?: { readerName: string | null } | null;
+}) {
   const [value, setValue] = useState("");
   const [suggestions, setSuggestions] = useState<PickupCandidate[]>([]);
   const [activeSuggestion, setActiveSuggestion] = useState(-1);
@@ -438,6 +452,7 @@ export function PickupCounter({ nl, autoPickup = false }: { nl: boolean; autoPic
                 // Pas na de bonnetjesvraag: eerst weten of er nog iets te
                 // betalen valt, dan pas uitdelen.
                 autoMark={autoPickup && voucherOrderId === null}
+                cardReader={cardReader}
                 onAnnounce={setAnnouncement}
               />
             ))}
@@ -501,12 +516,15 @@ function PickupOrderPanel({
   nl,
   order,
   autoMark,
+  cardReader,
   onAnnounce,
 }: {
   nl: boolean;
   order: PickupOrder;
   /** Meteen op opgehaald zetten, zonder klik; enkel voor een gewone reservatie. */
   autoMark: boolean;
+  /** De SumUp Solo van deze balie-pc, of `null` zonder kaartlezer. */
+  cardReader: { readerName: string | null } | null;
   onAnnounce: (message: string) => void;
 }) {
   const [status, setStatus] = useState(order.status);
@@ -576,6 +594,12 @@ function PickupOrderPanel({
   const stillToPay = order.voucherRedemption
     ? Math.max(0, order.totalCents - order.voucherCoversCents)
     : null;
+  // Wat er op de Solo kan: dezelfde rekensom, ook zonder bonnetjes.
+  const amountDueCents = orderAmountDueCents({
+    totalCents: order.totalCents,
+    voucherCoversCents: order.voucherCoversCents,
+    voucherRedeemed: order.voucherRedemption !== null,
+  });
 
   return (
     <div className="rounded-xl border border-vtk-blue/12 p-4">
@@ -655,6 +679,18 @@ function PickupOrderPanel({
         </>
       ) : null}
       <div className="mt-3">
+        {/* Eerst betalen, dan meegeven. Niet bij de grocomeet (daar afgerekend)
+            en niet wanneer er niets meer op deze naam staat. */}
+        {cardReader && !order.grocomeet && !nothingHere && (order.cardPayment || amountDueCents > 0) ? (
+          <CardPaymentPanel
+            nl={nl}
+            orderId={order.orderId}
+            amountDueCents={amountDueCents}
+            readerName={cardReader.readerName}
+            initial={order.cardPayment}
+            onAnnounce={onAnnounce}
+          />
+        ) : null}
         {order.grocomeet ? (
           // Geen knop: dit broodje ligt niet hier, en betaald wordt het bij de
           // grocomeet. Meegeven en afrekenen zou het twee keer doen.
