@@ -145,7 +145,7 @@ browser, en de server neemt die sessie over:
 | Browser | Aanvragen bewaren | Exporteren | Op Verbinding |
 | --- | --- | --- | --- |
 | Chrome, Edge | Network, **Preserve log** | filter `xtra`, rechtsklik, Copy, **Copy all as cURL (bash)** | plakken |
-| Safari | Network, knop "Other filter options" naast All, **Preserve Requests** | **Export** rechtsboven (HAR) | bestand kiezen |
+| Safari | Network, knop "Other filter options" naast All, **Preserve Requests** | **Export** rechtsboven (HAR); staat die grijs, dan **Copy as cURL** op een aanvraag naar `login.myxtra.be` van na de aanmelding en een naar `profiel.mijnxtra.be` | bestand kiezen, of plakken |
 | Firefox | Netwerk, tandwiel, **Persist Logs** | rechtsklik, **Save All As HAR** | bestand kiezen |
 
 Overal eerst de ontwikkelaarstools openen, dan pas aanmelden op

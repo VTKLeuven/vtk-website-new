@@ -210,7 +210,7 @@ export default async function CollectGoConnectionPage({ params }: { params: Prom
           resetOnSuccess
         >
           <div>
-            <Label htmlFor="cg-curl">{nl ? "Aanvragen als cURL (Chrome, Edge)" : "Requests as cURL (Chrome, Edge)"}</Label>
+            <Label htmlFor="cg-curl">{nl ? "Aanvragen als cURL" : "Requests as cURL"}</Label>
             <Textarea
               id="cg-curl"
               name="curl"
@@ -327,8 +327,9 @@ function browserSteps(nl: boolean, email: string): Array<{ id: string; name: str
           'Zet in Safari > Instellingen > Geavanceerd "Toon ontwikkelfuncties" aan, als dat nog niet zo is.',
           'Open een nieuw tabblad, dan de Web Inspector (Cmd+Option+I) en het tabblad Network. Klik op de knop met de streepjes naast "All" ("Other filter options") en vink "Preserve Requests" aan.',
           signIn,
-          'Klik rechtsboven in Network op Export (of rechts op een naam, "Export HAR") en bewaar het bestand. Staat Export grijs, dan stond de Web Inspector nog niet open bij het laden: herlaad de pagina.',
-          "Kies dat bestand hieronder bij HAR-bestand en klik op Sessie overnemen.",
+          'Klik rechtsboven in Network op Export (of rechts op een naam, "Export HAR"), bewaar het bestand en kies het hieronder bij HAR-bestand.',
+          'Staat Export grijs, kopieer dan twee aanvragen: klik rechts op de naam van een aanvraag naar login.myxtra.be die na de aanmelding kwam (bv. perftrace, met als initiator confirmed), kies "Copy as cURL" en plak in het tekstvak. Doe hetzelfde voor een aanvraag naar profiel.mijnxtra.be (bv. personal-data), op een nieuwe regel.',
+          "Klik op Sessie overnemen.",
         ],
       },
       {
@@ -361,8 +362,9 @@ function browserSteps(nl: boolean, email: string): Array<{ id: string; name: str
         'Turn on "Show features for web developers" in Safari > Settings > Advanced, if it is not on yet.',
         'Open a new tab, then the Web Inspector (Cmd+Option+I) and the Network tab. Click the button with the lines next to "All" ("Other filter options") and tick "Preserve Requests".',
         signIn,
-        'Click Export at the top right of Network (or right-click a name, "Export HAR") and save the file. If Export is greyed out, the Web Inspector was not open while the page loaded: reload the page.',
-        "Choose that file below under HAR file and click Take over session.",
+        'Click Export at the top right of Network (or right-click a name, "Export HAR"), save the file and choose it below under HAR file.',
+        'If Export is greyed out, copy two requests instead: right-click the name of a request to login.myxtra.be made after signing in (e.g. perftrace, initiated by confirmed), choose "Copy as cURL" and paste it into the text box. Do the same for a request to profiel.mijnxtra.be (e.g. personal-data), on a new line.',
+        "Click Take over session.",
       ],
     },
     {
