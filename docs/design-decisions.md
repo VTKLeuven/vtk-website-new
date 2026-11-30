@@ -9366,7 +9366,20 @@ leeg naast. De cijfers staan eronder, niet erboven.
 **Er is geen ranglijst per opleiding en geen VTK-brede lijst.** Studietijd is
 persoonlijk, en een kringbrede lijst meet vooral wie geen leven heeft. Niemand
 gaf zich daarvoor op. Je totalen zijn zichtbaar voor wie in dezelfde groep zit en
-voor niemand anders; stap je eruit, dan ben je weg uit die lijst. Het vak waaraan
+voor niemand anders; stap je eruit, dan ben je weg uit die lijst.
+
+**De uitzondering is het praesidium** (eind november 2026). Wie op een post van
+het huidige werkingsjaar staat, zit vanzelf in de groep "Praesidium 26-27", met
+een competitie per persoon en per post. Het praesidium is geen willekeurige groep
+studenten maar een ploeg die elkaar kent en dat zo vroeg; daarom hoeft er niemand
+eerst een code rond te sturen. Het blijft wel een keuze: wie uitstapt, blijft
+eruit tot hij zelf terugkomt of tot het volgende werkingsjaar
+(`StudyProfile.praesidiumLeftYear`). De groep staat niet in de databank maar volgt
+uit de posten, dus wie van post wisselt of erbij komt, staat er meteen goed in.
+**Een post telt met het gemiddelde per lid**, niet met de som: anders wint de
+grootste post altijd. Naast deze week is er een tweede stand, sinds het begin van
+de blok of daarbuiten van het semester (`studyPeriod` in
+`lib/app-api/studyGroups.ts`, een tabel met vaste startdata). Het vak waaraan
 je werkt mag je bovendien per sessie verbergen: dan telt de tijd wel mee maar
 staat er niet bij waarvoor.
 

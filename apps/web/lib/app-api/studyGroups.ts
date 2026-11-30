@@ -1,14 +1,19 @@
 import "server-only";
 
 import { prisma } from "@vtk/db";
+import { pick } from "@vtk/i18n";
 
 import { absoluteMediaUrl } from "@/lib/app-api/media";
-import type {
-  AppStudyDay,
-  AppStudyGroup,
-  AppStudyMemberState,
-  AppStudyOverview,
-  AppStudySession,
+import {
+  appLocaleFrom,
+  type AppLocale,
+  type AppStudyDay,
+  type AppStudyGroup,
+  type AppStudyMemberState,
+  type AppStudyOverview,
+  type AppStudyPeriod,
+  type AppStudyPost,
+  type AppStudySession,
 } from "@/lib/app-api/contract";
 import {
   STUDY_MAX_SECONDS,
@@ -21,7 +26,8 @@ import {
   weekStart,
   type StudySessionRow,
 } from "@/lib/app-api/study";
-import { brusselsYMD, shiftYMD, ymdKey } from "@/lib/brussels";
+import { brusselsWallClockMinutes, brusselsYMD, shiftYMD, ymdKey, type YMD } from "@/lib/brussels";
+import { currentWorkingYear, formatWorkingYear } from "@/lib/workingYear";
 
 /**
  * Studiegroepen: wie er met wie vergelijkt.
@@ -34,7 +40,22 @@ import { brusselsYMD, shiftYMD, ymdKey } from "@/lib/brussels";
  * **De code is de hele toegangscontrole**, en dat is bewust: dit is een blokgroep
  * onder vrienden en geen kluis. Hij is wel lang genoeg om niet te raden te zijn
  * en geschreven in tekens die je niet verkeerd overtikt.
+ *
+ * **De uitzondering is de praesidiumgroep** (november 2026). Wie op een post van
+ * het huidige praesidium staat, zit daar vanzelf in, zonder code, met een
+ * competitie per persoon en per post. Ze staat niet in de databank als
+ * `StudyGroup`: de leden zijn de posten van het werkingsjaar, min wie uitstapte
+ * (`StudyProfile.praesidiumLeftYear`). Zo volgt ze het praesidium zonder dat er
+ * iets gesynchroniseerd moet worden. Zie "Samen blokken" in
+ * `docs/design-decisions.md`.
  */
+
+/** Het id van de praesidiumgroep is dit plus het werkingsjaar. */
+export const PRAESIDIUM_GROUP_PREFIX = "praesidium-";
+
+function isPraesidiumGroupId(groupId: string): boolean {
+  return groupId.startsWith(PRAESIDIUM_GROUP_PREFIX);
+}
 
 /** Geen I, O, 0 of 1: dat zijn de tekens die mensen fout overnemen van een scherm. */
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -154,6 +175,11 @@ export async function leaveStudyGroup(
   groupId: string,
   targetUserId?: string,
 ): Promise<void> {
+  if (isPraesidiumGroupId(groupId)) {
+    await leavePraesidiumGroup(userId, groupId, targetUserId);
+    return;
+  }
+
   const group = await prisma.studyGroup.findUnique({
     where: { id: groupId },
     select: {
@@ -198,6 +224,9 @@ export async function updateStudyGroup(
   groupId: string,
   changes: { name?: string; weeklyGoalMinutes?: number | null },
 ): Promise<void> {
+  // De praesidiumgroep heeft geen eigenaar: niemand hernoemt ze of zet een doel.
+  if (isPraesidiumGroupId(groupId)) throw new StudyGroupError("NOT_OWNER");
+
   const group = await prisma.studyGroup.findUnique({
     where: { id: groupId },
     select: { ownerId: true },
@@ -219,6 +248,147 @@ export async function updateStudyGroup(
           }),
     },
   });
+}
+
+// -----------------------------------------------------------------------------
+// De praesidiumgroep
+// -----------------------------------------------------------------------------
+
+type PraesidiumPostRow = { slug: string; name: string };
+
+type PraesidiumGroup = {
+  state: "member" | "left" | null;
+  /** De groep zoals `groupStates` ze nodig heeft, enkel wanneer `state` "member" is. */
+  row: GroupRow | null;
+  /** Per lid zijn posten, in de volgorde van het praesidium. */
+  postsOf: Map<string, PraesidiumPostRow[]>;
+};
+
+/**
+ * De praesidiumgroep van dit werkingsjaar, zoals dit lid ze ziet. Wie niet op een
+ * post staat, ziet ze niet (`state: null`); wie uitstapte, ziet enkel dat hij
+ * kan terugkomen.
+ */
+async function praesidiumGroupFor(
+  userId: string,
+  locale: AppLocale,
+  year: number = currentWorkingYear(),
+): Promise<PraesidiumGroup> {
+  const none: PraesidiumGroup = { state: null, row: null, postsOf: new Map() };
+  const memberships = await prisma.groupMembership.findMany({
+    where: { year, group: { type: "PRAESIDIUM" }, user: { deletedAt: null } },
+    orderBy: [{ group: { orderInPraesidium: "asc" } }, { displayOrder: "asc" }],
+    select: {
+      userId: true,
+      group: { select: { slug: true, nameNl: true, nameEn: true } },
+    },
+  });
+  if (!memberships.some((membership) => membership.userId === userId)) return none;
+
+  const everyone = [...new Set(memberships.map((membership) => membership.userId))];
+  const left = new Set(
+    (
+      await prisma.studyProfile.findMany({
+        where: { userId: { in: everyone }, praesidiumLeftYear: year },
+        select: { userId: true },
+      })
+    ).map((profile) => profile.userId),
+  );
+  if (left.has(userId)) return { ...none, state: "left" };
+
+  const postsOf = new Map<string, PraesidiumPostRow[]>();
+  for (const membership of memberships) {
+    if (left.has(membership.userId)) continue;
+    const post = {
+      slug: membership.group.slug,
+      name: pick(membership.group.nameNl, membership.group.nameEn, locale),
+    };
+    const list = postsOf.get(membership.userId);
+    if (!list) postsOf.set(membership.userId, [post]);
+    else if (!list.some((other) => other.slug === post.slug)) list.push(post);
+  }
+
+  return {
+    state: "member",
+    postsOf,
+    row: {
+      id: `${PRAESIDIUM_GROUP_PREFIX}${year}`,
+      name: `Praesidium ${formatWorkingYear(year)}`,
+      code: "",
+      ownerId: null,
+      weeklyGoalMinutes: null,
+      members: [...postsOf.keys()].map((memberId) => ({ userId: memberId })),
+    },
+  };
+}
+
+/**
+ * Uit de praesidiumgroep stappen. Er is niemand die een ander eruit kan zetten,
+ * want er is geen eigenaar. Wie uitstapt, blijft eruit tot hij terugkomt
+ * (`rejoinPraesidiumGroup`) of tot het volgende werkingsjaar.
+ */
+async function leavePraesidiumGroup(userId: string, groupId: string, targetUserId?: string) {
+  if (targetUserId && targetUserId !== userId) throw new StudyGroupError("NOT_OWNER");
+  const year = currentWorkingYear();
+  if (groupId !== `${PRAESIDIUM_GROUP_PREFIX}${year}`) throw new StudyGroupError("NOT_FOUND");
+  const onPost = await prisma.groupMembership.count({
+    where: { userId, year, group: { type: "PRAESIDIUM" } },
+  });
+  if (onPost === 0) throw new StudyGroupError("NOT_A_MEMBER");
+  await prisma.studyProfile.upsert({
+    where: { userId },
+    create: { userId, praesidiumLeftYear: year },
+    update: { praesidiumLeftYear: year },
+  });
+}
+
+/** Terug in de praesidiumgroep, na eruit gestapt te zijn. */
+export async function rejoinPraesidiumGroup(userId: string): Promise<void> {
+  const year = currentWorkingYear();
+  const onPost = await prisma.groupMembership.count({
+    where: { userId, year, group: { type: "PRAESIDIUM" } },
+  });
+  if (onPost === 0) throw new StudyGroupError("NOT_A_MEMBER");
+  await prisma.studyProfile.updateMany({
+    where: { userId, praesidiumLeftYear: year },
+    data: { praesidiumLeftYear: null },
+  });
+}
+
+/**
+ * De periode naast "deze week": sinds het begin van de blok, of daarbuiten sinds
+ * het begin van het semester. De grenzen volgen ruwweg de academische kalender
+ * van KU Leuven (de lessen van het eerste semester starten half september, de
+ * blok voor januari half december, het tweede semester begin februari, de blok
+ * voor juni half mei, de tweede zit begin augustus). Ze hoeven niet op de dag
+ * juist te zijn: het is een competitie, geen rapport. Verschuift de kalender, pas
+ * dan deze tabel aan.
+ */
+const STUDY_PERIOD_STARTS: { month: number; day: number; kind: AppStudyPeriod["kind"] }[] = [
+  { month: 2, day: 8, kind: "semester" },
+  { month: 5, day: 18, kind: "blok" },
+  { month: 8, day: 3, kind: "blok" },
+  { month: 9, day: 14, kind: "semester" },
+  { month: 12, day: 14, kind: "blok" },
+];
+
+export function studyPeriod(now: Date): { period: AppStudyPeriod; from: Date } {
+  const today = brusselsYMD(now);
+  const todayKey = ymdKey(today);
+  let best: { ymd: YMD; kind: AppStudyPeriod["kind"] } | null = null;
+  for (const year of [today.year - 1, today.year]) {
+    for (const start of STUDY_PERIOD_STARTS) {
+      const ymd: YMD = { year, month: start.month, day: start.day };
+      if (ymdKey(ymd) > todayKey) continue;
+      if (!best || ymdKey(ymd) > ymdKey(best.ymd)) best = { ymd, kind: start.kind };
+    }
+  }
+  // Er is altijd een start in het jaar ervoor; dit is enkel voor de typecheck.
+  const chosen = best ?? { ymd: today, kind: "semester" as const };
+  return {
+    period: { kind: chosen.kind, from: ymdKey(chosen.ymd) },
+    from: brusselsWallClockMinutes(chosen.ymd, 0),
+  };
 }
 
 // -----------------------------------------------------------------------------
@@ -292,7 +462,15 @@ export async function studyOverview(
     week.push({ date: key, seconds, goalMet: seconds >= dailyGoalMinutes * 60 });
   }
 
-  const groups = await groupStates(request, userId, memberships.map((row) => row.group), now);
+  const locale = appLocaleFrom(new URL(request.url).searchParams.get("locale"));
+  const praesidium = await praesidiumGroupFor(userId, locale);
+  const { period, from: periodFrom } = studyPeriod(now);
+  // De praesidiumgroep achteraan: je eigen groepen blijven vooraan staan.
+  const rows = [
+    ...memberships.map((row) => ({ ...row.group, kind: "friends" as const })),
+    ...(praesidium.row ? [{ ...praesidium.row, kind: "praesidium" as const }] : []),
+  ];
+  const groups = await groupStates(request, userId, rows, now, periodFrom, praesidium.postsOf);
 
   return {
     now: now.toISOString(),
@@ -305,6 +483,8 @@ export async function studyOverview(
     // De lijst die het lid zelf beheert, en tot dan wat het laatst intikte.
     subjects: profile?.subjectsSetAt ? profile.subjects : recentSubjects(mine),
     groups,
+    period,
+    praesidiumGroup: praesidium.state,
   };
 }
 
@@ -339,14 +519,19 @@ type GroupRow = {
 async function groupStates(
   request: Request,
   userId: string,
-  groups: GroupRow[],
+  groups: (GroupRow & { kind: "friends" | "praesidium" })[],
   now: Date,
+  periodFrom: Date,
+  postsOf: Map<string, PraesidiumPostRow[]>,
 ): Promise<AppStudyGroup[]> {
   if (groups.length === 0) return [];
 
   const everyone = [...new Set(groups.flatMap((group) => group.members.map((m) => m.userId)))];
   const weekFrom = weekStart(now);
   const todayFrom = dayStart(now);
+  // De sessies van de week en van de periode in één keer; de periode loopt
+  // bijna altijd verder terug dan maandag.
+  const since = periodFrom < weekFrom ? periodFrom : weekFrom;
 
   // Eén vraag voor alle groepen samen. Per groep vragen zou betekenen dat wie in
   // vijf groepen zit vijf keer dezelfde rijen ophaalt.
@@ -358,7 +543,7 @@ async function groupStates(
     prisma.studySession.findMany({
       where: {
         userId: { in: everyone },
-        OR: [{ startedAt: { gte: weekFrom } }, { endedAt: null }],
+        OR: [{ startedAt: { gte: since } }, { endedAt: null }],
       },
       orderBy: { startedAt: "desc" },
     }),
@@ -392,6 +577,11 @@ async function groupStates(
         startedAt: live && open ? open.startedAt.toISOString() : null,
         weekSeconds: sumFrom(theirs, weekFrom, now),
         todaySeconds: sumFrom(theirs, todayFrom, now),
+        periodSeconds: sumFrom(theirs, periodFrom, now),
+        post:
+          group.kind === "praesidium"
+            ? (postsOf.get(memberId) ?? []).map((post) => post.name).join(" · ") || null
+            : undefined,
         isYou: memberId === userId,
       };
     });
@@ -409,6 +599,7 @@ async function groupStates(
     return {
       id: group.id,
       name: group.name,
+      kind: group.kind,
       code: group.code,
       memberCount: group.members.length,
       liveCount: members.filter((member) => member.studying || member.paused).length,
@@ -416,6 +607,36 @@ async function groupStates(
       weeklyGoalMinutes: group.weeklyGoalMinutes,
       weekSeconds: members.reduce((total, member) => total + member.weekSeconds, 0),
       members,
+      ...(group.kind === "praesidium" ? { posts: postCompetition(members, postsOf) } : {}),
     };
   });
+}
+
+/**
+ * De competitie per post: het gemiddelde per lid, deze week en in de periode.
+ * Wie op twee posten staat, telt voor allebei mee.
+ */
+function postCompetition(
+  members: AppStudyMemberState[],
+  postsOf: Map<string, PraesidiumPostRow[]>,
+): AppStudyPost[] {
+  const totals = new Map<string, { name: string; count: number; week: number; period: number }>();
+  for (const member of members) {
+    for (const post of postsOf.get(member.userId) ?? []) {
+      const entry = totals.get(post.slug) ?? { name: post.name, count: 0, week: 0, period: 0 };
+      entry.count += 1;
+      entry.week += member.weekSeconds;
+      entry.period += member.periodSeconds ?? 0;
+      totals.set(post.slug, entry);
+    }
+  }
+  return [...totals.entries()]
+    .map(([slug, entry]) => ({
+      slug,
+      name: entry.name,
+      memberCount: entry.count,
+      weekAverageSeconds: Math.round(entry.week / entry.count),
+      periodAverageSeconds: Math.round(entry.period / entry.count),
+    }))
+    .sort((a, b) => b.weekAverageSeconds - a.weekAverageSeconds || a.name.localeCompare(b.name, "nl"));
 }

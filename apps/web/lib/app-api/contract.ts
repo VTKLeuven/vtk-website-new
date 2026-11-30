@@ -1528,13 +1528,54 @@ export type AppStudyMemberState = {
   startedAt: string | null;
   weekSeconds: number;
   todaySeconds: number;
+  /**
+   * Seconden sinds het begin van `AppStudyOverview.period`. Optioneel omdat een
+   * oudere server het nog niet stuurt; de app telt het dan als 0.
+   */
+  periodSeconds?: number;
+  /** Enkel in de praesidiumgroep: de post(en) van dit lid, zoals op /praesidium. */
+  post?: string | null;
   isYou: boolean;
+};
+
+/**
+ * Eén post in de competitie van de praesidiumgroep. Het gemiddelde per lid en
+ * niet de som, zodat een post van twee eerlijk kan winnen van een post van zes.
+ * Wie uit de groep stapte, telt niet mee in het gemiddelde.
+ */
+export type AppStudyPost = {
+  slug: string;
+  name: string;
+  /** Leden van deze post die in de groep zitten. */
+  memberCount: number;
+  weekAverageSeconds: number;
+  periodAverageSeconds: number;
+};
+
+/**
+ * De periode naast "deze week" in de competitie: sinds het begin van de blok,
+ * of daarbuiten sinds het begin van het semester. `from` is `yyyy-mm-dd` in
+ * Brusselse tijd.
+ */
+export type AppStudyPeriod = {
+  kind: "blok" | "semester";
+  from: string;
 };
 
 export type AppStudyGroup = {
   id: string;
   name: string;
-  /** De code om te delen. Iedereen in de groep mag ze zien en doorgeven. */
+  /**
+   * `praesidium`: de groep van het huidige praesidium. Daar zit je vanzelf in
+   * zolang je op een post staat; er is geen code en geen eigenaar, en wie
+   * uitstapt, blijft eruit tot hij zelf terugkomt. Optioneel voor een oudere
+   * server; ontbreekt het, dan is het een gewone groep.
+   */
+  kind?: "friends" | "praesidium";
+  /**
+   * De code om te delen. Iedereen in de groep mag ze zien en doorgeven. Leeg bij
+   * de praesidiumgroep: daar kom je niet in met een code.
+   */
   code: string;
   memberCount: number;
   liveCount: number;
@@ -1545,6 +1586,8 @@ export type AppStudyGroup = {
   weekSeconds: number;
   /** Bezig eerst, daarna op tijd deze week. */
   members: AppStudyMemberState[];
+  /** Enkel in de praesidiumgroep: de competitie per post, beste eerst deze week. */
+  posts?: AppStudyPost[];
 };
 
 /** Eén dag in het weekstrookje. `date` is `yyyy-mm-dd` in Brusselse tijd. */
@@ -1571,6 +1614,13 @@ export type AppStudyOverview = {
    */
   subjects: string[];
   groups: AppStudyGroup[];
+  /** De periode van `periodSeconds` en `periodAverageSeconds`. */
+  period?: AppStudyPeriod;
+  /**
+   * Of je op een post van het huidige praesidium staat, en zo ja of je uit de
+   * praesidiumgroep stapte (`left`; dan kan je terugkomen). `null`: geen praesidium.
+   */
+  praesidiumGroup?: "member" | "left" | null;
 };
 
 /** Wat het stoppen van een sessie oplevert: de uitkomst plus het verse overzicht. */

@@ -23,7 +23,7 @@ import {
   weekStart,
   type StudySessionRow,
 } from "@/lib/app-api/study";
-import { normaliseCode } from "@/lib/app-api/studyGroups";
+import { normaliseCode, studyPeriod } from "@/lib/app-api/studyGroups";
 
 const NOW = new Date("2026-08-25T12:00:00.000Z");
 
@@ -159,5 +159,23 @@ describe("een groepscode", () => {
 
   it("houdt het op zes tekens", () => {
     expect(normaliseCode("ABCDEFGHIJ")).toBe("ABCDEF");
+  });
+});
+
+describe("de periode van de praesidiumcompetitie", () => {
+  it("is in december de blok, vanaf half december", () => {
+    expect(studyPeriod(new Date("2026-12-20T12:00:00.000Z")).period).toEqual({ kind: "blok", from: "2026-12-14" });
+  });
+
+  it("is in november het semester", () => {
+    expect(studyPeriod(new Date("2026-11-30T12:00:00.000Z")).period).toEqual({ kind: "semester", from: "2026-09-14" });
+  });
+
+  it("loopt in januari door vanaf de blok van december", () => {
+    expect(studyPeriod(new Date("2027-01-10T12:00:00.000Z")).period).toEqual({ kind: "blok", from: "2026-12-14" });
+  });
+
+  it("begint om middernacht in Brussel", () => {
+    expect(studyPeriod(new Date("2026-12-20T12:00:00.000Z")).from.toISOString()).toBe("2026-12-13T23:00:00.000Z");
   });
 });
