@@ -28,6 +28,7 @@ erna. De kringkeuzes staan in `docs/design-decisions.md`, "Collect&Go-kastickets
 | `lib/collectgo/receipts.ts` | Kasticketlijst, PDF-velden, ordernummer, verificatiemail (puur) |
 | `lib/collectgo/xtra.ts` | Het gesprek met Xtra: lijst, PDF, aanmelden |
 | `lib/collectgo/transport.ts` | Elke aanvraag naar Xtra, langs de relay |
+| `lib/collectgo/browserSession.ts` | De cookies uit geplakte cURL-opdrachten (puur) |
 | `lib/collectgo/pdf.ts` | Tekst met positie uit een PDF (pdf.js) |
 | `lib/collectgo/mailCode.ts` | De verificatiecode uit de mailbox (Gmail-API, of IMAP) |
 | `lib/collectgo/connection.ts` | Account en sessie in `Setting`, versleuteld; de lock |
@@ -73,7 +74,8 @@ de site doet, is precies wat de JavaScript van die pagina's doet, zonder browser
 | --- | --- | --- |
 | Kastickets lezen met een geldige sessie | ja | ja |
 | Bevestiging per mail (elke ronde na een uur) | ja, code uit de mailbox | ja, of code intikken |
-| Wachtwoord intikken | **nooit** | ja |
+| Wachtwoord intikken | **nooit** | ja, maar daarop volgt een sms, dus stopt het |
+| Sessie overnemen uit een browser | nee | ja, de gewone weg |
 | Sms laten vertrekken | **nooit** | **nooit** |
 
 De achtergrondtaak tikt bewust nooit het wachtwoord in. Vraagt Xtra het
@@ -122,17 +124,62 @@ scherm Verbinding toont de relay zonder dat wachtwoord.
 
 1. Geef Beheer het recht **Collect&Go-kastickets beheren** (`collectgo.manage`) in
    /admin/roles. De rol admin krijgt het vanzelf.
-2. Zet op **/admin/collectgo/verbinding** het Xtra-account (mailadres en
-   wachtwoord). Het wachtwoord staat versleuteld in `collectgo.config` en nergens
-   in de code of de omgeving.
+2. Zet op **/admin/collectgo/verbinding** het mailadres van het Xtra-account.
+   Het wachtwoord is optioneel (zie "Sessie uit een browser"); staat het er, dan
+   versleuteld in `collectgo.config`, nooit in de code of de omgeving.
 3. Zorg dat de site de mail "XTRA: Je verificatiecode" kan lezen (zie hieronder).
 4. Controleer op Verbinding bij **Langs** dat de relay erstaat (zie "Langs de
    relay").
-5. Klik op **Aanmelden en synchroniseren**. De site haalt de kastickets, maximaal
-   50 per ronde (de eerste keer een honderdtal, dus twee rondes of twee keer
-   klikken). Wil Xtra een sms sturen, dan stopt de aanmelding en vertrekt er
-   niets; probeer het later opnieuw, of meld eenmaal aan in een browser op het
-   netwerk van de relay.
+5. **Neem de sessie over uit je browser** (zie hieronder). De site haalt meteen
+   de kastickets, maximaal 50 per ronde (de eerste keer een honderdtal, dus nog
+   eens op Nu synchroniseren klikken).
+
+### Sessie uit een browser
+
+Vanaf de server vraagt Xtra na het wachtwoord een sms, ook langs de relay
+(november 2026, de eerste aanmelding op dev). In een gewone browser niet: daar
+draagt de aanmelding een reCAPTCHA-token en een gekend toestel mee, en dat kan
+een server niet nabootsen. Het wachtwoord tikt dus een mens in, in zijn eigen
+browser, en de server neemt die sessie over:
+
+| Browser | Aanvragen bewaren | Exporteren | Op Verbinding |
+| --- | --- | --- | --- |
+| Chrome, Edge | Network, **Preserve log** | filter `xtra`, rechtsklik, Copy, **Copy all as cURL (bash)** | plakken |
+| Safari | Network, knop "Other filter options" naast All, **Preserve Requests** | **Export** rechtsboven (HAR) | bestand kiezen |
+| Firefox | Netwerk, tandwiel, **Persist Logs** | rechtsklik, **Save All As HAR** | bestand kiezen |
+
+Overal eerst de ontwikkelaarstools openen, dan pas aanmelden op
+`profiel.mijnxtra.be` en Kastickets openen. De stappen staan per browser op het
+scherm (`browserSteps` in `verbinding/page.tsx`).
+
+`browserSessionFromText` leest beide vormen. Uit een cURL-opdracht het adres en
+de cookies (`-b` of `-H 'cookie: ...'`, ook `$'...'` en dubbele
+aanhalingstekens); uit een HAR per aanvraag de meegestuurde cookies en daarna de
+`Set-Cookie` van het antwoord, in de volgorde van de aanvragen. Het houdt enkel
+die van `login.myxtra.be` en `profiel.mijnxtra.be` over, met de laatste waarde
+van elke cookie. Die worden de jar van de server; meteen volgt
+een ronde die nooit het wachtwoord intikt. Vraagt Xtra toch het wachtwoord, dan
+was de sessie niet geldig en zegt het scherm dat.
+
+- **Preserve log is nodig**: de blijvende sessie (`x-ms-cpim-sso:...`) staat op
+  `login.myxtra.be`, en zonder de aanvragen van de aanmelding zelf zit enkel
+  `__session` van het profiel erbij. Die verloopt na een dag, en dan vraagt Xtra
+  opnieuw het wachtwoord. De melding na het overnemen zegt het als die cookie
+  ontbreekt.
+- **Daarna gaat de server alleen verder**: de bevestiging voor de kastickets
+  (elke ronde na een uur) vraagt geen wachtwoord en geen sms, enkel de mailcode.
+  Hoe lang de blijvende sessie bij Xtra meegaat, is niet gekend; staat Verbinding
+  op "Aanmelden nodig", dan neem je ze opnieuw over.
+- Een bladwijzer of een pagina op vtk.be kan deze cookies niet lezen: ze zijn
+  HttpOnly. DevTools wel, en daarom loopt het daarlangs.
+- **Een aanvraag van vóór de ontwikkelaarstools openstonden, heeft geen
+  cookies.** Safari toont dan geen "Copy as cURL" en zet Export grijs (de
+  voorwaarde is `hasMetadata` in de Web Inspector). "Save File" bewaart enkel de
+  HTML van de pagina, zonder cookies.
+- **Geen HAR uit Chrome**: die laat de cookies standaard weg ("sanitized").
+  Chrome geeft cURL, Safari en Firefox een HAR.
+- Wat geplakt wordt, komt niet in de auditlog en niet in een foutmelding; enkel
+  de cookies van Xtra worden bewaard, versleuteld in `collectgo.state`.
 
 ### De verificatiecode uit de mailbox
 

@@ -13,6 +13,7 @@ import {
 } from "@/lib/collectgo/receipts";
 import { describeRoute, NoRouteError, xtraRequest, xtraRoute } from "@/lib/collectgo/transport";
 import { isAllowedXtraPost } from "@/lib/collectgo/xtra";
+import { browserSessionFromText, parseCurlRequests } from "@/lib/collectgo/browserSession";
 
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/collectgo/${name}`, import.meta.url), "utf8");
 
@@ -250,5 +251,88 @@ describe("geen sms", () => {
         .replace(/\/\/.*$/gm, "");
       expect(source, file).not.toMatch(/VERIFICATION_REQUEST|Phonefactor\/verify|onewaysms/);
     }
+  });
+});
+
+describe("sessie uit de browser", () => {
+  // Zoals "Copy all as cURL (bash)" van Chrome het schrijft: per aanvraag een
+  // opdracht, gescheiden door " ;", met de cookies in -b. De waarden zijn verzonnen.
+  const chrome = [
+    "curl 'https://login.myxtra.be/dcsxtraprod.onmicrosoft.com/B2C_1A_stepup_hinted/oauth2/v2.0/authorize?p=x' \\",
+    "  -H 'accept: text/html' \\",
+    "  -b 'x-ms-cpim-sso:dcsxtraprod.onmicrosoft.com_0=oud; x-ms-cpim-dc=frc' \\",
+    "  -H 'user-agent: Mozilla/5.0' ;",
+    "curl 'https://www.google.com/recaptcha/api.js' -b 'NID=geheim-van-google' ;",
+    "curl 'https://login.myxtra.be/dcsxtraprod.onmicrosoft.com/B2C_1A_stepup_hinted/api/SelfAsserted/confirmed' \\",
+    "  -b $'x-ms-cpim-sso:dcsxtraprod.onmicrosoft.com_0=nieuw\\u0021; x-ms-cpim-trans=abc' ;",
+    "curl 'https://profiel.mijnxtra.be/receipts' \\",
+    "  -H 'cookie: __session=eyJ.sessie; lang=nl' \\",
+    "  --compressed",
+  ].join("\n");
+
+  it("leest het adres en de cookies uit elke opdracht", () => {
+    const requests = parseCurlRequests(chrome);
+    expect(requests.map((request) => new URL(request.url).hostname)).toEqual([
+      "login.myxtra.be",
+      "www.google.com",
+      "login.myxtra.be",
+      "profiel.mijnxtra.be",
+    ]);
+    expect(requests[2].cookie).toBe("x-ms-cpim-sso:dcsxtraprod.onmicrosoft.com_0=nieuw!; x-ms-cpim-trans=abc");
+    expect(requests[3].cookie).toBe("__session=eyJ.sessie; lang=nl");
+  });
+
+  it("houdt enkel Xtra over, met de laatste waarde van elke cookie", () => {
+    const session = browserSessionFromText(chrome);
+    expect(session.counts).toEqual({ "login.myxtra.be": 3, "profiel.mijnxtra.be": 2 });
+    expect(session.hasLoginSession).toBe(true);
+    expect(session.jar.find((cookie) => cookie.name.startsWith("x-ms-cpim-sso"))?.value).toBe("nieuw!");
+    expect(session.jar.some((cookie) => cookie.name === "NID")).toBe(false);
+    expect(cookieHeader(session.jar, "https://profiel.mijnxtra.be/receipts")).toBe("__session=eyJ.sessie; lang=nl");
+  });
+
+  it("aanvaardt ook Firefox (Cookie-header met hoofdletter, dubbele aanhalingstekens)", () => {
+    const firefox = 'curl "https://profiel.mijnxtra.be/receipts" -H "Cookie: __session=abc\\"d" -H "Accept: */*"';
+    expect(browserSessionFromText(firefox).jar).toMatchObject([{ name: "__session", value: 'abc"d', domain: "profiel.mijnxtra.be" }]);
+  });
+
+  it("leest een HAR, met de Set-Cookie van de aanmelding erbij (Safari, Firefox)", () => {
+    const har = JSON.stringify({
+      log: {
+        entries: [
+          {
+            startedDateTime: "2026-11-30T13:00:02.000Z",
+            request: { url: "https://profiel.mijnxtra.be/receipts", headers: [{ name: "Cookie", value: "__session=profiel" }], cookies: [] },
+            response: { headers: [] },
+          },
+          {
+            startedDateTime: "2026-11-30T13:00:01.000Z",
+            request: {
+              url: "https://login.myxtra.be/dcsxtraprod.onmicrosoft.com/B2C_1A_signin/api/CombinedSigninAndSignup/confirmed",
+              headers: [],
+              cookies: [{ name: "x-ms-cpim-trans", value: "t" }],
+            },
+            response: {
+              headers: [
+                { name: "Set-Cookie", value: "x-ms-cpim-sso:dcsxtraprod.onmicrosoft.com_0=sso; path=/; secure; HttpOnly" },
+                { name: "set-cookie", value: "x-ms-cpim-trans=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/" },
+              ],
+            },
+          },
+          { startedDateTime: "2026-11-30T13:00:00.000Z", request: { url: "https://www.google.com/x", cookies: [{ name: "NID", value: "n" }] }, response: {} },
+        ],
+      },
+    });
+    const session = browserSessionFromText(har);
+    expect(session.hasLoginSession).toBe(true);
+    expect(session.counts).toEqual({ "login.myxtra.be": 1, "profiel.mijnxtra.be": 1 });
+    expect(cookieHeader(session.jar, "https://login.myxtra.be/x")).toBe("x-ms-cpim-sso:dcsxtraprod.onmicrosoft.com_0=sso");
+  });
+
+  it("zegt wanneer de blijvende sessie van de aanmelding ontbreekt", () => {
+    const session = browserSessionFromText("curl 'https://profiel.mijnxtra.be/receipts' -b '__session=x'");
+    expect(session.hasLoginSession).toBe(false);
+    expect(browserSessionFromText("dit is geen curl").jar).toEqual([]);
+    expect(browserSessionFromText("curl 'http://profiel.mijnxtra.be/' -b 'a=b'").jar).toEqual([]);
   });
 });

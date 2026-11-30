@@ -10,7 +10,9 @@ import { saveError, saveOk, type SaveState } from "@/lib/saveState";
 import { canTouchOrder, requireCollectGoAccess, type CollectGoAccess } from "@/lib/collectgo/access";
 import { getCollectGoConfig, saveCollectGoConfig } from "@/lib/collectgo/connection";
 import { normalizeOrderNumber } from "@/lib/collectgo/receipts";
-import { forgetCollectGoSession, submitCollectGoCode, syncCollectGoNow, type ManualResult } from "@/lib/collectgo/sync";
+import { browserSessionFromText } from "@/lib/collectgo/browserSession";
+import { adoptBrowserSession, forgetCollectGoSession, submitCollectGoCode, syncCollectGoNow, type ManualResult } from "@/lib/collectgo/sync";
+import { xtraRoute } from "@/lib/collectgo/transport";
 
 const PATHS = ["/admin/collectgo", "/en/admin/collectgo"];
 
@@ -156,8 +158,6 @@ export async function saveCollectGoConfigAction(_prev: SaveState, formData: Form
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return saveError("INVALID_EMAIL");
   const codeMailbox = text(formData, "codeMailbox", 200).toLowerCase();
   if (codeMailbox && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(codeMailbox)) return saveError("INVALID_EMAIL");
-  const current = await getCollectGoConfig();
-  if (!password && !current.password) return saveError("MISSING_PASSWORD");
   await saveCollectGoConfig({ email, password: password.slice(0, 200), codeMailbox });
   await logAudit({
     action: "update",
@@ -211,6 +211,50 @@ export async function submitCollectGoCodeAction(_prev: SaveState, formData: Form
     await logAudit({ action: "sync", entity: "collectGoConnection", target: "Xtra", summary: result.error ?? "aangemeld met een code" });
   }
   return resultState(result);
+}
+
+/**
+ * "Sessie overnemen": de cURL-opdrachten of de HAR-export uit de DevTools van
+ * een beheerder die in zijn eigen browser bij Xtra aanmeldde. Enkel de cookies van de twee
+ * Xtra-hosts worden bewaard (versleuteld); de rest van wat geplakt werd, niet,
+ * en ook niet in de auditlog.
+ */
+export async function adoptCollectGoSessionAction(_prev: SaveState, formData: FormData): Promise<SaveState> {
+  await requireCollectGoAccess("manage");
+  const har = formData.get("har");
+  const pasted =
+    har instanceof File && har.size > 0
+      ? har.size > 40_000_000
+        ? ""
+        : await har.text()
+      : typeof formData.get("curl") === "string"
+        ? String(formData.get("curl")).slice(0, 5_000_000)
+        : "";
+  const config = await getCollectGoConfig();
+  // De bevestiging per mail vraagt het mailadres van het account.
+  if (!config.email) return saveError("MISSING_EMAIL");
+  if (!xtraRoute()) return saveError("NO_ROUTE");
+  const session = browserSessionFromText(pasted);
+  if (!session.counts["profiel.mijnxtra.be"] && !session.counts["login.myxtra.be"]) return saveError("NO_XTRA_COOKIES");
+  const result = await adoptBrowserSession(session.jar);
+  await logAudit({
+    action: "update",
+    entity: "collectGoConnection",
+    target: "Xtra",
+    summary:
+      "sessie overgenomen uit een browser" +
+      ("busy" in result ? "" : result.error ? `: ${result.error}` : `, ${result.imported} kastickets binnengehaald`),
+  });
+  revalidateCollectGo();
+  if ("busy" in result) return saveError("BUSY");
+  if (result.status === "NEEDS_LOGIN" || result.status === "NOT_CONNECTED") return saveError("SESSION_NOT_ACCEPTED");
+  const state = resultState(result);
+  if (state.status === "success" && !session.hasLoginSession) {
+    return saveOk(
+      `${state.detail ?? "Overgenomen."} Let op: de cookies van login.myxtra.be ontbraken, dus binnen een dag moet je dit opnieuw doen. Vink in DevTools "Preserve log" aan vóór je aanmeldt.`,
+    );
+  }
+  return state;
 }
 
 export async function forgetCollectGoSessionAction(_formData: FormData): Promise<SaveState> {

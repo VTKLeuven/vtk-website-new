@@ -146,7 +146,7 @@ async function importNewReceipts(jar: CookieJar, html: string): Promise<ImportRe
 function loginMessage(outcome: Exclude<LoginOutcome, { kind: "done" } | { kind: "code" }>): string {
   if (outcome.kind === "human") {
     return outcome.reason === "password"
-      ? "Xtra vraagt opnieuw het wachtwoord. Meld aan op het tabblad Verbinding."
+      ? "Xtra vraagt opnieuw het wachtwoord. Meld aan in je eigen browser en neem de sessie over op het tabblad Verbinding."
       : "Xtra wilde een sms-code naar de telefoon van het account sturen. De site laat die nooit vertrekken: de aanmelding stopte hier en er is geen sms verstuurd. Probeer later opnieuw; Xtra vraagt een sms enkel wanneer een aanmelding er verdacht uitziet.";
   }
   return outcome.message;
@@ -195,19 +195,20 @@ async function importInto(state: ConnectionState, html: string, now: number): Pr
   return { status: state.status, imported: result.imported, remaining: result.remaining, error: state.lastError };
 }
 
-async function loginOptions(human: boolean): Promise<LoginOptions> {
+async function loginOptions(allowPassword: boolean): Promise<LoginOptions> {
   const config = await getCollectGoConfig();
-  return { email: config.email, password: config.password, allowPassword: human };
+  return { email: config.email, password: config.password, allowPassword };
 }
 
 /**
- * Eén ronde. Met `human` mag de aanmelding ook het wachtwoord intikken (de
- * beheerder kijkt mee); zonder enkel wat vanzelf gaat. Een sms nooit.
+ * Eén ronde. Met `human` kijkt een beheerder mee: die kan de mailcode intikken
+ * als de site ze niet vond, en (met `allowPassword`) mag het wachtwoord
+ * ingetikt worden. Zonder `human` enkel wat vanzelf gaat. Een sms nooit.
  */
-async function runRound(human: boolean): Promise<SyncResult> {
+async function runRound(human: boolean, allowPassword = human): Promise<SyncResult> {
   const now = Date.now();
   const state = await getConnectionState();
-  const options = await loginOptions(human);
+  const options = await loginOptions(allowPassword);
   state.lastSyncAt = now;
 
   if (!xtraRoute()) {
@@ -298,7 +299,7 @@ export async function submitCollectGoCode(
       return { expired: true as const };
     }
     if (!xtraRoute()) return { noRoute: true as const };
-    const options = await loginOptions(true);
+    const options = await loginOptions(false);
     const outcome = await submitLoginCode(state.jar, { settings: state.pending.settings }, code, options);
     if (outcome.kind === "wrongCode") {
       state.jar = outcome.jar;
@@ -306,6 +307,21 @@ export async function submitCollectGoCode(
       return { wrongCode: outcome.message };
     }
     return settle(state, outcome, now);
+  });
+  return locked.ok ? locked.value : { busy: true };
+}
+
+/**
+ * De cookies uit de browser van een beheerder worden de sessie van de server
+ * (zie `browserSession.ts`), en meteen volgt een ronde. Die tikt nooit het
+ * wachtwoord in: vraagt Xtra erom, dan was de geplakte sessie niet (meer)
+ * geldig, en dat zegt het scherm.
+ */
+export async function adoptBrowserSession(jar: CookieJar): Promise<ManualResult> {
+  const locked = await withConnectionLock(LOCK_TTL_MS, async () => {
+    const state = await getConnectionState();
+    await saveConnectionState({ ...state, jar, pending: null, lastError: null });
+    return runRound(true, false);
   });
   return locked.ok ? locked.value : { busy: true };
 }

@@ -15206,6 +15206,12 @@ Techniek en vallen: `docs/collectgo.md`.
   site niet met Xtra. Xtra vraagt een sms wanneer een aanmelding er verdacht
   uitziet, en een IP van een datacenter ziet er verdacht uit; langs een gewone
   verbinding komt die vraag zelden.
+- **Het wachtwoord tikt een mens in, in zijn eigen browser.** Vanaf de server
+  (ook langs de relay) volgde op het wachtwoord een sms. Een beheerder meldt
+  daarom aan in zijn browser en plakt de aanvragen als cURL op Verbinding; de
+  server neemt die sessie over en gaat zelf verder met de mailcode. Opnieuw
+  overnemen wanneer de sessie bij Xtra afloopt, is de prijs; een sms naar de
+  telefoon van het account is dat niet waard.
 - **Het Xtra-wachtwoord staat in de site, versleuteld, en niet in de omgeving.**
   Beheer kan het zo zelf wijzigen wanneer het account een ander wachtwoord krijgt,
   zonder iemand met toegang tot de server.

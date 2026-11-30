@@ -309,6 +309,9 @@ uit het Xtra-profiel van de kring (`apps/web/lib/collectgo`). Lees zeker
   sms verstuurt (`Phonefactor/verify`) in de code; `test/collectgo.test.ts`
   faalt dan. Het wachtwoord tikt enkel een beheerder in (`allowPassword`), en
   het staat versleuteld in `collectgo.config`, nooit in de code of een env-var.
+- **Het wachtwoord gaat in de browser van een beheerder, niet op de server**:
+  vanaf de server volgt er een sms op. Verbinding neemt de sessie over uit
+  geplakte cURL-opdrachten (`lib/collectgo/browserSession.ts`).
 - **Elke aanvraag naar Xtra loopt langs de relay** (`lib/collectgo/transport.ts`,
   `PRICE_BROWSER_PROXY` of `COLLECTGO_PROXY`). Gebruik er geen `fetch` voor:
   zonder relay hoort de site niet met Xtra te praten.
