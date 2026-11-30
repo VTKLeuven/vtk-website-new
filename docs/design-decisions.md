@@ -373,8 +373,9 @@ halen ze af aan de balie en betalen daar. Post **Theokot** beheert het systeem.
   zijne. Anders komt het stuk van de **oudste vrijgave** (wie het eerst
   annuleerde, is het eerst verlost). Het gaat bij de eigen reservatie van die
   dag of wordt er een, aan de prijs van nu en binnen dezelfde limieten. Een ban
-  houdt overnemen tegen. Bewust geen losse verkoop aan de balie: dat zou een
-  tweede kassaweg naast de bestellingen vragen.
+  houdt overnemen tegen. Bewust geen losse verkoop van broodjes aan de balie:
+  dat zou een tweede kassaweg naast de bestellingen vragen. (Een drankje of een
+  ander los bedrag op de SumUp kan wel; zie "Afhaalbalie: betalen met SumUp".)
 - **De balie geeft enkel mee wat op je naam staat.** Vrijgegeven broodjes staan
   aan de balie vermeld maar gaan niet mee en worden niet aangerekend; een
   bestelling die helemaal vrijgegeven is, kan niet als opgehaald gemarkeerd
@@ -433,7 +434,7 @@ halen ze af aan de balie en betalen daar. Post **Theokot** beheert het systeem.
   twee vormen die dezelfde component delen: in het admin-paneel
   (`/admin/theokot/afhalen`) én als **losstaande pagina buiten admin**
   (`/theokot/balie`) voor shifters die enkel de balie mogen bedienen (geen andere
-  admin-toegang).
+  admin-toegang), en voor de gekoppelde balie-pc (zie "Afhaalbalie: de balie-pc").
 - De **studenten-reservatiepagina** leeft op `/theokot` (aliassen `/shop` en
   `/info/theokot` sturen ernaartoe) en heeft een eigen tab in de hoofdnavigatie.
 - **Openingsuren** (startpagina) staan samen onder Admin → Openingsuren. Theokot,
@@ -665,6 +666,108 @@ statistieken scheeftrokken en "Er liep iets mis" per ongeluk aangeduid werd.
     bestelling terug op gereserveerd. Smal gehouden, want een shifter heeft geen
     `theokot.manage`: enkel een afhaling die hij zelf registreerde, binnen een
     kwartier, en niet meer eens de dag verwerkt is.
+
+### Afhaalbalie: de balie-pc
+
+De broodjes gaan over de toog aan een pc in de Theokot, bediend door shifters
+die geen `theokot.pickup` hebben. Tot november 2026 logde een Theokotter daar in
+met zijn eigen account (hij had de pc al eerder nodig om te zien hoeveel
+broodjes er gesmeerd moesten worden), en daarna stond zijn hele account open
+voor wie achter de balie stond: profiel, admin, en bij aanmelden via KU Leuven
+mogelijk ook die sessie in de browser.
+
+- **De pc wordt één keer gekoppeld, niet elke dag aangemeld**
+  (`TheokotCounterDevice`, `lib/theokotCounter-server.ts`). Een Theokotter opent
+  `/theokot/balie/koppelen` op de pc zelf; de browser krijgt een cookie en zijn
+  account wordt daar meteen uitgelogd. Vanaf dan opent die pc de balie, het
+  overzicht per dag en de lijst bestelde broodjes zonder dat er iemand
+  ingelogd is. Voor de rest van de site is ze een bezoeker zonder account.
+  Ontkoppelen staat bij Theokot › Instellingen.
+- **Geen gedeeld theokotpc-account.** Dat kon (accounts met een wachtwoord
+  bestaan), maar het is een nep-lid dat door de onboarding moet, het wachtwoord
+  werkt van op elke computer en gaat rond, en het opent de hele admin van wie
+  het recht heeft. De koppeling werkt enkel in die ene browser en opent enkel
+  de balie.
+- **Geen app om te installeren.** Een app moet zelf ook inloggen en lost dus
+  niets op; het blijft de website in de browser van die pc.
+- **Shifters melden zich niet aan.** Wat de pc doet, staat op naam van de pc
+  (`pickedUpByDeviceId`, `processedByDeviceId`, en in de auditlog als
+  "Balie-pc: ..."). "Ongedaan maken" werkt op de pc voor wat de pc registreerde,
+  binnen hetzelfde kwartier; een afhaling van een ingelogde Theokotter draait de
+  pc niet terug, en omgekeerd.
+- **Een ingelogd account met `theokot.pickup` gaat voor.** Logt een Theokotter
+  zich op de balie-pc toch in, dan staat wat hij afhaalt op zijn naam, en de
+  balie zegt dat hij ingelogd is met een knop om uit te loggen zonder de balie
+  te verlaten. Een account zonder dat recht (een shifter die zijn shiften
+  bekeek) houdt de pc niet tegen.
+- **Op de balie-pc nooit de cijfers van `theokot.manage`.** Het overzicht per
+  dag toont er de lijsten, zoals voor een shifter, ook als er een Theokotter
+  ingelogd is: het geld en de knoppen staan in de admin.
+
+### Afhaalbalie: betalen met SumUp
+
+Een Chrome-extensie las het bedrag uit de HTML van de balie en zette het met de
+Cloud API van SumUp op een Solo, met de API-sleutel in de opslag van Chrome op
+een gedeelde pc. Dat zit nu in de site zelf (`lib/sumup`,
+`lib/theokotCardPayment-server.ts`).
+
+- **De Solo hangt aan de balie-pc, niet aan een verkoopdag**
+  (`TheokotCounterDevice.sumupReaderId`). Een verkoopdag duurt één dag; de Solo
+  ligt elke dag naast dezelfde pc. Op een andere computer, ook met een
+  ingelogde Theokotter, is er dus geen kaartknop.
+- **Bij een bestelling komt op de Solo wat er nog te betalen is**: de
+  bestelwaarde min het broodje van de bonnetjes, door de server uitgerekend.
+  De shifter kiest dat bedrag niet.
+- **De balie is het toetsenbord van de Solo** (november 2026). Het
+  aanraakscherm van de Solo werkt niet, dus wat een shifter daar vroeger
+  intikte, gebeurt nu in **de SumUp-kassa naast de balie** (`SumUpKassa`): één
+  vast paneel rechts, met een ticket. Staat er links een student met iets te
+  betalen, dan staat zijn bestelling op het ticket ("Voor Arthur Claes"), en
+  wat erbij komt (een drankje) gaat samen met de bestelling op de Solo. Zonder
+  student is het ticket een **los bedrag**. Eén paneel en één knop "Naar de
+  SumUp sturen", geen betaalknop per bestelling plus een apart paneel: uit tien
+  ontwerpen koos Theokot deze kassa met tegels.
+  - Iets erbij gaat in twee tikken: een **bedragtegel** en, als je wil, een
+    **knop voor waarvoor**. Twee keer cola wordt één regel "2× cola"; een regel
+    gaat er met een kruisje weer af.
+  - **Theokot zet de tegels zelf** in Instellingen (`theokot.cardTiles`,
+    `lib/theokotCardTiles.ts`): de bedragen, en de knoppen voor waarvoor.
+    **Een knop mag een prijs hebben, maar moet niet.** Met een prijs (cola,
+    1,50) kiest de knop ook het bedrag; zonder (snack) geeft hij enkel de naam
+    en kiest de shifter het bedrag. Een tegel die je daarna kiest, wint: een
+    grote cola is een andere prijs, niet een andere knop. Zonder instelling
+    staan er vijf bedragen en geen knoppen: wat Theokot verkoopt en wat het
+    kost, staat niet in de code.
+  - "Ander…" en "anders…" openen een veld voor wat niet op een tegel staat.
+  - Een betaling die op de Solo staat, blijft in de kassa staan tot ze
+    afgelopen is, ook wanneer de shifter links al de volgende student zoekt.
+    Onderaan staat **"Vandaag op de SumUp"**: de laatste zes betalingen op deze
+    Solo, zodat de shifter ziet dat de vorige binnen is.
+
+  De namen op het ticket gaan als notitie ("2× cola, koffie") mee naar de
+  betaling, blijven bij ons en gaan niet naar SumUp. Nooit meer dan € 100
+  (`CARD_PAYMENT_MAX_CENTS`): wie 250 tikt voor 2,50, krijgt een fout en geen
+  betaalverzoek. Het overzicht per dag toont de bijbestelling bij de bestelling
+  en de losse bedragen apart.
+- **Broodjes blijven langs een bestelling gaan.** Het losse bedrag is voor wat
+  er naast de broodjes over de toog gaat. Een vrijgegeven broodje neemt een
+  student nog altijd online over (zie hierboven bij het overnemen).
+- **De uitkomst komt enkel uit de Transactions-API van SumUp.** De melding die
+  SumUp naar `/api/sumup/solo` stuurt, is niet ondertekend en zegt dus enkel
+  "kijk eens"; de balie vraagt daarnaast zelf om de twee seconden. Een
+  geslaagde betaling met een ander bedrag telt niet als betaald.
+- **Betalen en ophalen blijven twee dingen.** Een kaartbetaling zet een
+  bestelling niet op opgehaald, en opgehaald zegt niets over hoe er betaald
+  werd. Het overzicht per dag toont "kaart" bij wie zo betaalde.
+- **SumUp blijft de bron voor het geld.** `TheokotCardPayment` is er voor de
+  balie; /admin/inkomsten leest de export van SumUp zoals voordien. Bij SumUp
+  staat enkel "Theokot afhaalbalie" met de datum, geen naam of r-nummer; de
+  bestelling zit in `foreign_transaction_id`.
+- **De API-sleutel verlaat de server nooit.** Hij staat versleuteld in
+  `theokot.sumup` en het scherm toont enkel hoe hij eindigt. Met die sleutel kan
+  je op het SumUp-account terugbetalen; wie Theokot beheert (`theokot.manage`),
+  stelt hem in, zoals de extensie dat ook aan Theokot liet. Een nieuwe sleutel
+  wordt pas bewaard wanneer SumUp hem aanvaardt.
 
 ### Overzicht per dag en de historiek
 

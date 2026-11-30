@@ -6,6 +6,10 @@ import { Button, Card, ConfirmDialog, Input, Label } from "@vtk/ui";
 import { formatEuro } from "@/lib/theokot";
 import { formatVoucherCount, formatVouchers } from "@/lib/shift/rewards";
 import { shouldRedirectToScanner } from "@/lib/scannerFocus";
+import { orderAmountDueCents } from "@/lib/theokotCardPayment";
+import type { CardTiles } from "@/lib/theokotCardTiles";
+import { SumUpKassa, type KassaOrder, type KassaTodayRow } from "./SumUpKassa";
+import { extraLabel, type CardPayment } from "./useCardPayment";
 import {
   lookupPickupByCardAction,
   lookupPickupByPassAction,
@@ -40,8 +44,20 @@ function candidateStatus(candidate: PickupCandidate, nl: boolean): string | null
  * Met `autoPickup` (Theokot-instellingen) staat een gewone reservatie meteen op
  * opgehaald zodra de student gevonden is; gebruikt hij bonnetjes, dan pas na die
  * vraag. "Ongedaan maken" staat er dan vlak onder, voor een foute match.
+ *
+ * `sumup` staat er enkel op een balie-pc met een SumUp (`cardReaderAtCounter`):
+ * dan staat de SumUp-kassa (`SumUpKassa`) naast de balie, met de bestelling van
+ * de student die links gevonden is.
  */
-export function PickupCounter({ nl, autoPickup = false }: { nl: boolean; autoPickup?: boolean }) {
+export function PickupCounter({
+  nl,
+  autoPickup = false,
+  sumup = null,
+}: {
+  nl: boolean;
+  autoPickup?: boolean;
+  sumup?: { tiles: CardTiles; today: KassaTodayRow[] } | null;
+}) {
   const [value, setValue] = useState("");
   const [suggestions, setSuggestions] = useState<PickupCandidate[]>([]);
   const [activeSuggestion, setActiveSuggestion] = useState(-1);
@@ -297,8 +313,57 @@ export function PickupCounter({ nl, autoPickup = false }: { nl: boolean; autoPic
     });
   }
 
-  return (
-    <div className="relative space-y-5">
+  // De bestelling waarvoor de kassa rekent: de eerste die hier nog betaald moet
+  // worden, of die al op de SumUp staat. Een tweede bestelling van dezelfde
+  // student volgt na de eerste.
+  const kassaOrder: KassaOrder | null = (() => {
+    if (!sumup || !result?.ok) return null;
+    for (const o of result.orders) {
+      if (o.grocomeet || o.lines.length === 0 || o.cardPayment?.status === "SUCCESSFUL") continue;
+      const due = orderAmountDueCents({
+        totalCents: o.totalCents,
+        voucherCoversCents: o.voucherCoversCents,
+        voucherRedeemed: o.voucherRedemption !== null,
+      });
+      if (o.cardPayment?.status === "PENDING" || due > 0) {
+        return {
+          orderId: o.orderId,
+          name: result.userName,
+          amountDueCents: due,
+          pendingPayment: o.cardPayment?.status === "PENDING" ? { ...o.cardPayment, message: null } : null,
+        };
+      }
+    }
+    return null;
+  })();
+
+  function markOrderPaid(orderId: string | null, payment: CardPayment) {
+    if (!orderId) return;
+    setResult((current) =>
+      current?.ok
+        ? {
+            ...current,
+            orders: current.orders.map((o) =>
+              o.orderId === orderId
+                ? {
+                    ...o,
+                    cardPayment: {
+                      paymentId: payment.paymentId,
+                      status: "SUCCESSFUL",
+                      amountCents: payment.amountCents,
+                      extraCents: payment.extraCents,
+                      note: payment.note,
+                    },
+                  }
+                : o,
+            ),
+          }
+        : current,
+    );
+  }
+
+  const counter = (
+    <div className="relative min-w-0 space-y-5">
       <p className="sr-only" role="status" aria-live="polite">
         {announcement}
       </p>
@@ -495,6 +560,28 @@ export function PickupCounter({ nl, autoPickup = false }: { nl: boolean; autoPic
       />
     </div>
   );
+
+  if (!sumup) return counter;
+  // De kassa staat vast naast de balie; op een smal scherm (of in de smalle
+  // kolom van de admin) eronder. Een container query, geen breakpoint: de
+  // balie staat zowel op een eigen pagina als in de admin.
+  return (
+    <div className="@container">
+      <div className="grid items-start gap-5 @3xl:grid-cols-[minmax(0,1fr)_340px]">
+        {counter}
+        <div className="@3xl:sticky @3xl:top-[calc(var(--vtk-header-height,73px)+16px)]">
+          <SumUpKassa
+            nl={nl}
+            tiles={sumup.tiles}
+            order={kassaOrder}
+            today={sumup.today}
+            onPaid={markOrderPaid}
+            onAnnounce={setAnnouncement}
+          />
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function PickupOrderPanel({
@@ -576,6 +663,7 @@ function PickupOrderPanel({
   const stillToPay = order.voucherRedemption
     ? Math.max(0, order.totalCents - order.voucherCoversCents)
     : null;
+  const paidByCard = order.cardPayment?.status === "SUCCESSFUL" ? order.cardPayment : null;
 
   return (
     <div className="rounded-xl border border-vtk-blue/12 p-4">
@@ -655,6 +743,13 @@ function PickupOrderPanel({
         </>
       ) : null}
       <div className="mt-3">
+        {/* Betalen gebeurt in de SumUp-kassa ernaast; hier staat enkel dat het gelukt is. */}
+        {paidByCard ? (
+          <p className="mb-2 text-sm font-medium text-emerald-800">
+            ✓ {nl ? "Betaald met de kaart" : "Paid by card"}: {formatEuro(paidByCard.amountCents)}
+            {extraLabel(paidByCard, nl)}
+          </p>
+        ) : null}
         {order.grocomeet ? (
           // Geen knop: dit broodje ligt niet hier, en betaald wordt het bij de
           // grocomeet. Meegeven en afrekenen zou het twee keer doen.

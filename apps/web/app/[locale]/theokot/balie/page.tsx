@@ -2,13 +2,13 @@ import type { Metadata } from "next";
 import { staticMetadata } from "@/lib/pageMetadata";
 import { notFound } from "next/navigation";
 import { hasLocale } from "@/lib/locale";
-import { requireSession } from "@/lib/session";
 import type { Locale } from "@vtk/i18n";
-import { PleaseLogin } from "@/components/site/pleaseLogin";
+import Link from "@/components/ui/Link";
 import { PickupCounter } from "@/components/theokot/PickupCounter";
 import { getTheokotConfig } from "@/lib/theokot-server";
-
-import "@/app/design/vtk-basic.css";
+import { currentCounterDevice, getCounterActor } from "@/lib/theokotCounter-server";
+import { cardReaderAtCounter, getCardTiles, listTodayCardPayments } from "@/lib/theokotCardPayment-server";
+import { CounterAccessGate } from "./CounterAccessGate";
 
 export async function generateMetadata({
   params,
@@ -21,48 +21,47 @@ export async function generateMetadata({
 }
 
 /**
- * Losstaande afhaalbalie buiten het admin-paneel, zodat shifters met enkel
- * `theokot.pickup` broodjes kunnen uitdelen zonder toegang tot de rest van admin.
+ * Losstaande afhaalbalie buiten het admin-paneel. Twee wegen naar binnen: een
+ * account met `theokot.pickup`, of de pc die als balie gekoppeld is, zodat
+ * shifters er broodjes uitdelen zonder dat er een account op die pc openstaat.
+ * Zie `lib/theokotCounter-server.ts`.
  */
 export default async function TheokotBaliePage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale: localeParam } = await params;
   if (!hasLocale(localeParam)) notFound();
   const locale: Locale = localeParam;
   const nl = locale === "nl";
-  const base = nl ? "" : "/en";
 
-  let session;
-  try {
-    session = await requireSession();
-  } catch {
-    return <PleaseLogin locale={locale} nextPath={`${base}/theokot/balie`} className="vtk-page-shell" />;
-  }
+  const [actor, device] = await Promise.all([getCounterActor(), currentCounterDevice()]);
+  if (!actor) return <CounterAccessGate locale={locale} path="/theokot/balie" />;
 
-  const has = (p: string) => session.user.isSuperAdmin || session.permissions.includes(p);
-  if (!has("theokot.pickup")) {
-    return (
-      <div className="vtk-page">
-        <div className="vtk-page-shell">
-          <p className="text-sm text-[#5c667f]">
-            {nl ? "Je hebt geen toegang tot de afhaalbalie." : "You don't have access to the pickup counter."}
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  const config = await getTheokotConfig();
+  const [config, cardReader] = await Promise.all([getTheokotConfig(), cardReaderAtCounter()]);
+  // Met een SumUp aan deze pc: de kassa ernaast, want het scherm van de SumUp werkt niet.
+  const sumup = cardReader
+    ? await Promise.all([getCardTiles(), listTodayCardPayments(cardReader.readerId)]).then(([tiles, today]) => ({
+        tiles,
+        today,
+      }))
+    : null;
 
   return (
-    <div className="vtk-page">
-      <header className="vtk-page-head">
-        <div>
-          <h1 className="vtk-page-title">{nl ? "Afhaalbalie" : "Pickup counter"}</h1>
-        </div>
-      </header>
-      <div className="vtk-page-shell">
-        <PickupCounter nl={nl} autoPickup={config.autoPickup} />
-      </div>
-    </div>
+    <>
+      <PickupCounter nl={nl} autoPickup={config.autoPickup} sumup={sumup} />
+      {/* Enkel voor wie Theokot beheert, en niet op de pc die het al is. */}
+      {actor.kind === "user" && actor.manage && !device ? (
+        <p className="text-sm text-vtk-muted print:hidden">
+          {nl ? "Staat deze pc aan de balie? " : "Is this the PC at the counter? "}
+          <Link
+            href={`${nl ? "" : "/en"}/theokot/balie/koppelen`}
+            className="font-medium text-vtk-ink underline underline-offset-2"
+          >
+            {nl ? "Koppel ze als balie-pc" : "Link it as the counter PC"}
+          </Link>
+          {nl
+            ? ", dan opent de balie hier voortaan zonder dat iemand ingelogd is."
+            : ", and the counter opens here from now on without anyone logged in."}
+        </p>
+      ) : null}
+    </>
   );
 }
