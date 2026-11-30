@@ -433,7 +433,7 @@ halen ze af aan de balie en betalen daar. Post **Theokot** beheert het systeem.
   twee vormen die dezelfde component delen: in het admin-paneel
   (`/admin/theokot/afhalen`) én als **losstaande pagina buiten admin**
   (`/theokot/balie`) voor shifters die enkel de balie mogen bedienen (geen andere
-  admin-toegang).
+  admin-toegang), en voor de gekoppelde balie-pc (zie "Afhaalbalie: de balie-pc").
 - De **studenten-reservatiepagina** leeft op `/theokot` (aliassen `/shop` en
   `/info/theokot` sturen ernaartoe) en heeft een eigen tab in de hoofdnavigatie.
 - **Openingsuren** (startpagina) staan samen onder Admin → Openingsuren. Theokot,
@@ -665,6 +665,43 @@ statistieken scheeftrokken en "Er liep iets mis" per ongeluk aangeduid werd.
     bestelling terug op gereserveerd. Smal gehouden, want een shifter heeft geen
     `theokot.manage`: enkel een afhaling die hij zelf registreerde, binnen een
     kwartier, en niet meer eens de dag verwerkt is.
+
+### Afhaalbalie: de balie-pc
+
+De broodjes gaan over de toog aan een pc in de Theokot, bediend door shifters
+die geen `theokot.pickup` hebben. Tot november 2026 logde een Theokotter daar in
+met zijn eigen account (hij had de pc al eerder nodig om te zien hoeveel
+broodjes er gesmeerd moesten worden), en daarna stond zijn hele account open
+voor wie achter de balie stond: profiel, admin, en bij aanmelden via KU Leuven
+mogelijk ook die sessie in de browser.
+
+- **De pc wordt één keer gekoppeld, niet elke dag aangemeld**
+  (`TheokotCounterDevice`, `lib/theokotCounter-server.ts`). Een Theokotter opent
+  `/theokot/balie/koppelen` op de pc zelf; de browser krijgt een cookie en zijn
+  account wordt daar meteen uitgelogd. Vanaf dan opent die pc de balie, het
+  overzicht per dag en de lijst bestelde broodjes zonder dat er iemand
+  ingelogd is. Voor de rest van de site is ze een bezoeker zonder account.
+  Ontkoppelen staat bij Theokot › Instellingen.
+- **Geen gedeeld theokotpc-account.** Dat kon (accounts met een wachtwoord
+  bestaan), maar het is een nep-lid dat door de onboarding moet, het wachtwoord
+  werkt van op elke computer en gaat rond, en het opent de hele admin van wie
+  het recht heeft. De koppeling werkt enkel in die ene browser en opent enkel
+  de balie.
+- **Geen app om te installeren.** Een app moet zelf ook inloggen en lost dus
+  niets op; het blijft de website in de browser van die pc.
+- **Shifters melden zich niet aan.** Wat de pc doet, staat op naam van de pc
+  (`pickedUpByDeviceId`, `processedByDeviceId`, en in de auditlog als
+  "Balie-pc: ..."). "Ongedaan maken" werkt op de pc voor wat de pc registreerde,
+  binnen hetzelfde kwartier; een afhaling van een ingelogde Theokotter draait de
+  pc niet terug, en omgekeerd.
+- **Een ingelogd account met `theokot.pickup` gaat voor.** Logt een Theokotter
+  zich op de balie-pc toch in, dan staat wat hij afhaalt op zijn naam, en de
+  balie zegt dat hij ingelogd is met een knop om uit te loggen zonder de balie
+  te verlaten. Een account zonder dat recht (een shifter die zijn shiften
+  bekeek) houdt de pc niet tegen.
+- **Op de balie-pc nooit de cijfers van `theokot.manage`.** Het overzicht per
+  dag toont er de lijsten, zoals voor een shifter, ook als er een Theokotter
+  ingelogd is: het geld en de knoppen staan in de admin.
 
 ### Overzicht per dag en de historiek
 

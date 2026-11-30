@@ -32,6 +32,7 @@ export default async function TheokotPickupPage({ params }: { params: Promise<{ 
       include: {
         user: { select: { name: true, rNumber: true } },
         processedBy: { select: { name: true } },
+        processedByDevice: { select: { label: true } },
         order: { select: { session: { select: { date: true } } } },
       },
     }),
@@ -125,7 +126,9 @@ export default async function TheokotPickupPage({ params }: { params: Promise<{ 
                     {formatVouchers(redemption.amount, nl ? "nl" : "en")}
                   </td>
                   <td className="px-4 py-3 text-zinc-600">
-                    {redemption.processedBy?.name ?? (nl ? "Verwijderde gebruiker" : "Deleted user")}
+                    {redemption.processedBy?.name ??
+                      redemption.processedByDevice?.label ??
+                      (nl ? "Verwijderde gebruiker" : "Deleted user")}
                   </td>
                 </tr>
               ))}

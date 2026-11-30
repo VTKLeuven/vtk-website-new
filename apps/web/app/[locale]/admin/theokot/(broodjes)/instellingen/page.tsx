@@ -13,6 +13,7 @@ import { SaveForm } from "@/components/ui/SaveForm";
 import { ThemedSelect } from "@/components/ui/ThemedSelect";
 import { ProductCatalogManager } from "../ProductCatalogManager";
 import type { OfferingRow } from "../OfferingRows";
+import { CounterDevicesCard } from "./CounterDevicesCard";
 
 export default async function TheokotSettingsPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale: localeParam } = await params;
@@ -284,6 +285,8 @@ export default async function TheokotSettingsPage({ params }: { params: Promise<
           </BilingualGroup>
         </SaveForm>
       </Card>
+
+      <CounterDevicesCard nl={nl} />
     </div>
   );
 }

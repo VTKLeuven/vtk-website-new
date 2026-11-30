@@ -36,6 +36,7 @@ const mocks = vi.hoisted(() => {
     allocate: vi.fn(),
     logAudit: vi.fn(),
     requirePermission: vi.fn(),
+    requireCounterActor: vi.fn(),
     FakeConflict: class FakeConflict extends Error {},
   };
 });
@@ -46,6 +47,13 @@ vi.mock('@/lib/audit', () => ({ logAudit: mocks.logAudit }));
 vi.mock('@/lib/session', () => ({
   requirePermission: mocks.requirePermission,
   requireSession: vi.fn(),
+}));
+// Wie er aan de balie staat: een account met `theokot.pickup` of de balie-pc
+// (`lib/theokotCounter-server.ts`). Standaard een account, zoals voordien.
+vi.mock('@/lib/theokotCounter-server', () => ({
+  requireCounterActor: mocks.requireCounterActor,
+  extendCounterCookie: vi.fn(),
+  logCounterAudit: vi.fn(),
 }));
 vi.mock('@/lib/ticketing/transactions', () => ({
   withSerializableTransaction: (run: (client: unknown) => unknown) => run(mocks.tx),
@@ -64,6 +72,7 @@ import { redeemEmployeeVouchersAction } from '@/app/actions/theokot';
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.requirePermission.mockResolvedValue({ user: { id: 'balie', name: 'Balie' } });
+  mocks.requireCounterActor.mockResolvedValue({ kind: 'user', userId: 'balie', name: 'Balie', manage: false });
 });
 
 /** 1 oktober 2026: werkingsjaar 2026 ("26-27"). */
@@ -182,8 +191,22 @@ describe('afhaalbalie: bonnetjes voor een broodje', () => {
     const result = await redeemEmployeeVouchersAction('order1', 2);
 
     expect(result).toEqual({ ok: true, amount: 2, remainingBonnetjes: 4 });
-    expect(mocks.voucherRedemptionCreate).toHaveBeenCalled();
+    expect(mocks.voucherRedemptionCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({ processedById: 'balie', processedByDeviceId: null }),
+    });
     expect(mocks.logAudit).not.toHaveBeenCalledWith(expect.objectContaining({ action: 'refuse' }));
+  });
+
+  it('zet een afboeking op de balie-pc op naam van de pc, niet van een account', async () => {
+    mocks.membershipFindMany.mockResolvedValue([]);
+    mocks.requireCounterActor.mockResolvedValue({ kind: 'device', deviceId: 'pc1', label: 'Pc in de Theokot' });
+
+    const result = await redeemEmployeeVouchersAction('order1', 2);
+
+    expect(result).toEqual({ ok: true, amount: 2, remainingBonnetjes: 4 });
+    expect(mocks.voucherRedemptionCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({ processedById: null, processedByDeviceId: 'pc1' }),
+    });
   });
 
   it('boekt niets af wanneer de prijs afwijkt van wat de balie zei', async () => {

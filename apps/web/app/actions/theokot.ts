@@ -55,6 +55,8 @@ import { formatVoucherCount } from "@/lib/shift/rewards";
 import { withSerializableTransaction } from "@/lib/ticketing/transactions";
 import { saveError, saveOk, type SaveState } from "@/lib/saveState";
 import { logAudit } from "@/lib/audit";
+import { counterRecordedBy, isRecordedBy } from "@/lib/theokotCounter";
+import { extendCounterCookie, logCounterAudit, requireCounterActor } from "@/lib/theokotCounter-server";
 import { createShift } from "@/lib/shift/server";
 import { getShiftTemplate, theokotPostFilter, theokotShiftPosts } from "@/lib/shift/templateStore";
 import { templateShiftsForDay, THEOKOT_TEMPLATE_SLUG } from "@/lib/shift/templates";
@@ -124,6 +126,8 @@ function revalidateTheokot() {
   revalidatePath("/en/theokot");
   revalidatePath("/theokot/balie");
   revalidatePath("/en/theokot/balie");
+  // Het overzicht en de lijst bestelde broodjes op de balie-pc.
+  revalidatePath("/[locale]/theokot/balie", "layout");
   revalidatePath("/");
 }
 
@@ -1398,13 +1402,13 @@ export type VoucherRedemptionResult =
  * terug; zie {@link pickupByQuery}.
  */
 export async function lookupPickupByQueryAction(query: string): Promise<PickupSearchResult> {
-  await requirePermission("theokot.pickup");
+  await requireCounterActor();
   return pickupByQuery(query);
 }
 
 /** De keuze uit die lijst: de bestelling(en) van vandaag voor die ene persoon. */
 export async function lookupPickupByUserAction(userId: string): Promise<PickupLookupResult> {
-  await requirePermission("theokot.pickup");
+  await requireCounterActor();
   return pickupForUser(userId);
 }
 
@@ -1415,7 +1419,7 @@ export async function lookupPickupByUserAction(userId: string): Promise<PickupLo
  * waarna de gewone afhaal-lookup volgt.
  */
 export async function lookupPickupByCardAction(scanned: string): Promise<PickupLookupResult> {
-  await requirePermission("theokot.pickup");
+  await requireCounterActor();
   const resolved = await resolveStudentCard(scanned);
   // Werkt de kaartcontrole niet (KU Leuven of de relay ligt eruit), dan kan de
   // balie gewoon verder op naam of r-nummer: die weg raakt KU Leuven niet aan.
@@ -1434,7 +1438,7 @@ export async function lookupPickupByCardAction(scanned: string): Promise<PickupL
  * verschil tussen "laat nog eens zien" en "dit klopt niet".
  */
 export async function lookupPickupByPassAction(pass: string): Promise<PickupLookupResult> {
-  await requirePermission("theokot.pickup");
+  await requireCounterActor();
   const verified = verifyPassToken(pass);
   if (!verified.ok) {
     return {
@@ -1469,7 +1473,8 @@ const RELEASED_ORDER_AT_COUNTER =
  * was, blijft staan en hef je op bij Bans & no-shows.
  */
 export async function markPickedUpAction(orderId: string): Promise<ActionResult> {
-  const admin = await requirePermission("theokot.pickup");
+  const actor = await requireCounterActor();
+  const recordedBy = counterRecordedBy(actor);
   const order = await prisma.theokotOrder.findUnique({
     where: { id: orderId },
     include: {
@@ -1498,7 +1503,9 @@ export async function markPickedUpAction(orderId: string): Promise<ActionResult>
     data: {
       status: "PICKED_UP",
       pickedUpAt: new Date(),
-      pickedUpById: admin.user.id,
+      // Een ingelogd account of de balie-pc, nooit allebei.
+      pickedUpById: recordedBy.userId,
+      pickedUpByDeviceId: recordedBy.deviceId,
       // Laattijdig opgehaald telt niet meer als no-show, ook niet als die van
       // vrijgegeven broodjes kwam: wat bleef liggen, ging alsnog over de toog.
       ...(late ? { statusNote: "Laattijdig afgehaald aan de balie.", releaseNoShowAt: null } : {}),
@@ -1510,7 +1517,7 @@ export async function markPickedUpAction(orderId: string): Promise<ActionResult>
   }
 
   if (late) {
-    await logAudit({
+    await logCounterAudit(actor, {
       action: "update",
       entity: "theokotOrder",
       entityId: orderId,
@@ -1519,6 +1526,7 @@ export async function markPickedUpAction(orderId: string): Promise<ActionResult>
     });
   }
 
+  await extendCounterCookie(actor);
   revalidateTheokot();
   return {
     ok: true,
@@ -1534,7 +1542,7 @@ const UNDO_PICKUP_MINUTES = 15;
  * vandaag besteld heeft en op de naam of het r-nummer past.
  */
 export async function suggestPickupAction(query: string): Promise<PickupCandidate[]> {
-  await requirePermission("theokot.pickup");
+  await requireCounterActor();
   return pickupSuggestions(query);
 }
 
@@ -1546,10 +1554,12 @@ export async function suggestPickupAction(query: string): Promise<PickupCandidat
  *
  * Daarom smal: enkel een afhaling die deze shifter zelf registreerde, enkel
  * binnen een kwartier, en niet meer eens de dag afgesloten is (dan hoort een
- * correctie bij Bans & no-shows, waar ook de no-show-telling meeloopt).
+ * correctie bij Bans & no-shows, waar ook de no-show-telling meeloopt). Op de
+ * balie-pc, waar shifters zich niet aanmelden, is "zelf" de pc: wie daar staat,
+ * kan terugdraaien wat die pc registreerde, niet wat een account deed.
  */
 export async function undoPickupAction(orderId: string): Promise<ActionResult> {
-  const admin = await requirePermission("theokot.pickup");
+  const actor = await requireCounterActor();
   const order = await prisma.theokotOrder.findUnique({
     where: { id: orderId },
     include: {
@@ -1559,8 +1569,14 @@ export async function undoPickupAction(orderId: string): Promise<ActionResult> {
   });
   if (!order) return { ok: false, error: "Bestelling niet gevonden." };
   if (order.status !== "PICKED_UP") return { ok: false, error: "Deze bestelling staat niet op opgehaald." };
-  if (order.pickedUpById !== admin.user.id) {
-    return { ok: false, error: "Enkel wie de afhaling registreerde, kan ze terugdraaien." };
+  if (!isRecordedBy({ userId: order.pickedUpById, deviceId: order.pickedUpByDeviceId }, actor)) {
+    return {
+      ok: false,
+      error:
+        actor.kind === "device"
+          ? "Deze afhaling is niet op deze balie-pc geregistreerd, dus ze kan hier niet teruggedraaid worden."
+          : "Enkel wie de afhaling registreerde, kan ze terugdraaien.",
+    };
   }
   const since = order.pickedUpAt ? Date.now() - order.pickedUpAt.getTime() : Infinity;
   if (since > UNDO_PICKUP_MINUTES * 60_000) {
@@ -1571,18 +1587,23 @@ export async function undoPickupAction(orderId: string): Promise<ActionResult> {
   }
 
   const { count } = await prisma.theokotOrder.updateMany({
-    where: { id: orderId, status: "PICKED_UP", pickedUpById: admin.user.id },
-    data: { status: "RESERVED", pickedUpAt: null, pickedUpById: null },
+    where: {
+      id: orderId,
+      status: "PICKED_UP",
+      ...(actor.kind === "user" ? { pickedUpById: actor.userId } : { pickedUpByDeviceId: actor.deviceId }),
+    },
+    data: { status: "RESERVED", pickedUpAt: null, pickedUpById: null, pickedUpByDeviceId: null },
   });
   if (count === 0) return { ok: false, error: "Deze bestelling is intussen al gewijzigd." };
 
-  await logAudit({
+  await logCounterAudit(actor, {
     action: "update",
     entity: "theokotOrder",
     entityId: orderId,
     target: order.user.name,
     summary: `afhaling teruggedraaid aan de balie (${sessionLabel(order.session.date)})`,
   });
+  await extendCounterCookie(actor);
   revalidateTheokot();
   return { ok: true, message: "Teruggezet naar gereserveerd." };
 }
@@ -1606,7 +1627,8 @@ export async function redeemEmployeeVouchersAction(
   orderId: string,
   expectedCost: number,
 ): Promise<VoucherRedemptionResult> {
-  const admin = await requirePermission("theokot.pickup");
+  const actor = await requireCounterActor();
+  const recordedBy = counterRecordedBy(actor);
   const config = await getTheokotConfig();
 
   try {
@@ -1649,7 +1671,8 @@ export async function redeemEmployeeVouchersAction(
         data: {
           orderId: order.id,
           userId: order.userId,
-          processedById: admin.user.id,
+          processedById: recordedBy.userId,
+          processedByDeviceId: recordedBy.deviceId,
           amount: cost,
         },
       });
@@ -1657,6 +1680,7 @@ export async function redeemEmployeeVouchersAction(
       return { cost, remaining: allocation.remaining };
     });
 
+    await extendCounterCookie(actor);
     revalidateTheokot();
     return {
       ok: true,

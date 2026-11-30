@@ -804,6 +804,7 @@ model User {
   theokotPickedUp           TheokotOrder[]             @relation("TheokotPickedUpBy")
   theokotVoucherRedemptions TheokotVoucherRedemption[] @relation("TheokotVoucherUser")
   theokotVouchersProcessed  TheokotVoucherRedemption[] @relation("TheokotVoucherProcessedBy")
+  theokotCounterDevices     TheokotCounterDevice[]     @relation("TheokotCounterDeviceCreatedBy")
   theokotBans               TheokotBan[]
   theokotDutyAvailability   TheokotDutyAvailability[]
   theokotDutyAssignments    TheokotDutyAssignment[]
@@ -4468,36 +4469,40 @@ model TheokotSessionItem {
 
 /// Eén bestelling per persoon per sessie.
 model TheokotOrder {
-  id                String             @id @default(cuid())
-  sessionId         String
-  userId            String
-  status            TheokotOrderStatus @default(RESERVED)
-  totalCents        Int
-  statusNote        String? // vrije notitie bij correcties
-  createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @updatedAt
-  pickedUpAt        DateTime?
-  pickedUpById      String? // wie aan de balie op "opgehaald" drukte
-  noShowProcessedAt DateTime? // mail + eventuele ban voor deze order afgewerkt
+  id                 String             @id @default(cuid())
+  sessionId          String
+  userId             String
+  status             TheokotOrderStatus @default(RESERVED)
+  totalCents         Int
+  statusNote         String? // vrije notitie bij correcties
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  pickedUpAt         DateTime?
+  pickedUpById       String? // wie aan de balie op "opgehaald" drukte
+  /// De gekoppelde balie-pc die op "opgehaald" drukte terwijl daar niemand met
+  /// `theokot.pickup` ingelogd was (`TheokotCounterDevice`). Dan blijft
+  /// `pickedUpById` leeg; nooit allebei gezet. NULL bij alles van vóór de balie-pc.
+  pickedUpByDeviceId String?
+  noShowProcessedAt  DateTime? // mail + eventuele ban voor deze order afgewerkt
   /// Deze no-show telt niet mee voor een ban: ze viel terwijl de verwerking
   /// gepauzeerd stond (`theokot.config` `noShowPaused`), of de verkoopdag werd
   /// als "er liep iets mis" aangeduid (`TheokotSession.noShowsWaivedAt`). Geen
   /// mail zolang die nog niet vertrokken was. NULL bij elke andere bestelling.
-  noShowWaivedAt    DateTime?          @db.Timestamptz(3)
+  noShowWaivedAt     DateTime?          @db.Timestamptz(3)
   /// Wanneer het pushbericht "je broodje ligt klaar" voor deze bestelling
   /// verstuurd is. Dezelfde claim-dan-versturen-aanpak als bij de
   /// shift-herinneringen: eerst de markering zetten in een voorwaardelijke
   /// update, dan pas versturen. Bij twijfel liever geen bericht dan twee.
-  pickupPushedAt    DateTime?          @db.Timestamptz(3)
+  pickupPushedAt     DateTime?          @db.Timestamptz(3)
   /// De grocomeet in wiens doos deze bestelling meegaat. Gezet wanneer wie
   /// bestelt `grocomeet.reserve` heeft en er die dag een grocomeet is (zie
   /// `linkGrocomeetOrders`). Zo'n bestelling staat in de GM-kolom van de
   /// turflijst, wordt niet aan de balie afgehaald of betaald maar via het
   /// geldoverzicht van de grocomeet, en telt na de afhaal als opgehaald in
   /// plaats van als no-show. NULL bij elke gewone bestelling.
-  grocomeetId       String?
+  grocomeetId        String?
   /// Afgerekend bij de grocomeet, zoals `MeetingReservation.paidAt`.
-  grocomeetPaidAt   DateTime?          @db.Timestamptz(3)
+  grocomeetPaidAt    DateTime?          @db.Timestamptz(3)
   /// Gezet bij het sluiten van de afhaal wanneer er nog vrijgegeven broodjes van
   /// deze bestelling overbleven (`releases`). Dat telt als een no-show, net als
   /// de status `NO_SHOW`: wie haar eigen deel ophaalde, liet het vrijgegeven
@@ -4505,15 +4510,16 @@ model TheokotOrder {
   /// status `NO_SHOW` en ook dit, zodat de no-showmail zegt dat het om
   /// vrijgegeven broodjes gaat. Wie zelf ook niets van het zijne ophaalde, krijgt
   /// enkel `NO_SHOW`. Zie `NO_SHOW_WHERE` en `settleLeftoverReleases`.
-  releaseNoShowAt   DateTime?          @db.Timestamptz(3)
+  releaseNoShowAt    DateTime?          @db.Timestamptz(3)
   /// Wanneer deze bestelling na de deadline een overgenomen broodje kreeg
   /// (`takeOverSandwich`). Zo'n bestelling blijft aan de balie: de doos van de
   /// grocomeet is dan al ingepakt, dus `linkGrocomeetOrders` laat ze liggen.
-  takenOverAt       DateTime?          @db.Timestamptz(3)
+  takenOverAt        DateTime?          @db.Timestamptz(3)
 
   session           TheokotSession            @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   user              User                      @relation("TheokotOrderUser", fields: [userId], references: [id], onDelete: Cascade)
   pickedUpBy        User?                     @relation("TheokotPickedUpBy", fields: [pickedUpById], references: [id], onDelete: SetNull)
+  pickedUpByDevice  TheokotCounterDevice?     @relation(fields: [pickedUpByDeviceId], references: [id], onDelete: SetNull)
   grocomeet         Meeting?                  @relation(fields: [grocomeetId], references: [id], onDelete: SetNull)
   lines             TheokotOrderLine[]
   /// Broodjes die na de deadline vrijgegeven zijn en nog niet overgenomen.
@@ -4531,21 +4537,55 @@ model TheokotOrder {
 /// Auditrij wanneer een student aan de afhaalbalie nog openstaande
 /// medewerkersbonnetjes gebruikt voor een broodje.
 model TheokotVoucherRedemption {
-  id            String   @id @default(cuid())
-  orderId       String   @unique
-  userId        String
-  processedById String?
+  id                  String   @id @default(cuid())
+  orderId             String   @unique
+  userId              String
+  processedById       String?
+  /// De balie-pc, wanneer daar niemand ingelogd was; zoals
+  /// `TheokotOrder.pickedUpByDeviceId`. Nooit samen met `processedById`.
+  processedByDeviceId String?
   /// Wat het broodje kostte, per half bonnetje (`sandwichVoucherCost`). Vóór
   /// oktober 2026 was dat vast twee; die rijen blijven op 2 staan.
-  amount        Float
-  createdAt     DateTime @default(now())
+  amount              Float
+  createdAt           DateTime @default(now())
 
-  order       TheokotOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  user        User         @relation("TheokotVoucherUser", fields: [userId], references: [id], onDelete: Cascade)
-  processedBy User?        @relation("TheokotVoucherProcessedBy", fields: [processedById], references: [id], onDelete: SetNull)
+  order             TheokotOrder          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  user              User                  @relation("TheokotVoucherUser", fields: [userId], references: [id], onDelete: Cascade)
+  processedBy       User?                 @relation("TheokotVoucherProcessedBy", fields: [processedById], references: [id], onDelete: SetNull)
+  processedByDevice TheokotCounterDevice? @relation(fields: [processedByDeviceId], references: [id], onDelete: SetNull)
 
   @@index([userId, createdAt])
   @@index([createdAt])
+}
+
+/// Een pc die als afhaalbalie van Theokot gekoppeld is (`/theokot/balie`).
+///
+/// Shifters melden zich aan de balie niet aan, en een Theokotter die op die pc
+/// inlogt, laat er zijn hele account achter. Daarom koppelt iemand met
+/// `theokot.manage` de pc één keer: de browser krijgt een cookie met een token,
+/// en dat token opent enkel de balie, het overzicht per dag en de lijst bestelde
+/// broodjes. Er hangt geen account aan. Zie docs/design-decisions.md,
+/// "Afhaalbalie: de balie-pc".
+///
+/// Enkel de SHA-256-hash van het token wordt bewaard, zoals bij
+/// `UrenloopDeviceToken`. Ontkoppelen zet `revokedAt`: de rij blijft, zodat een
+/// afhaling van die pc haar naam houdt.
+model TheokotCounterDevice {
+  id          String    @id @default(cuid())
+  /// Naam die de Theokotter bij het koppelen gaf, zoals "Balie-pc Theokot".
+  label       String
+  tokenHash   String    @unique
+  createdById String?
+  lastSeenAt  DateTime? @db.Timestamptz(3)
+  revokedAt   DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+
+  createdBy          User?                      @relation("TheokotCounterDeviceCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  pickedUpOrders     TheokotOrder[]
+  voucherRedemptions TheokotVoucherRedemption[]
+
+  @@index([revokedAt])
+  @@index([createdById])
 }
 
 model TheokotOrderLine {
