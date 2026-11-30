@@ -19,7 +19,7 @@ import { absoluteMediaUrl, absoluteUrl } from "@/lib/app-api/media";
 import { appImageCrop } from "@/lib/app-api/imageCrop";
 import { appErrorResponse, appJson } from "@/lib/app-api/respond";
 import { organiserName } from "@/lib/calendar/organiser";
-import { eventAsOfNow, MOMENT_SELECT } from "@/lib/calendar/moments";
+import { eventAsOfNow, eventForMoment, MOMENT_SELECT } from "@/lib/calendar/moments";
 import { appMoments } from "@/lib/app-api/moments";
 
 export const runtime = "nodejs";
@@ -172,7 +172,18 @@ export async function GET(request: Request) {
         interested: interested.has(event.id),
         interestedCount: publicCounts.get(event.id) ?? null,
         ticketSlug: publishedTicketSlug(event.ticketEvents),
-        moments: appMoments(row.moments),
+        // Elk moment met zijn eigen foto: de kaart van vandaag hoort niet de
+        // affiche van volgende week te tonen omdat het loopje van vandaag al
+        // voorbij is.
+        moments: appMoments(row.moments, (moment) => {
+          const shown = eventForMoment(row, moment);
+          return {
+            imageUrl:
+              absoluteMediaUrl(request, shown.imageKey) ??
+              absoluteUrl(request, defaultEventImageFor(defaultImages, eventCategorySlugs(row.categories))),
+            imageCrop: appImageCrop(row, shown),
+          };
+        }),
         };
       }),
     };

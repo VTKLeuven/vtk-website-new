@@ -31,7 +31,7 @@ import { serviceStatus } from "@/lib/app-api/serviceStatus";
 import { voucherBalance } from "@/lib/app-api/vouchers";
 import { organiserName } from "@/lib/calendar/organiser";
 import { getViewerPocPolls } from "@/lib/pocPolls/read";
-import { eventAsOfNow, MOMENT_SELECT, nextOccurrenceAt } from "@/lib/calendar/moments";
+import { eventAsOfNow, eventForMoment, MOMENT_SELECT, nextOccurrenceAt } from "@/lib/calendar/moments";
 import { appMoments } from "@/lib/app-api/moments";
 
 export const runtime = "nodejs";
@@ -153,7 +153,18 @@ export async function GET(request: Request) {
       interested: interested.has(event.id),
       interestedCount: publicCounts.get(event.id) ?? null,
       ticketSlug: publishedTicketSlug(event.ticketEvents),
-      moments: appMoments(row.moments),
+      moments: appMoments(row.moments, (moment) => {
+        const shown = eventForMoment(row, moment);
+        return {
+          imageUrl:
+            absoluteMediaUrl(request, shown.imageKey) ??
+            absoluteUrl(
+              request,
+              defaultEventImageFor(defaultEventImages, eventCategorySlugs(row.categories)),
+            ),
+          imageCrop: appImageCrop(row, shown),
+        };
+      }),
       };
     });
 

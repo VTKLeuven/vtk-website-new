@@ -415,6 +415,14 @@ export type AppEventMoment = {
   /** Een eigen naam voor dit ene moment ("Nachtloop"), of `null`. */
   label: string | null;
   location: string | null;
+  /**
+   * De foto voor dit ene moment: zijn eigen affiche, en anders die van het
+   * evenement. `imageUrl` op het evenement is die van het eerstvolgende moment;
+   * een rij of kaart voor een bepaalde dag hoort deze te tonen. Optioneel: een
+   * oudere server en `/kalender/<id>` sturen ze niet.
+   */
+  imageUrl?: string | null;
+  imageCrop?: AppImageCrop | null;
 };
 
 /**
