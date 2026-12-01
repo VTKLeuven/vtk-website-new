@@ -6,6 +6,7 @@ import type { Locale } from "@vtk/i18n";
 import { academicYearRange, academicYearRangeFor, currentAcademicYear } from "@/lib/shift";
 import { earnedShiftReward, type PraesidiumYears } from "@/lib/shift/rewards";
 import { canEditShifts, canManageAllShifts } from "@/lib/shift/authorization";
+import { countedShifts } from "@/lib/shift/count";
 import { shiftDeductions } from "@/lib/shift/deductions";
 import { praesidiumYears } from "@/lib/shift/voucherEligibility";
 import { loadPalPlusRewardRows } from "@/lib/shift/rewards.server";
@@ -113,7 +114,11 @@ export async function ShiftAdminPage({
     canRanking
       ? prisma.shiftParticipant.findMany({
           where: { shift: { endTime: { gte: ay.start, lt: completedBefore } } },
-          select: { userId: true, user: { select: { name: true } }, shift: { select: { post: true } } },
+          select: {
+            userId: true,
+            user: { select: { name: true } },
+            shift: { select: { post: true, startTime: true, endTime: true } },
+          },
         })
       : Promise.resolve([]),
     canReward
@@ -185,14 +190,16 @@ export async function ShiftAdminPage({
     })),
   }));
 
-  // Ranglijst: aantal voltooide shiften per (user, post).
+  // Ranglijst: aantal voltooide shiften per (user, post), een lange shift per
+  // voltooid blok van twee uur (`lib/shift/count.ts`).
   const rankingMap = new Map<string, { userId: string; name: string; post: string; count: number }>();
   for (const { userId, user, shift } of rankingRaw) {
     const post = shift.post ?? "GEEN";
     const key = `${userId}::${post}`;
+    const counts = countedShifts(shift);
     const entry = rankingMap.get(key);
-    if (entry) entry.count += 1;
-    else rankingMap.set(key, { userId, name: user.name, post, count: 1 });
+    if (entry) entry.count += counts;
+    else rankingMap.set(key, { userId, name: user.name, post, count: counts });
   }
   // Afgenomen shiften (`lib/shift/deductions.ts`) gaan eraf bij hun post. Het
   // beheer ziet het echte saldo, ook onder nul: dat is een afname die nog loopt.

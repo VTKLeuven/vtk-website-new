@@ -6651,7 +6651,8 @@ Verder vastgelegd:
   niet.
 - **De rail toont de stand van het academiejaar** (voltooide shiften + bonnetjes
   als 28px Geist Mono cijfers, zelfde telling als de admin-ranglijst: enkel shiften
-  die al voorbij zijn). Dat geeft de shiftranking een prominente plek op de
+  die al voorbij zijn, een lange shift per voltooid blok van twee uur; zie
+  "Titels voor shiften"). Dat geeft de shiftranking een prominente plek op de
   publieke pagina en maakt van `/shift/history` een logische doorklik.
 - **De postfilter zijn chips met tellers**, en enkel voor posten die in de lijst
   effectief voorkomen. De actieve filter kleurt VTK-geel. De oude `<select>` +
@@ -10788,7 +10789,7 @@ vorige maand?") is precies de reden waarom iemand van een opkuis afziet.
 ## Titels voor shiften
 
 Wie genoeg shiften doet, krijgt een titel. De drempels zijn die van de kring
-(oktober 2026), op het aantal voltooide shiften in een academiejaar:
+(oktober 2026), op het aantal voltooide shiften in een werkingsjaar:
 
 | Shiften | Titel |
 | --- | --- |
@@ -10815,6 +10816,16 @@ titel waar niemand in valt, krijgt geen kop.
 - **Het lid ziet zijn eigen titel** op /shift/history, sinds oktober 2026 (zie
   "Mijn shiftgeschiedenis" hieronder). Enkel de eigen: de ranglijst met de
   titels van anderen blijft in het beheer.
+- **Zo telt het, zoals het Intern Reglement het wil** (december 2026,
+  WEBSITE-89). Geen overdracht: enkel shiften van het lopende werkingsjaar, en
+  op 15 juli begint iedereen op nul. Een lange shift telt per voltooid blok van
+  twee uur: twee uur of korter is één, drie uur ook, vier uur twee, zes uur
+  drie. Dat staat één keer, in `apps/web/lib/shift/count.ts`, en elke telling
+  gebruikt het: de rail op /shift, /shift/history, de ranglijst in het beheer
+  en `/api/shift/ranking`, de voorverkoop (shop en mail), de app en de MCP. Een
+  afname blijft één shift, en de bonnetjes volgen de beloning van de shift, niet
+  deze telling. Op /shift/history staat bij een lange shift "telt voor 2
+  shiften", anders klopt de lijst niet met het getal erboven.
 
 ## Mijn shiftgeschiedenis
 
@@ -11432,7 +11443,8 @@ shiften deed, zit in de voorverkoop, ook zonder post
 meewerkt" stilzwijgend "wie een postje heeft", terwijl de mensen die het
 vaakst achter de toog staan er dan net buiten vielen. De drempel telt enkel
 voltooide shiften van het lopende werkingsjaar, dezelfde definitie als de
-ranglijst, en reset dus mee op 15 juli. Per event uit te zetten naast het
+ranglijst, en reset dus mee op 15 juli. Een lange shift telt per voltooid blok
+van twee uur (`lib/shift/count.ts`, zie "Titels voor shiften"). Per event uit te zetten naast het
 praesidium-vinkje (`presaleHelpers`).
 
 **En de ereleden, standaard.** Een erelid (`User.honoraryMember`) koopt mee in

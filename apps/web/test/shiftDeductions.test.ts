@@ -9,13 +9,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   grantFindMany: vi.fn(),
-  participantCount: vi.fn(),
+  participantFindMany: vi.fn(),
 }));
 
 vi.mock('@vtk/db', () => ({
   prisma: {
     manualShiftGrant: { findMany: mocks.grantFindMany },
-    shiftParticipant: { count: mocks.participantCount },
+    shiftParticipant: { findMany: mocks.participantFindMany },
   },
 }));
 
@@ -23,7 +23,14 @@ vi.mock('next/headers', () => ({ cookies: vi.fn(async () => ({ get: () => undefi
 
 import { deductedShifts, netShiftCount, shiftDeductions } from '@/lib/shift/deductions';
 import { completedShiftsThisWorkingYear } from '@/lib/ticketing/presaleViewer';
-import { currentWorkingYear } from '@/lib/workingYear';
+import { currentWorkingYear, workingYearStart } from '@/lib/workingYear';
+
+const HOUR = 60 * 60 * 1000;
+/** Een voorbije shift van zoveel uur, als rij zoals de query ze teruggeeft. */
+function pastShift(hours: number) {
+  const startTime = new Date(Date.UTC(2026, 9, 1, 18));
+  return { shift: { startTime, endTime: new Date(startTime.getTime() + hours * HOUR) } };
+}
 
 describe('shiftDeductions', () => {
   beforeEach(() => {
@@ -67,8 +74,13 @@ describe('deductedShifts / netShiftCount', () => {
 });
 
 describe('completedShiftsThisWorkingYear', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.grantFindMany.mockResolvedValue([]);
+  });
+
   it('trekt de afnames van dit werkingsjaar af van de vijftien', async () => {
-    mocks.participantCount.mockResolvedValue(15);
+    mocks.participantFindMany.mockResolvedValue(Array.from({ length: 15 }, () => pastShift(2)));
     mocks.grantFindMany.mockResolvedValue([
       { userId: 'u1', post: null, count: -1, academicYear: currentWorkingYear(), user: { name: 'Jef' } },
     ]);
@@ -79,5 +91,16 @@ describe('completedShiftsThisWorkingYear', () => {
         where: expect.objectContaining({ userId: { in: ['u1'] }, academicYear: currentWorkingYear() }),
       }),
     );
+  });
+
+  it('telt een lange shift per voltooid blok van twee uur, enkel voorbij en van dit werkingsjaar', async () => {
+    // 6u + 4u + 3u + 1u = 3 + 2 + 1 + 1 = 7, waar het vroeger 4 was.
+    mocks.participantFindMany.mockResolvedValue([pastShift(6), pastShift(4), pastShift(3), pastShift(1)]);
+
+    expect(await completedShiftsThisWorkingYear('u2')).toBe(7);
+    const query = mocks.participantFindMany.mock.calls[0][0];
+    expect(query.where.userId).toBe('u2');
+    expect(query.where.shift.endTime.gte).toEqual(workingYearStart(currentWorkingYear()));
+    expect(query.where.shift.endTime.lt).toBeInstanceOf(Date);
   });
 });

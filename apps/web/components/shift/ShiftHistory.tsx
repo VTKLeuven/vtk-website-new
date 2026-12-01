@@ -319,6 +319,8 @@ export function ShiftHistory({
                         {shift.location}
                       </span>
                     ) : null}
+                    {/* Een lange shift telt per voltooid blok van twee uur (`lib/shift/count.ts`). */}
+                    {shift.counts > 1 ? <span>{fill(t.countsAs, { n: shift.counts })}</span> : null}
                   </span>
                 </span>
                 {shift.earned > 0 ? (

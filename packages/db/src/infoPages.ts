@@ -110,7 +110,7 @@ export const SHIFTEN_PAGE: InfoPageContent = {
 
 ## Ranking
 
-Je shiften tellen door over het hele jaar. De beloningen haal je op het einde van het jaar op bij de vice.
+Je shiften tellen per werkingsjaar: op 15 juli begint iedereen opnieuw op nul. Een shift van meer dan twee uur telt voor elk voltooid blok van twee uur, dus vier uur is twee shiften en drie uur is er één. De beloningen haal je op het einde van het jaar op bij de vice.
 
 - Medewerker, 3 shiften: uitnodiging voor het medewerkersfeestje
 - Bronze, 10 shiften
@@ -150,7 +150,7 @@ Vragen over shiften, problemen met de werklijsten, of wil je op de medewerkersli
 
 ## Ranking
 
-Shifts add up across the whole year. You collect the rewards from the vice at the end of the year.
+Shifts add up per working year: on 15 July everyone starts again at zero. A shift longer than two hours counts once for every completed block of two hours, so four hours is two shifts and three hours is one. You collect the rewards from the vice at the end of the year.
 
 - Volunteer, 3 shifts: invitation to the volunteers' party
 - Bronze, 10 shifts

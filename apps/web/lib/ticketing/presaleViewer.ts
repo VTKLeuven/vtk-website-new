@@ -4,6 +4,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { prisma } from "@vtk/db";
 import type { SessionPayload } from "@vtk/auth";
+import { sumCountedShifts } from "@/lib/shift/count";
 import { deductedShifts, netShiftCount, shiftDeductions } from "@/lib/shift/deductions";
 import { currentStudyYear, currentWorkingYear, workingYearStart } from "@/lib/workingYear";
 import { honoraryMembershipSelect, isHonoraryMember as honoraryFromUser } from "@/lib/membership/honorary";
@@ -22,7 +23,8 @@ import { presaleCookieName, presaleTokenMatches } from "./presaleLink";
 /**
  * Voltooide shiften van dit werkingsjaar. "Voltooid" is dezelfde definitie als
  * in de ranglijst (`/api/shift/ranking`): de shift is voorbij. Wie voor volgende
- * week ingeschreven staat, heeft ze nog niet gedaan.
+ * week ingeschreven staat, heeft ze nog niet gedaan. Een lange shift telt per
+ * voltooid blok van twee uur (`lib/shift/count.ts`), zoals in het reglement.
  *
  * Afgenomen shiften van dit werkingsjaar gaan eraf (`lib/shift/deductions.ts`):
  * wie niet kwam opdagen, haalt de vijftien er niet mee.
@@ -33,17 +35,18 @@ import { presaleCookieName, presaleTokenMatches } from "./presaleLink";
 export const completedShiftsThisWorkingYear = cache(async (userId: string): Promise<number> => {
   const year = currentWorkingYear();
   const [done, deductions] = await Promise.all([
-    prisma.shiftParticipant.count({
+    prisma.shiftParticipant.findMany({
       where: {
         userId,
         shift: {
           endTime: { gte: workingYearStart(year), lt: new Date() },
         },
       },
+      select: { shift: { select: { startTime: true, endTime: true } } },
     }),
     shiftDeductions({ userIds: [userId], academicYear: year }),
   ]);
-  return netShiftCount(done, deductedShifts(deductions));
+  return netShiftCount(sumCountedShifts(done.map((row) => row.shift)), deductedShifts(deductions));
 });
 
 /** Erelid? Request-gedeeld, net als de shiften hierboven. */

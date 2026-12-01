@@ -93,6 +93,50 @@ describe('buildShiftHistory', () => {
   });
 });
 
+describe('buildShiftHistory: lange shiften (Intern Reglement)', () => {
+  const hours = (n: number) => ({ endTime: new Date(Date.parse('2026-09-20T08:00:00Z') + n * 3_600_000) });
+
+  it('telt een lange shift per voltooid blok van twee uur, in het aantal en per post', () => {
+    const [year] = buildShiftHistory({
+      ...base,
+      shifts: [
+        shift('2026-09-20T08:00:00Z', hours(4)),
+        shift('2026-09-21T08:00:00Z', { post: 'FAKBAR' }),
+      ],
+    });
+    // Een shift van vier uur telt dubbel: drie, niet twee.
+    expect(year.count).toBe(3);
+    expect(year.shifts.map((s) => s.counts)).toEqual([1, 2]);
+    expect(year.perPost).toEqual([
+      { post: 'THEOKOT', count: 2 },
+      { post: 'FAKBAR', count: 1 },
+    ]);
+    expect(year.tier?.min).toBe(3);
+    // De bonnetjes blijven de beloning van de shift zelf.
+    expect(year.vouchers).toBe(4);
+  });
+
+  it('haalt de voorverkoop met vijf shiften van zes uur', () => {
+    const shifts = Array.from({ length: 5 }, (_, i) =>
+      shift(`2026-09-${String(10 + i).padStart(2, '0')}T08:00:00Z`, {
+        endTime: new Date(Date.parse(`2026-09-${String(10 + i).padStart(2, '0')}T14:00:00Z`)),
+      }),
+    );
+    const [year] = buildShiftHistory({ ...base, shifts });
+    expect(year.count).toBe(15);
+    expect(year.tier?.min).toBe(15);
+  });
+
+  it('trekt een afname af als één shift, ook naast een lange shift', () => {
+    const [year] = buildShiftHistory({
+      ...base,
+      shifts: [shift('2026-09-20T08:00:00Z', hours(6))],
+      deductions: [{ academicYear: 2026, count: -1 }],
+    });
+    expect(year).toMatchObject({ count: 2, deducted: 1 });
+  });
+});
+
 describe('titelladder', () => {
   it('noemt de eerstvolgende titel, en geen boven Platinum', () => {
     expect(nextShiftTier(0)?.min).toBe(3);

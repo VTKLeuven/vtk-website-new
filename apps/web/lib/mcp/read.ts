@@ -5,6 +5,7 @@ import { prisma } from "@vtk/db";
 import { z } from "zod";
 import { listRecipients, MAILING_LISTS } from "@/lib/mailinglists";
 import { McpInputError } from "@/lib/mcp/data";
+import { countedShifts } from "@/lib/shift/count";
 import { earnedShiftReward } from "@/lib/shift/rewards";
 import { shiftDeductions } from "@/lib/shift/deductions";
 import { praesidiumYears } from "@/lib/shift/voucherEligibility";
@@ -483,10 +484,11 @@ export async function adminRead(principal: McpPrincipal, raw: McpAdminReadInput)
           rewardPaid: true,
           payedOut: true,
           user: { select: { id: true, name: true } },
-          shift: { select: { reward: true, startTime: true } },
+          shift: { select: { reward: true, startTime: true, endTime: true } },
         },
       });
-      // Een shift uit een praesidiumjaar telt mee, maar levert niets op.
+      // Een shift uit een praesidiumjaar telt mee, maar levert niets op. Een
+      // lange shift telt per voltooid blok van twee uur (`lib/shift/count.ts`).
       const userIds = rows.map((row) => row.user.id);
       const [praesidium, deductions] = await Promise.all([praesidiumYears(userIds), shiftDeductions({ userIds })]);
       const totals = new Map<string, { userId: string; name: string; earned: number; paid: number; shifts: number }>();
@@ -494,7 +496,7 @@ export async function adminRead(principal: McpPrincipal, raw: McpAdminReadInput)
         const current = totals.get(row.user.id) ?? { userId: row.user.id, name: row.user.name, earned: 0, paid: 0, shifts: 0 };
         current.earned += earnedShiftReward({ userId: row.user.id, ...row.shift }, praesidium);
         current.paid += row.rewardPaid;
-        current.shifts += 1;
+        current.shifts += countedShifts(row.shift);
         totals.set(row.user.id, current);
       }
       // Afgenomen shiften gaan van het aantal af, niet van de bonnetjes.

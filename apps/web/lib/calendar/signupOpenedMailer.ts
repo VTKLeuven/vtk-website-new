@@ -13,6 +13,7 @@ import { defaultEventImageFor, eventCategorySlugs, getDefaultEventImages } from 
 import { sendMail } from "@/lib/email";
 import { oneClickUnsubscribeUrl, unsubscribeUrl } from "@/lib/mailUnsubscribe";
 import { siteUrl } from "@/lib/seo";
+import { countedShifts } from "@/lib/shift/count";
 import { deductedShifts, netShiftCount, shiftDeductions } from "@/lib/shift/deductions";
 import { publicUrl } from "@/lib/storage";
 import { hasPresale, presaleStart, type PresaleViewer } from "@/lib/ticketing/presale";
@@ -361,10 +362,9 @@ async function presaleViewers(
       select: { id: true, honoraryMember: true, ...honoraryMembershipSelect(currentStudyYear()) },
     }),
     countShifts
-      ? prisma.shiftParticipant.groupBy({
-          by: ["userId"],
+      ? prisma.shiftParticipant.findMany({
           where: { userId: { in: userIds }, shift: { endTime: { gte: workingYearStart(year), lt: now } } },
-          _count: { _all: true },
+          select: { userId: true, shift: { select: { startTime: true, endTime: true } } },
         })
       : Promise.resolve([]),
     countShifts ? shiftDeductions({ userIds, academicYear: year }) : Promise.resolve([]),
@@ -374,7 +374,9 @@ async function presaleViewers(
   for (const membership of memberships) {
     groups.set(membership.userId, [...(groups.get(membership.userId) ?? []), membership.group]);
   }
-  const done = new Map(shifts.map((row) => [row.userId, row._count._all]));
+  // Een lange shift telt per voltooid blok van twee uur (`lib/shift/count.ts`).
+  const done = new Map<string, number>();
+  for (const row of shifts) done.set(row.userId, (done.get(row.userId) ?? 0) + countedShifts(row.shift));
   for (const user of users) {
     viewers.set(user.id, {
       groups: groups.get(user.id) ?? [],

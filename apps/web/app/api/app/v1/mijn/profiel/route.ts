@@ -1,7 +1,8 @@
 import { prisma } from "@vtk/db";
 import { pick } from "@vtk/i18n";
 
-import { academicYearRange } from "@/lib/shift";
+import { academicYearRange, currentAcademicYear } from "@/lib/shift";
+import { sumCountedShifts } from "@/lib/shift/count";
 import { earnedShiftReward } from "@/lib/shift/rewards";
 import { deductedShifts, netShiftCount, shiftDeductions } from "@/lib/shift/deductions";
 import { praesidiumYears } from "@/lib/shift/voucherEligibility";
@@ -25,6 +26,11 @@ export const dynamic = "force-dynamic";
  * `unpaidShiftsThisYear` is dezelfde telling als `/api/shift/history` doet: een
  * shift telt als onbetaald zolang `rewardPaid` onder de beloning zit en de shift
  * in het huidige academiejaar eindigde.
+ *
+ * `totalShifts` is dezelfde telling als de rail op /shift en /shift/history: de
+ * voorbije shiften van dit werkingsjaar (op 15 juli begint iedereen op nul), een
+ * lange shift per voltooid blok van twee uur (`lib/shift/count.ts`), min de
+ * afnames van dit jaar.
  */
 export async function GET(request: Request) {
   try {
@@ -55,13 +61,16 @@ export async function GET(request: Request) {
         },
       }),
       praesidiumYears([session.user.id]),
-      shiftDeductions({ userIds: [session.user.id] }),
+      shiftDeductions({ userIds: [session.user.id], academicYear: currentAcademicYear(now) }),
     ]);
     // Een shift uit een praesidiumjaar levert niets op (`earnedShiftReward`).
     const earned = (shift: { reward: number; startTime: Date }) =>
       earnedShiftReward({ userId: session.user.id, ...shift }, praesidium);
 
-    const { start, end } = academicYearRange();
+    const { start, end } = academicYearRange(now);
+    const doneThisYear = participations
+      .map(({ shift }) => shift)
+      .filter((shift) => shift.endTime >= start && shift.endTime < end && shift.endTime < now);
     let unpaid = 0;
     for (const { rewardPaid, shift } of participations) {
       if (rewardPaid < earned(shift) && shift.endTime >= start && shift.endTime < end) unpaid += 1;
@@ -95,7 +104,7 @@ export async function GET(request: Request) {
         .sort((a, b) => a.start.localeCompare(b.start)),
       unpaidShiftsThisYear: unpaid,
       // Afgenomen shiften gaan eraf (`lib/shift/deductions.ts`), nooit onder nul.
-      totalShifts: netShiftCount(participations.length, deductedShifts(deductions)),
+      totalShifts: netShiftCount(sumCountedShifts(doneThisYear), deductedShifts(deductions)),
     };
 
     return appJson(request, payload);
