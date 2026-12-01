@@ -86,6 +86,10 @@ export type OverviewSiteShift = {
   startTime: string;
   post: string | null;
   necessary: boolean;
+  /** De shift hoort bij een post van dit lid zelf (Fakbar op een Fakbarshift). */
+  ownPost: boolean;
+  /** Bij een shift van de eigen post: iemand keurde ze goed in het overzicht. */
+  approved: boolean;
 };
 
 export type OverviewMember = {
@@ -114,6 +118,8 @@ export type OverviewMember = {
   expectedWeekly: number;
   entries: OverviewEntry[];
   siteShifts: OverviewSiteShift[];
+  /** Shiften van de eigen post die nog niemand goedkeurde: het rode bolletje. */
+  ownPostOpen: number;
   weekly: OverviewEntry[];
 };
 
@@ -211,6 +217,7 @@ export async function buildOverview(year: number, locale: "nl" | "en", now = new
       if (named) push(entriesByUser, named, row(named, "away", memberName.get(owner) ?? null));
     }
   }
+  const codesByUser = new Map(roster.map((m) => [m.userId, m.postCodes]));
   const siteByUser = new Map<string, OverviewSiteShift[]>();
   for (const p of participations) {
     const bucket = siteByUser.get(p.userId) ?? [];
@@ -220,6 +227,8 @@ export async function buildOverview(year: number, locale: "nl" | "en", now = new
       startTime: p.shift.startTime.toISOString(),
       post: p.shift.post ? postNames[p.shift.post] ?? p.shift.post : null,
       necessary: Boolean(p.praesidiumNecessity),
+      ownPost: Boolean(p.shift.post && codesByUser.get(p.userId)?.includes(p.shift.post)),
+      approved: Boolean(p.praesidiumOwnPostApproval),
     });
     siteByUser.set(p.userId, bucket);
   }
@@ -249,6 +258,7 @@ export async function buildOverview(year: number, locale: "nl" | "en", now = new
       expectedWeekly: total.expectedWeekly,
       entries: (entriesByUser.get(member.userId) ?? []).sort(byDate),
       siteShifts: siteByUser.get(member.userId) ?? [],
+      ownPostOpen: (siteByUser.get(member.userId) ?? []).filter((s) => s.ownPost && !s.approved).length,
       weekly: (weeklyByUser.get(member.userId) ?? []).sort(byDate),
     };
   });

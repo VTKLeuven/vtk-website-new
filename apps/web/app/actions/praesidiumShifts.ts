@@ -20,11 +20,15 @@ import {
   saveNameChoices,
   setCellOverride,
   setNecessity,
+  setOwnPostApproval,
+  isPraesidiumMember,
   setExemption,
   LIST_SELECT,
   loadCellOverrides,
   toStatsList,
 } from "@/lib/praesidiumShifts/server";
+import { CUDI_SHIFT_SOURCE } from "@/lib/cudiShiftMirror";
+import { pushCudiRegistration } from "@/lib/cudiRegistrationSync";
 import { attachOverrides, summarizeList, type ColorSetting, type SheetSetting } from "@/lib/praesidiumShifts/stats";
 
 /*
@@ -374,6 +378,70 @@ export async function setPraesidiumShiftNecessityAction(formData: FormData): Pro
     summary: `${userIds.length} ${necessary ? "noodzakelijk" : "vrije wil"}`,
   });
   revalidateOverview();
+  return saveOk();
+}
+
+/**
+ * Een shift van de eigen post goedkeuren (Fakbar op een Fakbarshift): het rode
+ * bolletje bij de naam verdwijnt. `approved=0` neemt de goedkeuring terug.
+ */
+export async function setPraesidiumOwnPostApprovalAction(formData: FormData): Promise<SaveState> {
+  const session = await requirePermission("shift.praesidium");
+  const shiftId = String(formData.get("shiftId") ?? "");
+  const userId = String(formData.get("userId") ?? "");
+  const approved = formData.get("approved") !== "0";
+  const shift = await prisma.shift.findUnique({ where: { id: shiftId }, select: { name: true } });
+  if (!shift || !userId) return saveError("SHIFT_NOT_FOUND");
+
+  const done = await setOwnPostApproval({ shiftId, userId, approved, actorId: session.user.id });
+  if (!done) return saveError("SHIFT_NOT_FOUND");
+  await logAudit({
+    action: "update",
+    entity: "praesidiumShiftOwnPostApproval",
+    entityId: shiftId,
+    target: shift.name,
+    summary: approved ? `eigen post goedgekeurd (${userId})` : `goedkeuring eigen post teruggenomen (${userId})`,
+  });
+  revalidateOverview();
+  return saveOk();
+}
+
+/**
+ * Een praesidiumlid van een shift op /shift halen, ook na de shift: de
+ * inschrijving verdwijnt, en daarmee de aanduiding noodzakelijk en de
+ * goedkeuring. Enkel voor wie in het werkingsjaar van de shift op een
+ * praesidiumpost staat: dit scherm beheert geen inschrijvingen van studenten.
+ */
+export async function removePraesidiumSiteShiftAction(formData: FormData): Promise<SaveState> {
+  await requirePermission("shift.praesidium");
+  const shiftId = String(formData.get("shiftId") ?? "");
+  const userId = String(formData.get("userId") ?? "");
+  const shift = await prisma.shift.findUnique({
+    where: { id: shiftId },
+    select: { name: true, startTime: true, sourceSystem: true, sourceId: true },
+  });
+  if (!shift || !userId) return saveError("SHIFT_NOT_FOUND");
+  if (!(await isPraesidiumMember(userId, currentWorkingYear(shift.startTime)))) return saveError("NOT_MEMBER");
+
+  // Een cursusdienstshift staat ook op cudi: eerst daar weghalen, anders zet de
+  // spiegeling de inschrijving terug.
+  if (shift.sourceSystem === CUDI_SHIFT_SOURCE && shift.sourceId) {
+    const push = await pushCudiRegistration("unregister", shift.sourceId, userId);
+    if (!push.ok) return saveError("CUDI_SYNC_FAILED");
+  }
+
+  const { count } = await prisma.shiftParticipant.deleteMany({ where: { shiftId, userId } });
+  if (count === 0) return saveError("SHIFT_NOT_FOUND");
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
+  await logAudit({
+    action: "delete",
+    entity: "shift",
+    entityId: shiftId,
+    target: shift.name,
+    summary: `${user?.name ?? userId} van de shift gehaald (shiftenoverzicht)`,
+  });
+  revalidateOverview();
+  revalidatePath("/[locale]/admin/shiften", "layout");
   return saveOk();
 }
 

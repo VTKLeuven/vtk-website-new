@@ -55,6 +55,8 @@ export type RosterMember = RosterPerson & {
   phone: string | null;
   /** Postnamen van dit werkingsjaar, in de volgorde van /praesidium. */
   posts: string[];
+  /** Dezelfde posten als groepscode (`Shift.post`), om een shift van de eigen post te herkennen. */
+  postCodes: string[];
 };
 
 /** Iedereen met een praesidiumpost in `year`, één keer, op naam gesorteerd. */
@@ -63,7 +65,7 @@ export async function loadRoster(year: number, locale: "nl" | "en" = "nl"): Prom
     where: { year, group: { type: "PRAESIDIUM" }, user: { deletedAt: null } },
     orderBy: [{ group: { orderInPraesidium: "asc" } }, { displayOrder: "asc" }],
     select: {
-      group: { select: { nameNl: true, nameEn: true } },
+      group: { select: { code: true, nameNl: true, nameEn: true } },
       user: { select: { id: true, name: true, firstName: true, lastName: true, phone: true } },
     },
   });
@@ -78,9 +80,11 @@ export async function loadRoster(year: number, locale: "nl" | "en" = "nl"): Prom
         lastName: user.lastName,
         phone: user.phone?.trim() || null,
         posts: [],
+        postCodes: [],
       };
     const post = locale === "nl" ? group.nameNl : group.nameEn;
     if (!member.posts.includes(post)) member.posts.push(post);
+    if (!member.postCodes.includes(group.code)) member.postCodes.push(group.code);
     byUser.set(user.id, member);
   }
   return [...byUser.values()].sort((a, b) => a.name.localeCompare(b.name, "nl"));
@@ -716,6 +720,7 @@ export async function loadSiteParticipations(year: number, userIds: string[]) {
       userId: true,
       registeredAt: true,
       praesidiumNecessity: { select: { createdAt: true } },
+      praesidiumOwnPostApproval: { select: { createdAt: true } },
       shift: {
         select: {
           id: true,
@@ -755,6 +760,41 @@ export async function setNecessity(input: {
     skipDuplicates: true,
   });
   return count;
+}
+
+/**
+ * Een shift van de eigen post goedkeuren (of de goedkeuring terugnemen). Enkel
+ * voor een inschrijving die nog bestaat; `false` wanneer ze er niet meer is.
+ */
+export async function setOwnPostApproval(input: {
+  shiftId: string;
+  userId: string;
+  approved: boolean;
+  actorId: string;
+}): Promise<boolean> {
+  const participant = await prisma.shiftParticipant.findUnique({
+    where: { shiftId_userId: { shiftId: input.shiftId, userId: input.userId } },
+    select: { userId: true },
+  });
+  if (!participant) return false;
+  if (!input.approved) {
+    await prisma.praesidiumShiftOwnPostApproval.deleteMany({ where: { shiftId: input.shiftId, userId: input.userId } });
+    return true;
+  }
+  await prisma.praesidiumShiftOwnPostApproval.createMany({
+    data: [{ shiftId: input.shiftId, userId: input.userId, approvedById: input.actorId }],
+    skipDuplicates: true,
+  });
+  return true;
+}
+
+/** Heeft deze persoon een praesidiumpost in het werkingsjaar `year`? */
+export async function isPraesidiumMember(userId: string, year: number): Promise<boolean> {
+  const membership = await prisma.groupMembership.findFirst({
+    where: { userId, year, group: { type: "PRAESIDIUM" } },
+    select: { userId: true },
+  });
+  return Boolean(membership);
 }
 
 export type { SlotStat };

@@ -13648,6 +13648,19 @@ recht `shift.praesidium` (de rol `admin`, dus Groep 5 en IT, heeft het vanzelf).
   vorm als de boekhoudcodekiezer): met tachtig praesidiumleden is de keuzelijst
   van de browser niet te doen. De waarschijnlijke kandidaten ("Jarne" bij twee
   Jarnes) staan als knopjes onder het veld.
+- **Een shift bij de eigen post wordt nagekeken** (december 2026). Neemt een
+  praesidiumlid op /shift een shift van de eigen post op (Fakbar op een
+  Fakbarshift), dan staat er een rood bolletje naast de naam in de lijst, tot
+  iemand met `shift.praesidium` die shift in de lade goedkeurt
+  (`PraesidiumShiftOwnPostApproval`). Zo'n shift is vaak gewoon werk van de
+  eigen post en geen shift voor de kring, en dat ziet de vice beter dan een
+  regel. De goedkeuring verandert de telling niet: de shift telt mee zoals elke
+  andere, ook zolang het bolletje er staat. Wie er niet mag staan, haal je van
+  de shift met de vuilbak ernaast; dat schrapt de inschrijving op /shift zelf
+  (ook na de shift), niet enkel in het overzicht. Een eigen post is een post in
+  het werkingsjaar van de shift (`Shift.post` tegen `Group.code`). Bestaande
+  inschrijvingen kregen geen goedkeuring: ze zijn nooit nagekeken, dus ze staan
+  voortaan als "na te kijken".
 
 ## Bestuursorgaan
 

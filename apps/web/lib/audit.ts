@@ -116,6 +116,7 @@ export const AUDIT_ENTITIES = {
   praesidiumShiftList: { nl: "Shiftenlijst praesidium", en: "Praesidium shift list", group: "shift" },
   praesidiumShiftAlias: { nl: "Bijnaam op shiftenlijsten", en: "Shift list nickname", group: "shift" },
   praesidiumShiftNecessity: { nl: "Noodzakelijke shift", en: "Shift taken out of necessity", group: "shift" },
+  praesidiumShiftOwnPostApproval: { nl: "Shift bij eigen post", en: "Shift at own post", group: "shift" },
   theokotSession: { nl: "Theokotsessie", en: "Theokot session", group: "theokot" },
   theokotProduct: { nl: "Theokotproduct", en: "Theokot product", group: "theokot" },
   theokotOrder: { nl: "Theokotbestelling", en: "Theokot order", group: "theokot" },

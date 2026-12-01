@@ -780,16 +780,17 @@ model User {
   createdManualShiftGrants ManualShiftGrant[]      @relation("CreatedManualShiftGrants")
 
   // Shiftenoverzicht praesidium (/admin/shiftenoverzicht)
-  praesidiumShiftUploads    PraesidiumShiftList[]         @relation("PraesidiumShiftListUploadedBy")
-  praesidiumShiftNames      PraesidiumShiftListName[]     @relation("PraesidiumShiftListNameUser")
-  praesidiumShiftAliases    PraesidiumShiftAlias[]        @relation("PraesidiumShiftAliasUser")
-  praesidiumShiftAliasEdits PraesidiumShiftAlias[]        @relation("PraesidiumShiftAliasUpdatedBy")
-  praesidiumShiftContacts   PraesidiumShiftContact[]      @relation("PraesidiumShiftContactUser")
-  praesidiumShiftMarks      PraesidiumShiftNecessity[]    @relation("PraesidiumShiftNecessityMarkedBy")
-  praesidiumShiftSkips      PraesidiumShiftExemption[]    @relation("PraesidiumShiftExemptionUser")
-  praesidiumShiftSkipsSet   PraesidiumShiftExemption[]    @relation("PraesidiumShiftExemptionCreatedBy")
-  praesidiumShiftCells      PraesidiumShiftCellOverride[] @relation("PraesidiumShiftCellOverrideUser")
-  praesidiumShiftCellsSet   PraesidiumShiftCellOverride[] @relation("PraesidiumShiftCellOverrideUpdatedBy")
+  praesidiumShiftUploads     PraesidiumShiftList[]            @relation("PraesidiumShiftListUploadedBy")
+  praesidiumShiftNames       PraesidiumShiftListName[]        @relation("PraesidiumShiftListNameUser")
+  praesidiumShiftAliases     PraesidiumShiftAlias[]           @relation("PraesidiumShiftAliasUser")
+  praesidiumShiftAliasEdits  PraesidiumShiftAlias[]           @relation("PraesidiumShiftAliasUpdatedBy")
+  praesidiumShiftContacts    PraesidiumShiftContact[]         @relation("PraesidiumShiftContactUser")
+  praesidiumShiftMarks       PraesidiumShiftNecessity[]       @relation("PraesidiumShiftNecessityMarkedBy")
+  praesidiumOwnPostApprovals PraesidiumShiftOwnPostApproval[] @relation("PraesidiumShiftOwnPostApprovedBy")
+  praesidiumShiftSkips       PraesidiumShiftExemption[]       @relation("PraesidiumShiftExemptionUser")
+  praesidiumShiftSkipsSet    PraesidiumShiftExemption[]       @relation("PraesidiumShiftExemptionCreatedBy")
+  praesidiumShiftCells       PraesidiumShiftCellOverride[]    @relation("PraesidiumShiftCellOverrideUser")
+  praesidiumShiftCellsSet    PraesidiumShiftCellOverride[]    @relation("PraesidiumShiftCellOverrideUpdatedBy")
 
   createdShortLinks  ShortLink[]         @relation("ShortLinkCreatedBy")
   alumniContacts     AlumniContact[]     @relation("AlumniContactCreatedBy")
@@ -3973,6 +3974,11 @@ model ShiftParticipant {
   /// uit noodzaak (zie `PraesidiumShiftNecessity`).
   praesidiumNecessity PraesidiumShiftNecessity?
 
+  /// Gezet in het shiftenoverzicht van het praesidium: de vice keurde goed dat
+  /// dit praesidiumlid een shift van de eigen post opnam (zie
+  /// `PraesidiumShiftOwnPostApproval`).
+  praesidiumOwnPostApproval PraesidiumShiftOwnPostApproval?
+
   /// Een praesidiumlid dat zich inschreef "omdat het moest", mag vervangen
   /// worden: schrijft een student (iemand zonder post in het werkingsjaar van
   /// de shift) zich in terwijl de shift vol is, dan neemt die deze plaats in en
@@ -4358,6 +4364,23 @@ model PraesidiumShiftNecessity {
   markedById String?
   markedBy   User?    @relation("PraesidiumShiftNecessityMarkedBy", fields: [markedById], references: [id], onDelete: SetNull)
   createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([shiftId, userId])
+}
+
+/// Goedgekeurd: een praesidiumlid nam op /shift een shift van de eigen post op
+/// (Fakbar op een Fakbarshift), en de vice keek ze na in het shiftenoverzicht.
+/// Zonder rij staat er een rood bolletje bij de naam. De goedkeuring verandert
+/// niets aan de telling; ze zegt enkel dat iemand ernaar keek. Hangt aan de
+/// inschrijving zelf, zodat ze meeverdwijnt wanneer de inschrijving weg is.
+model PraesidiumShiftOwnPostApproval {
+  shiftId     String
+  userId      String
+  participant ShiftParticipant @relation(fields: [shiftId, userId], references: [shiftId, userId], onDelete: Cascade)
+
+  approvedById String?
+  approvedBy   User?    @relation("PraesidiumShiftOwnPostApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
 
   @@id([shiftId, userId])
 }
@@ -9050,15 +9073,15 @@ model StudyGroupMember {
 
 /// Wat een lid voor zichzelf instelde. Bestaat pas zodra iemand iets wijzigt.
 model StudyProfile {
-  userId           String    @id
+  userId             String    @id
   /// Het dagdoel in minuten; de reeks telt de dagen waarop je dat haalde.
-  dailyGoalMinutes Int       @default(240)
+  dailyGoalMinutes   Int       @default(240)
   /// De vakken onder "Waaraan werk je?" in de app, zoals het lid ze zelf
   /// beheert (toevoegen, hernoemen, verwijderen), in die volgorde.
-  subjects         String[]  @default([])
+  subjects           String[]  @default([])
   /// Wanneer het lid die lijst voor het laatst zelf bewaarde. `null` = nooit, en
   /// dan toont de app de vakken van zijn laatste sessies, zoals voordien.
-  subjectsSetAt    DateTime? @db.Timestamptz(3)
+  subjectsSetAt      DateTime? @db.Timestamptz(3)
   /// Het werkingsjaar waarin dit lid uit de praesidiumgroep van Blokken stapte.
   /// Wie op een post staat, zit er vanzelf in; staat hier het huidige
   /// werkingsjaar, dan niet. `null` (ook voor elk bestaand profiel) = nooit

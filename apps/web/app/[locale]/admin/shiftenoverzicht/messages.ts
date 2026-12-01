@@ -44,5 +44,8 @@ export function overviewErrorMessages(locale: Locale): Record<string, string> {
     NOT_MEMBER: nl
       ? "Niet opgeslagen: die persoon zit dat werkingsjaar niet in het praesidium."
       : "Not saved: that person is not on the praesidium that working year.",
+    CUDI_SYNC_FAILED: nl
+      ? "Niet van de shift gehaald: de cursusdienst (cudi.vtk.be) gaf geen antwoord, en zonder dat zet de spiegeling de inschrijving terug. Probeer het straks opnieuw."
+      : "Not removed: the course service (cudi.vtk.be) did not respond, and without it the mirror would restore the registration. Try again later.",
   };
 }

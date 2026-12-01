@@ -8,7 +8,10 @@ import { useToast } from "@/components/ui/toast";
 import { formatCount, formatWeight } from "@/lib/praesidiumShifts/stats";
 import type { OverviewListRow, OverviewMember } from "@/lib/praesidiumShifts/overview";
 import type { Averages } from "@/lib/praesidiumShifts/stats";
+import { DeleteIconButton } from "@/components/ui/DeleteIconButton";
+import { removePraesidiumSiteShiftAction } from "@/app/actions/praesidiumShifts";
 import { NecessityToggle } from "./NecessityToggle";
+import { OwnPostApproval } from "./OwnPostApproval";
 import { EntryRow } from "./EntryRow";
 
 type View = "total" | "lists" | "perList";
@@ -28,6 +31,25 @@ function DiffPill({ value, locale, title }: { value: number; locale: "nl" | "en"
   return (
     <span className="vtk-psl-diff" data-tone={tone} title={title}>
       {signed(value, locale)}
+    </span>
+  );
+}
+
+/**
+ * Rood bolletje naast een naam: deze persoon nam op /shift een shift van de
+ * eigen post op die nog niemand goedkeurde. De tekst erbij staat in de tooltip
+ * en voor een screenreader, zodat de kleur niet het enige signaal is.
+ */
+function OwnPostDot({ count, locale }: { count: number; locale: "nl" | "en" }) {
+  if (count === 0) return null;
+  const text =
+    locale === "nl"
+      ? `${count} ${count === 1 ? "shift" : "shiften"} bij de eigen post nog goed te keuren`
+      : `${count} ${count === 1 ? "shift" : "shifts"} at own post to approve`;
+  return (
+    <span title={text} className="ml-1.5 inline-flex align-middle">
+      <span aria-hidden className="inline-block size-2.5 rounded-full bg-vtk-danger-line" />
+      <span className="sr-only">{text}</span>
     </span>
   );
 }
@@ -170,7 +192,8 @@ export function MemberTable({
     >
       <td>
         <button type="button" onClick={() => setSelectedId(m.userId)} className="text-left">
-          <span className="font-semibold text-vtk-ink">{m.name}</span>{" "}
+          <span className="font-semibold text-vtk-ink">{m.name}</span>
+          <OwnPostDot count={m.ownPostOpen} locale={locale} />{" "}
           <span className="text-xs text-vtk-muted">{m.posts.join(", ")}</span>
         </button>
       </td>
@@ -331,7 +354,10 @@ export function MemberTable({
             <tbody>
               {sorted.map((m) => (
                 <tr key={m.userId} className="cursor-pointer" onClick={() => setSelectedId(m.userId)}>
-                  <td className="sticky left-0 z-10 bg-vtk-surface-elevated whitespace-nowrap font-semibold">{m.name}</td>
+                  <td className="sticky left-0 z-10 bg-vtk-surface-elevated whitespace-nowrap font-semibold">
+                    {m.name}
+                    <OwnPostDot count={m.ownPostOpen} locale={locale} />
+                  </td>
                   {lists.map((list) => {
                     const weight = weightOn(m, list.id);
                     if (weight === 0) {
@@ -416,7 +442,8 @@ function MemberDrawer({
   useEffect(() => {
     closeRef.current?.focus();
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
+      // Escape in een bevestigingsdialoog sluit enkel die dialoog, niet de lade.
+      if (event.key === "Escape" && !(event.target as Element | null)?.closest?.("dialog")) onClose();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -586,18 +613,50 @@ function MemberDrawer({
               <p className="text-sm text-vtk-muted">{nl ? "Geen shiften op /shift dit werkingsjaar." : "No shifts on /shift this working year."}</p>
             ) : (
               <ul>
-                {member.siteShifts.map((shift) => (
-                  <li key={shift.shiftId} className="flex items-center justify-between gap-2 border-t border-[var(--rule-soft)] py-2 text-sm">
-                    <span>
-                      {shift.name}{" "}
-                      <span className="text-xs text-vtk-muted">
-                        {shiftMoment(shift.startTime, locale)}
-                        {shift.post ? ` · ${shift.post}` : ""}
+                {member.siteShifts.map((shift) => {
+                  const moment = shiftMoment(shift.startTime, locale);
+                  return (
+                    <li key={shift.shiftId} className="flex items-start justify-between gap-2 border-t border-[var(--rule-soft)] py-2 text-sm">
+                      <span className="min-w-0">
+                        {shift.name}{" "}
+                        <span className="text-xs text-vtk-muted">
+                          {moment}
+                          {shift.post ? ` · ${shift.post}` : ""}
+                        </span>
+                        {shift.ownPost && (
+                          <span className="mt-1 block">
+                            <OwnPostApproval
+                              shiftId={shift.shiftId}
+                              userId={member.userId}
+                              approved={shift.approved}
+                              locale={locale}
+                              srContext={`${shift.name}, ${moment}`}
+                            />
+                          </span>
+                        )}
                       </span>
-                    </span>
-                    <NecessityToggle shiftId={shift.shiftId} userIds={[member.userId]} necessary={shift.necessary} locale={locale} compact />
-                  </li>
-                ))}
+                      <span className="flex shrink-0 items-center gap-1">
+                        <NecessityToggle shiftId={shift.shiftId} userIds={[member.userId]} necessary={shift.necessary} locale={locale} compact />
+                        <DeleteIconButton
+                          action={removePraesidiumSiteShiftAction}
+                          fields={{ shiftId: shift.shiftId, userId: member.userId }}
+                          label={nl ? "Van de shift halen" : "Remove from shift"}
+                          srLabel={nl ? `Van de shift halen: ${shift.name}, ${moment}` : `Remove from shift: ${shift.name}, ${moment}`}
+                          title={nl ? `${member.name} van deze shift halen?` : `Remove ${member.name} from this shift?`}
+                          description={
+                            nl
+                              ? `${member.name} staat dan niet meer op "${shift.name}" (${moment}): niet op /shift en niet in dit overzicht. De shift zelf en de andere inschrijvingen blijven staan. Opnieuw toevoegen kan in /admin/shiften.`
+                              : `${member.name} will no longer be on "${shift.name}" (${moment}): not on /shift and not in this overview. The shift itself and the other registrations stay. Re-adding is done in /admin/shiften.`
+                          }
+                          confirmLabel={nl ? "Van de shift halen" : "Remove from shift"}
+                          cancelLabel={nl ? "Annuleren" : "Cancel"}
+                          successMessage={nl ? `${member.name} staat niet meer op ${shift.name}.` : `${member.name} is no longer on ${shift.name}.`}
+                          errorMessages={errorMessages}
+                        />
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </section>
