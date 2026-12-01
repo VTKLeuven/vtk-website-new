@@ -10,6 +10,7 @@ import { academicYearRange, currentAcademicYear, parseShiftArray } from '@/lib/s
 import { availableShifts, registeredShifts } from '@/lib/shift/lists';
 import { loadPostNames } from '@/lib/shift/postNames';
 import { earnedShiftReward } from '@/lib/shift/rewards';
+import { sumCountedShifts } from '@/lib/shift/count';
 import { deductedShifts, netShiftCount, shiftDeductions } from '@/lib/shift/deductions';
 import { praesidiumYears } from '@/lib/shift/voucherEligibility';
 import { ShiftBoard } from '@/components/shift/ShiftBoard';
@@ -27,7 +28,8 @@ function academicYearLabel(startYear: number): string {
  * Wat je dit academiejaar al gedaan hebt: enkel voorbije shiften tellen mee,
  * net zoals in de admin-ranglijst. De beloning is het aantal bonnetjes dat de
  * shift waard is, los van wat er al uitbetaald werd, en nul voor een shift uit
- * een praesidiumjaar (`earnedShiftReward`). Die shift telt wel mee. Afgenomen
+ * een praesidiumjaar (`earnedShiftReward`). Die shift telt wel mee. Een lange
+ * shift telt per voltooid blok van twee uur (`lib/shift/count.ts`). Afgenomen
  * shiften van dit jaar gaan van het aantal af, niet van de bonnetjes.
  */
 async function yearStats(userId: string): Promise<ShiftYearStats> {
@@ -40,7 +42,7 @@ async function yearStats(userId: string): Promise<ShiftYearStats> {
         userId,
         shift: { startTime: { gte: start, lt: end }, endTime: { lt: new Date() } },
       },
-      select: { shift: { select: { reward: true, startTime: true } } },
+      select: { shift: { select: { reward: true, startTime: true, endTime: true } } },
     }),
     praesidiumYears([userId]),
     shiftDeductions({ userIds: [userId], academicYear: startYear }),
@@ -48,7 +50,7 @@ async function yearStats(userId: string): Promise<ShiftYearStats> {
 
   return {
     yearLabel: academicYearLabel(startYear),
-    shiftsDone: netShiftCount(done.length, deductedShifts(deductions)),
+    shiftsDone: netShiftCount(sumCountedShifts(done.map((p) => p.shift)), deductedShifts(deductions)),
     vouchers: done.reduce(
       (total, p) => total + earnedShiftReward({ userId, ...p.shift }, praesidium),
       0,

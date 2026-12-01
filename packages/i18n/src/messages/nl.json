@@ -884,6 +884,7 @@
       "noPost": "Geen post",
       "deducted": "Afgenomen door het beheer",
       "all": "Alle {shifts} van {year}",
+      "countsAs": "telt voor {n} shiften",
       "empty": "Je hebt nog geen shiften gedaan.",
       "vouchersTitle": "Je bonnetjes nu",
       "vouchersLeft": "nog te gebruiken, alle jaren samen",

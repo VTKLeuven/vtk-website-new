@@ -1,4 +1,5 @@
 import { workingYearOf } from "@vtk/auth";
+import { countedShifts } from "@/lib/shift/count";
 import { deductedShifts, netShiftCount, type ShiftDeduction } from "@/lib/shift/deductions";
 import { earnedShiftReward, type PraesidiumYears } from "@/lib/shift/rewards";
 import { nextShiftTier, shiftTierFor, type ShiftTier } from "@/lib/shift/tiers";
@@ -9,7 +10,8 @@ import { nextShiftTier, shiftTierFor, type ShiftTier } from "@/lib/shift/tiers";
  * `docs/design-decisions.md`.
  *
  * Dezelfde telling als de rail op /shift en de ranglijst: een shift telt mee
- * zodra ze voorbij is, in het werkingsjaar waarin ze begon (15 juli). Afgenomen
+ * zodra ze voorbij is, in het werkingsjaar waarin ze begon (15 juli), en een
+ * lange shift telt per voltooid blok van twee uur (`lib/shift/count.ts`). Afgenomen
  * shiften gaan van het aantal af en dus van je titel, niet van de bonnetjes. In
  * een praesidiumjaar tellen je shiften wel mee, maar leveren ze niets op.
  */
@@ -26,15 +28,21 @@ export type HistoryShift = {
 
 export type HistoryYear = {
   year: number;
-  /** Nieuwste eerst, met wat elke shift jou opleverde. */
-  shifts: (HistoryShift & { earned: number })[];
+  /**
+   * Nieuwste eerst, met wat elke shift jou opleverde en voor hoeveel shiften ze
+   * meetelt (`counts`, 2 of meer voor een lange shift).
+   */
+  shifts: (HistoryShift & { earned: number; counts: number })[];
   deducted: number;
   /** Wat telt voor je titel en de voorverkoop: gedaan min afgenomen. */
   count: number;
   vouchers: number;
   /** Dat jaar in een praesidiumpost: de shiften leveren geen bonnetjes op. */
   praesidium: boolean;
-  /** Meeste shiften eerst; `post: null` is een shift zonder post. */
+  /**
+   * Meeste shiften eerst, geteld zoals `count` (een lange shift telt per blok);
+   * `post: null` is een shift zonder post.
+   */
   perPost: { post: string | null; count: number }[];
   tier: ShiftTier | null;
   next: ShiftTier | null;
@@ -65,12 +73,14 @@ export function buildShiftHistory(input: {
         .map((shift) => ({
           ...shift,
           earned: earnedShiftReward({ userId: input.userId, ...shift }, input.praesidium),
+          counts: countedShifts(shift),
         }));
       const deducted = deductedShifts(input.deductions.filter((d) => d.academicYear === year));
-      const count = netShiftCount(shifts.length, deducted);
+      const done = shifts.reduce((total, shift) => total + shift.counts, 0);
+      const count = netShiftCount(done, deducted);
 
       const perPost = new Map<string | null, number>();
-      for (const shift of shifts) perPost.set(shift.post, (perPost.get(shift.post) ?? 0) + 1);
+      for (const shift of shifts) perPost.set(shift.post, (perPost.get(shift.post) ?? 0) + shift.counts);
 
       return {
         year,
