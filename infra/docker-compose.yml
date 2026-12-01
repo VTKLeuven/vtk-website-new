@@ -385,8 +385,8 @@ services:
       retries: 2
       start_period: 90s
 
-  # De pushberichten van de VTK-app die vanzelf vertrekken: op dit moment enkel
-  # "je broodje ligt klaar", zodra de afhaal bij het Theokot opengaat. De
+  # De pushberichten van de VTK-app die vanzelf vertrekken: de broodjes (de
+  # bestelronde gaat open, je broodje ligt klaar) en de kalender. De
   # shift-herinnering zit hier bewust NIET in: die vertrekt samen met haar mail
   # vanuit `shift-worker`, binnen dezelfde markering. Twee wekkers voor één
   # herinnering lopen vroeg of laat uit elkaar.
@@ -409,14 +409,19 @@ services:
           echo "App push worker disabled: APP_PUSH_MAINTENANCE_SECRET is empty"
           while true; do sleep 3600; done
         fi
+        # Elke minuut, op seconde nul: "de broodjes staan open" en "de
+        # ticketverkoop start" horen op het uur zelf te vertrekken. Met een
+        # `sleep 300` liep de lus vijf minuten met een willekeurige fase, en
+        # kwam een ronde van 12:00 pas om 12:02 binnen, toen het broodje van de
+        # week al op was.
         while true; do
+          sleep $$((60 - $$(date +%s) % 60))
           if curl --fail --silent --show-error \
             -X POST \
             -H "Authorization: Bearer $${APP_PUSH_MAINTENANCE_SECRET}" \
             http://web:3000/api/app/v1/push/maintenance; then
             date +%s > /tmp/app-push-worker-heartbeat
           fi
-          sleep 300
         done
     healthcheck:
       test:

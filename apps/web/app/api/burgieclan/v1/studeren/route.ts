@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { prisma } from "@vtk/db";
 import { z, ZodError } from "zod";
 
-import { sendStudyGroupStartPush } from "@/lib/app-api/notifications";
 import { startStudySession, stopStudySession, updateStudySession } from "@/lib/app-api/study";
 import { burgieclanConfig } from "@/lib/burgieclan/client";
 import { verifyBurgieclanRequest, type BurgieclanIdentity } from "@/lib/burgieclan/signature";
@@ -53,15 +52,8 @@ export async function POST(request: Request) {
   }
 
   if (input.action === "start") {
-    const { started } = await startStudySession(member, { subject: input.subject });
-    // Zoals in de app: "de eerste is begonnen" gaat naar de groep, maar mag de sessie nooit tegenhouden.
-    if (started) {
-      try {
-        await sendStudyGroupStartPush(member);
-      } catch (error) {
-        console.error("Studiegroep-startbericht mislukt", error);
-      }
-    }
+    // Zoals in de app: starten stuurt de groep geen bericht.
+    await startStudySession(member, { subject: input.subject });
   } else if (input.action === "stop") {
     await stopStudySession(member);
   } else {

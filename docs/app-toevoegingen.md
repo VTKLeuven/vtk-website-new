@@ -152,9 +152,15 @@ loopt over Expo's push-dienst, en die doet dat stuk.
 ### Een worker
 
 `infra/docker-compose.yml` bevat een **`app-push-worker`** naast de bestaande
-`shift-worker`: dezelfde vorm (curl-image, elke vijf minuten, heartbeat-bestand
+`shift-worker`: dezelfde vorm (curl-image, heartbeat-bestand
 voor de healthcheck) en hetzelfde "leeg secret = uit"-patroon. Zonder
 `APP_PUSH_MAINTENANCE_SECRET` blijft hij slapen en meldt hij dat in zijn logs.
+
+Hij draait **elke minuut, op seconde nul**, en niet om de vijf minuten zoals de
+andere workers. Tot december 2026 was dat wel zo, met een fase die afhing van
+wanneer de container startte: een bestelronde die om 12:00 opende, werd om 12:02
+aangekondigd, en toen was het broodje van de week al uitverkocht. Wie "de
+broodjes staan open" krijgt, moet dat op het uur zelf krijgen.
 
 Een eigen worker en niet meeliftend op `shift-worker`, om dezelfde reden als daar:
 een klemgelopen Expo mag de herinneringsmails niet meesleuren.

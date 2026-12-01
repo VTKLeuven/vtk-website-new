@@ -17,7 +17,8 @@ export const dynamic = "force-dynamic";
  * Worker-trigger voor de pushberichten die vanzelf vertrekken.
  *
  * Zelfde vorm als de andere onderhoudsroutes: `Authorization: Bearer $SECRET`,
- * en zonder secret staat ze uit. Bedoeld om de paar minuten te draaien.
+ * en zonder secret staat ze uit. De worker roept ze elke minuut aan, op seconde
+ * nul, zodat een bestelronde van 12:00 ook om 12:00 aangekondigd wordt.
  *
  * De **shift-herinneringen zitten hier niet in**: die vertrekken samen met hun
  * mail vanuit `/api/shift/maintenance`, binnen dezelfde claim. Twee wekkers voor
@@ -66,7 +67,7 @@ export async function POST(request: Request) {
   // Eén voor één en niet in een `Promise.all`: ze claimen alle vijf in dezelfde
   // databank. Elk met zijn eigen vangnet, want ze staan los van elkaar: dat de
   // kalender een slechte beurt heeft, is geen reden om broodjes niet aan te
-  // kondigen. Wat faalt, gaat naar de logs en probeert het over een paar minuten
+  // kondigen. Wat faalt, gaat naar de logs en probeert het een minuut later
   // gewoon opnieuw; de markering staat dan al of nog niet, maar nooit half.
   const theokotPickup = await guarded("theokot.pickup", () => sendTheokotPickupPush(now));
   const theokotOpen = await guarded("theokot.open", () => sendTheokotOrderOpenPush(now));

@@ -1276,7 +1276,6 @@ export const APP_NOTIFICATION_TOPICS = [
   { topic: "calendar.follow", defaultOn: true },
   { topic: "calendar.interest", defaultOn: true },
   { topic: "calendar.ticketSales", defaultOn: true },
-  { topic: "study.groupStart", defaultOn: true },
 ] as const;
 
 export type AppNotificationTopic = (typeof APP_NOTIFICATION_TOPICS)[number]["topic"];

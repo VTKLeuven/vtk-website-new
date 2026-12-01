@@ -1,6 +1,5 @@
 import { corsPreflight } from "@/lib/cors";
 import { requireSession } from "@/lib/session";
-import { sendStudyGroupStartPush } from "@/lib/app-api/notifications";
 import { appErrorResponse, appJson, readAppJson } from "@/lib/app-api/respond";
 import { appStudyActionSchema, appStudyStartSchema } from "@/lib/app-api/schemas";
 import { startStudySession, stopStudySession, updateStudySession } from "@/lib/app-api/study";
@@ -21,18 +20,9 @@ export async function POST(request: Request) {
   try {
     const session = await requireSession();
     const input = appStudyStartSchema.parse(await readAppJson(request));
-    const { started } = await startStudySession(session.user.id, input);
-
-    // Het bericht aan de groep hangt aan het starten en niet aan een achtergrondtaak:
-    // "de eerste is begonnen" is enkel iets waard op het moment zelf. Het mag de
-    // sessie nooit tegenhouden, dus een mislukte verzending blijft binnen.
-    if (started) {
-      try {
-        await sendStudyGroupStartPush(session.user.id);
-      } catch (error) {
-        console.error("Studiegroep-startbericht mislukt", error);
-      }
-    }
+    // Starten stuurt de groep bewust geen bericht meer (december 2026): wie in een
+    // grote groep zat, kreeg er elke dag een, en dat zet iedereen uit.
+    await startStudySession(session.user.id, input);
 
     return appJson(request, await studyOverview(request, session.user.id));
   } catch (error) {
