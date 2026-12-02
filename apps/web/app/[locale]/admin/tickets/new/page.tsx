@@ -11,6 +11,7 @@ import {
   hasLiveTicketManageAll,
 } from "@/lib/ticketing/authorization";
 import { slugify } from "@/lib/ticketing/slug";
+import { loadCalendarOptions } from "@/lib/ticketing/calendarOptionsServer";
 import { TicketEventCreate } from "@/components/ticketing/admin/TicketEventCreate";
 import { getTicketVenues } from "@/lib/ticketing/venues";
 import { listTicketBannerCategories } from "@/lib/ticketing/bannerCategories";
@@ -59,8 +60,8 @@ export default async function NewTicketEventPage({
         .filter((entry) => entry.allowed)
         .map((entry) => entry.group);
   // Standaard de eigen post: wie een verkoop aanmaakt, doet dat bijna altijd
-  // voor de post waar hij zelf in zit, en die groep wordt Eventbeheerder (de
-  // leads krijgen MANAGER bij het aanmaken). Zonder dit stond de keuze op de
+  // voor de post waar hij zelf in zit, en die groep wordt Eventbeheerder (elk
+  // lid krijgt MANAGER bij het aanmaken). Zonder dit stond de keuze op de
   // eerste post in de praesidiumvolgorde, en wie alles beheert, maakte zo
   // ongemerkt verkopen aan voor een andere post. Eerst een praesidiumpost, dan
   // een werkgroep of jaarwerking; `session.groups` is al dit werkingsjaar.
@@ -69,24 +70,17 @@ export default async function NewTicketEventPage({
   );
   const defaultOwnerGroupId =
     ownGroups.find((own) => groups.some((group) => group.id === own.id))?.id ?? undefined;
-  const calendarEvents = groups.length
-    ? await prisma.calendarEvent.findMany({
-        where: {
-          // Ook een event dat al tickets heeft: een event kan meerdere
-          // ticketpagina's hebben (een eerstejaarsuur, de waves van Galabal).
-          groupId: { in: groups.map((group) => group.id) },
-        },
-        orderBy: { start: "desc" },
-        take: 100,
-      })
-    : [];
+  const groupIds = groups.map((group) => group.id);
   // Kwam je hier via "Tickets verkopen voor dit evenement", dan is het
   // kalenderevent al gekozen en erft dit ticketevent er zijn gegevens van.
   const query = await searchParams;
   const requestedCalendarEventId = query.calendarEvent;
-  const linkedCalendarEvent = requestedCalendarEventId
-    ? (calendarEvents.find((e) => e.id === requestedCalendarEventId) ?? null)
-    : null;
+  const [calendarEvents, linkedCalendarEvent] = await Promise.all([
+    loadCalendarOptions(groupIds, requestedCalendarEventId),
+    requestedCalendarEventId && groupIds.length
+      ? prisma.calendarEvent.findFirst({ where: { id: requestedCalendarEventId, groupId: { in: groupIds } } })
+      : null,
+  ]);
   const base = ticketBase(locale);
   const [templates, bannerCategories, accountingCodes, presaleGroups, venues] = await Promise.all([
     listTicketEventTemplates(),

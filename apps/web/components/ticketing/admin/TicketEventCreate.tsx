@@ -57,7 +57,7 @@ export function TicketEventCreate({
   groups: { id: string; nameNl: string; nameEn: string }[];
   /** De groepen die naast het praesidium in de voorverkoop kunnen. */
   presaleGroups: PresaleGroupOption[];
-  calendarEvents: { id: string; titleNl: string; titleEn: string | null; start: Date }[];
+  calendarEvents: { id: string; titleNl: string; titleEn: string | null; start: Date; end: Date }[];
   linkedCalendarEvent?: LinkedCalendarEvent | null;
   linkedImageUrl?: string | null;
   bannerCategories?: TicketBannerCategory[];

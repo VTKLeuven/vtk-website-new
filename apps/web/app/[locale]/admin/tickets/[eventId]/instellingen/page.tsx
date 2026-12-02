@@ -23,6 +23,7 @@ import { listTicketBannerCategories } from "@/lib/ticketing/bannerCategories";
 import { publicUrl } from "@/lib/storage";
 import { listAccountingCodes } from "@/lib/accounting/server";
 import { getTicketVenues } from "@/lib/ticketing/venues";
+import { loadCalendarOptions } from "@/lib/ticketing/calendarOptionsServer";
 import {
   SUGGESTION_WINDOW_DAYS,
   suggestCalendarEvents,
@@ -90,20 +91,16 @@ export default async function TicketEventSettingsPage({
         orderBy: [{ type: "asc" }, { orderInPraesidium: "asc" }, { nameNl: "asc" }],
       })
     : [];
-  const calendarEvents = canManageEvent
-    ? await prisma.calendarEvent.findMany({
-        where: {
-          // Ook een event dat al tickets heeft: een event kan meerdere
-          // ticketpagina's hebben (een eerstejaarsuur, de waves van Galabal).
-          groupId: { in: groups.map((group) => group.id) },
-        },
-        orderBy: { start: "desc" },
-        take: 100,
-      })
-    : [];
+  const groupIds = groups.map((group) => group.id);
+  const [calendarEvents, linkedCalendarEvent] = canManageEvent
+    ? await Promise.all([
+        loadCalendarOptions(groupIds, event.calendarEventId),
+        event.calendarEventId && groupIds.length
+          ? prisma.calendarEvent.findFirst({ where: { id: event.calendarEventId, groupId: { in: groupIds } } })
+          : null,
+      ])
+    : [[], null];
   const bannerCategories = canManageEvent ? await listTicketBannerCategories() : [];
-  const linkedCalendarEvent =
-    calendarEvents.find((candidate) => candidate.id === event.calendarEventId) ?? null;
   const ticketDesign = readTicketDesignSettings(event.settings, eventId);
   // Bepaalt of het event nog weg mag of enkel gearchiveerd kan worden. Eén
   // bestelling volstaat om het te bewaren, ook een vervallen: daar hangen een

@@ -17,10 +17,12 @@ import {
   Save,
   Ticket,
 } from "lucide-react";
-import { useActionState, useState } from "react";
+import { useActionState, useMemo, useState } from "react";
 import { toDatetimeLocal, type AdminLocale } from "./format";
 import { AddressPicker } from "./AddressPicker";
 import { findVenue } from "@/lib/ticketing/venueMatch";
+import { SearchPicker, type SearchPickerOption } from "@/components/admin/SearchPicker";
+import type { CalendarOptionEvent } from "@/lib/ticketing/calendarOptions";
 import { PresaleFields, type PresaleGroupOption } from "./PresaleFields";
 import { SettingsPanel } from "./SettingsPanel";
 import { TicketSetupEditor } from "./TicketSetupEditor";
@@ -155,12 +157,36 @@ function firstTicketRow(locale: AdminLocale): TicketTemplateType {
     nameNl: locale === "nl" ? "Standaardticket" : "Standard ticket",
   };
 }
-type CalendarOption = {
-  id: string;
-  titleNl: string;
-  titleEn: string | null;
-  start: Date;
-};
+type CalendarOption = CalendarOptionEvent;
+
+/**
+ * De kalenderevents als keuzes voor `SearchPicker`, in de volgorde van de
+ * server (dichtstbij eerst, `lib/ticketing/calendarOptions.ts`). De datum staat
+ * met het jaar erbij als hint: daarop zoeken werkt dan ook ("dec", "2025").
+ */
+function calendarPickerOptions(events: CalendarOption[], locale: AdminLocale): SearchPickerOption[] {
+  const nl = locale === "nl";
+  const date = new Intl.DateTimeFormat(nl ? "nl-BE" : "en-GB", {
+    timeZone: "Europe/Brussels",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+  const now = Date.now();
+  return [
+    { value: "", label: nl ? "Niet gekoppeld" : "Not linked", muted: true },
+    ...events.map((calendarEvent) => {
+      const start = new Date(calendarEvent.start);
+      const end = new Date(calendarEvent.end);
+      const running = start.getTime() <= now && now <= end.getTime();
+      return {
+        value: calendarEvent.id,
+        label: !nl && calendarEvent.titleEn ? calendarEvent.titleEn : calendarEvent.titleNl,
+        hint: running ? `${date.format(start)} · ${nl ? "nu bezig" : "happening now"}` : date.format(start),
+      };
+    }),
+  ];
+}
 
 /** Een vaste locatie van /admin/tickets/locaties, voor de keuzelijst en de uitleg
  * bij het adres. De coördinaten hoeven niet naar de browser. */
@@ -327,6 +353,7 @@ export function TicketEventForm({
   // Welk kalenderevent gekozen is, en of deze verkoop er eigen uren naast heeft:
   // beide bepalen welke velden er verder nog gevraagd worden.
   const [calendarId, setCalendarId] = useState(event.calendarEventId ?? linkedCalendarEvent?.id ?? "");
+  const calendarOptions = useMemo(() => calendarPickerOptions(calendarEvents, locale), [calendarEvents, locale]);
   const [ownTimes, setOwnTimes] = useState(event.ownTimes ?? false);
   // Gekoppeld van buiten dit formulier (de knop "Koppelen" in de waarschuwing
   // erboven, `TicketCalendarLinkHint`): dan volgen de keuzelijst en de eigen
@@ -466,23 +493,17 @@ export function TicketEventForm({
             <label htmlFor="ticket-calendar-event">
               {locale === "nl" ? "Gekoppeld kalenderevent" : "Linked calendar event"}
             </label>
-            <select
+            <SearchPicker
               id="ticket-calendar-event"
               name="calendarEventId"
+              options={calendarOptions}
               value={calendarId}
-              onChange={(changed) => setCalendarId(changed.target.value)}
-            >
-              <option value="">{locale === "nl" ? "Niet gekoppeld" : "Not linked"}</option>
-              {calendarEvents.map((calendarEvent) => (
-                <option key={calendarEvent.id} value={calendarEvent.id}>
-                  {locale === "en" && calendarEvent.titleEn
-                    ? calendarEvent.titleEn
-                    : calendarEvent.titleNl}
-                  {" · "}
-                  {formatShortDate(calendarEvent.start, locale)}
-                </option>
-              ))}
-            </select>
+              onChange={setCalendarId}
+              placeholder={nl ? "Niet gekoppeld" : "Not linked"}
+              searchPlaceholder={nl ? "Zoek een evenement of datum" : "Search an event or date"}
+              ariaLabel={nl ? "Gekoppeld kalenderevent" : "Linked calendar event"}
+              emptyText={(query) => (nl ? `Geen evenement dat past bij "${query}".` : `No event matches "${query}".`)}
+            />
           </div>
           {calendarId ? (
             <fieldset className="ticket-admin-field ticket-admin-placement" data-span="2">
