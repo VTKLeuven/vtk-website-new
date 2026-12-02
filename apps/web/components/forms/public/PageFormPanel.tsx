@@ -6,9 +6,7 @@ import type { FormSurface } from "@/lib/forms/surface";
 /**
  * Het formulier als paneel in een contentpagina.
  *
- * Uitgelicht met een gele accentrail op een witte kaart: hetzelfde materiaal dat
- * de huisstijl al voor een uitgelichte kaart gebruikt (zie de Styling
- * Guidelines). Het staat in de leesvolgorde van de pagina en tegelijk duidelijk
+ * Een witte kaart met een dunne rand (zie de Styling Guidelines). Het staat in de leesvolgorde van de pagina en tegelijk duidelijk
  * apart, zodat het niet als een alinea leest maar ook niet als een banner die
  * er los overheen ligt.
  *

@@ -102,7 +102,7 @@ export function GrocomeetSummaryCard({
                   {nl ? `${year.boxItems} stuks bij Theokot` : `${year.boxItems} items at Theokot`}
                 </dd>
               </div>
-              <div className="rounded-xl border border-vtk-blue/10 px-4 py-3 shadow-[inset_3px_0_0_var(--yellow)]">
+              <div className="rounded-xl border border-vtk-blue/10 px-4 py-3">
                 <dt className="text-xs font-semibold uppercase tracking-wide text-[#5c667f]">
                   {nl ? "Totaal" : "Total"} {formatWorkingYear(workingYear)}
                 </dt>

@@ -101,13 +101,6 @@
   background: var(--surface);
 }
 
-/* Zonder foto: de gele rail van een uitgelichte kaart. Met foto draagt de foto
-   de nadruk al. */
-.news-feat.is-plain,
-.news-feat.is-letter {
-  box-shadow: inset 3px 0 0 var(--yellow);
-}
-
 .news-feat-media {
   position: relative;
   aspect-ratio: 16 / 9;

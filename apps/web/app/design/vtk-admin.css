@@ -2569,11 +2569,6 @@ a.vtk-shortcut-tile:hover {
   background: var(--paper-2);
 }
 
-/* De gekozen code: de gele rail, zoals een uitgelichte kaart. */
-.vtk-code-picker-list button[aria-selected='true'] {
-  box-shadow: inset 3px 0 0 var(--yellow);
-}
-
 /* Via de lijst, want `.vtk-code-picker-list button` zet met `font: inherit`
    ook de dikte terug en weegt zwaarder dan een losse klasse. */
 .vtk-code-picker-list .vtk-code-picker-none {
@@ -3509,7 +3504,6 @@ a.vtk-shortcut-tile:hover {
   border: 1px solid var(--line);
   border-radius: 18px;
   background: var(--surface);
-  box-shadow: inset 3px 0 0 var(--yellow);
 }
 
 .vtk-bo-review-head {
@@ -4348,7 +4342,6 @@ a.vtk-shortcut-tile:hover {
   padding: 8px 12px;
   border-radius: 12px;
   background: var(--paper);
-  box-shadow: inset 3px 0 0 var(--yellow);
   font-size: 12.5px;
 }
 
@@ -4371,7 +4364,6 @@ a.vtk-shortcut-tile:hover {
 
 .vtk-bo-choice[data-checked] {
   background: var(--paper);
-  box-shadow: inset 3px 0 0 var(--yellow);
 }
 
 .vtk-bo-choice input[type='radio'] {
@@ -5308,7 +5300,6 @@ a.vtk-shortcut-tile:hover {
   border: 1px solid var(--line);
   border-radius: 18px;
   background: var(--surface);
-  box-shadow: inset 3px 0 0 var(--yellow);
 }
 
 .vtk-bo-due-head {

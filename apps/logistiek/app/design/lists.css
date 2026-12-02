@@ -11,7 +11,6 @@
   border: 1px solid color-mix(in oklab, var(--yellow-dark) 55%, transparent);
   border-radius: 18px;
   background: color-mix(in oklab, var(--yellow) 13%, transparent);
-  box-shadow: inset 4px 0 0 var(--yellow);
 }
 
 .logistics-form-kicker {
@@ -240,7 +239,6 @@
   padding: 8px 10px;
   border-radius: 10px;
   background: var(--yellow-soft, var(--paper-2));
-  box-shadow: inset 3px 0 0 var(--yellow);
 }
 
 .logistics-reservation-note-changed ul {

@@ -95,7 +95,7 @@ function SignedInOnCounter({ nl, name, ownName }: { nl: boolean; name: string; o
   return (
     <div
       role="status"
-      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-vtk-navy/15 bg-vtk-surface px-4 py-3 text-sm shadow-[inset_3px_0_0_var(--yellow)] print:hidden"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-vtk-navy/15 bg-vtk-surface px-4 py-3 text-sm print:hidden"
     >
       <p className="max-w-prose text-vtk-ink">
         {nl ? (

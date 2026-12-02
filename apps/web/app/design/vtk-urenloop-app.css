@@ -141,14 +141,13 @@
   color: var(--paper);
 }
 
-/* De waarschuwing over de onbekende maker: geen kaal grijs blokje, maar de
-   accentrail uit de stijlgids (een gele rail op een inset, geen navy vulling). */
+/* De waarschuwing over de onbekende maker: een inset, geen navy
+   vulling. */
 .vtk-ulapp-inset {
   margin-top: 20px;
   padding: 14px 18px;
   border-radius: 14px;
   background: var(--paper-2);
-  box-shadow: inset 3px 0 0 var(--yellow);
 }
 
 .vtk-ulapp-inset h3 {

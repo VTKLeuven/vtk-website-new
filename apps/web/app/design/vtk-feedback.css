@@ -170,12 +170,6 @@
   background: var(--surface);
 }
 
-/* Een openstaande melding is het werk; die krijgt de gele rail die op deze site
-   "dit is de uitgelichte kaart" betekent. */
-.vtk-feedback-card[data-status='NEW'] {
-  box-shadow: inset 3px 0 0 var(--yellow);
-}
-
 .vtk-feedback-card-head {
   display: flex;
   align-items: flex-start;

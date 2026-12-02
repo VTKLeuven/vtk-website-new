@@ -316,8 +316,7 @@
   font-size: 11px;
 }
 
-/* Featured issue card: white surface with the yellow accent rail (huispatroon
-   voor featured cards), never a dark fill. */
+/* Featured issue card: white surface, never a dark fill. */
 .vtk-media-magazine-card {
   display: grid;
   min-width: 0;
@@ -349,8 +348,6 @@
   border-right: 1px solid var(--line);
   background: var(--paper);
   color: var(--ink);
-  /* Yellow accent rail: marks the latest issue as the featured card. */
-  box-shadow: inset 3px 0 0 var(--yellow);
   cursor: zoom-in;
 }
 

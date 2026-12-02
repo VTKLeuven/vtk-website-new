@@ -394,7 +394,7 @@ function SetupNotice({
 }) {
   const missingIt = !configured || !driveSubject;
   return (
-    <p className="rounded-[18px] border border-vtk-blue/10 bg-vtk-surface-elevated p-4 text-sm text-vtk-body shadow-[inset_3px_0_0_var(--color-vtk-yellow)]">
+    <p className="rounded-[18px] border border-vtk-blue/10 bg-vtk-surface-elevated p-4 text-sm text-vtk-body">
       {missingIt
         ? nl
           ? "De site kan de BO-map nog niet lezen: IT moet eerst een Drive-account kiezen bij Configuratie (de Google-koppeling)."

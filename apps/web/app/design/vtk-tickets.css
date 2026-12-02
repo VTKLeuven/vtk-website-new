@@ -437,13 +437,11 @@
 }
 
 /* Een woord van de organisator bij deze bestelling: het staat boven de tickets
-   en krijgt de gele rail van een uitgelichte kaart, niet de kleur van een
-   status. */
+   en krijgt geen kleur van een status. */
 .torder-message {
   margin-bottom: 18px;
   border: 1px solid var(--line);
   border-radius: 16px;
-  box-shadow: inset 3px 0 0 var(--yellow);
   background: var(--surface);
   color: var(--body);
   white-space: pre-line;
@@ -464,7 +462,6 @@
   padding: 14px 16px;
   border: 1px solid var(--line);
   border-radius: 16px;
-  box-shadow: inset 3px 0 0 var(--yellow);
   background: var(--surface);
   color: var(--body);
   font-size: 14px;
@@ -1331,7 +1328,6 @@ dialog.ticket-dialog .ticket-dialog-close:focus-visible,
     padding: 18px;
   }
 }
-
 
 /* Scanner */
 
@@ -3172,7 +3168,6 @@ dialog.ticket-dialog .ticket-dialog-close:focus-visible,
   border: 1px solid var(--line);
   border-radius: 18px;
   background: var(--surface);
-  box-shadow: inset 3px 0 0 var(--yellow);
 }
 
 .ticket-bancontact-expired > svg {

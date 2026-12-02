@@ -553,7 +553,6 @@
 .vtk-design .svc.feat {
   background: var(--surface);
   color: var(--ink);
-  box-shadow: inset 3px 0 0 0 var(--yellow);
 }
 
 .vtk-design .svc h2,
@@ -653,7 +652,6 @@
 .vtk-design .svc.feat {
   background: var(--surface);
   color: var(--ink);
-  box-shadow: inset 3px 0 0 0 var(--yellow);
 }
 
 .vtk-design .svc.feat h2 {

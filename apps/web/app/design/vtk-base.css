@@ -1695,7 +1695,7 @@
 
 /* De disclaimer tijdens de riververkiezingen: de gezichten eronder zijn
    kandidaten en nog geen verkozen vertegenwoordigers. Behandeld als een
-   uitgelichte kaart (witte kaart met gele rail) en niet als een alarmvlak: het
+   witte kaart en niet als een alarmvlak: het
    is een mededeling over de stand van de procedure, geen fout en geen
    waarschuwing. Ze staat boven de springchips omdat ze over de hele pagina gaat
    en niet over één POC. Enkel de startpagina van deze band toont hem; zie
@@ -1706,7 +1706,6 @@
   border: 1px solid var(--line);
   border-radius: 16px;
   background: var(--surface);
-  box-shadow: inset 3px 0 0 var(--yellow);
 }
 
 .vtk-wall-notice > :first-child {

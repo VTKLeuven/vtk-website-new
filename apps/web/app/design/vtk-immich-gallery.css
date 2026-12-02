@@ -924,11 +924,6 @@ dialog.vtk-takedown-dialog::backdrop {
   background: var(--surface);
 }
 
-/* Openstaande verzoeken krijgen de accentrail; afgehandelde zakken weg. */
-.vtk-takedown-card[data-status="NEW"] {
-  box-shadow: inset 3px 0 0 var(--yellow);
-}
-
 .vtk-takedown-card:not([data-status="NEW"]) {
   background: var(--paper-2);
 }
@@ -1204,7 +1199,7 @@ dialog.vtk-takedown-dialog::backdrop {
    Zie docs/immich-gallery.md, "Een album delen met een link".
    ------------------------------------------------------------------------ */
 
-/* Een uitgelichte kaart in een licht vlak: wit met de gele rail, geen navy blok. */
+/* Een witte kaart in een licht vlak, geen navy blok. */
 .vtk-shared-notice {
   display: flex;
   flex-wrap: wrap;
@@ -1215,7 +1210,6 @@ dialog.vtk-takedown-dialog::backdrop {
   border: 1px solid var(--line);
   border-radius: 16px;
   background: var(--surface);
-  box-shadow: inset 3px 0 0 var(--yellow);
 }
 
 .vtk-shared-notice p {

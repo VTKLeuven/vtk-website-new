@@ -128,11 +128,10 @@ export default async function VanBookingDetailPage({
             </p>
           ) : null}
 
-          {/* Wat Logistiek aan de aanvraag veranderde (F6.11): bovenaan en met de
-              gele rail, want het is het enige in deze kaart dat jij niet zelf
+          {/* Wat Logistiek aan de aanvraag veranderde (F6.11): bovenaan, want het is het enige in deze kaart dat jij niet zelf
               deed, en een goedkeuring met andere uren valt anders niet op. */}
           {teamChanges.length > 0 ? (
-            <div className="mt-4 rounded-lg bg-vtk-paper px-4 py-3 text-sm text-vtk-body shadow-[inset_3px_0_0_var(--yellow)]">
+            <div className="mt-4 rounded-lg bg-vtk-paper px-4 py-3 text-sm text-vtk-body">
               <p className="font-semibold text-vtk-ink">
                 {en ? 'Logistics changed your request' : 'Logistiek paste je aanvraag aan'}
               </p>

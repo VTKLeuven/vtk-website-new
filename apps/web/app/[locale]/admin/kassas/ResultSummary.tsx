@@ -38,7 +38,7 @@ export function ResultSummary({ result, locale }: { result: CashRegisterResult; 
   return (
     <section
       aria-label={nl ? "Resultaat" : "Result"}
-      className="rounded-2xl border border-vtk-blue/12 bg-white p-4 shadow-[inset_3px_0_0_var(--yellow)]"
+      className="rounded-2xl border border-vtk-blue/12 bg-white p-4"
     >
       <div className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
         {groups.map((group, index) => (

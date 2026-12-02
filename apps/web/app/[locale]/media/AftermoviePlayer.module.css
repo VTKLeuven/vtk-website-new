@@ -162,7 +162,6 @@
 
 .vtk-media-aftermovie-item-active {
   border-color: rgba(255, 255, 255, 0.35);
-  box-shadow: inset 3px 0 0 var(--yellow, #ffd23f);
 }
 
 .vtk-media-aftermovie-thumbnail {

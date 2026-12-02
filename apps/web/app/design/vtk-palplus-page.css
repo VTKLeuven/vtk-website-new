@@ -171,15 +171,13 @@
   min-width: 0;
 }
 
-/* De vraag waarop je antwoordt: uitgelicht met de gele rail, zoals elke
-   uitgelichte kaart op een licht vlak. Ze staat in de rail en schuift dus mee
+/* De vraag waarop je antwoordt. Ze staat in de rail en schuift dus mee
    terwijl je je aanbod schrijft. */
 .pp-responding {
   padding: 14px 16px;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--surface);
-  box-shadow: inset 3px 0 0 var(--yellow);
 }
 
 .pp-responding-label {
@@ -714,11 +712,6 @@
 /* -------------------------------------------------------------------------- */
 /* Uitnodigingen als tweede tutor                                              */
 /* -------------------------------------------------------------------------- */
-
-/* Een uitnodiging wacht op jou: uitgelicht met de gele rail. */
-.pp-invite {
-  box-shadow: inset 3px 0 0 var(--yellow);
-}
 
 .pp-invite-actions {
   margin-top: 14px;

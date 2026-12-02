@@ -64,7 +64,7 @@ export function UploadListForm({
   }
 
   return (
-    <div className="col-span-full w-full rounded-[18px] border border-vtk-blue/10 bg-vtk-surface-elevated p-5 shadow-[inset_3px_0_0_var(--color-vtk-yellow)]">
+    <div className="col-span-full w-full rounded-[18px] border border-vtk-blue/10 bg-vtk-surface-elevated p-5">
       <SaveForm
         action={uploadPraesidiumShiftListAction}
         submitLabel={nl ? "Opladen en nakijken" : "Upload and review"}

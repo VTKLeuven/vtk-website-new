@@ -1872,7 +1872,6 @@
   margin-bottom: 18px;
   padding: 16px 18px;
   border: 1px solid var(--line);
-  border-left: 3px solid var(--yellow);
   border-radius: 14px;
   background: var(--paper-2);
 }
@@ -1935,7 +1934,6 @@
   margin-bottom: 18px;
   padding: 16px 18px;
   border: 1px solid var(--line);
-  border-left: 3px solid var(--yellow);
   border-radius: 14px;
   background: var(--paper-2);
 }
@@ -2087,11 +2085,9 @@
   background: var(--paper-2);
 }
 
-/* De gekozen kaart krijgt dezelfde gele accentrand als de andere "let hier
-   op"-blokken op dit scherm, in plaats van een eigen kleur. */
+/* De gekozen kaart krijgt een inktrand, in plaats van een eigen kleur. */
 .ticket-admin-choice[data-selected="true"] {
   border-color: var(--ink);
-  box-shadow: inset 3px 0 0 var(--yellow);
 }
 
 .ticket-admin-choice input {

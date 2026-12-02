@@ -839,7 +839,6 @@
 .vtk-design .subscribe-choices label.on {
   border-color: var(--ink);
   background: var(--surface);
-  box-shadow: inset 3px 0 0 var(--yellow);
 }
 
 .vtk-design .subscribe-choices input {
@@ -2502,11 +2501,12 @@
   outline-offset: 1px;
 }
 
-/* Jij komt: de gele rail van een uitgelichte kaart. */
+/* Jij komt: een inktrand rond het blok. */
 .vtk-design .kal-tl-block.is-mine {
+  border-color: var(--ink);
   box-shadow:
     0 0 0 2px var(--surface),
-    inset 3px 0 0 var(--yellow);
+    inset 0 0 0 1px var(--ink);
 }
 
 .vtk-design .kal-tl-block.is-past {
@@ -2630,10 +2630,10 @@
 .vtk-design .kal-tl-legend-mine {
   width: 16px;
   height: 14px;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--ink);
   border-radius: 4px;
   background: var(--paper);
-  box-shadow: inset 3px 0 0 var(--yellow);
+  box-shadow: inset 0 0 0 1px var(--ink);
 }
 
 .vtk-design .kal-tl-legend-runs {

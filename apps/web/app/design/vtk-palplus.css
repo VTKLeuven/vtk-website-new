@@ -405,7 +405,6 @@
   padding: 8px 12px;
   border-radius: 10px;
   background: var(--paper);
-  box-shadow: inset 3px 0 0 var(--yellow);
   font-size: 13px;
   color: var(--ink);
 }

@@ -97,7 +97,7 @@ export default async function CollectGoConnectionPage({ params }: { params: Prom
           </dd>
         </dl>
         {state.lastError ? (
-          <p className="mt-3 rounded-xl border border-vtk-blue/15 p-3 text-sm" style={{ boxShadow: "inset 3px 0 0 var(--yellow)" }}>
+          <p className="mt-3 rounded-xl border border-vtk-blue/15 p-3 text-sm">
             {state.lastError}
           </p>
         ) : null}
@@ -179,7 +179,7 @@ export default async function CollectGoConnectionPage({ params }: { params: Prom
         </p>
       </Card>
 
-      <Card className="p-5" style={hasSession && state.status === "CONNECTED" ? undefined : { boxShadow: "inset 3px 0 0 var(--yellow)" }}>
+      <Card className={hasSession && state.status === "CONNECTED" ? "p-5" : "border-vtk-ink p-5"}>
         <h2 className="text-lg font-semibold">{nl ? "Sessie uit je browser" : "Session from your browser"}</h2>
         <p className="mt-1 max-w-3xl text-sm text-vtk-muted">
           {nl

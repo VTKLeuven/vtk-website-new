@@ -39,7 +39,7 @@ export function UnsubscribePanel({
   );
 
   return (
-    <section className="rounded-[18px] border border-vtk-blue/15 bg-[var(--surface)] p-6 shadow-[inset_3px_0_0_var(--yellow)] sm:p-8">
+    <section className="rounded-[18px] border border-vtk-blue/15 bg-[var(--surface)] p-6 sm:p-8">
       {state === "confirm" ? (
         <>
           <h2 className="text-xl font-semibold tracking-tight text-vtk-ink">

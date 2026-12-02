@@ -642,12 +642,6 @@ body {
   background: var(--surface);
 }
 
-/* Uitgelichte kaart: een accentrail links, geen donker vlak in een licht
-   raster (zie CLAUDE.md). */
-.fakbar-card-accent {
-  box-shadow: inset 3px 0 0 var(--yellow);
-}
-
 /* ── Drankkaart ──────────────────────────────────────────────────────────── */
 
 .fakbar-menu-nav {
@@ -1924,7 +1918,6 @@ select:focus {
   border: 1px solid var(--line);
   border-radius: 18px;
   background: var(--surface);
-  box-shadow: inset 3px 0 0 var(--yellow);
 }
 
 .fakbar-face-header {
@@ -2268,11 +2261,6 @@ select:focus {
   background: var(--surface);
 }
 
-/* Openstaande verzoeken krijgen de accentrail; afgehandelde zakken weg. */
-.fakbar-takedown-card[data-status='NEW'] {
-  box-shadow: inset 3px 0 0 var(--yellow);
-}
-
 .fakbar-takedown-card:not([data-status='NEW']) {
   background: var(--paper-2);
 }
@@ -2396,7 +2384,6 @@ select:focus {
 .fakbar-album-upload {
   padding: 18px 20px 22px;
   border-top: 1px solid var(--line);
-  box-shadow: inset 3px 0 0 var(--yellow);
 }
 
 .fakbar-album-upload h4 {

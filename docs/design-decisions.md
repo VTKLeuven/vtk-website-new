@@ -4059,7 +4059,7 @@ redactionele keuze is en geen automatisme.
   2019; die jaargangen zijn al lang verkozen en mogen de disclaimer niet erven
   omdat er dit jaar toevallig verkiezingen lopen (`pocPageNotice`).
 - **Uitgelichte kaart, geen alarmvlak.** `.vtk-wall-notice` is een witte kaart
-  met de gele rail, de behandeling van elke uitgelichte kaart op de site. Een
+  zoals elke andere op de site. Een
   rood of oranje vlak leest als een fout of een storing, terwijl dit gewoon zegt
   waar de procedure staat. Hij staat boven de springchips omdat hij over de hele
   pagina gaat en niet over één POC.
@@ -8199,8 +8199,8 @@ onze eigen formulieren te gebruiken in plaats van een Google Form: het hoort
 eruit te zien alsof het bij de pagina hoort, niet alsof het eraan geplakt is.
 
 - **Een uitgelicht paneel, geen band en geen kale sectie.** Het formulier staat
-  in de tekstkolom als witte kaart met de gele accentrail: hetzelfde materiaal
-  dat de huisstijl al voor een uitgelichte kaart gebruikt. Vier richtingen zijn
+  in de tekstkolom als witte kaart met een dunne rand (de gele rail die er
+  eerst op stond, is in december 2026 overal weggehaald). Vier richtingen zijn
   bekeken. Een kale inline-sectie zonder kader las te veel als een gewone alinea
   en werd bij het scrollen gemist. Een volle navy band viel op maar kan enkel
   ónder de tekst staan (een band van rand tot rand kan niet tussen twee
@@ -8321,7 +8321,7 @@ in de server actions (`apps/web/app/actions/*`) en in de mutatie-endpoints van s
   evenement of een uitgetreden lid mag een regel niet onleesbaar maken, en een
   foreign key naar het onderwerp zou de regel mee weggooien.
 - **De echte actor, niet de gespeelde.** Staat een superadmin in
-  autorisatievoorbeeld-modus, dan noteert het logboek wie het écht deed. De vraag is
+  authorisatievoorbeeld-modus, dan noteert het logboek wie het écht deed. De vraag is
   wie handelde, niet in wiens rechten die persoon aan het kijken was.
 - **Zichtbaar met `audit.view`, niet enkel voor superadmins.** Het staat onder de
   IT-tab omdat IT de vraag krijgt, maar het is een gewone permissie zodat ze aan een
@@ -8877,7 +8877,7 @@ Drie stukken, samen het pad:
   sessie.
 - **Het paneel dringt aan wanneer het nodig wordt.** Wie zichzelf als alumnus of
   als niet-meer-studerend aanduidde en nog geen wachtwoord heeft, krijgt het met
-  een gele accentrail en opengeklapt; de rest ziet een gewone kaart.
+  een inktrand en opengeklapt; de rest ziet een gewone kaart.
 - **De herstelmail gaat naar het persoonlijke adres** wanneer dat ingevuld is, en
   je kan **met dat adres ook inloggen** (`resolveLoginEmail`). Zonder dat laatste
   is het een val: je herstelt een wachtwoord via je persoonlijke adres en geraakt
@@ -10912,8 +10912,8 @@ niet opdagen, of er is een andere reden (oktober 2026). Het is dezelfde tabel
 November 2026. De "Verantwoordelijke groep" bij een nieuwe verkoop
 (`/admin/tickets/new`) stond op de eerste post in de praesidiumvolgorde. Wie
 alles beheert, maakte zo ongemerkt verkopen aan voor een post die er niets mee
-te maken had, en die post kreeg dan de rol Eventbeheerder (de leads van de
-verantwoordelijke groep krijgen `MANAGER` bij het aanmaken).
+te maken had, en die post kreeg dan de rol Eventbeheerder (elk lid van de
+verantwoordelijke groep krijgt `MANAGER` bij het aanmaken).
 
 - **Standaard je eigen post** van dit werkingsjaar, eerst een praesidiumpost en
   anders een werkgroep of jaarwerking, zolang je er een verkoop voor mag
@@ -13167,9 +13167,9 @@ studieprofiel (`lib/calendar/audienceProfile.ts`).
   alumnus zijn geen jaarlijkse gegevens en tellen altijd. Een studiejaar telt
   ook niet voor wie geen student meer is.
 
-## Het autorisatievoorbeeld: de uitweg staat altijd in beeld
+## Het authorisatievoorbeeld: de uitweg staat altijd in beeld
 
-Tijdens een autorisatievoorbeeld blokkeert `proxy.ts` elke POST, behalve de
+Tijdens een authorisatievoorbeeld blokkeert `proxy.ts` elke POST, behalve de
 stoproute. Twee dingen liepen daardoor vast. De balk met "Voorbeeld stoppen"
 stond in de flow onder de kop, waar ze afgedekt kon raken. En uitloggen is een
 server action, dus een 403 en een crashende pagina.
@@ -15121,7 +15121,7 @@ pagina's, shiften, piano, de 24 urenloop, de kalender, leden, het
 shiftenoverzicht, alumni, de mailinglijsten, rekeningen, kassa's, de online
 inkomsten, het bestuursorgaan (resultatenoverzicht, mijn budgetten met de
 budgetten op de site, de BO-mappen), Theokot (broodjes en verhuur), IT
-(configuratie, storage, logboeken, autorisatievoorbeeld, mails en schermen,
+(configuratie, storage, logboeken, authorisatievoorbeeld, mails en schermen,
 de 24UL-app) en de deur. Een nieuw beheerscherm begint dus met een
 `layout.tsx` op `ModuleAdminShell`, ook wanneer het voorlopig maar één tabblad
 heeft: dan toont de kop enkel de titel, en het tweede tabblad past er later
@@ -15146,7 +15146,7 @@ November 2026, na een week werken met de tabbladen.
 
 - **Een tabblad staat niet nog eens in de zijbalk.** IT is in de zijbalk vier
   items: Deur, Kluisbeheer, SSO & apps en IT. Configuratie, storage, de twee
-  logboeken, het autorisatievoorbeeld, mails & schermen en de 24UL-app zijn
+  logboeken, het authorisatievoorbeeld, mails & schermen en de 24UL-app zijn
   tabbladen onder IT, en stonden er ook nog als losse items naast. Hetzelfde
   voor Verwijderverzoeken (een tabblad van Media) en Alumni (nu een tabblad van
   Leden). Zo'n tabblad blijft wel een **verborgen item** (`hidden` in
@@ -15325,6 +15325,14 @@ nog moet aanspreken.
   klik verder. "Elk account zonder de app" bestaat niet: dat is elk account op
   de site.
 - **Wie de app niet heeft, staat bovenaan**: dat is wie je zoekt.
+- **Wie de app het laatst kreeg, staat bovenaan bij elk account met de app**
+  (sinds december 2026, "Nieuwste eerst"; elders een klik). "Sinds" is de
+  vroegste installatie of het vroegste pushtoken van die persoon, dus een nieuwe
+  telefoon maakt iemand niet opnieuw nieuw.
+- **Hoeveel buiten het praesidium**: bij de leden en bij elk account telt een
+  cijfer wie de app heeft zonder dit werkingsjaar een praesidiumpost te hebben,
+  en "Niet in het praesidium" toont die mensen. De postkolom staat daarom ook bij
+  de leden en bij elk account.
 - **`users.view` naast `home.edit`**: het is een lijst van namen en
   e-mailadressen, en wie de homepagina beheert, mag die niet vanzelf zien.
 - Statistieken, wie heeft de app en de links naar de winkels zijn drie
@@ -15402,3 +15410,51 @@ automatische kopie. Sinds december 2026 gaat dat elke nacht mee
 - **Terugzetten is een handeling op de server, geen knop in de admin.** De hele
   database terugdraaien wist elke bestelling en betaling van sindsdien. Het gewone
   geval is de dump ernaast laden en enkele records terughalen.
+
+## Geen gele rail op een afgeronde kaart
+
+Een uitgelichte kaart, een melding of een gekozen optie kreeg een geel streepje
+links (`inset 3px 0 0 var(--yellow)`). Op een kaart met afgeronde hoeken buigt
+dat streepje mee met de hoek, en dat las als een glitch, niet als een accent.
+In december 2026 is het op vraag overal weggehaald: admin, publieke site,
+uitleendienst en Fakbar.
+
+- **Uitgelicht of gekozen wordt een inktrand** (`border-color: var(--ink)`), of
+  niets wanneer de kaart al iets anders draagt (een vinkje, een achtergrond, een
+  status). Een witte kaart met een dunne rand volstaat voor een melding.
+- **Een rechte lijn mag blijven**: op een tabelrij (eigen afwasbeurt, een
+  ongezien rekeningetje, de beste ronde), naast een regel tekst zonder afronding,
+  in het mobiele menu, en de rand van een mail (links recht afgesneden).
+- **Een citaat (pull quote) houdt zijn balk**: dat is typografie in de tekst, en
+  de balk tekent zichzelf bij het scrollen.
+
+## Een ticketevent is van de hele post
+
+Bij het aanmaken van een ticketverkoop kreeg de eigenaarspost een
+`MANAGER`-grant met scope `LEADS_ONLY`: enkel de verantwoordelijke kon de
+verkoop beheren. Een cantus of TD wordt zelden door de lead alleen
+georganiseerd, dus sinds december 2026 krijgt **elk lid** van de post die grant
+(`ALL_MEMBERS`).
+
+- **Ook voor wat al bestond**: de migratie zette de standaardgrant van de
+  eigenaarspost op `ALL_MEMBERS`, en gaf een event zonder grant voor zijn eigen
+  post er een. Een grant voor een andere post of met een andere rol bleef staan.
+- **`MANAGER`, niet `OWNER`**: terugbetalen, de financiële cijfers en de toegang
+  zelf beheren blijven bij de maker (die een eigen `OWNER`-grant krijgt) en bij
+  wie `tickets.manageAll` heeft. Wie meer nodig heeft, krijgt het op het tabblad
+  Toegang.
+- Op de kalender was dat al zo: een evenement hoort bij een groep, en elk lid met
+  `calendar.create` kan de evenementen van zijn post bewerken.
+
+## Mijn tickets: wat nog komt, de rest achter een knop
+
+Op /account stonden alle bestellingen onder elkaar, op datum van aankoop. Na een
+semester cantussen was het ticket van volgende week een van twintig regels. Sinds
+december 2026 staat bovenaan enkel wat nog moet komen (het eerstvolgende eerst),
+en zit wat voorbij is achter "Eerdere tickets tonen (n)", het recentste eerst.
+
+- **Komend tot het event voorbij is**, niet tot het begint: wie om tien uur op
+  een cantus van acht uur zijn ticket zoekt, vindt het nog bovenaan. Zonder
+  einde telt de dag waarop het begint.
+- **Een `<details>`, geen aparte pagina**: de oudere tickets zijn één klik en
+  werken zonder JavaScript; een link naar een bestelling blijft dezelfde.

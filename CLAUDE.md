@@ -509,13 +509,15 @@ the design language into the application instead of copying mockup content.
     staat bewust in `public/frontpage-legacy/` en niet achter een `import`: een
     CSS-import laadt Next ook mee wanneer een ander design gekozen is. Zie
     `docs/design-decisions.md`.
-  - **Vier losse affiches hangen over de gele streep** bij de bouwtekening en het
+  - **Vier losse affiches hangen over de naad van de hero** bij de bouwtekening en het
     constructielogo (`HeroEventCards.tsx`,
     `.g-events`): enkel de foto en de datumpin, met titel en uur zonder kaart op
     de lichte band eronder. Zet er geen witte kaart rond: op navy tekent die een
-    rand rond elke foto. Met kaarten ligt de streep in `.g-events` en niet meer
-    onder de hero; die band is een rij van het raster, zodat de naad meeschaalt
-    met de foto. Welke vier: `lib/home/heroEvents.ts`, eerst wat uitgelicht is met
+    rand rond elke foto. Met kaarten is er geen gele streep: de navy loopt door
+    in `.g-events` en gaat over in het lichtblauw, zonder geel achter de
+    affiches (weggehaald in december 2026, op vraag; de titels houden hun gele
+    lijn). Die band is een rij van het raster, zodat de naad meeschaalt met de
+    foto. Welke vier: `lib/home/heroEvents.ts`, eerst wat uitgelicht is met
     de ster in `/admin/kalender` (`calendar.manageAll`), daarna de eerstvolgende.
     De band Aankomende evenementen begint na deze vier. Zie
     `docs/design-decisions.md`.
@@ -596,9 +598,16 @@ the design language into the application instead of copying mockup content.
   in HomeEditorial is only the static fallback for tabs without an upload.
 - Dark surfaces: `--navy`/`--ink` are for text, buttons, small accents, and
   intentional full-width bands only, never as a flat card fill in a light grid.
-  In a light grid, mark a featured card with a yellow accent rail
-  (`box-shadow: inset 3px 0 0 var(--yellow)`) on a `--surface` card, not a navy
-  block; a photo under a scrim is the only dark card fill that is allowed.
+  In a light grid a featured or selected card stays a `--surface` card and gets
+  an `--ink` border at most, not a navy block; a photo under a scrim is the only
+  dark card fill that is allowed.
+- **Geen gele rail op een afgeronde kaart.** Het gele streepje links
+  (`inset 3px 0 0 var(--yellow)` of `border-left` in geel) op een kaart, paneel,
+  melding of keuze met een `border-radius` buigt mee met de hoek, en dat is
+  overal weggehaald (december 2026, op vraag). Zet het nergens terug, ook niet
+  als markering van "uitgelicht", "gekozen" of "van jou": gebruik dan een
+  inktrand (`border-color: var(--ink)`). Een rechte lijn op een tabelrij of naast
+  een regel tekst zonder afronding mag blijven.
 
 ## Components
 
@@ -667,7 +676,7 @@ the design language into the application instead of copying mockup content.
   head, the primary button inverts to a `--surface` fill with ink text.
 - Cards: `--surface` (white) panels with thin `--line` borders on the cool
   `--paper` ground, small elevation at most, and restrained hover movement. No
-  flat navy/dark card fills; a featured card is marked with a yellow accent rail.
+  flat navy/dark card fills and no yellow rail (see Dark surfaces).
 - Footer: a dark `--navy` band on every page (light text, the same `vtk-logo.png`
   brand mark as the header rather than a separate yellow badge), the same navy as
   the header; it bookends the dark header, so do not lighten it per page.
@@ -728,8 +737,8 @@ the design language into the application instead of copying mockup content.
     uppercase heading, no white cards. `vtk-page.css` holds these blocks; do not
     move them into `vtk-base.css`, which carries the shared page chrome.
   - A page can carry one form (`Form.pageId`), rendered as a `.vtk-page-form`
-    panel in the text column: a `--surface` card with the yellow accent rail,
-    the same treatment as any featured card. It sits where the editor put the
+    panel in the text column: a `--surface` card with a thin border and a soft
+    shadow. It sits where the editor put the
     `[[formulier]]` marker in the markdown, and at the bottom otherwise. Do not
     give it a navy band or a photo header; the panel belongs to the text, not
     beside it. See `docs/design-decisions.md` for the three directions that were

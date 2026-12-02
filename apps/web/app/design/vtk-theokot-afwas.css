@@ -185,7 +185,6 @@
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--surface);
-  box-shadow: inset 3px 0 0 var(--yellow);
   font-size: 14px;
   color: var(--body);
 }
@@ -393,7 +392,7 @@
 }
 
 .tk-aw-hour[data-own='true'] {
-  box-shadow: inset 3px 0 0 var(--yellow);
+  border-color: var(--ink);
 }
 
 .tk-aw-hour[data-past='true'] {
@@ -416,9 +415,9 @@
   text-underline-offset: 3px;
 }
 
-/* Geboekt. De eigen groep krijgt de gele rail, zoals een uitgelichte kaart. */
+/* Geboekt. De eigen groep krijgt een inktrand. */
 .tk-aw-cell[data-own='true'] {
-  box-shadow: inset 3px 0 0 var(--yellow);
+  border-color: var(--ink);
 }
 
 .tk-aw-group {

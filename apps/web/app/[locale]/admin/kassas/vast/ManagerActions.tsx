@@ -79,7 +79,7 @@ export function ManagerActions({
         {children}
       </section>
       {open && (
-        <section className="rounded-2xl border border-vtk-blue/12 bg-white p-5 shadow-[inset_3px_0_0_var(--yellow)]">
+        <section className="rounded-2xl border border-vtk-blue/12 bg-white p-5">
           <h3 className="text-base font-semibold text-vtk-ink">{titles[open]}</h3>
           <p className="mb-4 mt-1 text-sm text-vtk-body">{intros[open]}</p>
           <EntryForm

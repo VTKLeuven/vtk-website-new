@@ -55,7 +55,7 @@ export default async function PraesidiumShiftOverview({
       />
 
       {overview.roster.length === 0 && (
-        <p className="rounded-[18px] border border-vtk-blue/10 bg-vtk-surface-elevated p-4 text-sm text-vtk-body shadow-[inset_3px_0_0_var(--color-vtk-yellow)]">
+        <p className="rounded-[18px] border border-vtk-blue/10 bg-vtk-surface-elevated p-4 text-sm text-vtk-body">
           {nl
             ? "Er staat dit werkingsjaar nog niemand in een praesidiumpost. Het overzicht telt enkel wie in /admin/groepen op een post staat; vul die eerst aan."
             : "Nobody holds a praesidium post this working year yet. The overview only counts who is on a post in /admin/groepen; fill that in first."}{" "}

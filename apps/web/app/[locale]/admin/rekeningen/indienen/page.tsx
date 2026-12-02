@@ -114,7 +114,7 @@ export default async function RekeningIndienen({
       </header>
 
       {guidelines.trim() && (
-        <div className="prose-vtk max-w-none rounded-2xl border border-vtk-blue/12 bg-white p-5 text-sm shadow-[inset_3px_0_0_var(--yellow)]">
+        <div className="prose-vtk max-w-none rounded-2xl border border-vtk-blue/12 bg-white p-5 text-sm">
           <Markdown>{guidelines}</Markdown>
         </div>
       )}

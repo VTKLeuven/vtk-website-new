@@ -576,7 +576,7 @@
 }
 
 /* In het raster staat de reservatie breed boven het aanbod: datum, uitleg en
-   knoppen naast elkaar, met de gele rail van een uitgelichte kaart. */
+   knoppen naast elkaar. */
 .th-reservation.is-wide {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 220px;
@@ -584,7 +584,6 @@
     "head head head"
     "pickup body actions";
   align-items: start;
-  box-shadow: inset 3px 0 0 var(--yellow);
 }
 
 .th-reservation.is-wide .th-reservation-head {
@@ -695,10 +694,6 @@ html:has(.th-bar-sticky:not(.th-mobile-only)) {
   border: 1px solid var(--line);
   border-radius: 18px;
   background: var(--surface);
-}
-
-.th-rows.is-special {
-  box-shadow: inset 3px 0 0 var(--yellow);
 }
 
 .th-rows-label {

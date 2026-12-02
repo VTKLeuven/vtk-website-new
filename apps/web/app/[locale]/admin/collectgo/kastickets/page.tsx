@@ -47,7 +47,7 @@ export default async function CollectGoReceiptsPage({
   return (
     <div className="space-y-5">
       {connection.status !== "CONNECTED" ? (
-        <p className="rounded-2xl border border-vtk-blue/15 bg-vtk-surface p-4 text-sm" style={{ boxShadow: "inset 3px 0 0 var(--yellow)" }}>
+        <p className="rounded-2xl border border-vtk-blue/15 bg-vtk-surface p-4 text-sm">
           {connection.status === "NOT_CONNECTED"
             ? nl
               ? "De site is nog niet verbonden met Xtra, dus er komen geen kastickets binnen. "

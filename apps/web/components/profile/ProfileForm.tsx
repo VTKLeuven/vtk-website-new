@@ -351,7 +351,7 @@ export function ProfileForm({
               lib/brevo/unsubscribe.ts). Zonder deze uitleg staan de vinkjes
               hieronder aan terwijl er niets vertrekt, en dat leest als een bug. */}
           {unsubscribed && (
-            <div className="mt-3 rounded-2xl border border-vtk-blue/15 bg-vtk-surface p-4 shadow-[inset_3px_0_0_var(--yellow)]">
+            <div className="mt-3 rounded-2xl border border-vtk-blue/15 bg-vtk-surface p-4">
               <p className="text-sm font-medium text-vtk-ink">{t.mailUnsubscribedHeading}</p>
               <p id="mail-unsubscribed-hint" className="mt-1 text-xs text-[#5c667f]">{t.mailUnsubscribedHint}</p>
               <CheckboxChip

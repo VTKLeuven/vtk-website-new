@@ -17,7 +17,7 @@ import { setOwnPasswordAction } from "@/app/actions/register";
  * Dat is precies de groep die we op onze evenementen willen. Dit paneel is het
  * migratiepad, en het valt op wanneer het dringend wordt: wie zichzelf als
  * alumnus of als niet-meer-studerend aanduidde en nog geen wachtwoord heeft,
- * krijgt het met een gele rail in plaats van als zoveelste kaart.
+ * krijgt het met een inktrand in plaats van als zoveelste kaart.
  */
 export function PasswordPanel({
   locale,
@@ -50,7 +50,7 @@ export function PasswordPanel({
   }, [open]);
 
   return (
-    <Card className={`p-6${urgent ? " shadow-[inset_3px_0_0_var(--yellow)]" : ""}`}>
+    <Card className={`p-6${urgent ? " border-vtk-ink" : ""}`}>
       <h2 className="text-lg font-semibold text-vtk-ink">
         {nl ? "Inloggen zonder KU Leuven" : "Signing in without KU Leuven"}
       </h2>

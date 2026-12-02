@@ -559,8 +559,8 @@ function Stat({
 }) {
   return (
     <div
-      className={`rounded-2xl border border-vtk-blue/12 bg-white p-4 ${
-        highlight ? "shadow-[inset_3px_0_0_var(--yellow)]" : ""
+      className={`rounded-2xl border bg-white p-4 ${
+        highlight ? "border-vtk-ink" : "border-vtk-blue/12"
       }`}
     >
       <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5c667f]">

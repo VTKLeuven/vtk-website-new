@@ -779,7 +779,6 @@
   padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  box-shadow: inset 3px 0 0 var(--yellow);
   background: var(--paper);
   color: var(--body);
   font-size: 13.5px;

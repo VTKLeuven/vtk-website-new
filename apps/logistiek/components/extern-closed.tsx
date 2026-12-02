@@ -14,7 +14,7 @@ import { copy, type LogistiekLocale } from '@/lib/i18n';
 export function ExternClosed({ locale }: { locale: LogistiekLocale }) {
   const t = copy[locale];
   return (
-    <section className="grid gap-2 rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6 shadow-[inset_3px_0_0_var(--yellow)] sm:p-7">
+    <section className="grid gap-2 rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6 sm:p-7">
       <h2 className="text-lg font-semibold tracking-tight text-vtk-ink">{t.externClosedTitle}</h2>
       <p className="max-w-2xl leading-7 text-vtk-body">{t.externClosedLead}</p>
       <p className="max-w-2xl leading-7 text-vtk-body">

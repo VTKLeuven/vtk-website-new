@@ -250,7 +250,7 @@ export function SumUpKassa({
 
   return (
     <Card
-      className="space-y-4 p-5 shadow-[inset_3px_0_0_var(--yellow)] print:hidden"
+      className="space-y-4 p-5 print:hidden"
       role="region"
       aria-labelledby={headingId}
     >

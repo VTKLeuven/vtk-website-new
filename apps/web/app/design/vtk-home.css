@@ -207,12 +207,11 @@
   transform: translateX(3px);
 }
 
-/* Featured card: a light surface marked by a yellow accent rail, not a navy
-   fill. Keeps the card in the light grid while still reading as primary. */
+/* Featured card: a light surface with a darker border, not a navy fill. Keeps
+   the card in the light grid while still reading as primary. */
 .vtk-design .acard.feat {
   background: var(--surface);
   border-color: var(--line-2);
-  box-shadow: inset 3px 0 0 0 var(--yellow);
 }
 
 .vtk-design .acard.feat .tag {

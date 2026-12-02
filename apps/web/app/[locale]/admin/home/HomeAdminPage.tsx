@@ -141,7 +141,7 @@ export async function HomeAdminPage({ locale, section }: { locale: Locale; secti
       )}
 
       {section === "openingsuren" && (
-      <Card className="p-5" style={{ boxShadow: "inset 3px 0 0 var(--yellow)" }}>
+      <Card className="p-5">
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div>
             <h2 className="font-semibold">
