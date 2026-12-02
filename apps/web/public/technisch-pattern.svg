@@ -16,18 +16,18 @@
       <rect width="640" height="640" />
     </clipPath>
 
-    <!-- 45 graden arcering; 8x8 rooster (640 = 80 periodes) houdt de naad sluitend -->
-    <pattern id="hatch" patternUnits="userSpaceOnUse" width="8" height="8">
-      <path d="M0,8 L8,0" fill="none" stroke="#fff" stroke-width="0.6" stroke-opacity="0.26" />
-    </pattern>
-
     <g id="art" fill="none" stroke="#fff" stroke-width="0.72">
+      <!-- Arcering op 45 graden, elke 8 px (x + y een veelvoud van 8, zodat de
+           naad sluit), als losse lijnen en niet als <pattern>: Chrome rastert
+           een patroonvulling in een CSS-achtergrond soms als effen zwart, en
+           dan stond er een donkere driehoek op de navy band. -->
+
       <!-- gearceerde wig linksboven -->
-      <path d="M0,300 L250,60 L250,300 Z" fill="url(#hatch)" stroke="none" />
+      <path d="M4,300 L100,204 M12,300 L250,62 M20,300 L250,70 M28,300 L250,78 M36,300 L250,86 M44,300 L250,94 M52,300 L250,102 M60,300 L250,110 M68,300 L250,118 M76,300 L250,126 M84,300 L250,134 M92,300 L250,142 M100,300 L250,150 M108,300 L250,158 M116,300 L250,166 M124,300 L250,174 M132,300 L250,182 M140,300 L250,190 M148,300 L250,198 M156,300 L250,206 M164,300 L250,214 M172,300 L250,222 M180,300 L250,230 M188,300 L250,238 M196,300 L250,246 M204,300 L250,254 M212,300 L250,262 M220,300 L250,270 M228,300 L250,278 M236,300 L250,286 M244,300 L250,294" stroke-width="0.6" stroke-opacity="0.26" />
       <path d="M0,300 L250,60 L250,300 Z" stroke-opacity="0.24" />
 
       <!-- gearceerd blokje, loopt over de onderrand -->
-      <rect x="518" y="566" width="92" height="72" fill="url(#hatch)" stroke="none" />
+      <path d="M518,570 L522,566 M518,578 L530,566 M518,586 L538,566 M518,594 L546,566 M518,602 L554,566 M518,610 L562,566 M518,618 L570,566 M518,626 L578,566 M518,634 L586,566 M522,638 L594,566 M530,638 L602,566 M538,638 L610,566 M546,638 L610,574 M554,638 L610,582 M562,638 L610,590 M570,638 L610,598 M578,638 L610,606 M586,638 L610,614 M594,638 L610,622 M602,638 L610,630" stroke-width="0.6" stroke-opacity="0.26" />
       <rect x="518" y="566" width="92" height="72" stroke-opacity="0.34" />
 
       <!-- grote cirkel linksboven, loopt over de boven- en linkerrand -->
