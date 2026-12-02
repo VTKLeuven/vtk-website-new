@@ -8,6 +8,7 @@ import {
   type AppTicketQuestionType,
 } from "@/lib/app-api/contract";
 import { absoluteUrl } from "@/lib/app-api/media";
+import { appFromPriceCents, appTicketPrices } from "@/lib/app-api/ticketPrices";
 import { appErrorResponse, appJson, appNotFound } from "@/lib/app-api/respond";
 
 export const runtime = "nodejs";
@@ -49,16 +50,14 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
       termsUrl: event.termsUrl,
       requiresLogin: event.requiresLogin,
       ticketTypeCount: event.ticketTypes.length,
-      fromPriceCents:
-        event.ticketTypes.length > 0
-          ? Math.min(...event.ticketTypes.map((type) => type.priceCents))
-          : null,
+      fromPriceCents: appFromPriceCents(event.ticketTypes),
       ticketTypes: event.ticketTypes.map((type) => ({
         id: type.id,
         name: type.name,
         description: type.description,
         priceCents: type.priceCents,
         available: type.available,
+        prices: appTicketPrices(type, event.salesStart),
         minPerOrder: type.minPerOrder,
         maxPerOrder: type.maxPerOrder,
         questions: type.questions.map((question) => ({

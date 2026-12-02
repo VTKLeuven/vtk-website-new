@@ -591,13 +591,36 @@ export type AppTicketQuestion = {
   options: string[];
 };
 
+/**
+ * Eén prijs van een tickettype, zoals een regel in de webshop
+ * (`ticketLinesForType`): de ledenprijs en de ereledenprijs staan er enkel voor
+ * wie ze kan nemen. Bij het afrekenen wordt `MEMBER` `memberPrice: true` en
+ * `HONORARY` `honoraryPrice: true`.
+ */
+export type AppTicketPrice = {
+  kind: "REGULAR" | "MEMBER" | "HONORARY";
+  priceCents: number;
+  /** Wat er aan deze prijs nog vrij is; leden en niet-leden kunnen een eigen plafond hebben. */
+  available: number;
+  /** Deze prijs gaat pas op dit moment open voor deze koper; `null` wanneer ze open is. */
+  opensAt: string | null;
+};
+
 export type AppTicketType = {
   id: string;
   name: string;
   description: string;
+  /** De gewone prijs. Een lid betaalt misschien minder: zie `prices`. */
   priceCents: number;
-  /** Wat er nu nog vrij is in de voorraadpot van dit type. */
+  /** Wat er nu nog vrij is aan de gewone prijs. */
   available: number;
+  /**
+   * Alle prijzen die deze koper kan nemen, in de volgorde van de webshop
+   * (erelid, lid, gewoon). De limieten per bestelling gelden over de prijzen
+   * samen; aan `HONORARY` is er hoogstens één ticket per event. Optioneel voor
+   * een oudere server; dan is er enkel `priceCents`.
+   */
+  prices?: AppTicketPrice[];
   minPerOrder: number | null;
   maxPerOrder: number | null;
   /** Vragen die bij dit type horen, plus de vragen voor het hele event. */
@@ -614,7 +637,10 @@ export type AppTicketEvent = {
   ownerGroupName: string;
   /** Hoeveel types er te koop staan; genoeg voor de lijst. */
   ticketTypeCount: number;
-  /** De laagste prijs die nu te koop staat, in cent. `null` bij geen enkel type. */
+  /**
+   * De laagste prijs voor deze koper, in cent, met de ledenprijs erbij voor een
+   * lid. `null` bij geen enkel type.
+   */
   fromPriceCents: number | null;
   /**
    * De banner zoals op /tickets: een eigen foto, de themabanner of de affiche

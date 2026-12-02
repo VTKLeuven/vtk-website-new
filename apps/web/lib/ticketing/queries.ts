@@ -392,7 +392,11 @@ export async function listPublishedTicketEvents(
       overview
         ? !type.salesEnd || new Date(type.salesEnd) > now
         : onSaleForViewer(type, now, takesMemberSeat(type)) &&
-          regularAvailable(type, isMember) >= (type.minPerOrder ?? 1)
+          // Zijn de niet-ledenplaatsen op, dan kan een lid nog aan de ledenprijs.
+          Math.max(
+            regularAvailable(type, isMember),
+            takesMemberSeat(type) ? (type.memberAvailable ?? 0) : 0,
+          ) >= (type.minPerOrder ?? 1)
     );
     const selectableTypes = windowTypes.filter((type) => !ticketTypeIsHidden(type, profile));
     const loginHint = audienceLoginHint(

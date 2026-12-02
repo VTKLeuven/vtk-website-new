@@ -318,6 +318,12 @@ die zijn pas op het detailscherm nodig. `imageUrl` is de banner zoals op /ticket
 (`lib/ticketing/poster.ts`): een eigen foto, de themabanner of de affiche van
 het gekoppelde evenement.
 
+Een type draagt `prices`: de regels van de webshop voor deze koper
+(`lib/app-api/ticketPrices.ts`), dus voor een lid de ledenprijs naast de gewone
+en voor een erelid de ereledenprijs. De app stuurt bij het afrekenen
+`memberPrice` of `honoraryPrice` mee; `priceCents` en `available` op het type
+zelf blijven de gewone prijs, voor een oudere app.
+
 **Afrekenen heeft geen eigen app-route.** De app post rechtstreeks naar het
 bestaande `POST /api/tickets/checkout` en opent de `checkoutUrl` die daaruit komt
 (Mollie, of de bestelpagina bij een gratis ticket) in een browser. Een wrapper

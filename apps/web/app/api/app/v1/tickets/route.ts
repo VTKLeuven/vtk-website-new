@@ -2,6 +2,7 @@ import { corsPreflight } from "@/lib/cors";
 import { listPublishedTicketEvents } from "@/lib/ticketing/queries";
 import { appLocaleFrom, type AppTicketEvent } from "@/lib/app-api/contract";
 import { absoluteUrl } from "@/lib/app-api/media";
+import { appFromPriceCents } from "@/lib/app-api/ticketPrices";
 import { appErrorResponse, appJson } from "@/lib/app-api/respond";
 
 export const runtime = "nodejs";
@@ -35,10 +36,7 @@ export async function GET(request: Request) {
       ownerGroupName: event.ownerGroupName,
       imageUrl: event.poster ? absoluteUrl(request, event.poster.src) : null,
       ticketTypeCount: event.ticketTypes.length,
-      fromPriceCents:
-        event.ticketTypes.length > 0
-          ? Math.min(...event.ticketTypes.map((type) => type.priceCents))
-          : null,
+      fromPriceCents: appFromPriceCents(event.ticketTypes),
       requiresLogin: event.requiresLogin,
     }));
 
