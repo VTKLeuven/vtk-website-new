@@ -399,7 +399,7 @@ export async function createMcpRecord(principal: McpPrincipal, raw: McpCreateInp
           const event = await tx.ticketEvent.create({ data: { ownerGroupId: group.id, slug: input.slug, titleNl: input.titleNl, titleEn: nullIfEmpty(input.titleEn), startsAt, endsAt, location: nullIfEmpty(input.location), status: "DRAFT", maxTicketsPerAccount: input.maxTicketsPerAccount, oneTicketPerOrder: input.oneTicketPerOrder, requireLogin: input.requireLogin } });
           const pool = await tx.ticketInventoryPool.create({ data: { eventId: event.id, code: "GENERAL", nameNl: "Algemene capaciteit", nameEn: "General capacity", capacity: input.capacity } });
           await tx.ticketType.create({ data: { eventId: event.id, inventoryPoolId: pool.id, code: "STANDARD", nameNl: input.firstTicketNameNl, unitPriceCents: input.firstTicketPriceCents, maxPerOrder: input.maxTicketsPerAccount } });
-          await tx.ticketEventGroupGrant.create({ data: { eventId: event.id, groupId: group.id, role: "MANAGER", scope: "LEADS_ONLY" } });
+          await tx.ticketEventGroupGrant.create({ data: { eventId: event.id, groupId: group.id, role: "MANAGER", scope: "ALL_MEMBERS" } });
           await tx.ticketGate.create({ data: { eventId: event.id, code: "MAIN", name: "Hoofdingang" } });
           await tx.ticketAuditLog.create({ data: { eventId: event.id, action: "EVENT_CREATED", entityType: "TicketEvent", entityId: event.id, metadata: { source: "mcp" } } });
           return event;

@@ -873,7 +873,10 @@ export async function createTicketEventAction(formData: FormData): Promise<void>
         eventId: created.id,
         groupId: ownerGroupId,
         role: "MANAGER",
-        scope: "LEADS_ONLY",
+        // De hele post, niet enkel de verantwoordelijke: wie een cantus
+        // organiseert, is zelden alleen de lead. Zie docs/design-decisions.md,
+        // "Een ticketevent is van de hele post".
+        scope: "ALL_MEMBERS",
         grantedById: session.user.id,
       },
     });

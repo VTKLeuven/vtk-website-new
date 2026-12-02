@@ -20,7 +20,7 @@ export const TICKET_CAPABILITIES = [
   "VIEW_REPORTS",
   "MANAGE_ACCESS",
   // Smaller dan MANAGE_ACCESS: enkel scanners toevoegen en weghalen. Bestaat
-  // omdat de leads van de eigenaarspost MANAGER krijgen bij het aanmaken, en die
+  // omdat de leden van de eigenaarspost MANAGER krijgen bij het aanmaken, en die
   // rol geen MANAGE_ACCESS draagt; zonder deze capability kon net de post die
   // het event organiseert niemand aan de deur zetten.
   "MANAGE_SCANNERS",

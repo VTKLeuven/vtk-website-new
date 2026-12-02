@@ -12,7 +12,8 @@ setup (env, webhook, SMTP).
 1. **Create/publish**: a group LEAD with `tickets.create` (or a superadmin)
    creates an event at `/admin/tickets/new`, adds ≥1 active ticket type with a
    price, then flips status to `PUBLISHED`. Creation auto-grants the creator an
-   `OWNER` grant + the owner group's leads a `MANAGER` grant, and seeds a default
+   `OWNER` grant + every member of the owner group a `MANAGER` grant
+   (`ALL_MEMBERS`, since December 2026; before that only the leads), and seeds a default
    inventory pool (`GENERAL`) and gate (`MAIN`).
 2. **Buy**: a buyer picks tickets at `/tickets/<slug>` -> `POST /api/tickets/checkout`
    reserves inventory and creates a `TicketOrder` (`PENDING_PAYMENT`).
