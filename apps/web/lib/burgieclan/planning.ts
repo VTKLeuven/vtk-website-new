@@ -17,6 +17,16 @@ import {
   burgieclanRequest,
   type BurgieclanConfig,
 } from "./client";
+import {
+  applyFriendOperation,
+  friendLessons,
+  FriendNotFound,
+  isFriendOperation,
+  LessonNotFound,
+  toFriendSession,
+  TooManyFriendLessons,
+  type Timetable,
+} from "./friends";
 import { applyPersonalOperation, isPersonalOperation, personalItems, PersonalItemNotFound } from "./personal";
 
 /**
@@ -53,6 +63,23 @@ function emptyPlanning(available: boolean, config: BurgieclanConfig | null): App
     vtkEvents: [],
     block: { exams: [], tasks: [], freeDays: [] },
     personal: [],
+    friendLessons: [],
+  };
+}
+
+/**
+ * De lessen van een lid, voor een vriend die ze mag zien. Wie dat mag, beslist
+ * `friends.ts`; roep dit nooit aan met een id uit een aanvraag.
+ */
+export async function loadTimetable(config: BurgieclanConfig, userId: string): Promise<Timetable> {
+  const raw = await burgieclanRequest<Raw>(config, userId, "GET", "/api/study_planner");
+  const planning = toAppPlanning(raw ?? {}, config, "nl");
+  return {
+    subscribed: planning.subscribed,
+    sessions: planning.sessions.map((session) => ({
+      session: toFriendSession(session),
+      hidden: session.hidden !== null,
+    })),
   };
 }
 
@@ -175,6 +202,11 @@ export async function runPlanning(userId: string, locale: AppLocale, call: Plann
     await applyPersonalOperation(userId, call.operation);
     call = { kind: "get" };
   }
+  const load = (friendUserId: string) => loadTimetable(config, friendUserId);
+  if (call.kind === "operation" && isFriendOperation(call.operation)) {
+    await applyFriendOperation(userId, call.operation, load);
+    call = { kind: "get" };
+  }
 
   let raw: Raw | null;
   switch (call.kind) {
@@ -201,7 +233,10 @@ export async function runPlanning(userId: string, locale: AppLocale, call: Plann
       break;
   }
   const planning = toAppPlanning(raw ?? {}, config, locale);
-  planning.personal = await personalItems(userId, planning.today);
+  [planning.personal, planning.friendLessons] = await Promise.all([
+    personalItems(userId, planning.today),
+    friendLessons(userId, load),
+  ]);
   return planning;
 }
 
@@ -218,6 +253,17 @@ export function planningErrorResponse(request: Request, error: unknown): Respons
   }
   if (error instanceof PersonalItemNotFound) {
     return appError(request, APP_ERROR.notFound, 404, { message: "Dat item staat niet (meer) in je planning." });
+  }
+  if (error instanceof FriendNotFound) {
+    return appError(request, APP_ERROR.notFound, 404, { message: "Jullie zijn geen vrienden (meer) in de app." });
+  }
+  if (error instanceof LessonNotFound) {
+    return appError(request, APP_ERROR.notFound, 404, { message: "Die les staat niet (meer) in het rooster." });
+  }
+  if (error instanceof TooManyFriendLessons) {
+    return appError(request, APP_ERROR.invalidRequest, 400, {
+      message: "Je hebt het maximum aantal lessen van vrienden in je planning.",
+    });
   }
   if (!(error instanceof BurgieclanError)) return null;
 

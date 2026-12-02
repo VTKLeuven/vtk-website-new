@@ -3,7 +3,7 @@ import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 /**
- * De twee codes die de app in een QR zet.
+ * De codes die de app in een QR zet.
  *
  * **De pas** is wat een student aan een balie toont: dezelfde code voor zijn
  * bonnetjes en voor zijn broodje. Hij leeft twee minuten en draagt zijn eigen
@@ -18,15 +18,24 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  * enkel telt wanneer 't ElixIr op dat moment ook open gemeten wordt en nog steeds
  * maar één keer per bardag. Zie `docs/design-decisions.md`.
  *
+ * **De vriendencode** toont een lid aan een vriend, zodat ze elkaars lessenrooster
+ * zien. Zelfde vorm als de pas, met een eigen prefix en iets langer geldig. Ze
+ * vervalt omdat een foto ervan anders voorgoed toegang geeft tot waar iemand
+ * wanneer zit.
+ *
  * Zelfde vorm als de tokens in `lib/ticketing/crypto.ts`, met een eigen prefix
  * per soort zodat een code van het ene nooit als het andere kan lezen.
  */
 
 const PASS_PREFIX = "vtkpas1";
 const FAK_PREFIX = "vtkfak1";
+const FRIEND_PREFIX = "vtkvr1";
 
 /** Hoe lang een pas geldig is. Kort genoeg dat een screenshot niets meer doet. */
 export const PASS_TTL_SECONDS = 120;
+
+/** Lang genoeg om aan een tafel rond te gaan, kort genoeg voor een groepschat. */
+export const FRIEND_TTL_SECONDS = 300;
 
 function appTokenSecret(): string {
   const secret = process.env.APP_TOKEN_SECRET?.trim();
@@ -51,11 +60,15 @@ function safeEqual(a: string, b: string): boolean {
 
 // ── De pas van een student ───────────────────────────────────────────────────
 
-export function createPassToken(userId: string, expiresAt: Date): string {
+function createUserToken(prefix: string, userId: string, expiresAt: Date): string {
   const encodedId = Buffer.from(userId, "utf8").toString("base64url");
   const expires = Math.floor(expiresAt.getTime() / 1000).toString(36);
-  const payload = `${PASS_PREFIX}.${encodedId}.${expires}`;
+  const payload = `${prefix}.${encodedId}.${expires}`;
   return `${payload}.${sign(payload)}`;
+}
+
+export function createPassToken(userId: string, expiresAt: Date): string {
+  return createUserToken(PASS_PREFIX, userId, expiresAt);
 }
 
 export type PassVerification =
@@ -68,9 +81,13 @@ export type PassVerification =
  * hetzelfde ziet, gaat de verkeerde vraag stellen.
  */
 export function verifyPassToken(rawToken: string, now = new Date()): PassVerification {
+  return verifyUserToken(PASS_PREFIX, rawToken, now);
+}
+
+function verifyUserToken(expectedPrefix: string, rawToken: string, now: Date): PassVerification {
   const token = rawToken.trim();
   const [prefix, encodedId, rawExpires, signature, ...rest] = token.split(".");
-  if (prefix !== PASS_PREFIX || !encodedId || !rawExpires || !signature || rest.length > 0) {
+  if (prefix !== expectedPrefix || !encodedId || !rawExpires || !signature || rest.length > 0) {
     return { ok: false, reason: "PASS_INVALID" };
   }
 
@@ -87,6 +104,16 @@ export function verifyPassToken(rawToken: string, now = new Date()): PassVerific
   } catch {
     return { ok: false, reason: "PASS_INVALID" };
   }
+}
+
+// ── De vriendencode ──────────────────────────────────────────────────────────
+
+export function createFriendToken(userId: string, expiresAt: Date): string {
+  return createUserToken(FRIEND_PREFIX, userId, expiresAt);
+}
+
+export function verifyFriendToken(rawToken: string, now = new Date()): PassVerification {
+  return verifyUserToken(FRIEND_PREFIX, rawToken, now);
 }
 
 // ── De code naast de kaartlezer ──────────────────────────────────────────────

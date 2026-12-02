@@ -824,6 +824,9 @@ model User {
   appSessions             AppSession[]                @relation("AppSessionUser")
   appActions              AppAction[]                 @relation("AppActionUser")
   planningPersonal        PlanningPersonalItem[]      @relation("PlanningPersonalUser")
+  planningFriendsA        PlanningFriendship[]        @relation("PlanningFriendshipA")
+  planningFriendsB        PlanningFriendship[]        @relation("PlanningFriendshipB")
+  planningFriendLessons   PlanningFriendLesson[]      @relation("PlanningFriendLessonUser")
   /// De weergave die iemand koos op een beheerscherm met meer dan één weergave.
   viewPreferences         UserViewPreference[]
   calendarInterests       CalendarEventInterest[]     @relation("CalendarInterestUser")
@@ -8601,6 +8604,58 @@ model PlanningPersonalItem {
   user User @relation("PlanningPersonalUser", fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, date])
+}
+
+/// Twee leden die elkaars lessenrooster zien in de app. Ontstaat wanneer de ene
+/// de QR-code van de andere scant, en geldt in beide richtingen. Het rooster zelf
+/// staat bij Burgieclan; hier staat enkel wie het mag zien
+/// (`lib/burgieclan/friends.ts`).
+///
+/// Eén rij per paar: `userAId` is altijd de kleinste van de twee id's.
+model PlanningFriendship {
+  id        String   @id @default(cuid())
+  userAId   String
+  userBId   String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  userA   User                   @relation("PlanningFriendshipA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB   User                   @relation("PlanningFriendshipB", fields: [userBId], references: [id], onDelete: Cascade)
+  lessons PlanningFriendLesson[]
+
+  @@unique([userAId, userBId])
+  @@index([userBId])
+}
+
+/// Een les uit het rooster van een vriend die een lid in zijn eigen planning zette
+/// (de oefenzitting van een andere reeks). Verdwijnt met de vriendschap.
+///
+/// `weekly` is elke les van dit vak op deze weekdag en dit uur; anders enkel `uid`.
+/// `snapshot` is wat er de laatste keer bij hoorde, zodat een les niet uit iemands
+/// planning valt wanneer Burgieclan even niet antwoordt.
+model PlanningFriendLesson {
+  id           String   @id @default(cuid())
+  friendshipId String
+  /// Wie de les in zijn planning zette, niet van wie ze komt.
+  userId       String
+  uid          String
+  weekly       Boolean  @default(false)
+  course       String
+  /// 0 = maandag
+  weekday      Int
+  /// "HH:MM", wandkloktijd in Leuven.
+  start        String
+  location     String?
+  /// Uid's van losse weken die het lid uit een wekelijkse les haalde.
+  skipped      String[] @default([])
+  snapshot     Json
+  refreshedAt  DateTime @db.Timestamptz(3)
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  friendship PlanningFriendship @relation(fields: [friendshipId], references: [id], onDelete: Cascade)
+  user       User               @relation("PlanningFriendLessonUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([friendshipId])
 }
 
 /// Eén installatie van de VTK-app, voor de statistieken onder Admin › Website ›

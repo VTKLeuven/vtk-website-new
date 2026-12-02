@@ -1956,6 +1956,62 @@ export type AppPlanning = {
   block?: AppPlanningBlock;
   /** Je eigen privé items (sinds november 2026); een oudere server stuurt ze niet. */
   personal?: AppPlanningPersonal[];
+  /**
+   * Lessen van vrienden die je in je eigen planning zette. Ontbreekt het, dan kent
+   * deze server geen vrienden en toont de app er niets van.
+   */
+  friendLessons?: AppPlanningFriendLesson[];
+};
+
+/**
+ * Een les zoals een vriend ze ziet: waar en wanneer, en niets van wat iemand er
+ * zelf mee deed (afgevinkt, verplicht).
+ */
+export type AppFriendSession = {
+  uid: string;
+  date: string;
+  start: string;
+  end: string | null;
+  startMin: number;
+  endMin: number;
+  course: string;
+  code: string | null;
+  subject: string;
+  type: string;
+  location: string | null;
+  people: string | null;
+};
+
+/** Een les van een vriend in jouw planning: één keer, of elke week op dat uur. */
+export type AppPlanningFriendLesson = {
+  id: string;
+  friendId: string;
+  friendName: string;
+  weekly: boolean;
+  sessions: AppFriendSession[];
+};
+
+/** `id` is die van de vriendschap, niet van het account. */
+export type AppFriend = { id: string; name: string };
+
+export type AppFriends = {
+  friends: AppFriend[];
+  /** Na het scannen van een code: wie je net toevoegde. */
+  added?: AppFriend;
+};
+
+/** De inhoud van je eigen QR-code; ze vervalt, dus haal op tijd een nieuwe. */
+export type AppFriendCode = { code: string; expiresAt: string };
+
+/** Foutcodes van `POST /vrienden`. */
+export type AppFriendError = "CODE_INVALID" | "CODE_EXPIRED" | "OWN_CODE" | "TOO_MANY_FRIENDS";
+
+/** Het lessenrooster van een vriend, zonder de lessen die hij verborg. */
+export type AppFriendTimetable = {
+  id: string;
+  /** `false`: deze vriend heeft (nog) geen lessenrooster gekoppeld. */
+  subscribed: boolean;
+  sessions: AppFriendSession[];
 };
 
 /** Een vak bij een examen of een taak: "course:<id>" of "name:<naam>". */
@@ -2001,7 +2057,11 @@ export type AppPlanningOperation =
   // Je eigen privé items. Die bewaart vtk.be zelf; Burgieclan ziet ze niet.
   | { op: "addPersonal"; item: AppPlanningPersonalInput }
   | { op: "updatePersonal"; id: string; item: AppPlanningPersonalInput }
-  | { op: "deletePersonal"; id: string };
+  | { op: "deletePersonal"; id: string }
+  // Een les van een vriend in je eigen planning; ook die bewaart vtk.be zelf.
+  | { op: "addFriendLesson"; friendId: string; uid: string; weekly: boolean }
+  /** Met `uid` enkel die ene week van een wekelijkse les, anders helemaal. */
+  | { op: "removeFriendLesson"; id: string; uid: string | null };
 
 // -----------------------------------------------------------------------------
 // Beheer: de admin in de app, voor wie er toegang toe heeft

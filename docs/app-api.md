@@ -584,7 +584,8 @@ laatste sessies, zoals voordien.
 ## Planning
 
 De planning van Burgieclan (lessenrooster, deadlines, VTK-evenementen erin),
-onder Kalender › Planning in de app. **Niets hiervan staat in onze database**:
+onder Kalender › Planning in de app. **Niets hiervan staat in onze database**,
+behalve je privé items en je vrienden (zie onder):
 elke route geeft de aanvraag ondertekend door aan Burgieclan en zet het antwoord
 om naar `AppPlanning` (`lib/burgieclan/planning.ts`). Het hele verhaal, met de
 configuratie en de vallen, staat in [`burgieclan-planning.md`](./burgieclan-planning.md).
@@ -616,6 +617,23 @@ De fouten van Burgieclan zijn Engels; `planningErrorResponse` maakt er voor de
 bekende gevallen (onbekende link, te snel, onbekend evenement) een Nederlandse
 melding van. Een 401 van Burgieclan is een configuratiefout (het geheim klopt
 niet) en komt als 502 naar buiten, met de reden in de logs.
+
+Privé items (`addPersonal`, ...) en lessen van vrienden (`addFriendLesson`,
+`removeFriendLesson`) gaan niet naar Burgieclan; die bewaart vtk.be zelf.
+
+### `GET`/`POST /api/app/v1/vrienden`, `/vrienden/code`, `DELETE /vrienden/[id]`
+
+Wie elkaars lessenrooster ziet. `code` geeft de inhoud van je eigen QR (`vtkvr1.`,
+ondertekend, vijf minuten geldig); een vriend post ze naar `/vrienden` en dan
+geldt het in beide richtingen. Fouten zijn codes (`AppFriendError`), de app
+vertaalt ze. Verwijderen stopt het voor allebei, met de lessen die jullie van
+elkaar overnamen.
+
+### `GET /api/app/v1/vrienden/[id]/rooster`
+
+De lessen van een vriend (`AppFriendSession`), zonder wat hij verborg en zonder
+wat hij ermee deed. `[id]` is de vriendschap, geen account: zonder vriendschap
+een 404, voor er iets bij Burgieclan gevraagd wordt.
 
 ## Studies: Burgieclan en de cursusdienst
 

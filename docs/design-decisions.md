@@ -15263,6 +15263,26 @@ niet een tweede planner. Zie `docs/burgieclan-planning.md` voor hoe.
   Burgieclan.** De app vinkt ze af en verwijdert ze; invullen met een vak, een
   datum en een uur is een formulier dat op een groot scherm beter werkt.
 
+## Vrienden zien elkaars lessen, via een QR die vervalt
+
+In de planning van de app kan je het rooster van een vriend bij het jouwe leggen,
+of een les van hem overnemen (samen oefenzitting doen in zijn reeks). Techniek:
+`docs/burgieclan-planning.md`, "Vrienden".
+
+- **Vrienden word je naast elkaar, niet via een zoekveld.** De ene toont een
+  QR-code, de andere scant ze. Een rooster zegt waar iemand wanneer zit, en een
+  verzoek dat je gedachteloos aanvaardt, is daar te licht voor.
+- **De code vervalt na vijf minuten.** Een vaste code zou na één foto in een
+  groepschat voor iedereen blijven werken.
+- **Altijd in beide richtingen.** De lijst van wie je ziet, is ook de lijst van
+  wie jou ziet. Wie zijn code toont, krijgt meteen te zien wie ze scande.
+- **Enkel lessen, en enkel wat je niet verborg.** Afgevinkt, verplicht, deadlines,
+  examens, VTK-evenementen en privé items blijven van jou.
+- **Stopt de vriendschap, dan gaan de overgenomen lessen weg.** Ze bewaren zou
+  betekenen dat iemands rooster blijft meekijken na het verwijderen.
+- **Het gekozen rooster wordt niet bewaard.** Wie morgen zijn planning opent, ziet
+  zijn eigen lessen.
+
 ## Praesidium koppelt AI-assistenten via OAuth 2.1, DCR en een lees-allowlist
 
 Praesidiumleden kunnen een eigen AI-assistent (Claude, ChatGPT, Cursor) met de

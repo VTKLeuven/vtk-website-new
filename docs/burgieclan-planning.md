@@ -89,6 +89,25 @@ Zie `app-api.md`, "Planning". Kort: `GET`/`DELETE /planning`, `POST
 `/planning/feed-token`. Elke aanvraag antwoordt met de hele `AppPlanning`, net
 als bij Burgieclan, dus de app vraagt nooit twee keer.
 
+## Vrienden
+
+Twee leden die elkaars QR-code scanden, zien elkaars lessen in de app, en kunnen
+een les van de ander in hun eigen planning zetten. Burgieclan weet daar niets van:
+vtk.be bewaart wie vrienden zijn (`PlanningFriendship`) en welke lessen iemand
+overnam (`PlanningFriendLesson`), en haalt het rooster van de vriend op met een
+gewone aanvraag namens die vriend. `lib/burgieclan/friends.ts` is het slot
+daarvoor; roep `loadTimetable` nergens anders aan.
+
+- **Een overgenomen les volgt het rooster van de vriend.** Hoogstens een uur oud
+  (`FRESH_MS`); daarna kijkt de site opnieuw, zodat een ander lokaal meekomt. De
+  laatste stand staat in `snapshot` en blijft gelden als Burgieclan niet antwoordt
+  of de vriend zijn rooster ontkoppelt.
+- **Wekelijks** is hetzelfde vak op dezelfde weekdag en hetzelfde uur; het lokaal
+  beslist enkel tussen twee groepen die tegelijk vallen.
+- **Niet op Burgieclan en niet in de geëxporteerde agenda.** Die maakt Burgieclan,
+  en die kent enkel het eigen rooster. Ook Per vak en Semester tellen deze lessen
+  niet mee: afvinken staat bij Burgieclan.
+
 ## Vakken en documenten in de app
 
 Sinds november 2026 toont de app onder Studies › Burgieclan ook je vakken en hun

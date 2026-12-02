@@ -190,7 +190,13 @@ export const appPlanningOperationSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("addPersonal"), item: planningPersonalInput }),
   z.object({ op: z.literal("updatePersonal"), id: planningId, item: planningPersonalInput }),
   z.object({ op: z.literal("deletePersonal"), id: planningId }),
+  // Lessen van vrienden, ook op vtk.be.
+  z.object({ op: z.literal("addFriendLesson"), friendId: planningId, uid: planningId, weekly: z.boolean() }),
+  z.object({ op: z.literal("removeFriendLesson"), id: planningId, uid: planningId.nullable() }),
 ]);
+
+/** De inhoud van een gescande vriendencode. */
+export const appFriendAddSchema = z.object({ code: z.string().trim().min(1).max(500) });
 
 export const appPlanningSubscriptionSchema = z.object({ icsUrl: z.string().trim().min(1).max(1000) });
 
