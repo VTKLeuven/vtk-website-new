@@ -23,6 +23,12 @@ Pick one from 'make backups'."
 # megabytes and then stops.
 gzip -t "$FILE" 2>/dev/null || die "$FILE is not a readable gzip file (truncated download?)."
 
+# And that it is a whole dump. pg_dump writes this line last, so an empty or
+# half dump does not have it, and "restoring" one of those now means an empty
+# database.
+gunzip -c "$FILE" | tail -n 20 | grep -q 'PostgreSQL database dump complete' ||
+  die "$FILE is not a complete pg_dump (the closing line is missing). Nothing was changed."
+
 require_postgres
 
 # The file is named after the database it came from, so that is the target.
@@ -64,10 +70,26 @@ fi
 # One transaction: the restore either lands completely or changes nothing.
 # Without it a dump that fails halfway leaves a database with half its tables,
 # which looks like it works until you hit the missing half.
-gunzip -c "$FILE" |
+#
+# The schema goes first, in that same transaction. The DROPs that pg_dump writes
+# only know the tables of that day; a table added by a later migration stays
+# behind, and as soon as it has a foreign key to an older one the whole restore
+# fails with "cannot drop constraint ... because other objects depend on it". So
+# every dump from before the last migration was unusable, and those are the ones
+# you go back to.
+{
+  echo 'SET client_min_messages = warning;'
+  echo 'DROP SCHEMA IF EXISTS public CASCADE;'
+  echo 'CREATE SCHEMA public;'
+  gunzip -c "$FILE"
+} |
   compose exec -T "$PG_SERVICE" psql -U "$PG_USER" -d "$DB" \
     --quiet --output=/dev/null --single-transaction -v ON_ERROR_STOP=1
 
 echo
 echo "Restored $FILE into '$DB'."
-echo "Older than the current migrations? Run 'make migrate' to catch it up."
+if [ "$STACK" = "deploy" ]; then
+  echo "Start the apps again; the web container runs the missing migrations itself."
+else
+  echo "Older than the current migrations? Run 'make migrate' to catch it up."
+fi

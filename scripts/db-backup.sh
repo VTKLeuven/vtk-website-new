@@ -3,16 +3,16 @@
 # Dump every database of one Postgres stack to backups/<timestamp>/, then throw
 # away all but the most recent KEEP runs.
 #
-# Written to be safe to run unattended, because that is the point: one line in
-# the server's crontab.
-#
-#   0 3 * * *  cd /home/it/vtk-website-new && STACK=deploy make backup >>/var/log/vtk-backup.log 2>&1
+# Written to be safe to run unattended. On the server it is not scheduled on its
+# own: scripts/site-backup.sh calls it every night and then takes the result to
+# Google Drive, together with the bucket and the configuration. See
+# docs/backups.md.
 #
 # What this does NOT cover, and does not pretend to: the Immich database (its
-# own container with its own image and extensions) and its photo library, and
-# the S3 bucket. Those have their own retention; see docs/immich-remote-storage.md
-# section 13 and README section 7. A dump of the website database alone is not a
-# complete restore of the site.
+# own container with its own image and extensions) and its photo library, which
+# scripts/immich-backup.sh handles, and the S3 bucket, which is in
+# scripts/site-backup.sh. A dump of the website database alone is not a complete
+# restore of the site.
 set -euo pipefail
 
 # The dump holds member data, orders, payments, door logs and the plaintext
@@ -54,7 +54,8 @@ require_postgres
 databases="$(list_databases)"
 [ -n "$databases" ] || die "The $STACK stack has no databases to back up."
 
-stamp="$(date +%Y-%m-%d_%H%M%S)"
+# site-backup.sh passes its own, so it knows which directory to upload.
+stamp="${BACKUP_STAMP:-$(date +%Y-%m-%d_%H%M%S)}"
 work="$BACKUP_DIR/.incomplete-$stamp"
 dest="$BACKUP_DIR/$stamp"
 

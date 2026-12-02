@@ -15356,3 +15356,29 @@ Techniek en vallen: `docs/collectgo.md`.
 - **Het Xtra-wachtwoord staat in de site, versleuteld, en niet in de omgeving.**
   Beheer kan het zo zelf wijzigen wanneer het account een ander wachtwoord krijgt,
   zonder iemand met toegang tot de server.
+
+## Back-ups van de site
+
+Enkel de fotoalbums gingen naar Google Drive. Van de database, de wachtwoordkluis
+en de opgeladen bestanden (bonnetjes, affiches, pdf's) bestond geen enkele
+automatische kopie. Sinds december 2026 gaat dat elke nacht mee
+(`scripts/site-backup.sh`). Techniek, opzet en terugzetten: `docs/backups.md`.
+
+- **Versleuteld, anders dan de foto's.** In de dump zitten ledengegevens,
+  bestellingen en deurlogs, en in de configuratie elk geheim van de site; de
+  gedeelde drive is leesbaar voor iedereen die er lid van is. De namen blijven
+  leesbaar, zodat je in Drive ziet welke nachten er zijn.
+- **De wachtzin staat niet in de wachtwoordkluis (alleen).** De kluis draait op
+  dezelfde server en zit zelf in de back-up; wie de server kwijt is, is dan ook
+  de sleutel kwijt. Ze hoort op papier of in een andere wachtwoordmanager, bij
+  minstens twee mensen.
+- **30 dagen elke nacht, daarvoor één per maand, tot ongeveer zes maanden.** Lang
+  genoeg om een fout te vinden die pas het volgende semester opvalt, kort genoeg
+  om iemand die vraagt om verwijderd te worden een einddatum te geven. Langer
+  bewaren is een vraag voor het bestuur, geen instelling om stil op te trekken.
+- **Een verwijderd bestand blijft even lang in de back-up** als de dumps die er
+  nog naar verwijzen. De opruiming van de bucket (zie hierboven) heeft zelf nog
+  altijd geen prullenmand; dit is het vangnet erachter.
+- **Terugzetten is een handeling op de server, geen knop in de admin.** De hele
+  database terugdraaien wist elke bestelling en betaling van sindsdien. Het gewone
+  geval is de dump ernaast laden en enkele records terughalen.

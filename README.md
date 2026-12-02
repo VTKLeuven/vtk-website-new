@@ -260,18 +260,12 @@ The web container runs `prisma migrate deploy` on startup before launching Next.
 
 ### Backups
 
-- **Main PostgreSQL**:
-  ```bash
-  docker compose -f infra/docker-compose.yml exec -T postgres \
-    pg_dump -U vtk vtk > backup-main-$(date +%F).sql
-  ```
-- **Immich PostgreSQL**:
-  ```bash
-  docker compose -f infra/docker-compose.yml exec -T immich-database \
-    pg_dump -U immich immich > backup-immich-$(date +%F).sql
-  ```
-- **Immich Media**: filesystem snapshots on the 12 TB storage server (`/mnt/immich`).
-- **S3 Objects**: versioning and offsite bucket replication.
+Two nightly jobs on the production server, both to Google Drive:
+
+- `scripts/site-backup.sh`: all website databases, the password vault, the S3 bucket and the configuration, encrypted. Setup and restore: [docs/backups.md](docs/backups.md).
+- `scripts/immich-backup.sh`: the photo albums and the Immich database. Restore: [docs/immich-disaster-recovery.md](docs/immich-disaster-recovery.md).
+
+`make backup` makes a local dump of the databases only.
 
 ---
 
@@ -289,5 +283,6 @@ For full guides and operational instructions, visit the developer wiki in `vtk-w
 - [docs/wachtwoorden.md](docs/wachtwoorden.md): Vaultwarden password vault integration.
 - [docs/door-apple-shortcut.md](docs/door-apple-shortcut.md): Door access Apple Shortcut.
 - [docs/elixir-barstatus.md](docs/elixir-barstatus.md): Munisense 't ElixIr bar status integration.
+- [docs/backups.md](docs/backups.md): Nightly backups to Google Drive and how to restore.
 - [docs/immich-gallery.md](docs/immich-gallery.md): Immich public gallery.
 - [docs/dependencies.md](docs/dependencies.md): Renovate dependency bot, version pins and audit workflows.

@@ -278,6 +278,18 @@ JSON-kolom van de database naar de keys van de algemene uploader (`images/`,
 - `StorageOrphan` draagt zelf keys en wordt dus niet doorzocht. Schrijf ook
   geen keys in `storage.cleanup.state`: de `Setting`-tabel wordt wel doorzocht.
 
+# Back-ups van de site
+
+`docs/backups.md` is de referentie: elke nacht gaan de databases, de
+wachtwoordkluis, de bucket en de configuratie versleuteld naar Google Drive
+(`scripts/site-backup.sh`), en hoe je iets terughaalt
+(`scripts/site-restore.sh`). De fotoalbums hebben `scripts/immich-backup.sh`.
+
+- **Komt er ergens anders data bij dan in Postgres of de bucket** (een volume, een
+  bestand op de server), zet ze dan in `site-backup.sh`; anders zit ze nergens in.
+- **Wijzig je `lib/secrets.ts` of de vorm van `s3.config`**, pas dan ook
+  `scripts/s3-config.cjs` aan; `apps/web/test/siteBackup.test.ts` bewaakt dat.
+
 # MCP-server voor agents
 
 `docs/mcp.md` is de referentie voor het MCP-endpoint op `/api/mcp`, waarmee een

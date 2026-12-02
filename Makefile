@@ -16,7 +16,7 @@ COMPOSE := docker compose -f infra/compose.dev.yml
 .DEFAULT_GOAL := help
 
 .PHONY: help up down db postgres admin dev logistiek seed migrate generate deps \
-        lint test verify psql logs status backup backups backup-immich restore reset fixtures \
+        lint test verify psql logs status backup backups backup-immich backup-site restore reset fixtures \
         verhuur \
         broodjes
 
@@ -162,6 +162,10 @@ backups:
 ## backup-immich: sync Immich media and DB dumps to Google Drive (rclone)
 backup-immich:
 	scripts/immich-backup.sh
+
+## backup-site: everything but the photo albums to Google Drive (docs/backups.md)
+backup-site:
+	scripts/site-backup.sh
 
 ## restore: load a dump back in; FILE=backups/<run>/vtk.sql.gz (DESTRUCTIVE)
 restore:
