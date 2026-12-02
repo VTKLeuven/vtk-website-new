@@ -56,7 +56,7 @@ export function ProfileMenu({
   base: string;
   locale: Locale;
   variant?: "default" | "editorial";
-  /** Loopt er een autorisatievoorbeeld? Dan logt de knop uit via de stoproute. */
+  /** Loopt er een authorisatievoorbeeld? Dan logt de knop uit via de stoproute. */
   previewActive?: boolean;
 }) {
   const pathname = usePathname() ?? "/";

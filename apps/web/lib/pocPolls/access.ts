@@ -18,7 +18,7 @@ export async function managedPocIds(session: Session & { user: { id: string } })
 
 /**
  * De POC's waarvan deze gebruiker dit werkingsjaar RiVer is. In een
- * autorisatievoorbeeld zijn dat de POC's die daar aangevinkt staan, en niet die
+ * authorisatievoorbeeld zijn dat de POC's die daar aangevinkt staan, en niet die
  * van je echte account: een RiVer is geen rol of post, dus de gesimuleerde
  * sessie draagt het niet zelf. Vraag het dus altijd hier, en niet rechtstreeks
  * aan `PocRepresentative`.

@@ -304,7 +304,7 @@ function trim(value: string, max: number): string {
  *
  * Roep dit aan *nadat* de wijziging geslaagd is en vóór een eventuele
  * `redirect()` (die gooit). De actor is altijd de echt ingelogde gebruiker, ook
- * wanneer een superadmin in autorisatievoorbeeld-modus staat: het logboek moet
+ * wanneer een superadmin in authorisatievoorbeeld-modus staat: het logboek moet
  * zeggen wie het deed, niet in wiens huid die persoon keek.
  *
  * Faalt nooit naar buiten toe: een kapotte logregel mag een geslaagde actie niet

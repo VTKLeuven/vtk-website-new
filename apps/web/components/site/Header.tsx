@@ -176,7 +176,7 @@ export async function Header({ locale }: { locale: Locale }) {
               base={base}
               locale={locale}
               variant="editorial"
-              // Tijdens een autorisatievoorbeeld is elke POST geblokkeerd, ook
+              // Tijdens een authorisatievoorbeeld is elke POST geblokkeerd, ook
               // de server action van het uitloggen; dan loopt uitloggen via de
               // stoproute, die het voorbeeld eerst beëindigt.
               previewActive={Boolean(await getAuthorizationPreview())}

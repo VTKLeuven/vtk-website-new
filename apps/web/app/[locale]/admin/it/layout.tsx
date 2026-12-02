@@ -17,7 +17,7 @@ const ICON = { "aria-hidden": true, size: 15, strokeWidth: 1.8 } as const;
  * de tabbladen hieronder staan daar als verborgen items, zodat zoeken en een
  * pin ze nog vinden (zie `hidden` in lib/admin-nav.ts).
  *
- * Een autorisatievoorbeeld zet `isSuperAdmin` op false: dan vallen de
+ * Een authorisatievoorbeeld zet `isSuperAdmin` op false: dan vallen de
  * superadmin-tabbladen weg, net zoals de pagina's zelf dan een 404 geven.
  */
 export default async function AdminItLayout({
@@ -48,7 +48,7 @@ export default async function AdminItLayout({
   if (superAdmin) {
     tabs.push(
       { href: `${base}/email-logboek`, label: nl ? "E-maillogboek" : "Email log", icon: <Inbox {...ICON} />, segments: ["email-logboek"] },
-      { href: `${base}/preview`, label: nl ? "Autorisatievoorbeeld" : "Authorization preview", icon: <Eye {...ICON} />, segments: ["preview"] },
+      { href: `${base}/preview`, label: nl ? "Authorisatievoorbeeld" : "Authorization preview", icon: <Eye {...ICON} />, segments: ["preview"] },
       { href: `${base}/flows`, label: nl ? "Mails & schermen" : "Emails & screens", icon: <MonitorSmartphone {...ICON} />, segments: ["flows"] },
     );
   }

@@ -4,7 +4,7 @@ import { AUTHORIZATION_PREVIEW_COOKIE } from "@/lib/authorization-preview-consta
 import { siteUrl } from "@/lib/seo";
 
 /**
- * De enige POST die tijdens een autorisatievoorbeeld door `proxy.ts` mag: de
+ * De enige POST die tijdens een authorisatievoorbeeld door `proxy.ts` mag: de
  * uitweg. Wist de voorbeeldcookie en gaat terug naar het startscherm van het
  * voorbeeld.
  *

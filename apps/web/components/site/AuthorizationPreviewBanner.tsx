@@ -23,11 +23,11 @@ export async function AuthorizationPreviewBanner({ locale }: { locale: Locale })
     // `.vtk-preview-bar` in vtk-site-chrome.css.
     <aside
       className="vtk-preview-bar"
-      aria-label={nl ? "Autorisatievoorbeeld" : "Authorization preview"}
+      aria-label={nl ? "Authorisatievoorbeeld" : "Authorization preview"}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 text-sm">
-          <strong>{nl ? "Alleen-lezen autorisatievoorbeeld" : "Read-only authorization preview"}</strong>
+          <strong>{nl ? "Alleen-lezen authorisatievoorbeeld" : "Read-only authorization preview"}</strong>
           <span className="ml-2">
             {context.length > 0
               ? context.join(" · ")

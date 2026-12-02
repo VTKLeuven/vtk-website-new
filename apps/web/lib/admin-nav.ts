@@ -299,7 +299,7 @@ export function getAdminNav(): NavEntry[] {
 
     // IT is vier items: de deur, de kluis en SSO hebben elk een eigen
     // beheerder, en de rest (configuratie, storage, de logboeken, het
-    // autorisatievoorbeeld, mails & schermen, de 24UL-app) zijn tabbladen onder
+    // authorisatievoorbeeld, mails & schermen, de 24UL-app) zijn tabbladen onder
     // het item IT. Die tabbladen staan hier als `hidden`: zoeken vindt ze nog,
     // en een pin erop (het adminlogboek) blijft staan.
     group('it', [

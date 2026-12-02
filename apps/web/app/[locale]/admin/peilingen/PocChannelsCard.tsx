@@ -60,12 +60,12 @@ export function PocChannelsCard({
         </>
       }
     >
-      {/* Een autorisatievoorbeeld is alleen-lezen: proxy.ts weigert elke POST,
+      {/* Een authorisatievoorbeeld is alleen-lezen: proxy.ts weigert elke POST,
           ook de server action die de kanalen ophaalt. */}
       {preview ? (
         <div className="text-sm text-vtk-muted">
           {nl
-            ? "In een autorisatievoorbeeld worden de kanalen niet opgehaald: het voorbeeld is alleen-lezen."
+            ? "In een authorisatievoorbeeld worden de kanalen niet opgehaald: het voorbeeld is alleen-lezen."
             : "The channels are not fetched in an authorization preview: the preview is read-only."}
         </div>
       ) : (
