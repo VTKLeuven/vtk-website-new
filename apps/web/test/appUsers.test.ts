@@ -2,12 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@vtk/db", () => ({ prisma: {} }));
 
-import { appUserTotals, filterAppUsers, parsePopulation, parseStatus, type AppUserRow } from "@/lib/app-users";
+import { appUserTotals, filterAppUsers, parsePopulation, parseSort, parseStatus, type AppUserRow } from "@/lib/app-users";
 
 const now = new Date("2026-11-26T12:00:00Z");
-const app = (lastSeenAt: string, platforms: Array<"ios" | "android"> = ["ios"]) => ({
+const app = (lastSeenAt: string, platforms: Array<"ios" | "android"> = ["ios"], firstSeenAt = "2026-11-01T12:00:00Z") => ({
   platforms,
-  firstSeenAt: new Date("2026-11-01T12:00:00Z"),
+  firstSeenAt: new Date(firstSeenAt),
   lastSeenAt: new Date(lastSeenAt),
   pushEnabled: true,
   appVersion: "1.2.0",
@@ -25,13 +25,13 @@ const person = (name: string, extra: Partial<AppUserRow> = {}): AppUserRow => ({
 const rows: AppUserRow[] = [
   person("Bram", { app: app("2026-11-25T12:00:00Z", ["ios", "android"]), posts: ["IT"] }),
   person("Anna"),
-  person("Cas", { app: app("2026-09-01T12:00:00Z", ["android"]) }),
+  person("Cas", { app: app("2026-09-01T12:00:00Z", ["android"], "2026-08-15T12:00:00Z") }),
   person("Dirk", { posts: ["Cultuur"] }),
 ];
 
 describe("appUserTotals", () => {
   it("telt wie de app heeft, per platform en wie ze een maand niet opende", () => {
-    expect(appUserTotals(rows, now)).toEqual({ total: 4, withApp: 2, ios: 1, android: 2, dormant: 1 });
+    expect(appUserTotals(rows, now)).toEqual({ total: 4, withApp: 2, ios: 1, android: 2, dormant: 1, outsidePraesidium: 1 });
   });
 });
 
@@ -45,6 +45,10 @@ describe("filterAppUsers", () => {
     expect(filterAppUsers(rows, "zonder", "").map((row) => row.name)).toEqual(["Anna", "Dirk"]);
   });
 
+  it("zet met `nieuw` wie de app het laatst kreeg bovenaan, en wie ze niet heeft onderaan", () => {
+    expect(filterAppUsers(rows, "alle", "", "nieuw").map((row) => row.name)).toEqual(["Bram", "Cas", "Anna", "Dirk"]);
+  });
+
   it("zoekt in naam, e-mail en post", () => {
     expect(filterAppUsers(rows, "alle", "cultuur").map((row) => row.name)).toEqual(["Dirk"]);
     expect(filterAppUsers(rows, "alle", "CAS@").map((row) => row.name)).toEqual(["Cas"]);
@@ -56,6 +60,10 @@ describe("parsers", () => {
     expect(parsePopulation(undefined)).toBe("praesidium");
     expect(parsePopulation("leden")).toBe("leden");
     expect(parsePopulation("x")).toBe("praesidium");
+    expect(parsePopulation("buiten")).toBe("buiten");
+    expect(parseSort(undefined, "alle")).toBe("nieuw");
+    expect(parseSort(undefined, "praesidium")).toBe("naam");
+    expect(parseSort("nieuw", "praesidium")).toBe("nieuw");
     expect(parseStatus("zonder")).toBe("zonder");
     expect(parseStatus("x")).toBe("alle");
   });

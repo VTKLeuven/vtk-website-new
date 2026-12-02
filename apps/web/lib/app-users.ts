@@ -18,8 +18,15 @@ import { currentStudyYear, currentWorkingYear } from "@/lib/workingYear";
  * statistieken. Zie docs/app-gebruik.md.
  */
 
-export type AppUserPopulation = "praesidium" | "leden" | "alle";
+/**
+ * `buiten` is elk account met de app dat dit werkingsjaar in geen enkele
+ * praesidiumpost zit: de vraag "hoeveel studenten hebben de app, buiten
+ * onszelf?".
+ */
+export type AppUserPopulation = "praesidium" | "leden" | "alle" | "buiten";
 export type AppUserStatus = "alle" | "met" | "zonder";
+/** `nieuw`: wie de app het laatst kreeg, eerst. */
+export type AppUserSort = "naam" | "nieuw";
 
 export type AppUsage = {
   platforms: Array<"ios" | "android">;
@@ -35,7 +42,7 @@ export type AppUserRow = {
   name: string;
   email: string;
   rNumber: string | null;
-  /** De posten van dit werkingsjaar, enkel bij het praesidium. */
+  /** De praesidiumposten van dit werkingsjaar; leeg = niet in het praesidium. */
   posts: string[];
   app: AppUsage | null;
 };
@@ -47,10 +54,18 @@ export type AppUserTotals = {
   android: number;
   /** Met de app, maar de laatste 30 dagen niet meer geopend. */
   dormant: number;
+  /** Met de app en dit werkingsjaar in geen enkele praesidiumpost. */
+  outsidePraesidium: number;
 };
 
 export function parsePopulation(raw: string | undefined): AppUserPopulation {
-  return raw === "leden" || raw === "alle" ? raw : "praesidium";
+  return raw === "leden" || raw === "alle" || raw === "buiten" ? raw : "praesidium";
+}
+
+/** Zonder keuze: bij elk account met de app de nieuwste eerst, anders op naam. */
+export function parseSort(raw: string | undefined, population: AppUserPopulation): AppUserSort {
+  if (raw === "naam" || raw === "nieuw") return raw;
+  return population === "alle" || population === "buiten" ? "nieuw" : "naam";
 }
 
 export function parseStatus(raw: string | undefined): AppUserStatus {
@@ -66,21 +81,30 @@ export function appUserTotals(rows: AppUserRow[], now: Date): AppUserTotals {
   let ios = 0;
   let android = 0;
   let dormant = 0;
+  let outsidePraesidium = 0;
   for (const row of rows) {
     if (!row.app) continue;
     withApp += 1;
+    if (row.posts.length === 0) outsidePraesidium += 1;
     if (row.app.platforms.includes("ios")) ios += 1;
     if (row.app.platforms.includes("android")) android += 1;
     if (row.app.lastSeenAt.getTime() < since) dormant += 1;
   }
-  return { total: rows.length, withApp, ios, android, dormant };
+  return { total: rows.length, withApp, ios, android, dormant, outsidePraesidium };
 }
 
 /**
  * Filtert op status en zoekterm, en sorteert: zonder app eerst wanneer je beide
- * ziet (dat is wie je wil aanspreken), daarna op naam.
+ * ziet (dat is wie je wil aanspreken), daarna op naam. Met `nieuw` staat wie de
+ * app het laatst kreeg bovenaan (de vroegste installatie van die persoon), en
+ * wie ze niet heeft onderaan.
  */
-export function filterAppUsers(rows: AppUserRow[], status: AppUserStatus, query: string): AppUserRow[] {
+export function filterAppUsers(
+  rows: AppUserRow[],
+  status: AppUserStatus,
+  query: string,
+  sort: AppUserSort = "naam",
+): AppUserRow[] {
   const needle = query.trim().toLocaleLowerCase("nl-BE");
   return rows
     .filter((row) => (status === "met" ? row.app !== null : status === "zonder" ? row.app === null : true))
@@ -91,7 +115,13 @@ export function filterAppUsers(rows: AppUserRow[], status: AppUserStatus, query:
       );
     })
     .sort((a, b) => {
-      if (status === "alle" && (a.app === null) !== (b.app === null)) return a.app === null ? -1 : 1;
+      if (sort === "nieuw") {
+        if ((a.app === null) !== (b.app === null)) return a.app === null ? 1 : -1;
+        const diff = (b.app?.firstSeenAt.getTime() ?? 0) - (a.app?.firstSeenAt.getTime() ?? 0);
+        if (diff !== 0) return diff;
+      } else if (status === "alle" && (a.app === null) !== (b.app === null)) {
+        return a.app === null ? -1 : 1;
+      }
       return a.name.localeCompare(b.name, "nl-BE", { sensitivity: "base" });
     });
 }
@@ -146,6 +176,11 @@ type Person = { id: string; name: string; email: string; rNumber: string | null 
 /**
  * De groep met per persoon de app. `alle` is elk account dat de app heeft: wie
  * ze niet heeft, is daar elk account op de site, en zo'n lijst zegt niets.
+ * `buiten` is daarvan wie dit werkingsjaar niet in het praesidium zit.
+ *
+ * De praesidiumposten komen bij elke groep mee, ook bij de leden en bij elk
+ * account: zo zie je overal wie van het praesidium is, en telt
+ * `outsidePraesidium` de rest.
  */
 export async function loadAppUsers(population: AppUserPopulation, locale: "nl" | "en", now = new Date()): Promise<AppUserRow[]> {
   const people = new Map<string, Person & { posts: string[] }>();
@@ -173,14 +208,32 @@ export async function loadAppUsers(population: AppUserPopulation, locale: "nl" |
     for (const { user } of memberships) people.set(user.id, { ...user, posts: [] });
   }
 
-  const usage = await appUsageByUser(population === "alle" ? null : [...people.keys()]);
+  const everyAccount = population === "alle" || population === "buiten";
+  const usage = await appUsageByUser(everyAccount ? null : [...people.keys()]);
 
-  if (population === "alle") {
+  if (everyAccount) {
     const users = await prisma.user.findMany({
       where: { id: { in: [...usage.keys()] } },
       select: { id: true, name: true, email: true, rNumber: true },
     });
     for (const user of users) people.set(user.id, { ...user, posts: [] });
+  }
+
+  if (population !== "praesidium" && people.size > 0) {
+    const memberships = await prisma.groupMembership.findMany({
+      where: { year: currentWorkingYear(now), group: { type: "PRAESIDIUM" }, userId: { in: [...people.keys()] } },
+      select: { userId: true, group: { select: { nameNl: true, nameEn: true } } },
+      orderBy: { group: { orderInPraesidium: "asc" } },
+    });
+    for (const { userId, group } of memberships) {
+      const entry = people.get(userId);
+      const post = locale === "nl" ? group.nameNl : group.nameEn;
+      if (entry && !entry.posts.includes(post)) entry.posts.push(post);
+    }
+  }
+
+  if (population === "buiten") {
+    for (const [id, person] of people) if (person.posts.length > 0) people.delete(id);
   }
 
   return [...people.values()].map((person) => ({

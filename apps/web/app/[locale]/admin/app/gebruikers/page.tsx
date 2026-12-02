@@ -1,6 +1,6 @@
 import Link from "@/components/ui/Link";
 import { notFound } from "next/navigation";
-import { BellOff, Smartphone, UsersRound } from "lucide-react";
+import { BellOff, Smartphone, UserRoundX, UsersRound } from "lucide-react";
 import type { Locale } from "@vtk/i18n";
 import { hasLocale } from "@/lib/locale";
 import { requirePermission } from "@/lib/session";
@@ -10,8 +10,10 @@ import {
   filterAppUsers,
   loadAppUsers,
   parsePopulation,
+  parseSort,
   parseStatus,
   type AppUserPopulation,
+  type AppUserSort,
   type AppUserStatus,
 } from "@/lib/app-users";
 import { LinkedRow } from "@/components/ui/LinkedRow";
@@ -31,7 +33,7 @@ export default async function AdminAppUsers({
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ groep?: string; status?: string; zoek?: string }>;
+  searchParams: Promise<{ groep?: string; status?: string; zoek?: string; sorteer?: string }>;
 }) {
   const [{ locale: localeParam }, filters] = await Promise.all([params, searchParams]);
   if (!hasLocale(localeParam)) notFound();
@@ -45,12 +47,14 @@ export default async function AdminAppUsers({
   const now = new Date();
   const population = parsePopulation(filters.groep);
   // Elk account zonder de app is gewoon elk account op de site: die lijst zegt niets.
-  const status: AppUserStatus = population === "alle" ? "met" : parseStatus(filters.status);
+  const everyAccount = population === "alle" || population === "buiten";
+  const status: AppUserStatus = everyAccount ? "met" : parseStatus(filters.status);
+  const sort = parseSort(filters.sorteer, population);
   const query = (filters.zoek ?? "").trim().slice(0, 100);
 
   const everyone = await loadAppUsers(population, locale, now);
   const totals = appUserTotals(everyone, now);
-  const rows = filterAppUsers(everyone, status, query);
+  const rows = filterAppUsers(everyone, status, query, sort);
 
   const n = (value: number) => formatNumber(value, locale);
   const pct = (part: number, total: number) => (total > 0 ? formatPercent(part / total, locale) : "–");
@@ -69,12 +73,15 @@ export default async function AdminAppUsers({
     return dateFmt.format(value);
   };
 
-  const href = (next: { groep?: AppUserPopulation; status?: AppUserStatus }) => {
+  const href = (next: { groep?: AppUserPopulation; status?: AppUserStatus; sorteer?: AppUserSort }) => {
     const search = new URLSearchParams();
     const groep = next.groep ?? population;
     if (groep !== "praesidium") search.set("groep", groep);
     const nextStatus = next.status ?? (next.groep ? "alle" : status);
-    if (nextStatus !== "alle" && groep !== "alle") search.set("status", nextStatus);
+    if (nextStatus !== "alle" && groep !== "alle" && groep !== "buiten") search.set("status", nextStatus);
+    // Een andere groep begint met haar eigen standaardvolgorde.
+    const nextSort = next.sorteer ?? (next.groep ? undefined : sort);
+    if (nextSort && nextSort !== parseSort(undefined, groep)) search.set("sorteer", nextSort);
     if (query) search.set("zoek", query);
     const qs = search.toString();
     return `${base}/admin/app/gebruikers${qs ? `?${qs}` : ""}`;
@@ -84,6 +91,11 @@ export default async function AdminAppUsers({
     { key: "praesidium", label: t(`Praesidium ${formatWorkingYear(currentWorkingYear(now))}`, `Praesidium ${formatWorkingYear(currentWorkingYear(now))}`) },
     { key: "leden", label: t(`Leden ${formatWorkingYear(currentStudyYear(now))}`, `Members ${formatWorkingYear(currentStudyYear(now))}`) },
     { key: "alle", label: t("Elk account met de app", "Every account with the app") },
+    { key: "buiten", label: t("Niet in het praesidium", "Not in the praesidium") },
+  ];
+  const sorts: Array<{ key: AppUserSort; label: string }> = [
+    { key: "nieuw", label: t("Nieuwste eerst", "Newest first") },
+    { key: "naam", label: t("Op naam", "By name") },
   ];
   const statuses: Array<{ key: AppUserStatus; label: string }> = [
     { key: "alle", label: t("Iedereen", "Everyone") },
@@ -95,7 +107,11 @@ export default async function AdminAppUsers({
       active ? "border-vtk-ink bg-vtk-ink text-vtk-surface" : "border-vtk-blue/15 text-vtk-ink hover:bg-vtk-blue-soft/60"
     }`;
   const groupName = populations.find((entry) => entry.key === population)?.label ?? "";
-  const showPosts = population === "praesidium";
+  // Bij het praesidium is de post de reden dat iemand in de lijst staat; bij de
+  // leden en elk account zie je zo wie van het praesidium is. Buiten het
+  // praesidium is de kolom altijd leeg.
+  const showPosts = population !== "buiten";
+  const columns = showPosts ? 6 : 5;
 
   return (
     <div className="space-y-5">
@@ -116,7 +132,7 @@ export default async function AdminAppUsers({
 
       <div className="ticket-admin">
         <div className="ticket-admin-metrics" aria-label={t("Wie heeft de app", "Who has the app")}>
-          {population === "alle" ? (
+          {everyAccount ? (
             <AdminMetric icon={UsersRound} label={t("Accounts met de app", "Accounts with the app")} value={n(totals.withApp)} />
           ) : (
             <AdminMetric
@@ -127,6 +143,17 @@ export default async function AdminAppUsers({
               tone={totals.total > 0 && totals.withApp / totals.total >= 0.5 ? "success" : "default"}
             />
           )}
+          {population === "alle" || population === "leden" ? (
+            <AdminMetric
+              icon={UserRoundX}
+              label={t("Niet in het praesidium", "Not in the praesidium")}
+              value={n(totals.outsidePraesidium)}
+              detail={t(
+                `van ${n(totals.withApp)} met de app; ${n(totals.withApp - totals.outsidePraesidium)} van het praesidium`,
+                `of ${n(totals.withApp)} with the app; ${n(totals.withApp - totals.outsidePraesidium)} in the praesidium`,
+              )}
+            />
+          ) : null}
           <AdminMetric
             icon={Smartphone}
             label="iPhone / Android"
@@ -149,7 +176,7 @@ export default async function AdminAppUsers({
           placeholder={showPosts ? t("Zoek op naam, e-mail of post", "Search by name, email or post") : t("Zoek op naam, e-mail of r-nummer", "Search by name, email or r-number")}
           ariaLabel={t("Personen zoeken", "Search people")}
         />
-        {population !== "alle" ? (
+        {!everyAccount ? (
           <nav className="flex flex-wrap gap-2" aria-label={t("Met of zonder de app", "With or without the app")}>
             {statuses.map((option) => (
               <Link key={option.key} href={href({ status: option.key })} aria-current={status === option.key ? "page" : undefined} className={chip(status === option.key)}>
@@ -158,11 +185,22 @@ export default async function AdminAppUsers({
             ))}
           </nav>
         ) : null}
+        <nav className="flex flex-wrap gap-2" aria-label={t("Volgorde", "Order")}>
+          {sorts.map((option) => (
+            <Link key={option.key} href={href({ sorteer: option.key })} aria-current={sort === option.key ? "page" : undefined} className={chip(sort === option.key)}>
+              {option.label}
+            </Link>
+          ))}
+        </nav>
       </div>
 
       <p className="text-sm text-zinc-500">
         {t(`${n(rows.length)} van ${n(everyone.length)} in ${groupName}.`, `${n(rows.length)} of ${n(everyone.length)} in ${groupName}.`)}
-        {status === "alle" ? ` ${t("Wie de app niet heeft, staat bovenaan.", "Those without the app are listed first.")}` : null}
+        {sort === "nieuw"
+          ? ` ${t("Wie de app het laatst kreeg, staat bovenaan.", "Whoever got the app most recently is listed first.")}`
+          : status === "alle"
+            ? ` ${t("Wie de app niet heeft, staat bovenaan.", "Those without the app are listed first.")}`
+            : null}
       </p>
 
       <div className="ticket-admin-table-wrap">
@@ -172,6 +210,7 @@ export default async function AdminAppUsers({
               <th>{t("Naam", "Name")}</th>
               {showPosts ? <th>{t("Post", "Post")}</th> : null}
               <th>App</th>
+              <th>{t("App sinds", "App since")}</th>
               <th>{t("Laatst geopend", "Last opened")}</th>
               <th>{t("Meldingen", "Notifications")}</th>
             </tr>
@@ -185,27 +224,29 @@ export default async function AdminAppUsers({
                   </Link>
                   <span className="block text-xs text-[#5c667f]">{row.email}</span>
                 </td>
-                {showPosts ? <td data-wrap="true" data-wide data-label={t("Post", "Post")}>{row.posts.join(", ")}</td> : null}
+                {showPosts ? <td data-wrap="true" data-wide data-label={t("Post", "Post")}>{row.posts.length ? row.posts.join(", ") : "–"}</td> : null}
                 <td data-wrap="true" data-wide data-label="App">
                   {row.app ? (
                     <>
                       <strong>{row.app.platforms.map((platform) => (platform === "ios" ? "iPhone" : "Android")).join(" en ")}</strong>
-                      <span className="block text-xs text-[#5c667f]">
-                        {t("sinds", "since")} {dateFmt.format(row.app.firstSeenAt)}
-                        {row.app.appVersion ? ` · ${t("versie", "version")} ${row.app.appVersion}` : ""}
-                      </span>
+                      {row.app.appVersion ? (
+                        <span className="block text-xs text-[#5c667f]">
+                          {t("versie", "version")} {row.app.appVersion}
+                        </span>
+                      ) : null}
                     </>
                   ) : (
                     <span className="text-[#5c667f]">{t("Geen app", "No app")}</span>
                   )}
                 </td>
+                <td data-label={t("App sinds", "App since")}>{row.app ? dateFmt.format(row.app.firstSeenAt) : "–"}</td>
                 <td data-label={t("Laatst geopend", "Last opened")}>{row.app ? lastOpened(row.app.lastSeenAt) : "–"}</td>
                 <td data-label={t("Meldingen", "Notifications")}>{row.app ? (row.app.pushEnabled === null ? t("niet gevraagd", "not asked") : row.app.pushEnabled ? t("aan", "on") : t("uit", "off")) : "–"}</td>
               </LinkedRow>
             ))}
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={showPosts ? 5 : 4} className="py-6 text-center text-[#5c667f]">
+                <td colSpan={columns} className="py-6 text-center text-[#5c667f]">
                   {query
                     ? t("Niemand die past bij deze zoekterm.", "Nobody matches this search.")
                     : status === "zonder"
