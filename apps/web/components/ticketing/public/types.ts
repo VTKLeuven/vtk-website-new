@@ -213,6 +213,8 @@ export type PublicOrder = {
     slug?: string;
     title: string;
     startsAt: string | Date;
+    /** Het einde van het event: tot dan staat een bestelling bij "komend" op /account. */
+    endsAt?: string | Date | null;
     location?: string | null;
     /** De foto van het gekoppelde kalender-event, met zijn uitsnede. */
     poster?: { src: string; position: string } | null;

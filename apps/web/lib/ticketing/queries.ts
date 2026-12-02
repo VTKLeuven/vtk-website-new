@@ -626,6 +626,7 @@ function orderDto(order: OrderRecord, authenticatedOwner: boolean) {
       slug: order.event.slug,
       title: order.locale === "EN" && order.event.titleEn ? order.event.titleEn : order.event.titleNl,
       startsAt: order.event.startsAt,
+      endsAt: order.event.endsAt,
       location: order.event.location,
       poster: ticketPoster(order.event),
       confirmationMessage: order.locale === "EN"
