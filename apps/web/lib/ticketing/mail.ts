@@ -532,6 +532,79 @@ export function ticketChangedMail(input: {
 }
 
 /**
+ * Een ticket dat iemand naar jouw account overdroeg (de knop "Overdragen" op de
+ * bestelpagina, `lib/ticketing/transfer.ts`). Gaat naar de nieuwe houder, met
+ * het ticket in bijlage zoals bij een bestelling: de QR is bij de overdracht
+ * vernieuwd, dus wat de vorige houder nog had (een doorgestuurde mail, een pdf,
+ * een wallet-pas) werkt niet meer, en dit is het enige geldige exemplaar.
+ *
+ * De link gaat naar de bestelpagina zonder toegangstoken: die toont het ticket
+ * enkel aan wie ingelogd is als de houder. Over geld zegt de mail niets; dat
+ * regelen de twee onderling.
+ */
+export function ticketTransferredMail(input: {
+  locale: "nl" | "en";
+  recipientName: string;
+  recipientEmail: string;
+  /** Wie het overdroeg: de naam van dat account. */
+  fromName: string;
+  ticketTypeName: string;
+  eventName: string;
+  orderNumber: string;
+  ticketUrl: string;
+  replyTo?: string | null;
+  contents?: OrderMailContents;
+  attachments?: MailAttachment[];
+  event?: OrderMailEvent;
+}): MailMessage {
+  const nl = input.locale === "nl";
+  const contents = input.contents ?? NO_CONTENTS;
+  const subject = nl
+    ? `${input.fromName} droeg je een ticket voor ${input.eventName} over`
+    : `${input.fromName} transferred a ticket for ${input.eventName} to you`;
+  const intro = nl
+    ? `Dag ${input.recipientName}, ${input.fromName} droeg een ticket (${input.ticketTypeName}) voor ${input.eventName} over naar jouw account. Het staat nu bij Mijn tickets wanneer je inlogt.`
+    : `Hi ${input.recipientName}, ${input.fromName} transferred a ticket (${input.ticketTypeName}) for ${input.eventName} to your account. It is now under My tickets when you log in.`;
+  const renewed = nl
+    ? "Het ticket kreeg bij de overdracht een nieuwe QR-code. Enkel die geldt nog aan de ingang: een eerder doorgestuurde mail of pdf werkt niet meer."
+    : "The ticket got a new QR code with the transfer. Only that one is valid at the entrance: a previously forwarded email or PDF no longer works.";
+  const button = nl ? "Bekijk je ticket" : "View your ticket";
+  const attached = attachmentLine(contents, nl);
+  const questions = nl
+    ? "Vragen over het event? Antwoord gewoon op deze mail."
+    : "Questions about the event? Just reply to this email.";
+
+  const textLines = [
+    intro,
+    "",
+    renewed,
+    "",
+    input.ticketUrl,
+    ...(attached ? ["", attached] : []),
+    "",
+    questions,
+    input.orderNumber,
+  ];
+  const attachedHtml = attached
+    ? `<p style="margin:22px 0 0;font-size:14px;line-height:1.5;color:${COLOR.body}">${escapeHtml(attached)}</p>`
+    : "";
+  const html = mailDocument({
+    lang: nl ? "nl" : "en",
+    title: subject,
+    preheader: intro,
+    rows: `${posterHtml(input.event)}<tr><td style="padding:26px 30px 30px">${eventHead(input.eventName, input.event, nl)}<p style="margin:20px 0 0;font-size:15.5px;line-height:1.6;color:${COLOR.body}">${escapeHtml(intro)}</p><p style="margin:16px 0 0;font-size:15.5px;line-height:1.6;color:${COLOR.body}">${escapeHtml(renewed)}</p><p style="margin:22px 0 0">${mailButton(input.ticketUrl, button)}</p>${attachedHtml}</td></tr>${footerRow(questions, input.orderNumber)}`,
+  });
+  return {
+    to: input.recipientEmail,
+    replyTo: input.replyTo,
+    subject,
+    attachments: input.attachments,
+    text: textLines.join("\n"),
+    html,
+  };
+}
+
+/**
  * Een bericht van de organisator aan de deelnemers van een event (tabblad
  * Deelnemers, "Deelnemers mailen"): het onderwerp en de tekst zoals de
  * organisator ze schreef, onder de kop van het event. Antwoorden gaat naar het

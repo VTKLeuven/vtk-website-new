@@ -361,6 +361,38 @@ without the key and says which one accepts it.
   names and status values depend on the product in the merchant contract.
   Everything provider-specific sits in `packages/payments/src/bancontact.ts`.
 
+## Transferring a ticket
+
+A ticket holder can hand a ticket to another account from the order page
+("Overdragen", `components/ticketing/public/TicketTransfer.tsx`), by entering
+that person's r-number. There is deliberately no search. The rules are in
+`lib/ticketing/transferRules.ts` (pure, tested in `test/ticketTransfer.test.ts`),
+the transaction in `lib/ticketing/transfer.ts` (tested against the database in
+`test/integration/ticket-transfer.integration.ts`). Why it works this way:
+`docs/design-decisions.md`, "Een ticket overdragen".
+
+- **`Ticket.holderUserId`**: who holds the ticket. Null means the buyer, so every
+  ticket from before the feature stays where it was. A transfer back to the
+  buyer sets it to null again.
+- **What a transfer changes**: the holder, a new `publicCode`, `credentialVersion
+  + 1` and a new `credentialHash` (the old QR, PDF, wallet pass, signed app link
+  and manual code all stop working), and the attendee name, email and, with
+  `cardCheckIn`, the r-number on the order item. The order, its payments and its
+  buyer do not change.
+- **Who sees what**: `ticketVisibleTo` in the rules file. The buyer (session or
+  order link) sees the tickets they kept plus `transferredAway`; a holder sees only
+  their ticket, with `viewerRole: "holder"` and without the buyer's email;
+  `listTicketsForCurrentUser` (the account page and the app's `/mijn/tickets`)
+  includes orders with a ticket you hold and drops an order whose tickets were
+  all given away. `resolveAuthorizedTicket` only opens a transferred ticket for
+  its holder, a superadmin or a valid signed link.
+- **Mail**: `TICKET_TRANSFERRED` in the outbox, `ticketTransferredMail` with only
+  that ticket attached, previewed on /admin/it/flows. A resent order
+  confirmation leaves transferred tickets out.
+- **Audit**: `TICKET_TRANSFERRED` in `TicketAuditLog` (with the previous public
+  code), and `TICKET_TRANSFER_REFUSED` for an unknown r-number, which is also
+  what the hourly limit counts.
+
 ## Apple Wallet
 
 Sinds november 2026 ondertekent de site Apple Wallet-passen zelf

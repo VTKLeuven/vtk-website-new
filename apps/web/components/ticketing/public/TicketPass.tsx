@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import { CheckCircle2, Clock3, Download, Maximize2, Printer, QrCode, XCircle } from "lucide-react";
 import type { PublicTicket } from "./types";
 import { TicketQrModal } from "./TicketQrModal";
+import { TicketTransfer } from "./TicketTransfer";
 
 /**
  * Een wallet-knop staat pas aan wanneer die wallet echt werkt: een knop die
@@ -176,6 +177,9 @@ export function TicketPass({
               >
                 Google Wallet
               </a>
+            ) : null}
+            {ticket.canTransfer ? (
+              <TicketTransfer ticketId={ticket.id} attendeeName={ticket.attendeeName} locale={locale} />
             ) : null}
           </div>
         ) : null}

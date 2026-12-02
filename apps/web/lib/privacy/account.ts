@@ -499,6 +499,24 @@ export async function eraseUserData(userId: string) {
         });
       }
 
+      // Tickets die iemand anders kocht en naar dit account overdroeg: de
+      // deelnemer op dat ticket is deze persoon, en de mail van de overdracht
+      // ging naar haar adres.
+      const heldItems = await tx.ticketOrderItem.findMany({
+        where: { ticket: { is: { holderUserId: userId } } },
+        select: { id: true },
+      });
+      if (heldItems.length > 0) {
+        await tx.ticketOrderItem.updateMany({
+          where: { id: { in: heldItems.map((item) => item.id) } },
+          data: { attendeeName: "Deleted attendee", attendeeEmail: null, rNumber: null },
+        });
+        await tx.ticketOutboxMessage.updateMany({
+          where: { type: "TICKET_TRANSFERRED", recipient: user.email },
+          data: { recipient: null, payload: { purged: true }, lastError: null },
+        });
+      }
+
       await tx.theokotOrder.updateMany({
         where: { userId },
         data: { statusNote: null },

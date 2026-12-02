@@ -916,6 +916,65 @@
   height: 42px;
 }
 
+/* "Overdragen": het r-nummer van wie het ticket krijgt. Neemt de hele breedte
+   van de knoppenrij, zodat de knop zelf op een smal scherm niet mee krimpt. */
+.ticket-transfer {
+  display: grid;
+  flex-basis: 100%;
+  gap: 7px;
+  padding-top: 4px;
+  color: var(--body);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.ticket-transfer-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ticket-transfer input {
+  flex: 1 1 160px;
+  min-width: 0;
+  min-height: 42px;
+  padding: 10px 12px;
+  border: 1px solid var(--control-border);
+  border-radius: 6px;
+  background: white;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.ticket-transfer input:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.ticket-transfer input[aria-invalid="true"] {
+  border-color: var(--ticket-red);
+}
+
+.ticket-transfer .ticket-primary-button:disabled,
+.ticket-transfer .ticket-secondary-button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.ticket-pass-body p.ticket-transfer-help,
+.ticket-pass-body p.ticket-transfer-error {
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.ticket-pass-body p.ticket-transfer-error {
+  color: var(--ticket-red);
+}
+
 /* --- Ticket QR Detailvenster (matches ShiftDialog / Kalenderblad) --- */
 
 dialog.ticket-dialog {

@@ -323,7 +323,8 @@ async function tasksFor(
       where: {
         status: "VALID",
         checkedInAt: null,
-        orderItem: { order: { buyerUserId: userId } },
+        // Wat je kocht en niet overdroeg, en wat je overgedragen kreeg.
+        OR: [{ holderUserId: userId }, { holderUserId: null, orderItem: { order: { buyerUserId: userId } } }],
         event: { startsAt: { gte: new Date(now.getTime() - 6 * 60 * 60 * 1000), lte: horizon } },
       },
       select: {

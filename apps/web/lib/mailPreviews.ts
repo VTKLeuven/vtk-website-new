@@ -59,6 +59,7 @@ import {
   orderConfirmationMail,
   ticketCancelledMail,
   ticketChangedMail,
+  ticketTransferredMail,
 } from "@/lib/ticketing/mail";
 import { urenloopDownloadCodeMail, urenloopPairCodeMail } from "@/lib/urenloopAppMail";
 
@@ -123,7 +124,7 @@ export function mailPreviewGroups(): MailPreviewGroup[] {
       id: "tickets",
       title: "Tickets",
       description: "De post van de ticketverkoop.",
-      mails: [ticketOrderPreview(), ticketCancelledPreview(), ticketChangedPreview(), attendeeMessagePreview()],
+      mails: [ticketOrderPreview(), ticketCancelledPreview(), ticketChangedPreview(), ticketTransferredPreview(), attendeeMessagePreview()],
     },
     {
       id: "kalender",
@@ -278,6 +279,43 @@ function ticketCancelledPreview(): MailPreview {
       "De reden is wat het beheer in de bevestiging intikte, letterlijk.",
       "De regel over het geld staat er enkel wanneer de terugbetaling via Mollie meeging; zonder terugbetaling (of bij Bancontact) zegt de mail niets over geld, en hoort dat in de reden.",
       "Is het ticket van de koper zelf, dan heet het \"je ticket\" in plaats van het ticket van iemand anders. De regel over de andere tickets valt weg wanneer er geen meer over zijn.",
+    ],
+  };
+}
+
+function ticketTransferredPreview(): MailPreview {
+  const mail = ticketTransferredMail({
+    locale: "nl",
+    recipientName: "Fien",
+    recipientEmail: "fien@voorbeeld.test",
+    fromName: "Wannes",
+    ticketTypeName: "Inkom",
+    eventName: "Voorbeeldcantus",
+    orderNumber: "VTK-26-VOORBEELD",
+    ticketUrl: "https://vtk.be/tickets/bestelling/voorbeeld",
+    contents: { pdf: true, printPdf: true, applePasses: 1, googleLinks: [] },
+    event: {
+      startsAt: SAMPLE_START,
+      timeZone: "Europe/Brussels",
+      location: "Theokot, Studentenwijk Arenberg",
+      posterUrl: null,
+    },
+  });
+  return {
+    id: "ticket-transferred",
+    title: "Een ticket overgedragen naar jouw account",
+    when: "Wanneer iemand op de bestelpagina \"Overdragen\" gebruikt met jouw r-nummer, via de ticket-outbox (elke 15 seconden).",
+    to: "De nieuwe houder van het ticket (het adres van het account met dat r-nummer)",
+    source: "ticketing",
+    file: "lib/ticketing/mail.ts",
+    subject: mail.subject,
+    text: mail.text,
+    html: mail.html,
+    notes: [
+      "Enkel het overgedragen ticket zit in bijlage, niet de rest van de bestelling: die blijft bij de koper.",
+      "De link heeft geen toegangstoken: de bestelpagina toont het ticket enkel aan wie ingelogd is als de houder.",
+      "Bij de overdracht krijgt het ticket een nieuwe code en QR; dat zegt de mail, zodat niemand nog de oude pdf meeneemt.",
+      "Over geld zegt de mail niets: dat regelen de twee onderling.",
     ],
   };
 }

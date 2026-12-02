@@ -34,6 +34,7 @@ import { hasPrivateTicketAccess } from "./privateLink";
 import { ticketPoster, ticketPosterSelect } from "./poster";
 import { userIsMember } from "@/lib/membership";
 import { poolRemaining, type PoolRemaining, type SeatKind } from "./seats";
+import { ticketVisibleTo, transferRefusal, type OrderViewerScope } from "./transferRules";
 
 type PublicLocale = "nl" | "en";
 
@@ -569,10 +570,22 @@ export const getOrderForViewer = cache(async function getOrderForViewer(orderId:
       secureTokenHash(access) === order.accessTokenHash &&
       verifyOrderAccessToken(access, order.id)
   );
-  const ownsOrder = session?.user.id === order.buyerUserId;
-  if (!validAccess && !ownsOrder && !session?.user.isSuperAdmin) return null;
+  const userId = session?.user.id ?? null;
+  const ownsOrder = userId !== null && userId === order.buyerUserId;
+  // Wie een ticket van deze bestelling overgedragen kreeg, ziet enkel dat
+  // ticket; de koper (ook via de link uit de bevestigingsmail) ziet wat er nog over is.
+  const holdsTicket = userId !== null && order.items.some((item) => item.ticket?.holderUserId === userId);
+  const scope: OrderViewerScope | null =
+    holdsTicket && !ownsOrder
+      ? { kind: "holder", userId: userId! }
+      : ownsOrder || validAccess
+        ? { kind: "buyer" }
+        : session?.user.isSuperAdmin
+          ? { kind: "all" }
+          : null;
+  if (!scope) return null;
 
-  return orderDto(order, session?.user.id === order.buyerUserId);
+  return orderDto(order, ownsOrder, scope, userId);
 });
 
 /**
@@ -608,15 +621,37 @@ function orderLines(items: OrderItemRecord[]) {
   return [...lines.values()];
 }
 
-function orderDto(order: OrderRecord, authenticatedOwner: boolean) {
+/**
+ * @param scope welke tickets deze kijker ziet (`ticketVisibleTo`). Een houder
+ * ziet enkel de eigen tickets, met hun regels en hun bedrag; het adres van de
+ * koper niet.
+ * @param viewerUserId wie kijkt, om per ticket te zeggen of die het kan
+ * overdragen. De overdracht zelf controleert het opnieuw.
+ */
+function orderDto(
+  order: OrderRecord,
+  authenticatedOwner: boolean,
+  scope: OrderViewerScope = { kind: "buyer" },
+  viewerUserId: string | null = null,
+  now = new Date(),
+) {
+  const items = order.items.filter((item) => ticketVisibleTo(item.ticket, scope));
+  const holder = scope.kind === "holder";
+  const transferredAway =
+    scope.kind === "buyer"
+      ? order.items.filter((item) => item.ticket !== null && item.ticket.holderUserId !== null).length
+      : 0;
   return {
     id: order.id,
     orderNumber: order.reference,
     status: order.status,
     buyerName: order.buyerName,
-    buyerEmail: order.buyerEmail,
-    totalCents: order.totalCents,
-    refundedCents: order.refundedCents,
+    buyerEmail: holder ? "" : order.buyerEmail,
+    viewerRole: scope.kind === "holder" ? ("holder" as const) : ("buyer" as const),
+    /** Zoveel tickets van deze bestelling zijn bij een ander account. */
+    transferredAway,
+    totalCents: holder ? items.reduce((sum, item) => sum + item.totalCents, 0) : order.totalCents,
+    refundedCents: holder ? 0 : order.refundedCents,
     currency: order.currency,
     reservationExpiresAt: order.reservationExpiresAt,
     paymentOpen: order.payments.length > 0,
@@ -633,9 +668,26 @@ function orderDto(order: OrderRecord, authenticatedOwner: boolean) {
         ? order.event.confirmationMessageEn || order.event.confirmationMessageNl
         : order.event.confirmationMessageNl,
     },
-    lines: orderLines(order.items),
-    tickets: order.items.filter(isIssued).map((item) => ({
+    // De koper ziet wat er betaald werd, ook wat intussen weggegeven is; een houder
+    // enkel de regels van de eigen tickets.
+    lines: orderLines(holder ? items : order.items),
+    tickets: items.filter(isIssued).map((item) => ({
       id: item.ticket.id,
+      canTransfer:
+        viewerUserId !== null &&
+        transferRefusal({
+          actorUserId: viewerUserId,
+          holderUserId: item.ticket.holderUserId,
+          buyerUserId: order.buyerUserId,
+          ticketStatus: item.ticket.status,
+          checkedInAt: item.ticket.checkedInAt,
+          orderStatus: order.status,
+          eventStatus: order.event.status,
+          eventEndsAt: order.event.endsAt,
+          honoraryPrice: item.honoraryPrice,
+          refundPending: false,
+          now,
+        }) === null,
       publicId: item.ticket.publicCode,
       status: item.ticket.status,
       attendeeName: item.attendeeName,
@@ -657,13 +709,24 @@ function orderDto(order: OrderRecord, authenticatedOwner: boolean) {
 export async function listTicketsForCurrentUser() {
   const session = await getSession(await headers());
   if (!session) return [];
+  const userId = session.user.id;
   const orders = await prisma.ticketOrder.findMany({
     where: {
-      buyerUserId: session.user.id,
       status: { in: ["PAID", "PARTIALLY_REFUNDED", "REFUNDED"] },
+      OR: [{ buyerUserId: userId }, { items: { some: { ticket: { is: { holderUserId: userId } } } } }],
     },
     include: orderInclude,
     orderBy: { createdAt: "desc" },
   });
-  return orders.map((order) => orderDto(order, true));
+  const now = new Date();
+  return (
+    orders
+      .map((order) => {
+        const buyer = order.buyerUserId === userId;
+        return orderDto(order, buyer, buyer ? { kind: "buyer" } : { kind: "holder", userId }, userId, now);
+      })
+      // Een bestelling waarvan de koper elk ticket overdroeg, is voor hem niets
+      // meer: ze staat bij wie de tickets nu heeft.
+      .filter((order) => order.tickets.length > 0 || order.transferredAway === 0)
+  );
 }

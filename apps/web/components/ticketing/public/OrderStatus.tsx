@@ -76,6 +76,16 @@ const TEXT = {
     openBancontactLead:
       "Al betaald in de app? Dan verschijnen je tickets hier vanzelf. Anders ga je verder waar je was.",
     openBancontactAction: "Terug naar je QR-code",
+    holderTitle: "Je ticket is klaar",
+    holderLead: "Je kreeg dit ticket overgedragen. Het staat op je account en zit ook in je mailbox.",
+    holderPassesTitle: "Overgedragen aan jou",
+    boughtBy: "Gekocht door",
+    allTransferredTitle: "Je tickets zijn overgedragen",
+    allTransferredLead: "Deze bestelling is betaald, maar de tickets staan nu bij een ander account.",
+    transferredAway: (n: number) =>
+      n === 1
+        ? "1 ticket van deze bestelling is overgedragen aan een ander account. Je ziet het hier niet meer, en de QR-code die je ervan had, werkt niet meer."
+        : `${n} tickets van deze bestelling zijn overgedragen aan een ander account. Je ziet ze hier niet meer, en de QR-codes die je ervan had, werken niet meer.`,
   },
   en: {
     tickets: "Tickets",
@@ -111,6 +121,16 @@ const TEXT = {
     openBancontactLead:
       "Already paid in the app? Your tickets will show up here on their own. Otherwise, continue where you left off.",
     openBancontactAction: "Back to your QR code",
+    holderTitle: "Your ticket is ready",
+    holderLead: "This ticket was transferred to you. It is on your account and also in your inbox.",
+    holderPassesTitle: "Transferred to you",
+    boughtBy: "Bought by",
+    allTransferredTitle: "Your tickets were transferred",
+    allTransferredLead: "This order is paid, but its tickets are now on another account.",
+    transferredAway: (n: number) =>
+      n === 1
+        ? "1 ticket from this order was transferred to another account. You no longer see it here, and the QR code you had for it no longer works."
+        : `${n} tickets from this order were transferred to another account. You no longer see them here, and the QR codes you had for them no longer work.`,
   },
 } as const;
 
@@ -153,6 +173,16 @@ export function OrderStatus({
   const base = locale === "nl" ? "" : "/en";
   const t = TEXT[locale];
   const [order, setOrder] = useState(initialOrder);
+  // Na een overdracht hertekent de server de pagina met een nieuwe bestelling;
+  // de staat volgt die, anders bleef het overgedragen ticket hier staan.
+  const [seenInitialOrder, setSeenInitialOrder] = useState(initialOrder);
+  if (seenInitialOrder !== initialOrder) {
+    setSeenInitialOrder(initialOrder);
+    setOrder(initialOrder);
+  }
+  const holder = order.viewerRole === "holder";
+  const transferredAway = order.transferredAway ?? 0;
+  const allTransferred = !holder && transferredAway > 0 && order.tickets.length === 0;
   const [pollError, setPollError] = useState(false);
   // Welke betaling vervallen is, en niet enkel dát er een verviel: komt er
   // zonder herladen een nieuwe QR binnen, dan hoort de weg ernaartoe er weer
@@ -233,24 +263,32 @@ export function OrderStatus({
   const trackedRef = useRef(false);
 
   useEffect(() => {
-    if (paid && !trackedRef.current) {
+    if (paid && !holder && !trackedRef.current) {
       trackedRef.current = true;
       trackTicketPurchased({
         eventSlug: order.event.slug ?? "",
         ticketCount: order.tickets.length,
       });
     }
-  }, [paid, order.event.slug, order.tickets.length]);
+  }, [paid, holder, order.event.slug, order.tickets.length]);
 
   const title = paid
-    ? t.paidTitle
+    ? holder
+      ? t.holderTitle
+      : allTransferred
+        ? t.allTransferredTitle
+        : t.paidTitle
     : failed
       ? t.failedTitle
       : canChoosePayment
         ? t.reservedTitle
         : t.processingTitle;
   const lead = paid
-    ? `${t.paidLead} ${order.buyerEmail}.`
+    ? holder
+      ? t.holderLead
+      : allTransferred
+        ? t.allTransferredLead
+        : `${t.paidLead} ${order.buyerEmail}.`
     : failed
       ? t.failedLead
       : canChoosePayment
@@ -273,7 +311,13 @@ export function OrderStatus({
         <p className="torder-message">{order.event.confirmationMessage}</p>
       ) : null}
 
-      {paid && order.tickets.length > 0 ? (
+      {paid && transferredAway > 0 ? (
+        <p className="torder-message" role="status">
+          {t.transferredAway(transferredAway)}
+        </p>
+      ) : null}
+
+      {paid && allTransferred ? null : paid && order.tickets.length > 0 ? (
         <section aria-labelledby="issued-tickets-title">
           <div className="torder-section-head">
             <span className="torder-eyebrow">
@@ -281,7 +325,7 @@ export function OrderStatus({
               {order.tickets.length === 1 ? t.ticket : t.ticketsPlural}
             </span>
             <h2 id="issued-tickets-title" className="tshop-heading">
-              {t.passes}
+              {holder ? t.holderPassesTitle : t.passes}
             </h2>
           </div>
           <div className="ticket-pass-list">
@@ -387,26 +431,28 @@ export function OrderStatus({
 
       <dl className="torder-facts">
         <div>
-          <dt>{t.buyer}</dt>
+          <dt>{holder ? t.boughtBy : t.buyer}</dt>
           <dd>{order.buyerName}</dd>
         </div>
-        <div>
-          <dt>{t.confirmationTo}</dt>
-          <dd>
-            {/* Past een adres toch niet, dan breekt het voor de @ en niet
-                voor de laatste letter. */}
-            {order.buyerEmail.split("@").map((part, i) => (
-              <Fragment key={i}>
-                {i > 0 ? (
-                  <>
-                    <wbr />@
-                  </>
-                ) : null}
-                {part}
-              </Fragment>
-            ))}
-          </dd>
-        </div>
+        {order.buyerEmail ? (
+          <div>
+            <dt>{t.confirmationTo}</dt>
+            <dd>
+              {/* Past een adres toch niet, dan breekt het voor de @ en niet
+                  voor de laatste letter. */}
+              {order.buyerEmail.split("@").map((part, i) => (
+                <Fragment key={i}>
+                  {i > 0 ? (
+                    <>
+                      <wbr />@
+                    </>
+                  ) : null}
+                  {part}
+                </Fragment>
+              ))}
+            </dd>
+          </div>
+        ) : null}
         <div>
           <dt>{t.status}</dt>
           <dd>

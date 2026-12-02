@@ -9,6 +9,7 @@ import {
   sendMail,
   ticketCancelledMail,
   ticketChangedMail,
+  ticketTransferredMail,
   type OrderMailLine,
 } from "./mail";
 import { orderMailBundle } from "./mailBundle";
@@ -42,6 +43,18 @@ export type TicketChangedPayload = {
   fromName: string;
   toName: string;
   message: string | null;
+};
+
+/**
+ * Mail aan wie een ticket overgedragen kreeg (`lib/ticketing/transfer.ts`), met
+ * het vernieuwde ticket in bijlage.
+ */
+export const TICKET_TRANSFERRED = "TICKET_TRANSFERRED";
+
+export type TicketTransferredPayload = {
+  orderItemId: string;
+  /** De naam van wie het overdroeg. */
+  fromName: string;
 };
 
 /**
@@ -187,30 +200,93 @@ async function deliverChange(message: ClaimedMessage): Promise<string> {
   const payload = message.payload;
   const item = await prisma.ticketOrderItem.findUnique({
     where: { id: payload.orderItemId },
-    include: { order: { include: { event: true } } },
+    include: { order: { include: { event: true } }, ticket: { select: { holderUserId: true } } },
   });
   if (!item) throw new Error("Order item not found");
   const { order } = item;
   const locale = order.locale === "EN" ? "en" : "nl";
-  const access = createOrderAccessToken(order.id, order.accessExpiresAt);
   const prefix = locale === "en" ? "/en" : "";
+  // Een overgedragen ticket is van zijn houder: die krijgt de mail, met een
+  // link zonder toegangstoken (dat gaf de hele bestelling van de koper).
+  const transferred = Boolean(item.ticket?.holderUserId && item.attendeeEmail);
+  const orderUrl = transferred
+    ? `${ticketingBaseUrl()}${prefix}/tickets/bestelling/${encodeURIComponent(order.id)}`
+    : `${ticketingBaseUrl()}${prefix}/tickets/toegang?orderId=${encodeURIComponent(order.id)}#access=${encodeURIComponent(createOrderAccessToken(order.id, order.accessExpiresAt))}`;
   return sendMail(
     ticketChangedMail({
       locale,
-      buyerName: order.buyerName,
-      buyerEmail: order.buyerEmail,
+      buyerName: transferred ? item.attendeeName : order.buyerName,
+      buyerEmail: transferred ? item.attendeeEmail! : order.buyerEmail,
       attendeeName: item.attendeeName,
       fromName: payload.fromName,
       toName: payload.toName,
       eventName: locale === "en" && order.event.titleEn ? order.event.titleEn : order.event.titleNl,
       orderNumber: order.reference,
-      orderUrl: `${ticketingBaseUrl()}${prefix}/tickets/toegang?orderId=${encodeURIComponent(order.id)}#access=${encodeURIComponent(access)}`,
+      orderUrl,
       message: payload.message,
       replyTo: order.event.contactEmail,
       event: {
         startsAt: order.event.startsAt,
         timeZone: order.event.timeZone,
         location: order.event.location,
+      },
+    })
+  );
+}
+
+function isTransferredPayload(payload: unknown): payload is TicketTransferredPayload {
+  if (!payload || typeof payload !== "object") return false;
+  const value = payload as Record<string, unknown>;
+  return typeof value.orderItemId === "string" && typeof value.fromName === "string";
+}
+
+async function deliverTransfer(message: ClaimedMessage): Promise<string> {
+  if (!isTransferredPayload(message.payload)) throw new Error("Invalid transfer payload");
+  if (!message.recipient) throw new Error("Transfer without recipient");
+  const payload = message.payload;
+  const item = await prisma.ticketOrderItem.findUnique({
+    where: { id: payload.orderItemId },
+    include: {
+      ticket: true,
+      order: {
+        include: {
+          event: {
+            include: {
+              imageCategory: ticketPosterSelect.imageCategory,
+              calendarEvent: ticketPosterSelect.calendarEvent,
+            },
+          },
+        },
+      },
+    },
+  });
+  if (!item?.ticket) throw new Error("Transferred ticket not found");
+  const { order } = item;
+  const locale = order.locale === "EN" ? "en" : "nl";
+  const prefix = locale === "en" ? "/en" : "";
+  // Enkel dit ticket in bijlage, niet de rest van de bestelling: die is van de
+  // koper. Zonder toegangstoken in de link: de bestelpagina toont het ticket
+  // aan wie ingelogd is als de houder, en een token gaf de hele bestelling.
+  const { attachments, contents } = await orderMailBundle({ ...order, items: [{ ...item, ticket: item.ticket }] });
+  const posterPath = ticketPosterUrl(order.event);
+  return sendMail(
+    ticketTransferredMail({
+      locale,
+      recipientName: item.attendeeName,
+      recipientEmail: message.recipient,
+      fromName: payload.fromName,
+      ticketTypeName: item.ticketTypeName,
+      eventName: locale === "en" && order.event.titleEn ? order.event.titleEn : order.event.titleNl,
+      orderNumber: order.reference,
+      ticketUrl: `${ticketingBaseUrl()}${prefix}/tickets/bestelling/${encodeURIComponent(order.id)}`,
+      replyTo: order.event.contactEmail,
+      contents,
+      attachments,
+      event: {
+        startsAt: order.event.startsAt,
+        timeZone: order.event.timeZone,
+        location: order.event.location,
+        posterUrl: posterPath ? `${ticketingBaseUrl()}${posterPath}` : null,
       },
     })
   );
@@ -254,6 +330,7 @@ async function deliverAttendeeMessage(message: ClaimedMessage): Promise<string> 
 async function deliver(message: ClaimedMessage): Promise<string> {
   if (message.type === TICKET_CANCELLED) return deliverCancellation(message);
   if (message.type === TICKET_CHANGED) return deliverChange(message);
+  if (message.type === TICKET_TRANSFERRED) return deliverTransfer(message);
   if (message.type === ATTENDEE_MESSAGE) return deliverAttendeeMessage(message);
   if (message.type !== "ORDER_CONFIRMATION" || !message.orderId) {
     throw new Error(`Unsupported outbox message: ${message.type}`);
@@ -280,7 +357,10 @@ async function deliver(message: ClaimedMessage): Promise<string> {
   const access = createOrderAccessToken(order.id, order.accessExpiresAt);
   const prefix = locale === "en" ? "/en" : "";
   const orderUrl = `${ticketingBaseUrl()}${prefix}/tickets/toegang?orderId=${encodeURIComponent(order.id)}#access=${encodeURIComponent(access)}`;
-  const { attachments, contents } = await orderMailBundle(order);
+  // Een ticket dat de koper overdroeg, is niet meer van hem: het gaat niet mee
+  // als bijlage wanneer deze mail opnieuw verstuurd wordt.
+  const ownItems = order.items.filter((item) => !item.ticket || item.ticket.holderUserId === null);
+  const { attachments, contents } = await orderMailBundle({ ...order, items: ownItems });
   // Een pad volstaat niet in een mailbox: de afbeelding wordt daar buiten de
   // site geladen en heeft dus de volledige URL nodig.
   const posterPath = ticketPosterUrl(order.event);
@@ -290,7 +370,7 @@ async function deliver(message: ClaimedMessage): Promise<string> {
     buyerEmail: order.buyerEmail,
     eventName: locale === "en" && order.event.titleEn ? order.event.titleEn : order.event.titleNl,
     orderNumber: order.reference,
-    ticketCount: order.items.filter((item) => item.ticket).length,
+    ticketCount: ownItems.filter((item) => item.ticket).length,
     orderUrl,
     replyTo: order.event.contactEmail,
     contents,

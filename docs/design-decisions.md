@@ -15458,3 +15458,35 @@ en zit wat voorbij is achter "Eerdere tickets tonen (n)", het recentste eerst.
   einde telt de dag waarop het begint.
 - **Een `<details>`, geen aparte pagina**: de oudere tickets zijn één klik en
   werken zonder JavaScript; een link naar een bestelling blijft dezelfde.
+
+## Een ticket overdragen
+
+Wie een ticket kocht voor een vriend, stuurde de mail door; het ticket bleef in
+het account van de koper staan, en de vriend zag het nergens. Sinds december
+2026 staat er per ticket op de bestelpagina "Overdragen": het ticket gaat naar
+het account met het r-nummer dat je intikt (`lib/ticketing/transfer.ts`).
+
+- **Een r-nummer, geen zoekfunctie.** Zo kan niemand met deze knop opzoeken wie
+  er een account heeft of hoe iemand heet: je moet het volledige nummer al
+  kennen, en je hoort vooraf geen naam. Een onbekend r-nummer telt als
+  mislukte poging; na tien per uur stopt het. Ook een u-nummer (personeel) mag.
+- **Het oude ticket vervalt.** De publieke code en de QR worden vernieuwd. Wat
+  de koper nog had (de doorgestuurde mail, de pdf, een wallet-pas, of de code om
+  met de hand in te tikken aan de scanner) werkt niet meer. Anders zouden twee
+  mensen met hetzelfde ticket aan de deur staan.
+- **De bestelling blijft van de koper.** Betaling, terugbetaling, de
+  boekhouding en de telling "zoveel per account" blijven op de koper; de
+  deelnemer op het ticket wordt de nieuwe houder (naam, e-mailadres, en het
+  r-nummer bij inchecken op studentenkaart). Een mail van het beheer over dat
+  ticket (type gewijzigd) en een bericht aan de deelnemers gaan dus naar de
+  houder; een annulering met terugbetaling gaat naar wie betaalde.
+- **Enkel de houder draagt verder over**, ook terug naar de koper. De koper kan
+  een overgedragen ticket niet terugnemen: dat zou de vriend het ticket
+  afnemen zonder dat die iets deed.
+- **Niet over te dragen**: een gescand ticket, een event dat voorbij of
+  geannuleerd is, een ticket met een lopende terugbetaling, en een
+  erelidticket (dat is persoonlijk). De doelgroep en het maximum per account
+  van de ontvanger worden niet nagekeken: een doorgestuurde mail deed dat ook
+  niet, en de deur controleert het ticket, niet wie het kocht.
+- **Bestaande tickets** blijven bij hun koper: `Ticket.holderUserId` is leeg tot
+  er een overdracht gebeurt, en leeg betekent "de koper".

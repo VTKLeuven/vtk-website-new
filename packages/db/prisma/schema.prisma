@@ -891,6 +891,7 @@ model User {
   ticketScans              TicketScanLog[]         @relation("TicketScanActor")
   ticketAuditLogs          TicketAuditLog[]        @relation("TicketAuditActor")
   checkedInTickets         Ticket[]                @relation("TicketCheckedInBy")
+  heldTickets              Ticket[]                @relation("TicketHolder")
 
   createdForms         Form[]           @relation("FormCreatedBy")
   formGrants           FormUserGrant[]  @relation("FormGrantUser")
@@ -3167,10 +3168,15 @@ model Ticket {
   // Immutable copy of the published ticket design at issue time. Existing
   // tickets deliberately remain null and use the Classic renderer fallback.
   designSnapshot    Json?
+  // Wie dit ticket nu heeft, na een overdracht door de koper of een vorige
+  // houder (zie lib/ticketing/transfer.ts). Leeg: de koper zelf. Zo blijven
+  // alle tickets van voor de overdracht ongewijzigd bij hun koper.
+  holderUserId      String?
 
   event       TicketEvent     @relation(fields: [eventId], references: [id], onDelete: Restrict)
   orderItem   TicketOrderItem @relation(fields: [orderItemId, eventId], references: [id, eventId], onDelete: Restrict)
   checkedInBy User?           @relation("TicketCheckedInBy", fields: [checkedInById], references: [id], onDelete: SetNull)
+  holder      User?           @relation("TicketHolder", fields: [holderUserId], references: [id], onDelete: SetNull)
   scanLogs    TicketScanLog[]
 
   @@unique([id, eventId])
@@ -3178,6 +3184,7 @@ model Ticket {
   @@index([eventId, status])
   @@index([eventId, checkedInAt])
   @@index([checkedInById])
+  @@index([holderUserId])
 }
 
 model TicketRefund {

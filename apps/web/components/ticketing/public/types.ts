@@ -180,6 +180,8 @@ export type PublicTicket = {
   printPdfUrl?: string | null;
   walletAppleUrl?: string | null;
   walletGoogleUrl?: string | null;
+  /** De kijker heeft dit ticket en kan het nu overdragen (`lib/ticketing/transferRules.ts`). */
+  canTransfer?: boolean;
 };
 
 /**
@@ -222,6 +224,13 @@ export type PublicOrder = {
   };
   lines: PublicOrderLine[];
   tickets: PublicTicket[];
+  /**
+   * `holder`: de kijker kocht deze bestelling niet, maar kreeg er een ticket
+   * van overgedragen, en ziet enkel dat ticket, zonder het adres van de koper.
+   */
+  viewerRole?: "buyer" | "holder";
+  /** Zoveel tickets van deze bestelling droeg de koper over aan een ander account. */
+  transferredAway?: number;
 };
 
 export type SerializedTicketEvent = Omit<

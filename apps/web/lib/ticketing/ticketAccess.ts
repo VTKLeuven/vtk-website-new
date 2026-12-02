@@ -24,7 +24,8 @@ export function signedTicketPath(path: string, ticketId: string, credentialVersi
 /** Shared by every per-ticket download route (PDF, Apple/Google Wallet):
  * either the order-access cookie set when the buyer opened their tickets
  * link, or the buyer's own session, or a superadmin, or a signed link from
- * the app (`?t=`, `signedTicketPath`). */
+ * the app (`?t=`, `signedTicketPath`). A transferred ticket
+ * (`holderUserId`) only opens for its holder, a superadmin or a signed link. */
 export async function resolveAuthorizedTicket(ticketId: string, linkToken?: string | null) {
   const [session, cookieStore] = await Promise.all([getSession(await headers()), cookies()]);
   const ticket = await prisma.ticket.findUnique({
@@ -40,8 +41,15 @@ export async function resolveAuthorizedTicket(ticketId: string, linkToken?: stri
       secureTokenHash(access) === order.accessTokenHash &&
       verifyOrderAccessToken(access, order.id)
   );
-  const owner = session?.user.id === order.buyerUserId || session?.user.isSuperAdmin;
+  // Een overgedragen ticket is van zijn houder: de ordercookie en de sessie
+  // van de koper geven er geen toegang meer toe. Een ondertekende link uit de
+  // app van voor de overdracht vervalt vanzelf, want de credentialversie is
+  // mee veranderd (`lib/ticketing/transfer.ts`).
+  const transferred = ticket.holderUserId !== null;
+  const owner =
+    (transferred ? session?.user.id === ticket.holderUserId : session?.user.id === order.buyerUserId) ||
+    session?.user.isSuperAdmin;
   const linkValid = Boolean(linkToken && verifyTicketLinkToken(linkToken, ticket.id, ticket.credentialVersion));
-  if (!tokenValid && !owner && !linkValid) return null;
+  if (!(tokenValid && !transferred) && !owner && !linkValid) return null;
   return { ticket, order };
 }
