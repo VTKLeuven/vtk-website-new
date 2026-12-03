@@ -1557,6 +1557,7 @@ export const STUDY_BUILDINGS = [
   { key: "landbouw", minutes: 140 },
   { key: "park", minutes: 150 },
   { key: "esat", minutes: 165 },
+  { key: "wtk", minutes: 165 },
   { key: "tti", minutes: 180 },
   { key: "gevangenis", minutes: 195 },
   { key: "michiel", minutes: 210 },
@@ -1589,6 +1590,7 @@ export function studyBuildingMinutes(key: string): number | null {
 export const STUDY_LANDMARKS = [
   { key: "bib", hours: 50 },
   { key: "imec", hours: 100 },
+  { key: "gasthuis", hours: 100 },
   { key: "oudemarkt", hours: 150 },
   { key: "kasteel", hours: 200 },
   { key: "stadhuis", hours: 250 },
@@ -1596,9 +1598,10 @@ export const STUDY_LANDMARKS = [
 
 /**
  * Een groot bouwwerk dat niet meer bestaat, en waar zijn uren naartoe gaan. Gasthuisberg
- * stond er één avond (3 december 2026); wat ervoor gestudeerd is, telt voor de Oude Markt.
+ * stond hier op 3 december 2026 een paar uur, met zijn uren naar de Oude Markt; diezelfde
+ * avond kwam het terug op 100 uur, en wat ervoor gestudeerd was, telt weer voor Gasthuisberg.
  */
-export const FORMER_LANDMARKS: Record<string, AppStudyLandmarkKey> = { gasthuis: "oudemarkt" };
+export const FORMER_LANDMARKS: Record<string, AppStudyLandmarkKey> = {};
 
 /** De sleutel zoals hij nu heet, of `null` voor iets dat geen groot bouwwerk is. */
 export function currentLandmarkKey(key: string | null | undefined): AppStudyLandmarkKey | null {

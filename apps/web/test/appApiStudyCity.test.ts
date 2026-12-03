@@ -150,12 +150,13 @@ describe("grote bouwwerken", () => {
     expect(studyBuildingMinutes("gasthuis")).toBeNull();
     expect(studyLandmarkSeconds("stadhuis")).toBe(250 * 3600);
     expect(studyLandmarkSeconds("oudemarkt")).toBe(150 * 3600);
+    expect(studyLandmarkSeconds("gasthuis")).toBe(100 * 3600);
+    expect(studyBuildingMinutes("wtk")).toBe(165);
     expect(studyLandmarkSeconds("cba")).toBeNull();
   });
 
-  it("telt de uren van Gasthuisberg voor de Oude Markt", () => {
-    expect(studyLandmarkSeconds("gasthuis")).toBeNull();
-    expect(currentLandmarkKey("gasthuis")).toBe("oudemarkt");
+  it("geeft de sleutel van een groot bouwwerk zoals hij nu heet", () => {
+    expect(currentLandmarkKey("gasthuis")).toBe("gasthuis");
     expect(currentLandmarkKey("kasteel")).toBe("kasteel");
     expect(currentLandmarkKey("cba")).toBeNull();
     expect(currentLandmarkKey(null)).toBeNull();
