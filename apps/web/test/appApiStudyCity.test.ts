@@ -149,7 +149,7 @@ describe("grote bouwwerken", () => {
     for (const key of ["bib", "imec", "kasteel", "stadhuis", "oudemarkt"]) expect(studyBuildingMinutes(key)).toBeGreaterThan(0);
     expect(studyBuildingMinutes("gasthuis")).toBeNull();
     expect(studyLandmarkSeconds("stadhuis")).toBe(250 * 3600);
-    expect(studyLandmarkSeconds("oudemarkt")).toBe(300 * 3600);
+    expect(studyLandmarkSeconds("oudemarkt")).toBe(150 * 3600);
     expect(studyLandmarkSeconds("cba")).toBeNull();
   });
 

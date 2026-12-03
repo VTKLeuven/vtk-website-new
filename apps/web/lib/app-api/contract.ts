@@ -1572,7 +1572,7 @@ export type AppStudyBuildingKey = (typeof STUDY_BUILDINGS)[number]["key"];
 
 /**
  * Deze vier bouwde je in de eerste week met een timer; nu zijn het grote bouwwerken
- * (`STUDY_LANDMARKS`). De Oude Markt volgde in december 2026, als het grootste. De
+ * (`STUDY_LANDMARKS`). De Oude Markt volgde in december 2026, op de plaats van Gasthuisberg. De
  * minuten blijven voor wat er toen gebouwd is, en voor een oudere app die ze nog aanbiedt.
  */
 const FORMER_BUILDINGS: Record<string, number> = { kasteel: 90, bib: 120, imec: 150, stadhuis: 180, oudemarkt: 90 };
@@ -1589,9 +1589,9 @@ export function studyBuildingMinutes(key: string): number | null {
 export const STUDY_LANDMARKS = [
   { key: "bib", hours: 50 },
   { key: "imec", hours: 100 },
+  { key: "oudemarkt", hours: 150 },
   { key: "kasteel", hours: 200 },
   { key: "stadhuis", hours: 250 },
-  { key: "oudemarkt", hours: 300 },
 ] as const;
 
 /**
