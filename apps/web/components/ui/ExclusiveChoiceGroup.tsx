@@ -1,5 +1,7 @@
 "use client";
 
+import "@/app/design/vtk-exclusive-choices.css";
+
 export type ExclusiveChoice = {
   value: string;
   label: string;
