@@ -20,12 +20,14 @@ import { kulOAuthConfig, KUL_PROVIDER_ID } from './logins/kul';
 import {
   AUTH_BASE_PATH,
   MCP_REGISTRATION_SCOPES,
+  authCookieMode,
   OAUTH_CLIENT_OWNER,
   SCOPE_CODES,
   getMcpResourceUrl,
 } from './index';
 
-const isProduction = process.env.NODE_ENV === 'production';
+/** Zie `authCookieMode`: een productiebuild over `http://` krijgt de cookie van `next dev`. */
+const cookieMode = authCookieMode(process.env);
 
 /**
  * De proxy's waarvan we een hop in `x-forwarded-for` mogen geloven.
@@ -123,9 +125,7 @@ export const auth = betterAuth({
   baseURL: process.env.BETTER_AUTH_URL,
   basePath: AUTH_BASE_PATH,
   secret: process.env.BETTER_AUTH_SECRET,
-  trustedOrigins: isProduction
-    ? ['https://*.vtk.be', 'https://vtk.be']
-    : ['http://localhost:3000', 'http://localhost:3001'],
+  trustedOrigins: cookieMode.trustedOrigins,
 
   database: prismaAdapter(prisma, {
     provider: 'postgresql',
@@ -527,9 +527,9 @@ export const auth = betterAuth({
       validateSchema: true,
     },
     cookiePrefix: process.env.BETTER_AUTH_COOKIE_PREFIX || 'vtk',
-    useSecureCookies: isProduction,
+    useSecureCookies: cookieMode.secure,
     crossSubDomainCookies: {
-      enabled: isProduction,
+      enabled: cookieMode.secure,
       domain: process.env.BETTER_AUTH_COOKIE_DOMAIN,
     },
     ipAddress: {

@@ -74,7 +74,7 @@ betterAuth({
   account: { accountLinking: { enabled: true, trustedProviders: ["kuleuven"] } },
   databaseHooks: { session: { create: { before: activeGate } } },
   session: { expiresIn: 30d, updateAge: 1d },
-  advanced: { cookiePrefix: "vtk", useSecureCookies: isProduction, crossSubDomainCookies: {...} },
+  advanced: { cookiePrefix: "vtk", useSecureCookies: cookieMode.secure, crossSubDomainCookies: {...} },
   user: { additionalFields: { rNumber, rNumberFromKul, avatarKey, locale, active, isSuperAdmin } },
 })
 ```
@@ -92,7 +92,13 @@ Belangrijke keuzes:
 - **Cross-subdomain cookies.** In productie is de cookie `vtk.*` en geldt ze
   voor `BETTER_AUTH_COOKIE_DOMAIN` (`.vtk.be`), met `useSecureCookies`. Zo kan
   `logistiek.vtk.be` diezelfde cookie meesturen en remote laten valideren.
-  Lokaal staat dit uit (http, localhost).
+  Lokaal staat dit uit (http, localhost). Wat het beslist, is `authCookieMode`
+  (`packages/auth/src/index.ts`): `secure` in een productiebuild, behalve
+  wanneer `BETTER_AUTH_URL` een `http://`-adres is. Dat is een productiebuild
+  die lokaal in een container draait (bv. over Tailscale op
+  `http://apollo:3000`): een browser bewaart een `__Secure-`-cookie daar niet,
+  en dan kon je wel aanmelden maar bleef elke beveiligde pagina naar de login
+  sturen. Zet `BETTER_AUTH_URL` dan op het adres waarmee je de site opent.
 - **Actieve-lid-gate op sessieniveau.** `databaseHooks.session.create.before`
   gooit `FORBIDDEN / INACTIVE_USER` als `user.active` false is. Zo kan een
   gedeactiveerd lid **langs geen enkel pad** (wachtwoord noch SSO) een sessie

@@ -61,6 +61,39 @@ export {
 export const AUTH_BASE_PATH = '/api/auth/better';
 
 /**
+ * Hoe de sessiecookie eruitziet: met `Secure` en over subdomeinen gedeeld, of
+ * een gewone cookie voor één host.
+ *
+ * Een productiebuild draait op liv en dev achter HTTPS op vtk.be, en daar
+ * blijft alles zoals het was. Maar dezelfde build draait ook lokaal in een
+ * container om iets na te kijken, en wie die opent over Tailscale
+ * (`http://apollo:3000`), kon wel aanmelden en werd op elke beveiligde pagina
+ * terug naar de login gestuurd: een browser bewaart een `__Secure-`-cookie
+ * enkel over HTTPS of op localhost, en de cookie kreeg het domein van
+ * `BETTER_AUTH_URL` (localhost) mee. Wijst `BETTER_AUTH_URL` naar een
+ * `http://`-adres, dan is er geen HTTPS, en dan krijgt de build de cookie van
+ * `next dev`. Zonder `BETTER_AUTH_URL` blijft een productiebuild veilig.
+ */
+export function authCookieMode(env: {
+  readonly NODE_ENV?: string;
+  readonly BETTER_AUTH_URL?: string;
+}): { secure: boolean; trustedOrigins: string[] } {
+  const devOrigins = ['http://localhost:3000', 'http://localhost:3001'];
+  if (env.NODE_ENV !== 'production') return { secure: false, trustedOrigins: devOrigins };
+  const url = (env.BETTER_AUTH_URL ?? '').trim().replace(/^["']|["']$/g, '');
+  if (/^http:\/\//i.test(url)) {
+    let origin: string | null = null;
+    try {
+      origin = new URL(url).origin;
+    } catch {
+      origin = null;
+    }
+    return { secure: false, trustedOrigins: [...new Set([...(origin ? [origin] : []), ...devOrigins])] };
+  }
+  return { secure: true, trustedOrigins: ['https://*.vtk.be', 'https://vtk.be'] };
+}
+
+/**
  * Het pad waarop KU Leuven ons na de login terugstuurt.
  *
  * Dit was het pad van de `genericOAuth`-plugin. Better Auth 1.7 bedient elke
