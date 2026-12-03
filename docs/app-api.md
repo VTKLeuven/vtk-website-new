@@ -761,8 +761,8 @@ gelijk.
 
 ## Spelen
 
-Het weetje van de dag, de dagelijkse quiz en zestien minispelletjes (december
-2026). De code staat in `lib/spel/`; de spelletjes zelf draaien in de app, de
+Het weetje van de dag, de dagelijkse quiz en dertig minispelletjes (december
+2026; de kleurcode van weerstanden viel weg, er kwamen er vijftien bij). De code staat in `lib/spel/`; de spelletjes zelf draaien in de app, de
 server bewaart enkel scores en beslist wat telt.
 
 - **Weetjes** (`lib/spel/weetjes/`, een bestand per vakgebied): voor iedereen
@@ -786,7 +786,16 @@ server bewaart enkel scores en beslist wat telt.
 Alles voor de sectie op Home en het scherm Spelen (`AppSpel`): het weetje, de
 quiz van vandaag (`null` zonder login), per spel je beste score en de vriend die
 deze week het best deed, je uitdagingen van de laatste week, en hoeveel vrienden
-je hebt. Zonder login enkel het weetje.
+je hebt. Zonder login enkel het weetje en `lineup`.
+
+`lineup` zegt welke spelletjes de app vandaag toont, en wanneer dat wisselt. Dat
+stelt wie `home.edit` heeft in onder Admin › Website › App › Spelletjes (`Setting`
+`spel.lineup`, de regels in `lib/spel/lineup.ts`): alles tegelijk, of een rotatie
+van zoveel spelletjes om de zoveel dagen, geteld vanaf maandag 30 november 2026.
+Per spel: uit, aan (in de rotatie), of altijd. Wat nooit ingesteld werd, staat
+aan, dus een nieuw spel verschijnt vanzelf. Het bepaalt enkel wat er getoond
+wordt: een score of uitdaging voor een spel dat net uit de rotatie viel, telt nog,
+anders verliest wie om middernacht aan het spelen is zijn score.
 
 ### `GET`/`POST /api/app/v1/spel/quiz` en `POST /spel/quiz/antwoord`
 

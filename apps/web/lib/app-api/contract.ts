@@ -2911,7 +2911,6 @@ export type AppUsageResult = { ok: true };
 export const APP_GAMES = [
   { key: "rekenen", order: "high", min: 0, max: 120 },
   { key: "eenheden", order: "high", min: 0, max: 120 },
-  { key: "weerstand", order: "high", min: 0, max: 120 },
   { key: "poorten", order: "high", min: 0, max: 120 },
   { key: "binair", order: "high", min: 0, max: 120 },
   { key: "elementen", order: "high", min: 0, max: 120 },
@@ -2925,6 +2924,23 @@ export const APP_GAMES = [
   { key: "leidingen", order: "low", min: 4_000, max: 3_600_000 },
   { key: "zekeringen", order: "low", min: 2_000, max: 3_600_000 },
   { key: "magazijn", order: "low", min: 6_000, max: 3_600_000 },
+  // December 2026: vijftien erbij. "weerstand" (de kleurcode) is weg; zijn
+  // scores blijven in de databank staan maar tellen nergens meer.
+  { key: "netwerk", order: "high", min: 0, max: 120 },
+  { key: "afgeleiden", order: "high", min: 0, max: 120 },
+  { key: "matrix", order: "high", min: 0, max: 120 },
+  { key: "complex", order: "high", min: 0, max: 120 },
+  { key: "reeksen", order: "high", min: 0, max: 120 },
+  { key: "reacties", order: "high", min: 0, max: 120 },
+  { key: "katrol", order: "high", min: 0, max: 120 },
+  { key: "draaien", order: "high", min: 0, max: 120 },
+  { key: "geheugen", order: "high", min: 0, max: 60 },
+  { key: "blijde", order: "high", min: 0, max: 30 },
+  { key: "binairo", order: "low", min: 8_000, max: 3_600_000 },
+  { key: "laser", order: "low", min: 3_000, max: 3_600_000 },
+  { key: "robot", order: "low", min: 2_000, max: 3_600_000 },
+  { key: "si", order: "low", min: 8_000, max: 3_600_000 },
+  { key: "stopwatch", order: "low", min: 0, max: 30_000 },
 ] as const;
 
 export type AppGameKey = (typeof APP_GAMES)[number]["key"];
@@ -3005,14 +3021,31 @@ export type AppDuel = {
   expiresAt: string;
 };
 
+/**
+ * Welke spelletjes de app vandaag toont. Dat stelt het bestuur in onder Admin ›
+ * Website › App › Spelletjes: alles tegelijk, of een rotatie (bijvoorbeeld één
+ * spel per twee dagen), met spelletjes die uit staan of altijd blijven staan.
+ *
+ * Het bepaalt wat er getoond wordt, niet wat er mag: een score of uitdaging voor
+ * een spel dat net uit de rotatie viel, telt nog. Wie speelt terwijl de rotatie
+ * om middernacht wisselt, verliest zo niets.
+ */
+export type AppGameLineup = {
+  /** Wat de app toont, in deze volgorde. Een sleutel die de app niet kent, laat ze weg. */
+  games: AppGameKey[];
+  /** De eerste dag (`yyyy-mm-dd`, Brussel) met een andere keuze, of `null` zonder rotatie. */
+  changesOn: string | null;
+};
+
 /** `GET /spel`: alles voor de sectie op Home en het scherm Spelen. */
 export type AppSpel = {
   date: string;
   fact: AppFact;
   /** `null` zonder login. */
   quiz: AppQuizSummary | null;
-  /** Zonder login leeg. */
+  /** Zonder login leeg. Altijd voor alle spelletjes; wat er getoond wordt, zegt `lineup`. */
   games: AppGameSummary[];
+  lineup: AppGameLineup;
   /** Open uitdagingen en die van de laatste week. */
   duels: AppDuel[];
   /** Zonder vrienden is er geen ranglijst en geen uitdaging; de app zegt dan hoe. */

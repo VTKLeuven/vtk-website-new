@@ -78,6 +78,7 @@ export const AUDIT_ENTITIES = {
   partner: { nl: "Partner", en: "Partner", group: "home" },
   shortLink: { nl: "Verkorte link", en: "Short link", group: "shortlinks" },
   appLinks: { nl: "Links naar de app", en: "App links", group: "home" },
+  spelLineup: { nl: "Spelletjes in de app", en: "Games in the app", group: "home" },
   media: { nl: "Mediapagina", en: "Media page", group: "media" },
   photoAlbum: { nl: "Fotoalbum", en: "Photo album", group: "media" },
   photoAlbumShareLink: { nl: "Privélink naar een album", en: "Private album link", group: "media" },

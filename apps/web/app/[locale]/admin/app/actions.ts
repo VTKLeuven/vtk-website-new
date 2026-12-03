@@ -6,6 +6,9 @@ import { requirePermission } from "@/lib/session";
 import { logAudit } from "@/lib/audit";
 import { type SaveState, saveError, saveOk } from "@/lib/saveState";
 import { APP_LINKS_SETTING, cleanLink } from "@/lib/appLinks";
+import { APP_GAMES } from "@/lib/app-api/contract";
+import { parseLineup, type SpelLineupConfig } from "@/lib/spel/lineup";
+import { saveSpelLineup } from "@/lib/spel/lineupSetting";
 
 /**
  * Bewaart de links naar de app in de winkels (Admin › Website › App). Een leeg
@@ -35,5 +38,40 @@ export async function saveAppLinksAction(_prev: SaveState, formData: FormData): 
 
   revalidatePath("/[locale]/admin/app/links", "page");
   revalidatePath("/[locale]/app", "page");
+  return saveOk();
+}
+
+/**
+ * Welke spelletjes de app toont (Admin › Website › App › Spelletjes). De app
+ * leest het mee met `GET /api/app/v1/spel`, dus het geldt meteen, zonder update.
+ */
+export async function saveSpelLineupAction(_prev: SaveState, formData: FormData): Promise<SaveState> {
+  await requirePermission("home.edit");
+
+  const games: SpelLineupConfig["games"] = {};
+  for (const { key } of APP_GAMES) {
+    const state = formData.get(`game:${key}`);
+    if (state === "off" || state === "always") games[key] = state;
+  }
+  const config = parseLineup({
+    mode: formData.get("mode"),
+    games,
+    perTurn: formData.get("perTurn"),
+    days: formData.get("days"),
+  });
+  await saveSpelLineup(config);
+
+  const off = Object.values(games).filter((state) => state === "off").length;
+  await logAudit({
+    action: "update",
+    entity: "spelLineup",
+    target: "Spelletjes in de app",
+    summary:
+      config.mode === "rotation"
+        ? `rotatie: ${config.perTurn} per ${config.days} dag${config.days === 1 ? "" : "en"}${off ? `, ${off} uit` : ""}`
+        : `alles tegelijk${off ? `, ${off} uit` : ""}`,
+  });
+
+  revalidatePath("/[locale]/admin/app/spelletjes", "page");
   return saveOk();
 }
