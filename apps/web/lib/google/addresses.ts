@@ -98,6 +98,19 @@ export function proposeAddress(
  *
  * Geen tekens die op elkaar lijken (l/1/I, O/0): dit wordt overgetypt.
  */
+/**
+ * Het eerste wachtwoord van een nieuw account: het r-nummer van het lid, in
+ * kleine letters (`r0939342`), zodat je het niemand moet doorgeven. Het account
+ * staat op `changePasswordAtNextLogin`, dus het lid kiest meteen een eigen
+ * wachtwoord. Een lid zonder (geldig) nummer krijgt een willekeurig wachtwoord,
+ * dat het scherm één keer toont. Zie docs/design-decisions.md.
+ */
+export function initialPassword(rNumber: string | null | undefined): { password: string; fromRNumber: boolean } {
+  const normalized = rNumber?.trim().toLowerCase() ?? "";
+  if (/^[a-z]\d{7}$/.test(normalized)) return { password: normalized, fromRNumber: true };
+  return { password: generatePassword(), fromRNumber: false };
+}
+
 export function generatePassword(): string {
   const alphabet = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   // Uit Web Crypto, niet uit Math.random: dit wordt het eerste wachtwoord van

@@ -25,15 +25,20 @@ export function parseSourceKey(raw: string): ProvisionSource | null {
 }
 
 export type TargetRow = PlanRow & {
-  /** Enkel bij een kiesploeg: dit lid mag mailen vanaf zijn kiesploegadres. */
-  sendFromAlias: boolean;
+  /** Enkel bij een kiesploeg: het privéadres waar de mail naartoe gaat. */
   forwardTo: string | null;
 };
 
 export type TargetPlan = {
   label: string;
-  /** Ingevuld wanneer de bron een kiesploeg is; stuurt alias en OU. */
-  kiesploeg: { id: string; code: string; workingYear: number } | null;
+  /** Ingevuld wanneer de bron een kiesploeg is; stuurt de OU en de staat. */
+  kiesploeg: {
+    id: string;
+    code: string;
+    workingYear: number;
+    /** De OU zonder Gmail van de ploeg; `null` = de oude werkwijze. */
+    orgUnitPath: string | null;
+  } | null;
   rows: TargetRow[];
 };
 
@@ -78,7 +83,7 @@ export async function collectTargets(
     return {
       label: group.nameNl,
       kiesploeg: null,
-      rows: rows.map((row) => ({ ...row, sendFromAlias: false, forwardTo: null })),
+      rows: rows.map((row) => ({ ...row, forwardTo: null })),
     };
   }
 
@@ -90,13 +95,11 @@ export async function collectTargets(
       workingYear: true,
       formalName: true,
       accountTemplate: true,
-      aliasTemplate: true,
+      orgUnitPath: true,
       members: {
         where: { user: { active: true, deletedAt: null } },
         select: {
-          sendFromAlias: true,
           forwardTo: true,
-          aliasEmail: true,
           user: {
             select: { id: true, name: true, firstName: true, lastName: true, googleEmail: true },
           },
@@ -114,22 +117,24 @@ export async function collectTargets(
       firstName: m.user.firstName,
       lastName: m.user.lastName,
       googleEmail: m.user.googleEmail,
-      aliasEmail: m.aliasEmail,
     })),
     kiesploeg: {
       code: kiesploeg.code,
       accountTemplate: kiesploeg.accountTemplate,
-      aliasTemplate: kiesploeg.aliasTemplate,
     },
   });
 
   const byUser = new Map(kiesploeg.members.map((m) => [m.user.id, m]));
   return {
     label: kiesploeg.formalName,
-    kiesploeg: { id: kiesploeg.id, code: kiesploeg.code, workingYear: kiesploeg.workingYear },
+    kiesploeg: {
+      id: kiesploeg.id,
+      code: kiesploeg.code,
+      workingYear: kiesploeg.workingYear,
+      orgUnitPath: kiesploeg.orgUnitPath,
+    },
     rows: rows.map((row) => ({
       ...row,
-      sendFromAlias: byUser.get(row.userId)?.sendFromAlias ?? false,
       forwardTo: byUser.get(row.userId)?.forwardTo ?? null,
     })),
   };

@@ -148,8 +148,8 @@ export function DecideRequests({ nl, rows, disabled }: { nl: boolean; rows: Row[
         <section className="space-y-2">
           <p className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
             {nl
-              ? "Deze wachtwoorden staan nergens bewaard en zijn na het verlaten van dit scherm weg. Geef ze door aan de werkgroep; bij de eerste aanmelding kiest het lid zelf een nieuw wachtwoord."
-              : "These passwords are stored nowhere and are gone once you leave this screen. Pass them on to the work group; the member picks a new one at first sign-in."}
+              ? "Het eerste wachtwoord is het r-nummer van het lid, in kleine letters (r0123456); bij de eerste aanmelding kiest het lid zelf een nieuw wachtwoord. Wie geen r-nummer heeft, kreeg het wachtwoord hieronder: dat staat nergens bewaard, geef het door."
+              : "The first password is the member's r-number in lower case (r0123456); the member picks a new one at first sign-in. Anyone without an r-number got the password below: it is stored nowhere, so pass it on."}
           </p>
           <ul className="divide-y divide-vtk-blue/10 rounded-xl border border-vtk-blue/15 bg-white">
             {state.results.map((r, i) => (

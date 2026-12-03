@@ -8,6 +8,7 @@ import { requirePermission } from "@/lib/session";
 import { type GoogleConfig, getGoogleConfig } from "@/lib/google/config";
 import { listUsersLite } from "@/lib/google/client";
 import { knownOrgUnits } from "@/lib/google/orgUnits";
+import { kiesploegOrgUnits } from "@/lib/google/accountState";
 import { AdminDisclosure } from "@/components/admin/AdminDisclosure";
 import { type OuAccount, OuManager } from "./OuManager";
 import { OuRestore } from "./OuRestore";
@@ -124,7 +125,7 @@ async function Accounts({ cfg, nl }: { cfg: GoogleConfig; nl: boolean }) {
     <OuManager
       nl={nl}
       accounts={accounts}
-      orgUnits={knownOrgUnits(directory, cfg)}
+      orgUnits={knownOrgUnits(directory, cfg, await kiesploegOrgUnits())}
       restrictedOrgUnits={[cfg.restrictedOrgUnit, cfg.aliasSenderOrgUnit].filter((x): x is string => Boolean(x))}
     />
   );

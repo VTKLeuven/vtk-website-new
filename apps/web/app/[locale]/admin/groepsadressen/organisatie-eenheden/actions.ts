@@ -5,6 +5,7 @@ import { logAudit } from "@/lib/audit";
 import { getGoogleConfig } from "@/lib/google/config";
 import { GoogleError, getUser, listOrgUnitMoves, listUsers, moveUser } from "@/lib/google/client";
 import { knownOrgUnits } from "@/lib/google/orgUnits";
+import { kiesploegOrgUnits } from "@/lib/google/accountState";
 import { type OuPlan, planOuRestore } from "@/lib/google/ouRestore";
 
 /**
@@ -164,7 +165,7 @@ export async function moveAccountsAction(emails: string[], target: string): Prom
   if (unique.length > MAX_ACCOUNTS) return { status: "error", code: "TOO_MANY" };
 
   const directory = await listUsers(cfg);
-  const known = knownOrgUnits(directory, cfg);
+  const known = knownOrgUnits(directory, cfg, await kiesploegOrgUnits());
   if (!known.includes(target)) return { status: "error", code: "UNKNOWN_OU" };
   const byEmail = new Map(directory.map((u) => [u.primaryEmail.toLowerCase(), u]));
 

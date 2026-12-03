@@ -53,3 +53,6 @@ apps/*/playwright-report
 apps/*/AGENTS.md
 apps/*/CLAUDE.md
 apps/*/README.md
+
+# De nagebootste Google Workspace van GOOGLE_FAKE=1 (apps/web/lib/google/fake.ts).
+**/.google-fake.json

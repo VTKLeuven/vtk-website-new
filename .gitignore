@@ -75,3 +75,6 @@ infra/whishper/.env
 .agents
 .claude
 skills-lock.json
+
+# De nagebootste Google Workspace van GOOGLE_FAKE=1 (apps/web/lib/google/fake.ts).
+.google-fake.json

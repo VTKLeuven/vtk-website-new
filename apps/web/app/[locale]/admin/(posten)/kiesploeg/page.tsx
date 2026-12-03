@@ -10,11 +10,12 @@ import { KiesploegAdmin, type KiesploegRow } from "./KiesploegAdmin";
 
 /**
  * Kiesploegbeheer: de opkomende ploeg met haar eigen posten, haar eigen
- * adressen en haar beperkte accounts.
+ * adressen en haar accounts zonder Gmail.
  *
- * Zie docs/design-decisions.md, "De kiesploeg is een aparte structuur". Kort:
- * dit zijn niet de praesidiumposten, de ploeg bestaat maanden vóór haar
- * werkingsjaar, en haar leden worden op 15 juli vanzelf volwaardig.
+ * Zie docs/design-decisions.md, "De kiesploeg is een aparte structuur" en
+ * "Kiesploegaccounts zonder Gmail". Kort: dit zijn niet de praesidiumposten,
+ * de ploeg bestaat maanden vóór haar werkingsjaar, ze mailt vanaf haar
+ * privéadressen, en haar leden worden op 15 juli vanzelf volwaardig.
  */
 export default async function AdminKiesploeg({
   params,
@@ -38,8 +39,9 @@ export default async function AdminKiesploeg({
         informalName: true,
         active: true,
         accountTemplate: true,
-        aliasTemplate: true,
         listTemplate: true,
+        teamTemplate: true,
+        orgUnitPath: true,
         transitionedAt: true,
         posts: {
           orderBy: { order: "asc" },
@@ -52,7 +54,6 @@ export default async function AdminKiesploeg({
             postId: true,
             role: true,
             function: true,
-            sendFromAlias: true,
             forwardTo: true,
             aliasEmail: true,
             aliasRemovedAt: true,
@@ -61,8 +62,6 @@ export default async function AdminKiesploeg({
               select: {
                 id: true,
                 name: true,
-                firstName: true,
-                lastName: true,
                 googleEmail: true,
                 googleAccountState: true,
               },
@@ -109,8 +108,19 @@ export default async function AdminKiesploeg({
     formalName: k.formalName,
     informalName: k.informalName,
     accountTemplate: k.accountTemplate,
-    aliasTemplate: k.aliasTemplate,
     listTemplate: k.listTemplate,
+    teamTemplate: k.teamTemplate,
+    orgUnitPath: k.orgUnitPath,
+    teamEmail: renderAddress(k.teamTemplate, { code: k.code }, domain),
+    addressMap: {
+      href: `/api/admin/kiesploeg/${k.id}/address-map`,
+      // Dezelfde regel als het bestand (`addressMapMembers`): wie zonder Gmail
+      // in de OU van de ploeg staat.
+      ready: k.members.filter((m) => m.user.googleAccountState === "NO_GMAIL" && m.forwardTo).length,
+      missing: k.members
+        .filter((m) => m.user.googleAccountState === "NO_GMAIL" && !m.forwardTo)
+        .map((m) => m.user.name),
+    },
     active: k.active,
     /** Nog niet aangetreden of net aangetreden: dan staat het blok open. */
     current: k.workingYear >= year,
@@ -133,7 +143,6 @@ export default async function AdminKiesploeg({
       postId: m.postId,
       role: m.role,
       function: m.function,
-      sendFromAlias: m.sendFromAlias,
       forwardTo: m.forwardTo,
       googleEmail: m.user.googleEmail,
       accountState: m.user.googleAccountState,
@@ -141,16 +150,6 @@ export default async function AdminKiesploeg({
       aliasRemoved: Boolean(m.aliasRemovedAt),
       hasPostInYear: hasPost.has(`${m.user.id}:${k.workingYear}`),
       keepAccount: m.keepAccount,
-      // Voorbeeld van de alias; het echte adres wordt pas bij het aanmaken
-      // vastgelegd (en kan een cijfer krijgen bij naamgenoten).
-      aliasPreview:
-        m.user.firstName && m.user.lastName
-          ? renderAddress(
-              k.aliasTemplate,
-              { code: k.code, voornaam: m.user.firstName, achternaam: m.user.lastName },
-              domain,
-            )
-          : null,
     })),
   }));
 

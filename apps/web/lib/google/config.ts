@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@vtk/db";
 import { decryptSecret } from "@/lib/secrets";
+import { FAKE_GOOGLE_CONFIG, googleFakeEnabled } from "./fake";
 
 /**
  * Runtime-configuratie van de Google Workspace-koppeling, beheerd via Admin ->
@@ -120,15 +121,18 @@ export function normalisePrivateKey(raw: string): string {
  * draaien met de sync uit, niet te crashen.
  */
 export async function getGoogleConfig(): Promise<GoogleConfig | null> {
+  // Lokaal zonder ingevulde koppeling: de nagebootste Workspace (`fake.ts`).
+  // Een ingevulde config wint, zodat je lokaal ook tegen een testdomein kan.
+  const fallback = googleFakeEnabled() ? FAKE_GOOGLE_CONFIG : null;
   let stored: StoredGoogle | null = null;
   try {
     const row = await prisma.setting.findUnique({ where: { key: GOOGLE_SETTING_KEY } });
     stored = (row?.value ?? null) as unknown as StoredGoogle | null;
   } catch {
-    return null;
+    return fallback;
   }
   if (!stored?.domain || !stored.subject || !stored.clientEmail || !stored.privateKeyEnc) {
-    return null;
+    return fallback;
   }
 
   let privateKey: string;
@@ -176,11 +180,11 @@ export async function getGoogleStatus(): Promise<GoogleStatus> {
   } catch {
     stored = null;
   }
+  const real = Boolean(stored?.domain && stored.subject && stored.clientEmail && stored.privateKeyEnc);
+  const fake = !real && googleFakeEnabled();
   return {
-    configured: Boolean(
-      stored?.domain && stored.subject && stored.clientEmail && stored.privateKeyEnc,
-    ),
-    domain: stored?.domain ?? null,
+    configured: real || fake,
+    domain: stored?.domain ?? (fake ? FAKE_GOOGLE_CONFIG.domain : null),
     subject: stored?.subject ?? null,
     clientEmail: stored?.clientEmail ?? null,
     hasKey: Boolean(stored?.privateKeyEnc),

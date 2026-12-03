@@ -542,7 +542,7 @@ export async function reconcileAccountStates(
           forwardTo: true,
           aliasEmail: true,
           keepAccount: true,
-          kiesploeg: { select: { code: true, aliasTemplate: true, workingYear: true } },
+          kiesploeg: { select: { code: true, aliasTemplate: true, workingYear: true, orgUnitPath: true } },
         },
         take: 1,
       },
@@ -571,6 +571,7 @@ export async function reconcileAccountStates(
             sendFromAlias: kiesploeg.sendFromAlias,
             tookOffice,
             keepAccount: kiesploeg.keepAccount,
+            ownOrgUnit: Boolean(kiesploeg.kiesploeg.orgUnitPath),
           }
         : null,
       suspensionAllowed:
@@ -588,6 +589,7 @@ export async function reconcileAccountStates(
           current: user.googleAccountState as AccountState | null,
           alias: kiesploeg ? kiesploegAlias(kiesploeg, user, cfg.domain) : null,
           forwardTo: kiesploeg?.forwardTo ?? null,
+          kiesploegOrgUnit: kiesploeg?.kiesploeg.orgUnitPath ?? null,
         },
         desired,
       );
@@ -613,6 +615,10 @@ export async function reconcileAccountStates(
  *
  * De staat van de accounts (volwaardig of geschorst) regelt
  * `reconcileAccountStates`; dit doet enkel de alias.
+ *
+ * Een ploeg met een eigen OU zonder Gmail (`orgUnitPath`) kreeg geen
+ * kiesploegadressen. Een lid zonder `aliasEmail` heeft daar dus niets om weg te
+ * halen; de Gmail API weigert er bovendien elke aanroep.
  */
 export async function transitionKiesploegen(
   cfg: GoogleConfig,
@@ -625,6 +631,7 @@ export async function transitionKiesploegen(
       formalName: true,
       code: true,
       aliasTemplate: true,
+      orgUnitPath: true,
       members: {
         where: { aliasRemovedAt: null },
         select: {
@@ -648,7 +655,7 @@ export async function transitionKiesploegen(
         member.user,
         cfg.domain,
       );
-      if (!googleEmail || !alias) {
+      if (!googleEmail || !alias || (k.orgUnitPath && !member.aliasEmail)) {
         // Geen account of geen naam: er is geen alias om weg te halen.
         await prisma.kiesploegMember.update({
           where: { id: member.id },

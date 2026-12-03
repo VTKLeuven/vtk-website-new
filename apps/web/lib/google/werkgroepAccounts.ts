@@ -5,7 +5,7 @@ import { currentWorkingYear } from "@vtk/auth";
 import { logAudit } from "@/lib/audit";
 import type { GoogleConfig } from "./config";
 import { GoogleError, createUser, getUser, listUsersLite } from "./client";
-import { generatePassword, proposeAddress, renderAddress } from "./addresses";
+import { initialPassword, proposeAddress, renderAddress } from "./addresses";
 import { takenAddresses } from "./provision";
 
 /**
@@ -138,9 +138,9 @@ export type ApproveOutcome =
  * Keurt een aanvraag goed en maakt het account meteen aan.
  *
  * Het adres wordt opnieuw berekend tegen wat er nu in Google staat: tussen de
- * aanvraag en de goedkeuring kan iemand anders het genomen hebben. Het
- * wachtwoord wordt één keer teruggegeven en nergens bewaard, zoals bij elk
- * account dat de site maakt.
+ * aanvraag en de goedkeuring kan iemand anders het genomen hebben. Het eerste
+ * wachtwoord is het r-nummer (`initialPassword`), zoals bij elk account dat de
+ * site maakt; het wordt één keer teruggegeven en nergens bewaard.
  */
 export async function approveWerkgroepAccount(
   cfg: GoogleConfig,
@@ -155,7 +155,7 @@ export async function approveWerkgroepAccount(
       email: true,
       groupId: true,
       group: { select: { nameNl: true, mailPrefix: true } },
-      user: { select: { id: true, name: true, firstName: true, lastName: true } },
+      user: { select: { id: true, name: true, firstName: true, lastName: true, rNumber: true } },
     },
   });
   if (!row) return { ok: false, name: "?", error: "onbekende aanvraag" };
@@ -180,7 +180,7 @@ export async function approveWerkgroepAccount(
     return { ok: false, name, error: err instanceof Error ? err.message : String(err) };
   }
 
-  const password = generatePassword();
+  const { password } = initialPassword(row.user.rNumber);
   try {
     const created = await createUser(cfg, {
       primaryEmail: email,

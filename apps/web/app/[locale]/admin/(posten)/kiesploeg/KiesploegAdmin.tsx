@@ -1,24 +1,22 @@
 "use client";
 
 import Link from "@/components/ui/Link";
-import { Input, Label, Select } from "@vtk/ui";
+import { Input, Label } from "@vtk/ui";
 import { SaveForm } from "@/components/ui/SaveForm";
 import { DeleteButton, DeleteIconButton } from "@/components/ui/DeleteIconButton";
-import { AddKiesploegMember } from "./AddKiesploegMember";
+import { InfoTip } from "@/components/ui/InfoTip";
+import { DownloadIcon } from "@/components/ui/icons";
+import { AddKiesploegMembers } from "./AddKiesploegMembers";
+import { KiesploegMemberTable } from "./KiesploegMemberTable";
 import {
   addKiesploegPostAction,
   createKiesploegListsAction,
   deleteKiesploegAction,
-  removeKiesploegMemberAction,
   removeKiesploegPostAction,
   saveKiesploegAction,
-  restoreKiesploegAccountAction,
-  saveKiesploegMemberAction,
 } from "./actions";
 
 export type KiesploegFunctionCode = "PRAESES" | "VICE" | "SECRETARIS" | "BEHEER";
-
-const FUNCTIONS: KiesploegFunctionCode[] = ["PRAESES", "VICE", "SECRETARIS", "BEHEER"];
 
 export type KiesploegRow = {
   id: string;
@@ -27,8 +25,19 @@ export type KiesploegRow = {
   formalName: string;
   informalName: string | null;
   accountTemplate: string;
-  aliasTemplate: string;
   listTemplate: string;
+  teamTemplate: string;
+  /** De OU zonder Gmail; `null` = de oude werkwijze met de beperkte OU uit de config. */
+  orgUnitPath: string | null;
+  /** Het adres van de hele ploeg, zoals `teamTemplate` het oplevert. */
+  teamEmail: string;
+  addressMap: {
+    href: string;
+    /** Accounts zonder Gmail met een privéadres: die staan in het bestand. */
+    ready: number;
+    /** Accounts zonder Gmail zonder privéadres: hun mail bouncet. */
+    missing: string[];
+  };
   active: boolean;
   current: boolean;
   /** Is 15 juli van het werkingsjaar voorbij? */
@@ -45,13 +54,11 @@ export type KiesploegRow = {
     postId: string | null;
     role: "MEMBER" | "LEAD";
     function: KiesploegFunctionCode | null;
-    sendFromAlias: boolean;
     forwardTo: string | null;
     googleEmail: string | null;
-    accountState: "RESTRICTED" | "ALIAS_SENDER" | "FULL" | "SUSPENDED" | null;
-    /** Het kiesploegadres dat op het account staat, of `null`. */
+    accountState: "RESTRICTED" | "ALIAS_SENDER" | "FULL" | "SUSPENDED" | "NO_GMAIL" | null;
+    /** Een kiesploegadres van voor december 2026 dat op het account staat, of `null`. */
     aliasEmail: string | null;
-    aliasPreview: string | null;
     aliasRemoved: boolean;
     /** Heeft dit lid een post in het werkingsjaar van de ploeg? */
     hasPostInYear: boolean;
@@ -78,7 +85,7 @@ export function KiesploegAdmin({
     ? {
         title: "Kiesploeg",
         intro:
-          "De opkomende ploeg met haar eigen posten en adressen. Elk lid krijgt voornaam.naam@vtk.be met daarop het kiesploegadres (voornaam.naam.kiesploegepsilon@vtk.be). Vanaf het eigen adres mailt niemand tot de ploeg aantreedt; enkel wie je hieronder aanduidt, mag mailen vanaf het kiesploegadres, de rest ontvangt enkel. Op 15 juli van het werkingsjaar verdwijnen de kiesploegadressen, wordt wie een post heeft volwaardig, en wordt wie geen post kreeg geschorst.",
+          "De opkomende ploeg met haar eigen posten en adressen. De ploeg mailt vanaf haar privéadressen. Wie al een @vtk.be-account heeft (bv. een praesidiumlid), komt daarmee in de lijst van de ploeg (epsilon@vtk.be), voor chatruimtes en de drive. Wie er nog geen heeft, krijgt voornaam.naam@vtk.be in de organisatie-eenheid van de ploeg, waar Gmail uit staat; mail naar dat adres gaat naar het privéadres. Op 15 juli van het werkingsjaar wordt wie een post heeft volwaardig, en wordt wie geen post kreeg geschorst.",
         notConfigured:
           "Google Workspace is nog niet ingesteld (Admin > IT). Je kan de ploeg hier al klaarzetten; accounts aanmaken kan pas daarna.",
         settings: "Instellingen",
@@ -96,8 +103,12 @@ export function KiesploegAdmin({
         templatesHelp:
           "Met {code}, {voornaam}, {achternaam} en {post}. Accenten en spaties worden weggelaten.",
         accountTemplate: "Account",
-        aliasTemplate: "Alias",
-        listTemplate: "Lijst",
+        teamTemplate: "Hele ploeg",
+        listTemplate: "Lijst per post",
+        orgUnit: "Organisatie-eenheid",
+        orgUnitHelp:
+          "Waar de nieuwe accounts van de ploeg in komen, bv. /Kiesploeg Epsilon. Maak ze eerst aan in de Admin console en zet er Gmail uit. Leeg = de beperkte OU uit Admin > IT, zoals vroeger.",
+        orgUnitNewHelp: "Leeg = /<formele naam>, bv. /Kiesploeg Epsilon.",
         save: "Opslaan",
         saving: "Bezig met opslaan...",
         saved: "Opgeslagen.",
@@ -126,10 +137,7 @@ export function KiesploegAdmin({
         role: "Rol",
         member: "Lid",
         lead: "Verantwoordelijke",
-        sending: "Mailen",
-        receiveOnly: "Enkel ontvangen",
-        fromAlias: "Vanaf kiesploegadres",
-        forwardTo: "Doorsturen naar",
+        forwardTo: "Privéadres",
         account: "Account",
         noAccount: "nog geen account",
         states: {
@@ -137,10 +145,20 @@ export function KiesploegAdmin({
           ALIAS_SENDER: "mailt vanaf kiesploegadres",
           FULL: "volwaardig",
           SUSPENDED: "geschorst",
+          NO_GMAIL: "zonder Gmail",
         },
-        alias: "Kiesploegadres",
-        aliasProposal: "voorstel",
+        alias: "Oud kiesploegadres",
         aliasRemoved: "weggehaald",
+        noForward: "geen privéadres: mail naar dit account bouncet",
+        forwarding: "Mail naar het privéadres",
+        forwardingHelp: (ready: number) =>
+          `Google heeft geen API voor het doorsturen van een account zonder Gmail; dat doet een recipient address map op de organisatie-eenheid van de ploeg. Download de lijst en plak ze daar telkens wanneer er accounts bijkomen of een privéadres verandert. Nu ${ready === 1 ? "staat er 1 account" : `staan er ${ready} accounts`} in.`,
+        forwardingNoOu:
+          "Deze ploeg heeft nog geen eigen organisatie-eenheid (zie Instellingen). Zolang die leeg is, stuurt de sync door via Gmail, zoals vroeger.",
+        download: "Lijst downloaden (CSV)",
+        missingForward: (names: string[]) =>
+          `Zonder privéadres, dus niet in de lijst: ${names.join(", ")}. Vul het in bij het lid.`,
+        howTo: "Zo stel je het in, in de Admin console",
         restore: "Account terug openzetten",
         restoring: "Bezig...",
         restored: "Account terug opengezet.",
@@ -149,12 +167,11 @@ export function KiesploegAdmin({
           `${name} kreeg geen post en werd daarom geschorst. Openzetten maakt het account volwaardig (mailen vanaf het eigen adres) en de sync schorst het daarna niet opnieuw. De mailbox en de mail van tijdens de schorsing blijven zoals ze waren.`,
         transitionTitle: "Op 15 juli",
         transitionPending: (year: number, full: number, suspended: number) =>
-          `Op 15 juli ${year} verdwijnen de kiesploegadressen. ${full} ${full === 1 ? "lid heeft" : "leden hebben"} dan een post en ${full === 1 ? "wordt" : "worden"} volwaardig; ${suspended} ${suspended === 1 ? "lid wordt" : "leden worden"} geschorst omdat ze geen post hebben in ${year}-${year + 1}.`,
+          `Op 15 juli ${year} treedt de ploeg aan. ${full} ${full === 1 ? "lid heeft" : "leden hebben"} dan een post en ${full === 1 ? "wordt" : "worden"} volwaardig (eigen mailbox, uit de OU van de ploeg); ${suspended} ${suspended === 1 ? "lid wordt" : "leden worden"} geschorst omdat ze geen post hebben in ${year}-${year + 1}.`,
         transitionNoPosts: (year: number) =>
           `De postverdeling van ${year}-${year + 1} staat nog niet in de site (Admin > Posten). Zolang die ontbreekt, schorst de sync niemand.`,
-        transitionDone: (when: string) =>
-          `Aangetreden: de kiesploegadressen zijn weggehaald op ${when}.`,
-        transitionBusy: "Aangetreden: de sync haalt de kiesploegadressen weg.",
+        transitionDone: (when: string) => `Aangetreden op ${when}.`,
+        transitionBusy: "Aangetreden: de sync rondt de overgang af.",
         noPostThen: (year: number) => `geen post in ${year}-${year + 1}`,
         remove: "Verwijderen",
         cancel: "Annuleren",
@@ -166,8 +183,8 @@ export function KiesploegAdmin({
           `De post ${name} verdwijnt, en de leden die erin zaten houden geen post meer. De lijst die erbij hoort blijft bestaan; die verwijder je zelf bij Groepsadressen.`,
         removed: "Verwijderd.",
         lists: "Standaardlijsten aanmaken",
-        listsHelp:
-          "Maakt per post een groepsadres met die post en de g5 als bron. Bestaande adressen worden overgeslagen, dus je kan dit gerust twee keer doen.",
+        listsHelp: (team: string) =>
+          `Maakt ${team} met de hele ploeg erin, en per post een groepsadres met die post en de g5 als bron, in de categorie Kiesploegen bij Groepsadressen. Bestaande adressen worden overgeslagen, dus je kan dit gerust twee keer doen.`,
         creatingLists: "Bezig met aanmaken...",
         listsCreated: "Lijsten aangemaakt.",
         accounts: "Accounts aanmaken",
@@ -185,7 +202,7 @@ export function KiesploegAdmin({
     : {
         title: "Kiesploeg",
         intro:
-          "The incoming team with its own posts and addresses. Every member gets firstname.lastname@vtk.be carrying the kiesploeg address (firstname.lastname.kiesploegepsilon@vtk.be). Nobody sends from their own address until the team takes office; only those you mark below may send, and only from the kiesploeg address. The rest only receive. On 15 July of the working year the kiesploeg addresses go, whoever holds a post becomes a full member, and whoever got no post is suspended.",
+          "The incoming team with its own posts and addresses. The team mails from its private addresses. Whoever already has an @vtk.be account (a praesidium member, say) joins the team list (epsilon@vtk.be) with it, for chat spaces and the drive. Whoever has none gets firstname.lastname@vtk.be in the team's organisational unit, where Gmail is off; mail to that address goes to the private address. On 15 July of the working year whoever holds a post becomes a full member, and whoever got no post is suspended.",
         notConfigured:
           "Google Workspace is not set up yet (Admin > IT). You can prepare the team here; creating accounts needs that first.",
         settings: "Settings",
@@ -203,8 +220,12 @@ export function KiesploegAdmin({
         templatesHelp:
           "With {code}, {voornaam}, {achternaam} and {post}. Accents and spaces are dropped.",
         accountTemplate: "Account",
-        aliasTemplate: "Alias",
-        listTemplate: "List",
+        teamTemplate: "Whole team",
+        listTemplate: "List per post",
+        orgUnit: "Organisational unit",
+        orgUnitHelp:
+          "Where the team's new accounts go, e.g. /Kiesploeg Epsilon. Create it in the Admin console first and turn Gmail off for it. Empty = the restricted OU from Admin > IT, as before.",
+        orgUnitNewHelp: "Empty = /<formal name>, e.g. /Kiesploeg Epsilon.",
         save: "Save",
         saving: "Saving...",
         saved: "Saved.",
@@ -233,10 +254,7 @@ export function KiesploegAdmin({
         role: "Role",
         member: "Member",
         lead: "Lead",
-        sending: "Sending",
-        receiveOnly: "Receive only",
-        fromAlias: "From kiesploeg address",
-        forwardTo: "Forward to",
+        forwardTo: "Private address",
         account: "Account",
         noAccount: "no account yet",
         states: {
@@ -244,10 +262,20 @@ export function KiesploegAdmin({
           ALIAS_SENDER: "sends from kiesploeg address",
           FULL: "full",
           SUSPENDED: "suspended",
+          NO_GMAIL: "no Gmail",
         },
-        alias: "Kiesploeg address",
-        aliasProposal: "proposal",
+        alias: "Old kiesploeg address",
         aliasRemoved: "removed",
+        noForward: "no private address: mail to this account bounces",
+        forwarding: "Mail to the private address",
+        forwardingHelp: (ready: number) =>
+          `Google has no API to forward an account without Gmail; a recipient address map on the team's organisational unit does that. Download the list and paste it there whenever accounts are added or a private address changes. It now holds ${ready} ${ready === 1 ? "account" : "accounts"}.`,
+        forwardingNoOu:
+          "This team has no organisational unit of its own yet (see Settings). As long as it is empty, the sync forwards through Gmail, as before.",
+        download: "Download list (CSV)",
+        missingForward: (names: string[]) =>
+          `No private address, so not in the list: ${names.join(", ")}. Fill it in on the member.`,
+        howTo: "How to set it up in the Admin console",
         restore: "Reopen account",
         restoring: "Working...",
         restored: "Account reopened.",
@@ -256,11 +284,11 @@ export function KiesploegAdmin({
           `${name} got no post and was suspended for that. Reopening makes the account a full one (sending from their own address) and the sync will not suspend it again. The mailbox and mail from during the suspension stay as they were.`,
         transitionTitle: "On 15 July",
         transitionPending: (year: number, full: number, suspended: number) =>
-          `On 15 July ${year} the kiesploeg addresses go. ${full} ${full === 1 ? "member holds" : "members hold"} a post by then and become full; ${suspended} ${suspended === 1 ? "member is" : "members are"} suspended for holding no post in ${year}-${year + 1}.`,
+          `On 15 July ${year} the team takes office. ${full} ${full === 1 ? "member holds" : "members hold"} a post by then and become full (own mailbox, out of the team's OU); ${suspended} ${suspended === 1 ? "member is" : "members are"} suspended for holding no post in ${year}-${year + 1}.`,
         transitionNoPosts: (year: number) =>
           `The post division for ${year}-${year + 1} is not in the site yet (Admin > Posts). As long as it is missing, the sync suspends nobody.`,
-        transitionDone: (when: string) => `Took office: the kiesploeg addresses were removed on ${when}.`,
-        transitionBusy: "Took office: the sync is removing the kiesploeg addresses.",
+        transitionDone: (when: string) => `Took office on ${when}.`,
+        transitionBusy: "Took office: the sync is finishing the transition.",
         noPostThen: (year: number) => `no post in ${year}-${year + 1}`,
         remove: "Remove",
         cancel: "Cancel",
@@ -272,8 +300,8 @@ export function KiesploegAdmin({
           `The post ${name} disappears and its members hold no post any more. The matching list keeps existing; remove it yourself under Group addresses.`,
         removed: "Removed.",
         lists: "Create standard lists",
-        listsHelp:
-          "Creates one group address per post, with that post and the g5 as sources. Existing addresses are skipped, so running this twice is safe.",
+        listsHelp: (team: string) =>
+          `Creates ${team} with the whole team in it, and one group address per post with that post and the g5 as sources, in the category Kiesploegen under Group addresses. Existing addresses are skipped, so running this twice is safe.`,
         creatingLists: "Creating...",
         listsCreated: "Lists created.",
         accounts: "Create accounts",
@@ -294,6 +322,8 @@ export function KiesploegAdmin({
         INVALID_INPUT: "Niet opgeslagen: controleer de velden.",
         DUPLICATE_CODE: "Niet opgeslagen: die code bestaat al.",
         INVALID_EMAIL: "Niet opgeslagen: dat is geen geldig mailadres.",
+        INVALID_ORG_UNIT: "Niet opgeslagen: een organisatie-eenheid is een pad zoals /Kiesploeg Epsilon, en niet / zelf.",
+        FORWARD_OWN_DOMAIN: "Niet opgeslagen: het privéadres staat op het eigen domein, en daar zou de mail in een kring rondgaan.",
         NOT_CONFIGURED: "Google Workspace is nog niet ingesteld (Admin > IT).",
         NO_ACCOUNT: "Dit lid heeft geen gekoppeld account.",
         GOOGLE_UNREACHABLE: "Google weigerde of was niet bereikbaar; probeer het opnieuw.",
@@ -302,6 +332,8 @@ export function KiesploegAdmin({
         INVALID_INPUT: "Not saved: check the fields.",
         DUPLICATE_CODE: "Not saved: that code already exists.",
         INVALID_EMAIL: "Not saved: that is not a valid email address.",
+        INVALID_ORG_UNIT: "Not saved: an organisational unit is a path like /Kiesploeg Epsilon, and not / itself.",
+        FORWARD_OWN_DOMAIN: "Not saved: the private address is on our own domain, where mail would go round in circles.",
         NOT_CONFIGURED: "Google Workspace is not set up yet (Admin > IT).",
         NO_ACCOUNT: "This member has no linked account.",
         GOOGLE_UNREACHABLE: "Google refused or was unreachable; try again.",
@@ -393,6 +425,19 @@ export function KiesploegAdmin({
                         <span className="block text-xs text-zinc-500">{t.activeHelp}</span>
                       </span>
                     </label>
+                    <div className="sm:col-span-2">
+                      <Label htmlFor={`ou-${row.id}`}>{t.orgUnit}</Label>
+                      <Input
+                        id={`ou-${row.id}`}
+                        name="orgUnitPath"
+                        defaultValue={row.orgUnitPath ?? ""}
+                        placeholder={`/${row.formalName}`}
+                        aria-describedby={`ou-${row.id}-help`}
+                      />
+                      <p id={`ou-${row.id}-help`} className="mt-1 text-xs text-zinc-500">
+                        {t.orgUnitHelp}
+                      </p>
+                    </div>
                   </div>
                   <div>
                     <h4 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
@@ -405,8 +450,8 @@ export function KiesploegAdmin({
                         <Input name="accountTemplate" defaultValue={row.accountTemplate} required />
                       </div>
                       <div>
-                        <Label>{t.aliasTemplate}</Label>
-                        <Input name="aliasTemplate" defaultValue={row.aliasTemplate} required />
+                        <Label>{t.teamTemplate}</Label>
+                        <Input name="teamTemplate" defaultValue={row.teamTemplate} required />
                       </div>
                       <div>
                         <Label>{t.listTemplate}</Label>
@@ -483,152 +528,17 @@ export function KiesploegAdmin({
                 <h3 className="text-sm font-semibold text-vtk-ink">{t.members}</h3>
                 <p className="text-xs text-zinc-500">{t.membersHelp}</p>
 
-                {row.members.length > 0 && (
-                  <ul className="space-y-2">
-                    {row.members.map((member) => (
-                      <li
-                        key={member.id}
-                        className="rounded-xl border border-vtk-blue/15 px-3 py-2 text-sm"
-                      >
-                        <div className="flex flex-wrap items-baseline justify-between gap-2">
-                          <span className="font-medium text-vtk-ink">
-                            {member.name}
-                            {member.function && (
-                              <span className="ml-2 rounded-full bg-vtk-blue-soft px-2 py-0.5 text-xs font-normal text-vtk-ink">
-                                {t.functions[member.function]}
-                              </span>
-                            )}
-                          </span>
-                          <span className="text-xs text-zinc-500">
-                            {member.googleEmail ?? t.noAccount}
-                            {member.accountState && (
-                              <>
-                                {" · "}
-                                <span
-                                  className={
-                                    member.accountState === "SUSPENDED" ? "text-red-700" : undefined
-                                  }
-                                >
-                                  {t.states[member.accountState]}
-                                </span>
-                              </>
-                            )}
-                            {row.current && !member.hasPostInYear && member.accountState !== "FULL" && (
-                              <> · {t.noPostThen(row.workingYear)}</>
-                            )}
-                          </span>
-                        </div>
-                        {(member.aliasEmail || member.aliasPreview) && (
-                          <p className="mt-1 text-xs text-zinc-500">
-                            {t.alias}: {member.aliasEmail ?? member.aliasPreview}
-                            {!member.aliasEmail && <> ({t.aliasProposal})</>}
-                            {member.aliasRemoved && <> ({t.aliasRemoved})</>}
-                          </p>
-                        )}
-                        <div className="mt-2 flex flex-wrap items-end gap-3">
-                          <SaveForm
-                            action={saveKiesploegMemberAction}
-                            submitLabel={t.save}
-                            savingLabel={t.saving}
-                            savedMessage={t.saved}
-                            errorMessages={errorMessages}
-                            fallbackErrorMessage={nl ? "Opslaan is mislukt." : "Saving failed."}
-                            resetOnSuccess={false}
-                            className="flex flex-wrap items-end gap-3"
-                          >
-                            <input type="hidden" name="id" value={member.id} />
-                            <div className="w-40">
-                              <Label>{t.post}</Label>
-                              <Select name="postId" defaultValue={member.postId ?? ""}>
-                                <option value="">{t.noPost}</option>
-                                {row.posts.map((post) => (
-                                  <option key={post.id} value={post.id}>
-                                    {post.name}
-                                  </option>
-                                ))}
-                              </Select>
-                            </div>
-                            <div className="w-36">
-                              <Label>{t.function}</Label>
-                              <Select name="function" defaultValue={member.function ?? ""}>
-                                <option value="">{t.noFunction}</option>
-                                {FUNCTIONS.map((code) => (
-                                  <option key={code} value={code}>
-                                    {t.functions[code]}
-                                  </option>
-                                ))}
-                              </Select>
-                            </div>
-                            <div className="w-32">
-                              <Label>{t.role}</Label>
-                              <Select name="role" defaultValue={member.role}>
-                                <option value="MEMBER">{t.member}</option>
-                                <option value="LEAD">{t.lead}</option>
-                              </Select>
-                            </div>
-                            <div className="w-52">
-                              <Label>{t.forwardTo}</Label>
-                              <Input
-                                name="forwardTo"
-                                type="email"
-                                defaultValue={member.forwardTo ?? ""}
-                              />
-                            </div>
-                            <div className="w-48">
-                              <Label>{t.sending}</Label>
-                              <Select
-                                name="sendFromAlias"
-                                defaultValue={member.sendFromAlias ? "on" : ""}
-                              >
-                                <option value="">{t.receiveOnly}</option>
-                                <option value="on">{t.fromAlias}</option>
-                              </Select>
-                            </div>
-                          </SaveForm>
-                          {member.accountState === "SUSPENDED" && (
-                            <SaveForm
-                              action={restoreKiesploegAccountAction}
-                              submitLabel={t.restore}
-                              savingLabel={t.restoring}
-                              savedMessage={t.restored}
-                              submitVariant="ghost"
-                              errorMessages={errorMessages}
-                              fallbackErrorMessage={nl ? "Openzetten is mislukt." : "Reopening failed."}
-                              confirmSubmit={{
-                                title: t.restoreTitle,
-                                description: t.restoreDescription(member.name),
-                                confirmLabel: t.restore,
-                                cancelLabel: t.cancel,
-                              }}
-                            >
-                              <input type="hidden" name="id" value={member.id} />
-                            </SaveForm>
-                          )}
-                          <div className="pb-1">
-                            <DeleteIconButton
-                              action={removeKiesploegMemberAction}
-                              fields={{ id: member.id }}
-                              label={t.remove}
-                              srLabel={`${t.remove}: ${member.name}`}
-                              title={t.removeMemberTitle}
-                              description={t.removeMemberDescription(member.name)}
-                              confirmLabel={t.remove}
-                              cancelLabel={t.cancel}
-                              successMessage={t.removed}
-                            />
-                          </div>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                <KiesploegMemberTable nl={nl} row={row} t={t} errorMessages={errorMessages} />
 
-                <AddKiesploegMember
+                <AddKiesploegMembers
                   nl={nl}
                   kiesploegId={row.id}
                   posts={row.posts.map((p) => ({ id: p.id, name: p.name }))}
+                  memberIds={row.members.map((m) => m.userId)}
                 />
               </section>
+
+              <ForwardingSection nl={nl} row={row} t={t} domain={domain} />
 
               <section className="flex flex-wrap items-center gap-4 border-t border-vtk-blue/10 pt-4">
                 <SaveForm
@@ -641,7 +551,7 @@ export function KiesploegAdmin({
                 >
                   <input type="hidden" name="kiesploegId" value={row.id} />
                 </SaveForm>
-                <p className="max-w-md text-xs text-zinc-500">{t.listsHelp}</p>
+                <p className="max-w-md text-xs text-zinc-500">{t.listsHelp(row.teamEmail)}</p>
                 <Link href={`${accountsHref}?bron=kiesploeg:${row.id}`} className="vtk-link text-sm">
                   {t.accounts}
                 </Link>
@@ -692,12 +602,15 @@ export function KiesploegAdmin({
             <Label>{t.informalName}</Label>
             <Input name="informalName" />
           </div>
+          <div className="sm:col-span-2">
+            <Label htmlFor="ou-new">{t.orgUnit}</Label>
+            <Input id="ou-new" name="orgUnitPath" placeholder="/Kiesploeg Delta" aria-describedby="ou-new-help" />
+            <p id="ou-new-help" className="mt-1 text-xs text-zinc-500">
+              {t.orgUnitNewHelp}
+            </p>
+          </div>
           <input type="hidden" name="accountTemplate" value="{voornaam}.{achternaam}" />
-          <input
-            type="hidden"
-            name="aliasTemplate"
-            value="{voornaam}.{achternaam}.kiesploeg{code}"
-          />
+          <input type="hidden" name="teamTemplate" value="{code}" />
           <input type="hidden" name="listTemplate" value="{code}.{post}" />
           <input type="hidden" name="active" value="on" />
         </SaveForm>
@@ -740,6 +653,107 @@ function TransitionNote({
       <h3 className="font-semibold text-vtk-ink">{t.transitionTitle}</h3>
       <p>{t.transitionPending(row.workingYear, full, suspended)}</p>
       {!row.postsEntered && <p className="text-amber-800">{t.transitionNoPosts(row.workingYear)}</p>}
+    </section>
+  );
+}
+
+/**
+ * Het doorsturen naar het privéadres: een account zonder Gmail kan dat niet
+ * zelf, en Google heeft er geen API voor. De recipient address map van de OU
+ * doet het; dit blok geeft het bestand om daar te plakken, en zegt wie er niet
+ * in kan omdat zijn privéadres ontbreekt. Zie docs/google-workspace.md,
+ * "Doorsturen naar het privéadres".
+ */
+function ForwardingSection({
+  nl,
+  row,
+  t,
+  domain,
+}: {
+  nl: boolean;
+  row: KiesploegRow;
+  t: {
+    forwarding: string;
+    forwardingHelp: (ready: number) => string;
+    forwardingNoOu: string;
+    download: string;
+    missingForward: (names: string[]) => string;
+    howTo: string;
+  };
+  domain: string;
+}) {
+  return (
+    <section className="space-y-2">
+      <div className="flex items-center gap-2">
+        <h3 className="text-sm font-semibold text-vtk-ink">{t.forwarding}</h3>
+        <InfoTip label={t.howTo}>
+          {nl ? (
+            <ol className="list-decimal space-y-2 pl-4">
+              <li>
+                <strong>Directory › Organisatie-eenheden</strong>: maak{" "}
+                <code>{row.orgUnitPath ?? `/${row.formalName}`}</code> aan en vul hetzelfde pad in bij Instellingen hierboven.
+              </li>
+              <li>
+                <strong>Apps › Google Workspace › Gmail › Servicestatus</strong>: kies die OU links en zet Gmail{" "}
+                <strong>uit</strong>. Chat en Drive blijven aan.
+              </li>
+              <li>
+                <strong>Apps › Google Workspace › Gmail › Routering</strong>, met links de hoogste organisatie-eenheid gekozen (de map kan enkel daar, en geldt per adres):{" "}
+                <strong>Recipient address map</strong> (Adreskaart van ontvangers) › Configureren. Kies &quot;Toepassen op
+                alle inkomende berichten&quot;, en plak de inhoud van het bestand in het vak met de toewijzingen: één
+                regel <code>voornaam.naam@{domain}, privé@adres</code> per account.
+              </li>
+              <li>
+                Vervang bij elke nieuwe download de hele lijst: het bestand bevat altijd iedereen.
+              </li>
+              <li>
+                Test eerst met één account: stuur een mail naar zijn @{domain}-adres en kijk of ze op het privéadres
+                aankomt en niet bouncet.
+              </li>
+            </ol>
+          ) : (
+            <ol className="list-decimal space-y-2 pl-4">
+              <li>
+                <strong>Directory › Organisational units</strong>: create{" "}
+                <code>{row.orgUnitPath ?? `/${row.formalName}`}</code> and fill in the same path under Settings above.
+              </li>
+              <li>
+                <strong>Apps › Google Workspace › Gmail › Service status</strong>: pick that OU on the left and turn
+                Gmail <strong>off</strong>. Chat and Drive stay on.
+              </li>
+              <li>
+                <strong>Apps › Google Workspace › Gmail › Routing</strong>, with the top-level organizational unit picked on the left (the map only exists there and works per address):{" "}
+                <strong>Recipient address map</strong> › Configure. Choose &quot;Apply to all incoming messages&quot;
+                and paste the file into the mappings box: one line <code>firstname.lastname@{domain}, private@address</code>{" "}
+                per account.
+              </li>
+              <li>Replace the whole list with every new download: the file always holds everyone.</li>
+              <li>
+                Test with one account first: mail its @{domain} address and check that it reaches the private address
+                instead of bouncing.
+              </li>
+            </ol>
+          )}
+        </InfoTip>
+      </div>
+      {row.orgUnitPath ? (
+        <>
+          <p className="max-w-3xl text-xs text-zinc-500">{t.forwardingHelp(row.addressMap.ready)}</p>
+          <a
+            href={row.addressMap.href}
+            download
+            className="inline-flex items-center gap-2 rounded-full border border-vtk-blue/20 bg-white px-4 py-1.5 text-sm font-medium text-vtk-ink hover:bg-vtk-blue-soft/50"
+          >
+            <DownloadIcon />
+            {t.download}
+          </a>
+          {row.addressMap.missing.length > 0 && (
+            <p className="text-sm text-amber-800">{t.missingForward(row.addressMap.missing)}</p>
+          )}
+        </>
+      ) : (
+        <p className="max-w-3xl text-xs text-zinc-500">{t.forwardingNoOu}</p>
+      )}
     </section>
   );
 }

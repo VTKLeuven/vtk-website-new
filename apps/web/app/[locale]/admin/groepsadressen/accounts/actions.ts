@@ -1,5 +1,6 @@
 "use server";
 
+import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@vtk/db";
 import { currentWorkingYear } from "@vtk/auth";
@@ -8,6 +9,7 @@ import { logAudit } from "@/lib/audit";
 import { getGoogleConfig } from "@/lib/google/config";
 import { applyAccountState, desiredAccountState } from "@/lib/google/accountState";
 import { createAccounts } from "@/lib/google/provision";
+import { pushMailGroupsForKiesploeg } from "@/lib/google/sync";
 import type { ProvisionState } from "./state";
 import { collectTargets, parseSourceKey } from "./targets";
 
@@ -45,24 +47,22 @@ export async function createGoogleAccountsAction(
 
   const rows = plan.rows
     .filter((row) => row.blocked === null && selected.has(row.userId))
-    .map((row) => ({ userId: row.userId, email: row.email, alias: row.alias, mode: row.mode }));
+    .map((row) => ({ userId: row.userId, email: row.email }));
   if (rows.length === 0) return { status: "error", code: "NOTHING_SELECTED", nonce: Date.now() };
 
-  const created = await createAccounts(cfg, rows, {
-    // Een kiesploegaccount komt meteen in de beperkte OU terecht; daar hangt de
-    // routing-regel die het verzenden vanaf het primaire adres tegenhoudt. Wie
-    // mag mailen vanaf zijn kiesploegadres, verhuist de staat hieronder meteen.
-    orgUnitPath:
-      plan.kiesploeg && cfg.restrictedOrgUnit ? cfg.restrictedOrgUnit : cfg.fullOrgUnit,
-    kiesploegId: plan.kiesploeg?.id,
-    aliasSenders: new Set(plan.rows.filter((row) => row.sendFromAlias).map((row) => row.userId)),
-  });
+  // Een kiesploegaccount komt meteen in de OU van de ploeg, waar Gmail uit
+  // staat. Een ploeg zonder eigen OU (van voor december 2026) gebruikt nog de
+  // beperkte OU uit de config, met de routing-regel die verzenden weigert.
+  const kiesploegOu = plan.kiesploeg?.orgUnitPath ?? null;
+  const orgUnitPath = plan.kiesploeg
+    ? (kiesploegOu ?? cfg.restrictedOrgUnit ?? cfg.fullOrgUnit)
+    : cfg.fullOrgUnit;
+  const created = await createAccounts(cfg, rows, { orgUnitPath });
 
   // De staat meteen zetten in plaats van op de reconcile te wachten: wie net
   // een account kreeg, hoort niet vijf minuten lang te kunnen mailen.
   const year = currentWorkingYear();
   for (const account of created) {
-    // Enkel een nieuw account; een bestaand account houdt zijn staat.
     if (account.error || !account.password) continue;
     const member = plan.rows.find((row) => row.userId === account.userId);
     const hasPost =
@@ -77,37 +77,57 @@ export async function createGoogleAccountsAction(
         hasCurrentPost: hasPost,
         kiesploeg: plan.kiesploeg
           ? {
-              sendFromAlias: member?.sendFromAlias ?? false,
+              sendFromAlias: false,
               tookOffice: plan.kiesploeg.workingYear <= year,
               keepAccount: false,
+              ownOrgUnit: Boolean(kiesploegOu),
             }
           : null,
         // Een account dat we net aanmaken, schorsen we niet meteen.
         suspensionAllowed: false,
       }) ?? "FULL";
+    // Het account staat al in de OU die we bij het aanmaken meegaven; dat is
+    // dus zijn huidige staat, en dan doet `applyAccountState` niets dubbel.
+    const current = plan.kiesploeg
+      ? kiesploegOu
+        ? "NO_GMAIL"
+        : cfg.restrictedOrgUnit
+          ? "RESTRICTED"
+          : null
+      : null;
     try {
-      await applyAccountState(
-        cfg,
-        {
-          userId: account.userId,
-          name: account.name,
-          googleEmail: account.email,
-          current: plan.kiesploeg && cfg.restrictedOrgUnit ? "RESTRICTED" : null,
-          alias: member?.alias ?? null,
-          forwardTo: member?.forwardTo ?? null,
-        },
-        desired,
-      );
+      if (current === desired) {
+        await prisma.user.update({ where: { id: account.userId }, data: { googleAccountState: desired } });
+      } else {
+        await applyAccountState(
+          cfg,
+          {
+            userId: account.userId,
+            name: account.name,
+            googleEmail: account.email,
+            current,
+            forwardTo: member?.forwardTo ?? null,
+            kiesploegOrgUnit: kiesploegOu,
+          },
+          desired,
+        );
+      }
     } catch {
       // Het account bestaat; de staat probeert de reconcile straks opnieuw.
     }
   }
 
+  // Wie geen @vtk.be-adres had, stond in geen enkele lijst van de ploeg (de
+  // sync telt hem als "niet gekoppeld"). Nu wel: meteen erin, zonder op de
+  // volgende ronde te wachten.
+  const kiesploegId = plan.kiesploeg?.id;
+  if (kiesploegId) after(() => pushMailGroupsForKiesploeg(kiesploegId));
+
   await logAudit({
     action: "create",
     entity: "user",
     target: "Google-accounts",
-    summary: `${created.filter((c) => !c.error && c.password).length} accounts aangemaakt, ${created.filter((c) => !c.error && !c.password).length} kiesploegadressen toegevoegd`,
+    summary: `${created.filter((c) => !c.error && c.password).length} accounts aangemaakt voor ${plan.label}`,
   });
 
   revalidatePath("/admin/groepsadressen/accounts");

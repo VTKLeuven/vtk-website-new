@@ -21,7 +21,7 @@ import {
  * er één plek is waar staat wanneer iemand mag mailen.
  */
 
-export type AccountState = "RESTRICTED" | "ALIAS_SENDER" | "FULL" | "SUSPENDED";
+export type AccountState = "RESTRICTED" | "ALIAS_SENDER" | "FULL" | "SUSPENDED" | "NO_GMAIL";
 
 export type StateInput = {
   /** Zit dit lid dit werkingsjaar in een post of werkgroep? */
@@ -34,6 +34,13 @@ export type StateInput = {
     tookOffice: boolean;
     /** Een beheerder hief de schorsing bewust op. */
     keepAccount: boolean;
+    /**
+     * Heeft de ploeg een eigen organisatie-eenheid zonder Gmail
+     * (`Kiesploeg.orgUnitPath`)? Dan is het account er enkel voor Chat en
+     * Drive, en loopt de mail via het privéadres. Zonder: de oude werkwijze met
+     * enkel ontvangen of mailen vanaf het kiesploegadres.
+     */
+    ownOrgUnit?: boolean;
   } | null;
   /**
    * Mag de sync iemand schorsen? Enkel wanneer de postverdeling van het nieuwe
@@ -54,7 +61,10 @@ export function desiredAccountState(input: StateInput): AccountState | null {
   if (input.hasCurrentPost) return "FULL";
   const kiesploeg = input.kiesploeg;
   if (!kiesploeg) return null;
-  if (!kiesploeg.tookOffice) return kiesploeg.sendFromAlias ? "ALIAS_SENDER" : "RESTRICTED";
+  if (!kiesploeg.tookOffice) {
+    if (kiesploeg.ownOrgUnit) return "NO_GMAIL";
+    return kiesploeg.sendFromAlias ? "ALIAS_SENDER" : "RESTRICTED";
+  }
   // De ploeg trad aan en dit lid kreeg geen post: verkozen maar niet in het
   // praesidium. Zie docs/design-decisions.md, "Na de verkiezing".
   if (kiesploeg.keepAccount || !input.suspensionAllowed) return null;
@@ -70,29 +80,33 @@ export function desiredAccountState(input: StateInput): AccountState | null {
  * niet meer mee. Een volwaardig account wordt dus nooit vanzelf beperkt of
  * geschorst.
  *
- * Schorsen mag enkel bij een account dat de kiesploeg maakte (beperkt of
- * afzender vanaf de alias). Een account waarvan we de staat nooit zetten
+ * Schorsen mag enkel bij een account dat de kiesploeg maakte (beperkt,
+ * afzender vanaf de alias, of zonder Gmail). Een account waarvan we de staat nooit zetten
  * (`null`), raken we ook niet aan: dat is van iemand anders.
  */
 export function transitionAllowed(current: AccountState | null, desired: AccountState): boolean {
   if (current === desired) return false;
   if (current === "FULL") return false;
-  if (desired === "SUSPENDED") return current === "RESTRICTED" || current === "ALIAS_SENDER";
+  if (desired === "SUSPENDED") {
+    return current === "RESTRICTED" || current === "ALIAS_SENDER" || current === "NO_GMAIL";
+  }
   return true;
 }
 
 /**
  * Staat het account in een organisatie-eenheid die de site gebruikt om te
- * beperken (enkel ontvangen, of enkel mailen vanaf het kiesploegadres)? Enkel
- * dan haalt "volwaardig maken" het eruit. Een account in een eigen OU van de
- * kring (/Praesidium, /Statix) blijft daar.
+ * beperken (enkel ontvangen, enkel mailen vanaf het kiesploegadres, of de OU
+ * zonder Gmail van een kiesploeg)? Enkel dan haalt "volwaardig maken" het
+ * eruit. Een account in een eigen OU van de kring (/Praesidium, /Statix)
+ * blijft daar.
  */
 export function isInLimitingOrgUnit(
   orgUnitPath: string | null | undefined,
   ous: { restrictedOrgUnit: string | null; aliasSenderOrgUnit: string | null },
+  kiesploegOrgUnits: readonly string[] = [],
 ): boolean {
   if (!orgUnitPath) return false;
-  return [ous.restrictedOrgUnit, ous.aliasSenderOrgUnit].some(
+  return [ous.restrictedOrgUnit, ous.aliasSenderOrgUnit, ...kiesploegOrgUnits].some(
     (ou) => Boolean(ou) && ou !== "/" && (orgUnitPath === ou || orgUnitPath.startsWith(`${ou}/`)),
   );
 }
@@ -101,6 +115,9 @@ export function isInLimitingOrgUnit(
  * Zette de site zelf het doorsturen en de standaardafzender? Enkel bij een
  * account dat ze beperkte (kiesploeg). Bij een account waarvan de staat nog
  * leeg was, zijn die instellingen van de persoon zelf en blijven ze staan.
+ * Zonder Gmail (`NO_GMAIL`) zette de site in Gmail niets: het doorsturen
+ * staat in de recipient address map van de OU, en die verlaat het account
+ * samen met de OU.
  */
 export function setBySite(current: AccountState | null): boolean {
   return current === "RESTRICTED" || current === "ALIAS_SENDER" || current === "SUSPENDED";
@@ -116,6 +133,8 @@ export type ApplyInput = {
   alias?: string | null;
   /** Waar de mail naartoe gaat zolang het lid niet volwaardig is. */
   forwardTo?: string | null;
+  /** De OU zonder Gmail van de kiesploeg, voor `NO_GMAIL`. */
+  kiesploegOrgUnit?: string | null;
 };
 
 export type ApplyOutcome = {
@@ -151,6 +170,15 @@ export async function applyAccountState(
 
   if (desired === "SUSPENDED") {
     await setUserSuspended(cfg, input.googleEmail, true);
+  } else if (desired === "NO_GMAIL") {
+    // Geen Gmail-stappen: in die OU staat Gmail uit, dus de Gmail API weigert
+    // elke aanroep voor dit account. Het doorsturen naar het privéadres staat
+    // in de recipient address map van de OU (CSV op /admin/kiesploeg).
+    if (!input.kiesploegOrgUnit) {
+      warnings.push("geen organisatie-eenheid ingevuld bij de kiesploeg; het account bleef staan waar het stond");
+    } else {
+      await moveUser(cfg, input.googleEmail, input.kiesploegOrgUnit);
+    }
   } else if (desired === "RESTRICTED" || desired === "ALIAS_SENDER") {
     const orgUnit = desired === "RESTRICTED" ? cfg.restrictedOrgUnit : cfg.aliasSenderOrgUnit;
     if (orgUnit) {
@@ -191,7 +219,7 @@ export async function applyAccountState(
     // /Oude Zakken naar /, en ging zijn eigen doorsturen uit. Zie
     // docs/google-workspace.md, "Vallen".
     const account = await getUser(cfg, input.googleEmail);
-    if (account && isInLimitingOrgUnit(account.orgUnitPath, cfg)) {
+    if (account && isInLimitingOrgUnit(account.orgUnitPath, cfg, await kiesploegOrgUnits())) {
       await moveUser(cfg, input.googleEmail, cfg.fullOrgUnit);
     }
     if (setBySite(input.current)) {
@@ -228,7 +256,17 @@ const STATE_SUMMARY: Record<AccountState, string> = {
   RESTRICTED: "Google-account beperkt: enkel ontvangen",
   ALIAS_SENDER: "Google-account beperkt: mailen enkel vanaf het kiesploegadres",
   SUSPENDED: "Google-account geschorst: geen post na de verkiezing",
+  NO_GMAIL: "Google-account in de kiesploeg-OU zonder Gmail",
 };
+
+/** De OU's zonder Gmail van alle kiesploegen: die verlaat een account dat volwaardig wordt. */
+export async function kiesploegOrgUnits(): Promise<string[]> {
+  const rows = await prisma.kiesploeg.findMany({
+    where: { orgUnitPath: { not: null } },
+    select: { orgUnitPath: true },
+  });
+  return rows.map((r) => r.orgUnitPath as string);
+}
 
 function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);

@@ -27,6 +27,7 @@
     "db:demo:peiling": "dotenv -e .env -- tsx scripts/seed-poc-peiling-demo.ts",
     "db:demo:delen": "dotenv -e .env -- tsx --conditions=react-server scripts/seed-media-share-demo.ts",
     "db:demo:ritten": "dotenv -e .env -- tsx scripts/seed-ritten-demo.ts",
+    "db:demo:kiesploeg": "dotenv -e .env -- tsx scripts/seed-kiesploeg-demo.ts",
     "fixtures:export": "dotenv -e .env -- tsx scripts/export-fixtures.ts",
     "import:praesidium": "dotenv -e .env -- tsx scripts/import-praesidium-history.ts",
     "import:pocs": "dotenv -e .env -- tsx scripts/import-poc-history.ts",

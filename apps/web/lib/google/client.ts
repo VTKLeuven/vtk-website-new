@@ -2,6 +2,7 @@ import "server-only";
 
 import jwt from "jsonwebtoken";
 import type { GoogleConfig } from "./config";
+import { fakeGoogleFetch, googleFakeEnabled } from "./fake";
 
 /**
  * De Google Admin SDK, getypeerd en beperkt tot wat we effectief gebruiken.
@@ -202,6 +203,10 @@ async function authorizedFetch(
   body: unknown,
   as: As,
 ): Promise<Response> {
+  // Lokaal, met GOOGLE_FAKE=1: geen Google, maar een JSON-bestand (`fake.ts`).
+  // Alles boven deze regel is de echte code.
+  if (googleFakeEnabled()) return fakeGoogleFetch(method, url, body);
+
   const subject = as.subject ?? cfg.subject;
   const scope = as.scope ?? GOOGLE_SCOPES;
   const send = async () =>

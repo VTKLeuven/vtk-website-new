@@ -12,13 +12,17 @@ import { renderAddress } from "@/lib/google/addresses";
 import { normaliseEmail } from "@/lib/google/members";
 import { pushMailGroupsForKiesploeg } from "@/lib/google/sync";
 import { applyAccountState } from "@/lib/google/accountState";
+import { defaultOrgUnitPath, normaliseOrgUnitPath } from "@/lib/google/kiesploeg";
+import { ensureKiesploegCategory } from "@/lib/google/kiesploegCategory";
+import { type ResolvedEntry, resolveMemberLines } from "@/lib/google/kiesploegMembers";
 
 /**
  * Server actions van de kiesploeg.
  *
  * De kiesploeg is een parallelle structuur naast het praesidium: eigen posten,
- * eigen adressen, en leden met een beperkt account tot ze aantreden. Zie
- * docs/design-decisions.md, "De kiesploeg is een aparte structuur".
+ * eigen adressen, en leden met een account zonder Gmail tot ze aantreden. Zie
+ * docs/design-decisions.md, "De kiesploeg is een aparte structuur" en
+ * "Kiesploegaccounts zonder Gmail".
  */
 
 const ADMIN = "/admin/kiesploeg";
@@ -40,8 +44,9 @@ const kiesploegSchema = z.object({
   formalName: z.string().trim().min(2).max(120),
   informalName: z.string().trim().max(120).optional(),
   accountTemplate: z.string().trim().min(3).max(120),
-  aliasTemplate: z.string().trim().min(3).max(120),
   listTemplate: z.string().trim().min(3).max(120),
+  teamTemplate: z.string().trim().min(1).max(120),
+  orgUnitPath: z.string().trim().max(200).optional(),
   active: z.string().optional(),
 });
 
@@ -60,14 +65,24 @@ export async function saveKiesploegAction(
   });
   if (clash && clash.id !== input.id) return saveError("DUPLICATE_CODE");
 
+  // Leeg mag (de oude werkwijze), maar wat ingevuld is, moet een pad zijn dat de
+  // Directory API aanvaardt. "/" is de OU van de volwaardige accounts.
+  // Een nieuwe ploeg zonder ingevulde OU krijgt /<formele naam>: de nieuwe
+  // werkwijze is de standaard, de oude kies je enkel nog door het veld van een
+  // bestaande ploeg leeg te maken.
+  const rawOu = input.orgUnitPath || (input.id ? "" : defaultOrgUnitPath(input.formalName));
+  const orgUnitPath = rawOu ? normaliseOrgUnitPath(rawOu) : null;
+  if (rawOu && !orgUnitPath) return saveError("INVALID_ORG_UNIT");
+
   const data = {
     code: input.code,
     workingYear: input.workingYear,
     formalName: input.formalName,
     informalName: input.informalName || null,
     accountTemplate: input.accountTemplate,
-    aliasTemplate: input.aliasTemplate,
     listTemplate: input.listTemplate,
+    teamTemplate: input.teamTemplate,
+    orgUnitPath,
     // Een afgehandelde ploeg zet je uit: haar lijsten blijven, maar de sync
     // rekent haar leden niet meer mee bij het bepalen van de accountstaat.
     // Een uitgevinkte checkbox stuurt niets mee, vandaar de vergelijking met "on".
@@ -183,43 +198,108 @@ export async function removeKiesploegPostAction(formData: FormData): Promise<voi
   after(() => pushMailGroupsForKiesploeg(row.kiesploegId));
 }
 
-const memberSchema = z.object({
-  kiesploegId: z.string().min(1),
-  userId: z.string().min(1),
-  postId: z.string().optional(),
-  role: z.enum(["MEMBER", "LEAD"]).optional(),
-});
-
-export async function addKiesploegMemberAction(formData: FormData): Promise<void> {
+/**
+ * Leest een geplakte lijst en zegt per regel wie het werd. Bewaart niets: het
+ * scherm toont het resultaat, de beheerder kiest de twijfelgevallen, en pas
+ * {@link addKiesploegMembersAction} voegt toe.
+ */
+export async function resolveKiesploegMembersAction(input: {
+  kiesploegId: string;
+  text: string;
+}): Promise<{ ok: true; entries: ResolvedEntry[] } | { ok: false; code: string }> {
   await requirePermission("kiesploeg.manage");
-  const parsed = memberSchema.safeParse(fields(formData));
-  if (!parsed.success) return;
-  const { kiesploegId, userId } = parsed.data;
-
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
-  if (!user) return;
-
-  await prisma.kiesploegMember.upsert({
-    where: { kiesploegId_userId: { kiesploegId, userId } },
-    create: {
-      kiesploegId,
-      userId,
-      postId: parsed.data.postId || null,
-      role: parsed.data.role ?? "MEMBER",
-    },
-    update: { postId: parsed.data.postId || null, role: parsed.data.role ?? "MEMBER" },
+  if (!input.kiesploegId || typeof input.text !== "string") return { ok: false, code: "INVALID_INPUT" };
+  if (input.text.length > 50_000) return { ok: false, code: "TOO_LONG" };
+  const cfg = await getGoogleConfig();
+  const entries = await resolveMemberLines({
+    text: input.text,
+    kiesploegId: input.kiesploegId,
+    domain: cfg?.domain ?? "vtk.be",
   });
+  return { ok: true, entries };
+}
+
+const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+/**
+ * Voegt in één keer toe wie in de lijst op het scherm staat: per lid een post
+ * (mag leeg) en een privéadres (mag leeg). Een lid dat al in de ploeg zit,
+ * krijgt enkel wat ingevuld is erbij; een lege post of een leeg adres wist
+ * niets.
+ *
+ * Velden: `userId` per lid, en `postId:<userId>` en `forwardTo:<userId>`.
+ */
+export async function addKiesploegMembersAction(
+  _prev: SaveState,
+  formData: FormData,
+): Promise<SaveState> {
+  await requirePermission("kiesploeg.manage");
+  const kiesploegId = String(formData.get("kiesploegId") ?? "");
+  const userIds = [...new Set(formData.getAll("userId").map(String).filter(Boolean))];
+  if (!kiesploegId || userIds.length === 0) return saveError("NOTHING_SELECTED");
+  if (userIds.length > 300) return saveError("INVALID_INPUT");
+
+  const kiesploeg = await prisma.kiesploeg.findUnique({
+    where: { id: kiesploegId },
+    select: { formalName: true, posts: { select: { id: true } } },
+  });
+  if (!kiesploeg) return saveError("INVALID_INPUT");
+  const postIds = new Set(kiesploeg.posts.map((p) => p.id));
+  const domain = `@${(await getGoogleConfig())?.domain ?? "vtk.be"}`;
+
+  const rows: { userId: string; postId: string | null; forwardTo: string | null }[] = [];
+  for (const userId of userIds) {
+    const postId = String(formData.get(`postId:${userId}`) ?? "") || null;
+    if (postId && !postIds.has(postId)) return saveError("INVALID_INPUT");
+    const raw = String(formData.get(`forwardTo:${userId}`) ?? "").trim();
+    const forwardTo = raw ? normaliseEmail(raw) : null;
+    if (forwardTo && !EMAIL.test(forwardTo)) return saveError("INVALID_EMAIL");
+    // Het privéadres is waar de mail van het @vtk.be-account naartoe gaat; een
+    // adres op het eigen domein zou in een kring rondsturen.
+    if (forwardTo?.endsWith(domain)) return saveError("FORWARD_OWN_DOMAIN");
+    rows.push({ userId, postId, forwardTo });
+  }
+
+  const users = await prisma.user.findMany({
+    where: { id: { in: userIds }, active: true, deletedAt: null },
+    select: { id: true },
+  });
+  if (users.length !== userIds.length) return saveError("INVALID_INPUT");
+
+  const existing = new Set(
+    (
+      await prisma.kiesploegMember.findMany({
+        where: { kiesploegId, userId: { in: userIds } },
+        select: { userId: true },
+      })
+    ).map((m) => m.userId),
+  );
+
+  await prisma.$transaction(
+    rows.map((row) =>
+      prisma.kiesploegMember.upsert({
+        where: { kiesploegId_userId: { kiesploegId, userId: row.userId } },
+        create: { kiesploegId, userId: row.userId, postId: row.postId, forwardTo: row.forwardTo },
+        update: {
+          ...(row.postId ? { postId: row.postId } : {}),
+          ...(row.forwardTo ? { forwardTo: row.forwardTo } : {}),
+        },
+      }),
+    ),
+  );
+  const added = rows.filter((r) => !existing.has(r.userId)).length;
   await logAudit({
     action: "create",
     entity: "kiesploeg",
     entityId: kiesploegId,
-    target: user.name,
-    summary: "lid van de kiesploeg",
+    target: kiesploeg.formalName,
+    summary: `${added} leden toegevoegd, ${rows.length - added} bijgewerkt`,
   });
 
   revalidatePath(ADMIN);
   revalidatePath(ADDRESSES);
   after(() => pushMailGroupsForKiesploeg(kiesploegId));
+  return saveOk();
 }
 
 const updateMemberSchema = z.object({
@@ -229,12 +309,11 @@ const updateMemberSchema = z.object({
   // Leeg = geen functie. Beheer krijgt de rekeningen van de ploeg
   // (`lib/rekeningen/server.ts`), de andere drie zijn enkel een aanduiding.
   function: z.enum(["", "PRAESES", "VICE", "SECRETARIS", "BEHEER"]).optional(),
-  sendFromAlias: z.string().optional(),
   forwardTo: z.string().trim().max(200).optional(),
 });
 
 /**
- * Post, rol, mailbox-override en doorstuuradres van één kiesploeglid.
+ * Post, rol, functie en privéadres van één kiesploeglid.
  *
  * De override wordt hier alleen opgeslagen, niet meteen in Google toegepast: dat
  * doet de reconcile. Zo is er één plek waar de accountstaat berekend wordt, en
@@ -249,8 +328,11 @@ export async function saveKiesploegMemberAction(
   if (!parsed.success) return saveError("INVALID_INPUT");
 
   const forwardTo = parsed.data.forwardTo ? normaliseEmail(parsed.data.forwardTo) : null;
-  if (forwardTo && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(forwardTo)) {
+  if (forwardTo && !EMAIL.test(forwardTo)) {
     return saveError("INVALID_EMAIL");
+  }
+  if (forwardTo?.endsWith(`@${(await getGoogleConfig())?.domain ?? "vtk.be"}`)) {
+    return saveError("FORWARD_OWN_DOMAIN");
   }
 
   const row = await prisma.kiesploegMember.findUnique({
@@ -265,7 +347,9 @@ export async function saveKiesploegMemberAction(
       postId: parsed.data.postId || null,
       role: parsed.data.role ?? "MEMBER",
       function: parsed.data.function || null,
-      sendFromAlias: parsed.data.sendFromAlias === "on",
+      // `sendFromAlias` staat niet meer op het scherm: een nieuwe ploeg mailt
+      // vanaf haar privéadressen. Een bestaande waarde blijft staan tot de
+      // ploeg aantreedt.
       forwardTo,
     },
   });
@@ -358,15 +442,17 @@ export async function removeKiesploegMemberAction(formData: FormData): Promise<v
 }
 
 /**
- * Maakt de standaardlijsten van een kiesploeg aan: één per post, plus de g5- en
- * beheerlijst uit de sjablonen.
+ * Maakt de standaardlijsten van een kiesploeg aan: het adres van de hele ploeg
+ * (`epsilon@vtk.be`, uit `teamTemplate`) en één per post (`epsilon.g5@vtk.be`).
  *
  * De g5 wordt als **zichtbare tweede bron** aan elke postlijst gehangen, net
  * zoals Groep 5 bij het praesidium. Dat staat dus in de bronnenlijst en niet
  * als verstopte regel in de sync; wie het anders wil, verwijdert de rij.
  *
- * Bestaat een adres al, dan wordt het overgeslagen: deze knop is bedoeld om
- * twee keer te kunnen indrukken zonder brokken.
+ * Elke lijst van de ploeg komt in de categorie Kiesploegen › Epsilon, ook een
+ * lijst die al bestond en nog geen categorie had. Bestaat een adres al, dan
+ * wordt het verder overgeslagen: deze knop is bedoeld om twee keer te kunnen
+ * indrukken zonder brokken.
  */
 export async function createKiesploegListsAction(
   _prev: SaveState,
@@ -385,52 +471,77 @@ export async function createKiesploegListsAction(
       code: true,
       formalName: true,
       listTemplate: true,
-      posts: { select: { id: true, code: true, name: true, isG5: true } },
+      teamTemplate: true,
+      posts: { orderBy: { order: "asc" }, select: { id: true, code: true, name: true, isG5: true } },
     },
   });
   if (!kiesploeg) return saveError("INVALID_INPUT");
 
+  const categoryId = await ensureKiesploegCategory(kiesploeg.formalName);
   const g5 = kiesploeg.posts.find((p) => p.isG5) ?? null;
+
+  const wanted: {
+    email: string;
+    name: string;
+    sources: { kiesploegId?: string; kiesploegPostId?: string }[];
+  }[] = [
+    {
+      email: renderAddress(kiesploeg.teamTemplate, { code: kiesploeg.code }, cfg.domain),
+      name: kiesploeg.formalName,
+      // De hele ploeg: wie een account heeft, staat erin met zijn @vtk.be-adres.
+      // Dat is het adres om de ploeg in een chatruimte of op een drive te zetten.
+      sources: [{ kiesploegId }],
+    },
+    ...kiesploeg.posts.map((post) => ({
+      email: renderAddress(kiesploeg.listTemplate, { code: kiesploeg.code, post: post.code }, cfg.domain),
+      name: `${post.name} (${kiesploeg.formalName})`,
+      sources: [
+        { kiesploegPostId: post.id },
+        // De g5 zit in elke lijst van de ploeg, maar als zichtbare rij.
+        ...(g5 && g5.id !== post.id ? [{ kiesploegPostId: g5.id }] : []),
+      ],
+    })),
+  ];
+
   let created = 0;
-
-  for (const post of kiesploeg.posts) {
-    const email = renderAddress(
-      kiesploeg.listTemplate,
-      { code: kiesploeg.code, post: post.code },
-      cfg.domain,
-    );
-    const existing = await prisma.mailGroup.findUnique({
-      where: { email },
-      select: { id: true },
-    });
+  for (const list of wanted) {
+    const existing = await prisma.mailGroup.findUnique({ where: { email: list.email }, select: { id: true } });
     if (existing) continue;
-
     await prisma.mailGroup.create({
       data: {
-        email,
-        name: `${post.name} (${kiesploeg.formalName})`,
+        email: list.email,
+        name: list.name,
         description: `Automatisch aangemaakt voor ${kiesploeg.formalName}.`,
-        sources: {
-          create: [
-            { kiesploegPostId: post.id },
-            // De g5 zit in elke lijst van de ploeg, maar als zichtbare rij.
-            ...(g5 && g5.id !== post.id ? [{ kiesploegPostId: g5.id }] : []),
-          ],
-        },
+        categoryId,
+        sources: { create: list.sources },
       },
     });
     created += 1;
   }
+
+  // Wat er al stond zonder categorie (aangemaakt voor deze knop dat deed, of
+  // met de hand), komt er ook in. Een lijst die al een categorie heeft, houdt
+  // die: iemand koos ze.
+  const sorted = await prisma.mailGroup.updateMany({
+    where: {
+      categoryId: null,
+      sources: { some: { OR: [{ kiesploegId }, { kiesploegPost: { kiesploegId } }] } },
+    },
+    data: { categoryId },
+  });
 
   await logAudit({
     action: "create",
     entity: "mailGroup",
     entityId: kiesploegId,
     target: kiesploeg.formalName,
-    summary: `${created} groepsadressen aangemaakt voor de kiesploeg`,
+    summary: `${created} groepsadressen aangemaakt voor de kiesploeg, ${sorted.count} in de categorie gezet`,
   });
 
   revalidatePath(ADMIN);
   revalidatePath(ADDRESSES);
+  // Meteen naar Google, zoals een nieuw adres op het overzicht; de reconcile
+  // haalt een hapering in.
+  if (created > 0) after(() => pushMailGroupsForKiesploeg(kiesploegId));
   return saveOk();
 }

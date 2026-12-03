@@ -184,10 +184,9 @@ of mailt enkel vanaf zijn kiesploegadres:
    Gmail gebruikt RE2: een lookahead werkt niet.
 4. Test beide regels met één account voor je de hele ploeg erin zet: verstuur
    vanaf het primaire adres en vanaf de alias, en kijk wat er terugkomt.
-3. Wil je dat kiesploegaccounts ook geen Gmail-interface krijgen, zet dan de
-   Gmail-service uit voor die OU. Let op: dan **bouncet** inkomende mail in
-   plaats van door te sturen. Wij gaan ervan uit dat Gmail aan staat en dat de
-   sync het doorsturen regelt.
+5. Bovenstaande geldt voor ploegen van voor december 2026. Een nieuwe ploeg
+   heeft een eigen OU zonder Gmail en geen afzenderregels; zie "Doorsturen
+   naar het privéadres" hieronder.
 
 ### 5. OAuth-client voor "Koppel je VTK-account"
 
@@ -502,7 +501,8 @@ de site staat in de lijst; dat is meestal zijn studentenadres.
    instellingen van die lijst.
 4. Aanvragen staan bij `/admin/groepsadressen/aanvragen` voor wie
    `googleAccounts.manage` heeft (IT, de vice). Goedkeuren maakt het account
-   meteen aan, in de volwaardige OU; het wachtwoord staat één keer op het scherm.
+   meteen aan, in de volwaardige OU. Het eerste wachtwoord is het r-nummer van
+   het lid (zie "Het eerste wachtwoord" hieronder).
 
 Een werkgroepaccount is een tweede account naast het persoonlijke. In de lijsten
 van de werkgroep komt het werkgroepadres, elders het persoonlijke (zie
@@ -569,31 +569,46 @@ drive-toegang.
 
 ## De kiesploeg, stap voor stap door het jaar
 
-**1. De ploeg start, enkel de g5 is bekend**
+Sinds december 2026 krijgt een kiesploeg **geen aliassen meer**: alle mail van
+de ploeg loopt over privéadressen. Ploegen van daarvoor (zonder eigen OU)
+houden het oude verloop met kiesploegadres en `/Kiesploeg/Ontvangen`; zie
+`docs/design-decisions.md`, "Kiesploegaccounts zonder Gmail".
+
+**1. De ploeg start**
 
 - `/admin/kiesploeg` → nieuwe kiesploeg: code `epsilon`, werkingsjaar `2027`,
-  formele naam "Kiesploeg Epsilon". De sjablonen staan standaard op
-  `voornaam.naam@vtk.be` (account), `voornaam.naam.kiesploegepsilon@vtk.be`
-  (kiesploegadres) en `epsilon.<post>@vtk.be` (lijsten).
-- Voeg de posten toe die al bestaan, minstens de **g5** (vink "dit is de g5"
-  aan) en **beheer**, en de g5-leden.
-- Zet bij wie mag mailen **Mailen: vanaf kiesploegadres**. Vanaf het primaire
-  adres mailt geen enkel kiesploeglid; de rest ontvangt enkel.
+  formele naam "Kiesploeg Epsilon". De OU is standaard `/Kiesploeg Epsilon`
+  (leeg laten = `/<formele naam>`). De sjablonen: `voornaam.naam@vtk.be`
+  (account), `epsilon@vtk.be` (de hele ploeg) en `epsilon.<post>@vtk.be`
+  (een lijst per post).
+- Maak in de Admin console de OU aan, met de Gmail-service uit en de
+  recipient address map (zie "Doorsturen naar het privéadres" hieronder).
+- Voeg de posten toe, minstens de **g5** (vink "dit is de g5" aan).
+- **Standaardlijsten aanmaken** zet `epsilon@vtk.be` (de hele ploeg) en een
+  lijst per post klaar, allemaal in de categorie **Kiesploegen › Epsilon** op
+  /admin/groepsadressen. Wat er van deze ploeg al stond zonder categorie,
+  schuift mee in die categorie.
+
+**2. Leden toevoegen, ook zestig tegelijk**
+
+- **Leden toevoegen** op `/admin/kiesploeg`: tik een naam en druk Enter (het
+  eerste resultaat komt in de lijst en je typt verder), of plak een lijst, één
+  persoon per regel, zoals ze uit een rekenblad of een Google-formulier komt.
+  "Lijst lezen" zoekt per regel het r-nummer, het adres op de site of de naam;
+  een ander adres op de regel wordt het privéadres. Twijfelgevallen (twee
+  mensen met dezelfde naam) kies je in de lijst, wat niet gevonden is, staat
+  eronder. Post en privéadres pas je per rij aan voor je toevoegt.
 - **Accounts aanmaken** → kies de kiesploeg. Wie nog geen account heeft, krijgt
-  `voornaam.naam@vtk.be` met het kiesploegadres erop. **Wie al een account heeft
-  (een praesidiumlid dat in de ploeg stapt), krijgt geen tweede account**, enkel
-  het kiesploegadres erbij, en als afzender wanneer hij mag mailen. Noteer de
-  wachtwoorden meteen: ze staan er één keer.
-- **Standaardlijsten aanmaken** zet `epsilon.g5@vtk.be` en
-  `epsilon.beheer@vtk.be` klaar, telkens met die post en de g5 als bron.
-
-**2. De volledige ploeg komt erbij**
-
-- Leden toevoegen, post nog leeg waar die niet bekend is.
-- Vul eventueel een **doorstuuradres** in: zolang ze geen post hebben, gaat de
-  mail daarheen.
-- Accounts aanmaken zoals bij stap 1. Nieuwe accounts komen in
-  `/Kiesploeg/Ontvangen`; wie mag mailen, verhuist naar `/Kiesploeg/Verzenden`.
+  `voornaam.naam@vtk.be` in de OU van de ploeg, zonder Gmail, en de staat
+  **zonder Gmail** (`NO_GMAIL`). **Wie al een account heeft** (het praesidium),
+  krijgt niets nieuws: die komt met zijn eigen account in `epsilon@vtk.be` en de
+  lijst van zijn post, voor chats, agenda's en gedeelde drives. Het eerste
+  wachtwoord is het r-nummer: zeg de ploeg dat ze aanmelden op
+  accounts.google.com met `voornaam.naam@vtk.be` en hun r-nummer.
+- Mail naar `voornaam.naam@vtk.be` gaat naar het privéadres via de recipient
+  address map: download de lijst onder **Mail naar het privéadres** en plak ze
+  in de Admin console (stappen in de "i" ernaast). Doe dat opnieuw telkens er
+  accounts bijkomen of een privéadres verandert.
 
 **3. Mensen vallen af of komen erbij**
 
@@ -606,16 +621,85 @@ Lidmaatschap aanpassen; de reconcile zet Google recht binnen de vijf minuten.
 - Het kiesploegscherm toont vanaf dan **Op 15 juli**: wie volwaardig wordt en
   wie geschorst wordt. Kijk dat een week vooraf na.
 - Op 15 juli kantelt `currentWorkingYear()`. De eerstvolgende reconcile:
-  - maakt wie een post heeft volwaardig (eigen mailbox, doorsturen uit);
+  - maakt wie een post heeft volwaardig: weg uit de OU van de ploeg, eigen
+    mailbox. Haal zijn regel dan uit de recipient address map (download de
+    lijst opnieuw: een volwaardig account staat er niet meer in);
   - schorst wie geen post kreeg, enkel een account dat de kiesploeg maakte, en
     enkel wanneer er een postverdeling voor dat jaar ingevoerd is;
-  - haalt het kiesploegadres weg bij iedereen van de ploeg
-    (`KiesploegMember.aliasRemovedAt`, daarna `Kiesploeg.transitionedAt`).
+  - haalt bij een oude ploeg het kiesploegadres weg bij iedereen
+    (`KiesploegMember.aliasRemovedAt`, daarna `Kiesploeg.transitionedAt`); een
+    ploeg met een eigen OU heeft geen aliassen, daar zet de sync enkel de
+    datums.
 - Een geschorst account zet je terug open met **Account terug openzetten** in
   het kiesploegscherm; de sync schorst het daarna niet opnieuw. Krijgt iemand
   later toch een post, dan maakt de sync hem vanzelf volwaardig.
 - Het vertrekkende praesidium verliest zijn plaats in de lijsten, maar **niet**
   zijn mailbox: een volwaardig account degradeert de sync nooit.
+
+## Het eerste wachtwoord
+
+Elk account dat de site maakt (posten, kiesploeg, werkgroep), krijgt als eerste
+wachtwoord het r-nummer van het lid, met een kleine letter: `r0939342`
+(`initialPassword` in `lib/google/addresses.ts`). Het account staat op
+`changePasswordAtNextLogin`, dus Google vraagt bij de eerste aanmelding meteen
+een eigen wachtwoord. Wie geen geldig r-nummer heeft op de site, krijgt een
+willekeurig wachtwoord van 16 tekens, dat één keer op het scherm staat en dat
+je zelf doorgeeft. Het scherm zegt per account welke van de twee het is.
+
+Een r-nummer is geen geheim (het staat op een studentenkaart en in elke
+inschrijvingslijst): tot de eerste aanmelding kan wie het nummer en het adres
+kent, aanmelden. Laat de ploeg dus snel na het aanmaken aanmelden. Zie
+`docs/design-decisions.md`, "Het eerste wachtwoord is het r-nummer".
+
+## Doorsturen naar het privéadres
+
+Een kiesploeglid zonder account van daarvoor zit in de OU van de ploeg
+(`Kiesploeg.orgUnitPath`, standaard `/Kiesploeg Epsilon`), en daar staat de
+Gmail-service uit. Zonder Gmail bestaan de Gmail-instellingen van dat account
+niet, dus doorsturen via de Gmail API kan niet (elke aanroep geeft "Mail service
+not enabled"). Het doorsturen gebeurt daarom op het domein, met een
+**recipient address map**, en daar is geen API voor: de site maakt de lijst,
+een beheerder plakt ze.
+
+Eenmalig per ploeg, in admin.google.com:
+
+1. **Directory → Organisatie-eenheden**: maak de OU aan met exact het pad dat bij
+   de ploeg staat.
+2. **Apps → Google Workspace → Gmail → Servicestatus**: kies die OU en zet
+   Gmail **uit**.
+3. **Apps → Google Workspace → Gmail → Routering**, op het hoogste niveau (de
+   map werkt per ontvanger, niet per OU): **Recipient address map** →
+   Configureren. Zet "Toepassen op alle inkomende berichten" aan en plak de
+   regels uit het bestand (`account, privéadres`, één per regel, geen
+   kopregel).
+
+Telkens er accounts bijkomen of een privéadres verandert: download de lijst
+opnieuw (`/api/admin/kiesploeg/<id>/address-map`, de knop onder **Mail naar
+het privéadres**) en vervang de hele inhoud van die regel. Het bestand bevat
+enkel leden in de staat zonder Gmail met een privéadres; wie er geen heeft,
+staat als waarschuwing op het scherm.
+
+**Test eerst met één account** voor je de ploeg erin zet: stuur van buiten het
+domein een mail naar dat adres en kijk of ze op het privéadres aankomt. Zonder
+werkende map bouncet mail naar een account zonder Gmail. Google documenteert niet
+uitdrukkelijk dat de map ook geldt voor een account met Gmail uit; komt de
+testmail niet aan, dan is **Default routing** het alternatief (een adres van
+een account zonder Gmail telt daar als "non-recognized address"). Het domein
+heeft samen hoogstens 5000 regels in alle address maps.
+
+### Lokaal uitproberen zonder Google
+
+Met `GOOGLE_FAKE=1` in de `.env` beantwoordt `lib/google/fake.ts` elke aanroep
+naar Google uit `apps/web/.google-fake.json` (of `GOOGLE_FAKE_FILE`): accounts,
+OU's, groepen en hun leden, en voor een account in een OU zonder Gmail dezelfde
+weigering als Google. Het staat enkel aan in `next dev` of wanneer de database
+op deze machine staat, nooit op een server.
+
+`npm run db:demo:kiesploeg` zet Kiesploeg Epsilon klaar: twee praesidiumleden
+met een account, een lid zonder Gmail met en een zonder privéadres, vier leden
+zonder account (één met een naam die in het nagebootste domein al bezet is),
+twee naamgenoten om te kiezen, en een oude lijst zonder categorie. Het script
+print een lijst om in "Leden toevoegen" te plakken. `--reset` ruimt alles op.
 
 ## Vallen waar we in gelopen zijn (of die op je liggen te wachten)
 

@@ -13,9 +13,10 @@ export type ProvisionRow = {
   userId: string;
   name: string;
   email: string;
-  alias: string | null;
-  mode: "create" | "alias";
+  mode: "create" | "existing";
   blocked: string | null;
+  /** Enkel bij een kiesploeg: het privéadres waar de mail naartoe gaat. */
+  forwardTo: string | null;
 };
 
 /**
@@ -33,6 +34,7 @@ export function ProvisionAccounts({
   basePath,
   planLabel,
   isKiesploeg,
+  kiesploegOrgUnit,
   rows,
   disabled,
 }: {
@@ -42,6 +44,8 @@ export function ProvisionAccounts({
   basePath: string;
   planLabel: string | null;
   isKiesploeg: boolean;
+  /** De OU zonder Gmail van de ploeg, of `null` bij een ploeg zonder eigen OU. */
+  kiesploegOrgUnit: string | null;
   rows: ProvisionRow[];
   disabled: boolean;
 }) {
@@ -58,19 +62,22 @@ export function ProvisionAccounts({
         plan: (label: string) => `Voorstel voor ${label}`,
         member: "Lid",
         address: "Adres",
-        alias: "Kiesploegadres",
-        aliasOnly: "bestaand account: enkel het kiesploegadres erbij",
+        forwardTo: "Doorsturen naar",
+        noForward: "nog geen privéadres: mail naar dit account bouncet tot het ingevuld is",
         create: "Geselecteerde accounts aanmaken",
         creating: "Bezig met aanmaken...",
         nothing: "Niemand die een account nodig heeft.",
         results: "Aangemaakt",
         password: "Wachtwoord",
         passwordHelp:
-          "Deze wachtwoorden staan nergens bewaard en zijn na het verlaten van dit scherm weg. Geef ze door; bij de eerste aanmelding moet het lid zelf een nieuw wachtwoord kiezen.",
+          "Het eerste wachtwoord is het r-nummer van het lid, in kleine letters (r0123456); bij de eerste aanmelding moet het lid zelf een nieuw wachtwoord kiezen. Wie geen r-nummer heeft, kreeg een willekeurig wachtwoord: dat staat nergens bewaard en is na het verlaten van dit scherm weg, geef het door.",
         error: "Fout",
-        restrictedNote:
-          "Nieuwe kiesploegaccounts kunnen enkel ontvangen; wie in het kiesploegscherm mag mailen, kan dat enkel vanaf zijn kiesploegadres. Wie al een account heeft (bv. een praesidiumlid), krijgt geen tweede account maar enkel het kiesploegadres erbij.",
+        kiesploegNote: (ou: string | null) =>
+          ou
+            ? `Nieuwe accounts komen in ${ou}, waar Gmail uit staat: ze dienen voor Chat en Drive, en de mail gaat naar het privéadres (de CSV voor de Admin console staat op het kiesploegscherm). Wie al een account heeft (bv. een praesidiumlid), krijgt geen tweede account en komt met zijn eigen adres in de lijst van de ploeg.`
+            : "Deze ploeg heeft nog geen eigen organisatie-eenheid (in te vullen op het kiesploegscherm): nieuwe accounts komen dan in de beperkte OU uit de instellingen. Wie al een account heeft, krijgt geen tweede account en komt met zijn eigen adres in de lijst van de ploeg.",
         noPassword: "geen nieuw wachtwoord: bestaand account",
+        rNumberPassword: "r-nummer",
       }
     : {
         source: "For whom",
@@ -78,19 +85,22 @@ export function ProvisionAccounts({
         plan: (label: string) => `Proposal for ${label}`,
         member: "Member",
         address: "Address",
-        alias: "Kiesploeg address",
-        aliasOnly: "existing account: only the kiesploeg address is added",
+        forwardTo: "Forward to",
+        noForward: "no private address yet: mail to this account bounces until it is filled in",
         create: "Create selected accounts",
         creating: "Creating...",
         nothing: "Nobody needs an account.",
         results: "Created",
         password: "Password",
         passwordHelp:
-          "These passwords are stored nowhere and are gone once you leave this screen. Pass them on; the member has to pick a new one at first sign-in.",
+          "The first password is the member's r-number in lower case (r0123456); the member has to pick a new one at first sign-in. Anyone without an r-number got a random password: it is stored nowhere and is gone once you leave this screen, so pass it on.",
         error: "Error",
-        restrictedNote:
-          "New kiesploeg accounts can only receive; whoever may send (set in the kiesploeg screen) can do so only from their kiesploeg address. Someone who already has an account (a praesidium member, say) gets no second account, only the kiesploeg address.",
+        kiesploegNote: (ou: string | null) =>
+          ou
+            ? `New accounts go into ${ou}, where Gmail is off: they are for Chat and Drive, and mail goes to the private address (the CSV for the Admin console is on the kiesploeg screen). Someone who already has an account (a praesidium member, say) gets no second account and joins the team list with their own address.`
+            : "This team has no organisational unit of its own yet (set it on the kiesploeg screen): new accounts then go into the restricted OU from the settings. Someone who already has an account gets no second account and joins the team list with their own address.",
         noPassword: "no new password: existing account",
+        rNumberPassword: "r-number",
       };
 
   useEffect(() => {
@@ -138,7 +148,7 @@ export function ProvisionAccounts({
         <form action={formAction} className="space-y-3">
           <input type="hidden" name="bron" value={selectedSource} />
           <h2 className="text-base font-semibold text-vtk-ink">{t.plan(planLabel)}</h2>
-          {isKiesploeg && <p className="text-xs text-zinc-500">{t.restrictedNote}</p>}
+          {isKiesploeg && <p className="max-w-3xl text-xs text-zinc-500">{t.kiesploegNote(kiesploegOrgUnit)}</p>}
 
           {rows.length === 0 ? (
             <p className="text-sm text-zinc-500">{t.nothing}</p>
@@ -152,7 +162,7 @@ export function ProvisionAccounts({
                     </th>
                     <th className="px-4 py-3 font-medium">{t.member}</th>
                     <th className="px-4 py-3 font-medium">{t.address}</th>
-                    <th className="px-4 py-3 font-medium">{t.alias}</th>
+                    {isKiesploeg && <th className="px-4 py-3 font-medium">{t.forwardTo}</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -171,13 +181,23 @@ export function ProvisionAccounts({
                       <td className="px-4 py-3 font-medium text-vtk-ink">{row.name}</td>
                       <td className="px-4 py-3 text-zinc-600">
                         {row.email || "-"}
-                        {row.blocked ? (
-                          <span className="block text-xs text-amber-700">{row.blocked}</span>
-                        ) : row.mode === "alias" ? (
-                          <span className="block text-xs text-zinc-500">{t.aliasOnly}</span>
-                        ) : null}
+                        {row.blocked && (
+                          <span className={`block text-xs ${row.mode === "existing" ? "text-zinc-500" : "text-amber-700"}`}>
+                            {row.blocked}
+                          </span>
+                        )}
                       </td>
-                      <td className="px-4 py-3 text-zinc-600">{row.alias ?? "-"}</td>
+                      {isKiesploeg && (
+                        <td className="px-4 py-3 text-zinc-600">
+                          {row.mode === "existing" ? (
+                            "-"
+                          ) : row.forwardTo ? (
+                            row.forwardTo
+                          ) : (
+                            <span className="text-xs text-amber-700">{t.noForward}</span>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -213,9 +233,14 @@ export function ProvisionAccounts({
                     <td className="px-4 py-3 text-zinc-600">{account.email}</td>
                     <td className="px-4 py-3">
                       {account.password ? (
-                        <code className="rounded bg-vtk-blue-soft/60 px-2 py-1">
-                          {account.password}
-                        </code>
+                        <>
+                          <code className="rounded bg-vtk-blue-soft/60 px-2 py-1">
+                            {account.password}
+                          </code>
+                          {account.passwordIsRNumber ? (
+                            <span className="ml-2 text-xs text-zinc-500">{t.rNumberPassword}</span>
+                          ) : null}
+                        </>
                       ) : !account.error ? (
                         <span className="text-xs text-zinc-500">{t.noPassword}</span>
                       ) : (

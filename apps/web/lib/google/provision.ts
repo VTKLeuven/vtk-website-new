@@ -3,8 +3,8 @@ import "server-only";
 import { prisma } from "@vtk/db";
 import { logAudit } from "@/lib/audit";
 import type { GoogleConfig } from "./config";
-import { GoogleError, addAlias, addSendAs, createUser, listGroups, listUsers } from "./client";
-import { generatePassword, proposeAddress } from "./addresses";
+import { GoogleError, createUser, listGroups, listUsers } from "./client";
+import { initialPassword, proposeAddress } from "./addresses";
 
 /**
  * Accounts aanmaken vanuit de site.
@@ -25,24 +25,20 @@ export type ProvisionTarget = {
   firstName: string | null;
   lastName: string | null;
   googleEmail: string | null;
-  /** Het kiesploegadres dat al op het account staat, of `null`. */
-  aliasEmail?: string | null;
 };
 
 export type PlanRow = {
   userId: string;
   name: string;
-  /** Voorgesteld primair adres, of het bestaande account bij `mode: "alias"`. */
+  /** Voorgesteld primair adres, of het bestaande account bij `mode: "existing"`. */
   email: string;
-  /** Voorgestelde kiesploegalias, of `null` buiten een kiesploeg. */
-  alias: string | null;
   /**
-   * `create`: nieuw account (met alias in een kiesploeg). `alias`: het lid heeft
-   * al een account (bv. een praesidiumlid dat in de kiesploeg stapt) en krijgt
-   * er enkel het kiesploegadres bij. Een tweede account voor dezelfde persoon
-   * zou zijn mail over twee mailboxen verdelen.
+   * `create`: nieuw account. `existing`: het lid heeft al een account (bv. een
+   * praesidiumlid dat in de kiesploeg stapt). Dat krijgt geen tweede account
+   * en ook geen kiesploegadres meer: het komt met zijn eigen adres in de lijst
+   * van de ploeg (epsilon@vtk.be), en dat volstaat voor Chat en Drive.
    */
-  mode: "create" | "alias";
+  mode: "create" | "existing";
   /** Waarom deze rij niet aangemaakt kan worden; `null` = klaar om aan te maken. */
   blocked: string | null;
 };
@@ -50,7 +46,6 @@ export type PlanRow = {
 export type KiesploegTemplates = {
   code: string;
   accountTemplate: string;
-  aliasTemplate: string;
 };
 
 /**
@@ -73,19 +68,32 @@ export async function planAccounts(
   cfg: GoogleConfig,
   input: { targets: ProvisionTarget[]; kiesploeg?: KiesploegTemplates | null },
 ): Promise<PlanRow[]> {
-  const taken = await takenAddresses(cfg);
-  const accountTemplate = input.kiesploeg?.accountTemplate ?? "{voornaam}.{achternaam}";
+  return planAccountRows(input.targets, {
+    domain: cfg.domain,
+    taken: await takenAddresses(cfg),
+    kiesploeg: input.kiesploeg ?? null,
+  });
+}
+
+/** Het voorstel zelf, zonder Google: puur, getest in `test/googleProvision.test.ts`. */
+export function planAccountRows(
+  targets: ProvisionTarget[],
+  options: { domain: string; taken: ReadonlySet<string>; kiesploeg: KiesploegTemplates | null },
+): PlanRow[] {
+  const taken = new Set(options.taken);
+  const accountTemplate = options.kiesploeg?.accountTemplate ?? "{voornaam}.{achternaam}";
   const rows: PlanRow[] = [];
 
-  for (const target of input.targets) {
-    if (target.googleEmail && (!input.kiesploeg || target.aliasEmail)) {
+  for (const target of targets) {
+    if (target.googleEmail) {
       rows.push({
         userId: target.userId,
         name: target.name,
         email: target.googleEmail,
-        alias: target.aliasEmail ?? null,
-        mode: "alias",
-        blocked: input.kiesploeg ? "heeft al een account en een kiesploegadres" : "heeft al een gekoppeld account",
+        mode: "existing",
+        blocked: options.kiesploeg
+          ? "heeft al een account; komt daarmee in de lijst van de ploeg"
+          : "heeft al een gekoppeld account",
       });
       continue;
     }
@@ -93,47 +101,23 @@ export async function planAccounts(
       rows.push({
         userId: target.userId,
         name: target.name,
-        email: target.googleEmail ?? "",
-        alias: null,
-        mode: target.googleEmail ? "alias" : "create",
+        email: "",
+        mode: "create",
         blocked: "voor- of achternaam ontbreekt in het profiel",
       });
       continue;
     }
 
-    const vars = {
-      voornaam: target.firstName,
-      achternaam: target.lastName,
-      code: input.kiesploeg?.code,
-    };
-
-    // Bestaand account in een kiesploeg: enkel het kiesploegadres erbij.
-    if (target.googleEmail && input.kiesploeg) {
-      const alias = proposeAddress(input.kiesploeg.aliasTemplate, vars, cfg.domain, taken);
-      taken.add(alias);
-      rows.push({
-        userId: target.userId,
-        name: target.name,
-        email: target.googleEmail,
-        alias,
-        mode: "alias",
-        blocked: null,
-      });
-      continue;
-    }
-
-    const email = proposeAddress(accountTemplate, vars, cfg.domain, taken);
+    const email = proposeAddress(
+      accountTemplate,
+      { voornaam: target.firstName, achternaam: target.lastName, code: options.kiesploeg?.code },
+      options.domain,
+      taken,
+    );
     // Meteen bezet verklaren: twee naamgenoten in dezelfde ronde mogen niet
     // allebei hetzelfde adres voorgesteld krijgen.
     taken.add(email);
-
-    let alias: string | null = null;
-    if (input.kiesploeg) {
-      alias = proposeAddress(input.kiesploeg.aliasTemplate, vars, cfg.domain, taken);
-      taken.add(alias);
-    }
-
-    rows.push({ userId: target.userId, name: target.name, email, alias, mode: "create", blocked: null });
+    rows.push({ userId: target.userId, name: target.name, email, mode: "create", blocked: null });
   }
 
   return rows;
@@ -145,6 +129,8 @@ export type CreatedAccount = {
   email: string;
   /** Eenmalig te tonen; wordt nergens bewaard. */
   password: string | null;
+  /** Is het wachtwoord het r-nummer? Dan hoeft niemand het door te geven. */
+  passwordIsRNumber: boolean;
   error: string | null;
 };
 
@@ -152,87 +138,33 @@ export type CreatedAccount = {
  * Maakt de gekozen accounts aan.
  *
  * De namen komen uit de database en niet uit het formulier: het scherm stuurt
- * enkel terug wie en welk adres. Het wachtwoord wordt teruggegeven om één keer
- * te tonen en verder nergens bewaard; het account staat op
- * `changePasswordAtNextLogin`.
+ * enkel terug wie en welk adres. Het eerste wachtwoord is het r-nummer
+ * (`initialPassword`), of een willekeurig wachtwoord voor wie er geen heeft; het
+ * wordt teruggegeven om één keer te tonen en verder nergens bewaard. Het account
+ * staat op `changePasswordAtNextLogin`.
  */
 export async function createAccounts(
   cfg: GoogleConfig,
-  rows: { userId: string; email: string; alias: string | null; mode: "create" | "alias" }[],
-  options: {
-    orgUnitPath?: string;
-    /** Bewaart het effectieve kiesploegadres op het lidmaatschap. */
-    kiesploegId?: string;
-    /** Wie vanaf het kiesploegadres mag mailen: krijgt het als afzender. */
-    aliasSenders?: ReadonlySet<string>;
-  } = {},
+  rows: { userId: string; email: string }[],
+  options: { orgUnitPath?: string } = {},
 ): Promise<CreatedAccount[]> {
   const out: CreatedAccount[] = [];
 
-  const rememberAlias = async (userId: string, alias: string) => {
-    if (!options.kiesploegId) return;
-    await prisma.kiesploegMember.updateMany({
-      where: { kiesploegId: options.kiesploegId, userId },
-      data: { aliasEmail: alias.toLowerCase(), aliasRemovedAt: null },
-    });
-  };
-
   for (const row of rows) {
-    if (row.mode === "alias") {
-      const user = await prisma.user.findUnique({
-        where: { id: row.userId },
-        select: { id: true, name: true, googleEmail: true },
-      });
-      if (!user?.googleEmail || !row.alias) {
-        out.push({ userId: row.userId, name: user?.name ?? row.userId, email: row.email, password: null, error: "geen account om een adres aan toe te voegen" });
-        continue;
-      }
-      try {
-        await addAlias(cfg, user.googleEmail, row.alias);
-        await rememberAlias(user.id, row.alias);
-        let error: string | null = null;
-        if (options.aliasSenders?.has(user.id)) {
-          try {
-            await addSendAs(cfg, user.googleEmail, row.alias);
-          } catch (err) {
-            error = `adres toegevoegd, afzender mislukt: ${describe(err)}`;
-          }
-        }
-        await logAudit({
-          action: "update",
-          entity: "user",
-          entityId: user.id,
-          target: user.name,
-          summary: `kiesploegadres ${row.alias} toegevoegd aan ${user.googleEmail}`,
-        });
-        out.push({ userId: user.id, name: user.name, email: row.alias, password: null, error });
-      } catch (err) {
-        const conflict = err instanceof GoogleError && err.status === 409;
-        out.push({
-          userId: user.id,
-          name: user.name,
-          email: row.alias,
-          password: null,
-          error: conflict ? "dat adres is al bezet in Google; ververs het voorstel" : describe(err),
-        });
-      }
-      continue;
-    }
-
     const user = await prisma.user.findUnique({
       where: { id: row.userId },
-      select: { id: true, name: true, firstName: true, lastName: true, googleUserId: true },
+      select: { id: true, name: true, firstName: true, lastName: true, rNumber: true, googleUserId: true },
     });
     if (!user) {
-      out.push({ userId: row.userId, name: row.userId, email: row.email, password: null, error: "onbekend lid" });
+      out.push({ userId: row.userId, name: row.userId, email: row.email, password: null, passwordIsRNumber: false, error: "onbekend lid" });
       continue;
     }
     if (user.googleUserId) {
-      out.push({ userId: user.id, name: user.name, email: row.email, password: null, error: "had al een account" });
+      out.push({ userId: user.id, name: user.name, email: row.email, password: null, passwordIsRNumber: false, error: "had al een account" });
       continue;
     }
 
-    const password = generatePassword();
+    const { password, fromRNumber } = initialPassword(user.rNumber);
     try {
       const created = await createUser(cfg, {
         primaryEmail: row.email,
@@ -241,31 +173,13 @@ export async function createAccounts(
         password,
         orgUnitPath: options.orgUnitPath,
       });
-
-      if (row.alias) {
-        try {
-          await addAlias(cfg, created.primaryEmail, row.alias);
-          await rememberAlias(user.id, row.alias);
-        } catch (err) {
-          // De alias is comfort, het account is de zaak. Meld het en ga door.
-          out.push({
-            userId: user.id,
-            name: user.name,
-            email: created.primaryEmail,
-            password,
-            error: `account aangemaakt, alias mislukt: ${describe(err)}`,
-          });
-          await linkUser(user.id, created.id, created.primaryEmail, user.name);
-          continue;
-        }
-      }
-
       await linkUser(user.id, created.id, created.primaryEmail, user.name);
       out.push({
         userId: user.id,
         name: user.name,
         email: created.primaryEmail,
         password,
+        passwordIsRNumber: fromRNumber,
         error: null,
       });
     } catch (err) {
@@ -275,6 +189,7 @@ export async function createAccounts(
         name: user.name,
         email: row.email,
         password: null,
+        passwordIsRNumber: false,
         error: conflict
           ? "dat adres bestaat al in Google; ververs het voorstel"
           : describe(err),

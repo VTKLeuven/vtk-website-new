@@ -10,8 +10,8 @@ import { type TargetPlan, collectTargets, parseSourceKey } from "./targets";
 /**
  * Accounts aanmaken vanuit de site.
  *
- * Het scherm toont eerst wat er zou gebeuren: per lid het voorgestelde adres en
- * de alias, met een vinkje. Een mailadres is achteraf lastig te veranderen, dus
+ * Het scherm toont eerst wat er zou gebeuren: per lid het voorgestelde adres,
+ * met een vinkje. Een mailadres is achteraf lastig te veranderen, dus
  * er gaat niets naar Google voor iemand die lijst gezien heeft.
  */
 export default async function AdminProvisionAccounts({
@@ -77,9 +77,9 @@ export default async function AdminProvisionAccounts({
       userId: row.userId,
       name: row.name,
       email: row.email,
-      alias: row.alias,
       mode: row.mode,
       blocked: row.blocked,
+      forwardTo: row.forwardTo,
     })) ?? [];
 
   return (
@@ -116,6 +116,7 @@ export default async function AdminProvisionAccounts({
         basePath={`${base}/accounts`}
         planLabel={plan?.label ?? null}
         isKiesploeg={Boolean(plan?.kiesploeg)}
+        kiesploegOrgUnit={plan?.kiesploeg?.orgUnitPath ?? null}
         rows={rows}
         disabled={!cfg}
       />

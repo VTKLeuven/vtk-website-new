@@ -512,6 +512,12 @@ enum GoogleAccountState {
   /// waarin de ploeg aantreedt geen post kreeg. Zie
   /// docs/design-decisions.md, "Na de verkiezing".
   SUSPENDED
+  /// Kiesploeglid zonder Gmail: het account staat in de organisatie-eenheid
+  /// van zijn ploeg (`Kiesploeg.orgUnitPath`), waar Gmail uit staat. Het dient
+  /// voor Chat en Drive; mail naar het adres gaat via de recipient address map
+  /// van die OU naar het privéadres (`KiesploegMember.forwardTo`). Zie
+  /// docs/design-decisions.md, "Kiesploegaccounts zonder Gmail".
+  NO_GMAIL
 }
 
 /// Functie van een lid dat zichzelf als academisch personeel aanduidt. `null`
@@ -1592,8 +1598,19 @@ model Kiesploeg {
   /// Sjablonen voor de adressen, met {code}, {voornaam}, {achternaam} en {post}.
   /// Sjablonen en geen code, want de conventie verschilt nu al per ploeg.
   accountTemplate String @default("{voornaam}.{achternaam}")
+  /// Enkel nog voor ploegen van voor december 2026: een nieuwe ploeg krijgt
+  /// geen kiesploegadressen meer. De sync haalt de bestaande op 15 juli weg.
   aliasTemplate   String @default("{voornaam}.{achternaam}.kiesploeg{code}")
   listTemplate    String @default("{code}.{post}")
+  /// Het adres van de hele ploeg (epsilon@vtk.be), voor Chat, Drive en mail aan
+  /// iedereen. Leden met een account staan erin met hun @vtk.be-adres.
+  teamTemplate    String @default("{code}")
+
+  /// De organisatie-eenheid waar de nieuwe accounts van deze ploeg in komen,
+  /// bv. "/Kiesploeg Epsilon". Gmail staat er uit (handwerk in de Admin
+  /// console), en de mail gaat via een recipient address map naar het
+  /// privéadres. Leeg = de oude werkwijze met `restrictedOrgUnit` uit de config.
+  orgUnitPath     String?
 
   /// Wanneer de sync de ploeg na 15 juli van haar werkingsjaar afhandelde:
   /// aliassen weg, wie een post heeft volwaardig, wie geen post kreeg

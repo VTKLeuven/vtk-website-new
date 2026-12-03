@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   generatePassword,
+  initialPassword,
   normaliseNamePart,
   proposeAddress,
   renderAddress,
@@ -77,5 +78,21 @@ describe("generatePassword", () => {
     const password = generatePassword();
     expect(password).toHaveLength(16);
     expect(password).not.toMatch(/[lIO01]/);
+  });
+});
+
+describe("initialPassword", () => {
+  it("is het r-nummer, altijd met een kleine letter", () => {
+    expect(initialPassword("r0939342")).toEqual({ password: "r0939342", fromRNumber: true });
+    expect(initialPassword(" R0939342 ")).toEqual({ password: "r0939342", fromRNumber: true });
+    expect(initialPassword("U0123456").password).toBe("u0123456");
+  });
+
+  it("valt terug op een willekeurig wachtwoord zonder geldig nummer", () => {
+    for (const value of [null, undefined, "", "r123", "0939342", "r09393421"]) {
+      const result = initialPassword(value);
+      expect(result.fromRNumber).toBe(false);
+      expect(result.password).toHaveLength(16);
+    }
   });
 });

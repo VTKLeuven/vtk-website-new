@@ -3181,6 +3181,55 @@ Twee vangnetten, omdat dit het enige is wat de sync uit zichzelf afsluit:
   niet opnieuw (`KiesploegMember.keepAccount`). Krijgt iemand later toch een
   post, dan maakt de sync hem vanzelf volwaardig.
 
+### Kiesploegaccounts zonder Gmail
+
+Sinds december 2026 krijgt een kiesploeg geen kiesploegadres (alias) en geen
+afzender meer. VTK vroeg het zo: alle mail van de ploeg loopt over de
+privéadressen van de leden, en wat de ploeg aan Google heeft, zijn de chats,
+agenda's en drives van `epsilon@vtk.be`.
+
+- **Wie al een account heeft** (het praesidium dat in de ploeg stapt), krijgt
+  niets nieuws: dat account komt in `epsilon@vtk.be` en in de lijst van zijn
+  post. Een tweede account of een alias zou de mail over twee plaatsen
+  verdelen.
+- **Wie er nog geen heeft**, krijgt `voornaam.naam@vtk.be` in een OU per ploeg
+  (`Kiesploeg.orgUnitPath`, standaard `/Kiesploeg Epsilon`) waar Gmail uit
+  staat: de staat **zonder Gmail** (`NO_GMAIL`). Een OU per ploeg en niet één
+  gedeelde, omdat twee ploegen tegelijk lopen en elk hun eigen regels en
+  opruiming hebben.
+- **Mail naar dat adres gaat naar het privéadres via de recipient address map**
+  van het domein. Zonder Gmail kan de Gmail API niet doorsturen, en voor de map
+  is er geen API, dus de site maakt het bestand en de beheerder plakt het. Een
+  handeling per lichting nieuwe leden, tegen een mailbox die niemand leest.
+- **De standaardlijsten staan in de categorie Kiesploegen › {naam}** op
+  /admin/groepsadressen, aangemaakt wanneer ze ontbreekt. Een ploeg heeft ook
+  een lijst voor de hele ploeg (`Kiesploeg.teamTemplate`, standaard
+  `{code}@vtk.be`) met de hele ploeg als bron.
+- **Leden komen in bulk binnen**: de ploeg komt als rekenblad of
+  formulierantwoorden, dus "Leden toevoegen" leest een geplakte lijst
+  (r-nummer, adres op de site of naam; een ander adres wordt het privéadres) en
+  laat enkel de twijfelgevallen kiezen. Eén voor één toevoegen duurde bij
+  zestig mensen een avond, en admin.google.com deed het sneller.
+- Op 15 juli verandert er niets aan de regel "upgraden mag, degraderen niet":
+  wie een post krijgt, wordt volwaardig en verlaat de OU van de ploeg.
+
+Ploegen van daarvoor (zonder `orgUnitPath`) houden het oude verloop met
+`RESTRICTED`/`ALIAS_SENDER` tot hun 15 juli; de migratie zet er geen OU op.
+
+### Het eerste wachtwoord is het r-nummer
+
+Sinds december 2026 is het eerste wachtwoord van een account dat de site maakt
+het r-nummer van het lid, in kleine letters (`r0939342`), en niet meer een
+willekeurig wachtwoord dat één keer op het scherm stond. VTK vroeg het zo: een
+tabel van zestig wachtwoorden één voor één doorgeven was het traagste stuk van
+het aanmaken, en een lid kent zijn eigen r-nummer.
+
+De afweging: een r-nummer is geen geheim, dus tot de eerste aanmelding kan wie
+het nummer en het adres kent, het account overnemen. Dat venster blijft klein
+doordat Google bij de eerste aanmelding een nieuw wachtwoord eist
+(`changePasswordAtNextLogin`), en een kiesploegaccount heeft geen Gmail. Wie
+geen geldig r-nummer heeft, krijgt nog steeds een willekeurig wachtwoord.
+
 ### Wat handmatig in de Admin console blijft
 
 **Verhinderen dat iemand mailt vanaf zijn primaire adres kan niet via een API.**
