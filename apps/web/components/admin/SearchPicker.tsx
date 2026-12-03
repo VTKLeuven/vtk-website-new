@@ -10,6 +10,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { Check, ChevronDown, Search } from "lucide-react";
+import { type PickerPlacement, pickerPlacement } from "./pickerPlacement";
 
 export type SearchPickerOption = {
   value: string;
@@ -100,11 +101,10 @@ export function SearchPicker({
   const [internal, setInternal] = useState(defaultValue);
   const value = controlledValue ?? internal;
   const [open, setOpen] = useState(autoOpen);
-  // Boven de knop openen wanneer eronder geen plaats is: een kiezer in een balk
-  // onderaan het scherm (de bulkbalk op /admin/groepsadressen) viel anders
-  // buiten beeld. `getBoundingClientRect` en `innerHeight` zijn allebei
-  // zichtbare pixels, dus de zoom van 90% doet hier niets.
-  const [placement, setPlacement] = useState<"bottom" | "top">("bottom");
+  // Boven de knop openen wanneer eronder geen plaats is (de bulkbalk onderaan
+  // /admin/groepsadressen), en krimpen wanneer ze nergens past: zie
+  // `pickerPlacement`.
+  const [layout, setLayout] = useState<PickerPlacement>({ placement: "bottom", maxHeight: null });
   const [query, setQuery] = useState("");
   const [highlighted, setHighlighted] = useState(() =>
     autoOpen ? Math.max(0, options.findIndex((option) => option.value === value)) : 0,
@@ -159,11 +159,7 @@ export function SearchPicker({
     setQuery("");
     const current = options.findIndex((option) => option.value === value);
     setHighlighted(current >= 0 ? current : 0);
-    const rect = rootRef.current?.getBoundingClientRect();
-    if (rect) {
-      const below = window.innerHeight - rect.bottom;
-      setPlacement(below < 320 && rect.top > below ? "top" : "bottom");
-    }
+    if (rootRef.current) setLayout(pickerPlacement(rootRef.current));
     setOpen(true);
     requestAnimationFrame(() => {
       searchRef.current?.focus();
@@ -258,7 +254,11 @@ export function SearchPicker({
       </button>
 
       {open ? (
-        <div className="vtk-code-picker-popover" data-placement={placement}>
+        <div
+          className="vtk-code-picker-popover"
+          data-placement={layout.placement}
+          style={layout.maxHeight ? { maxHeight: layout.maxHeight } : undefined}
+        >
           <div className="vtk-code-picker-search">
             <Search aria-hidden="true" size={16} />
             <input

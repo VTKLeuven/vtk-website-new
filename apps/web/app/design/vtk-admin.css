@@ -2483,6 +2483,10 @@ a.vtk-shortcut-tile:hover {
 .vtk-code-picker-popover {
   position: absolute;
   z-index: 30;
+  /* Kolom, zodat een `max-height` uit `pickerPlacement` de lijst laat krimpen
+     en het zoekveld laat staan. */
+  display: flex;
+  flex-direction: column;
   top: calc(100% + 6px);
   left: 0;
   right: 0;
@@ -2500,6 +2504,7 @@ a.vtk-shortcut-tile:hover {
 }
 
 .vtk-code-picker-search {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2529,6 +2534,8 @@ a.vtk-shortcut-tile:hover {
    telt; het scrollen in de component rekent daarmee. */
 .vtk-code-picker-list {
   position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
   max-height: min(360px, calc(60 * var(--vtk-dvh, 1dvh)));
   overflow-y: auto;
   overscroll-behavior: contain;
