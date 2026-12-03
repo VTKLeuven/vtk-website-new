@@ -147,7 +147,7 @@ describe("grote bouwwerken", () => {
     // Gasthuisberg was nooit een gebouw voor een timer.
     for (const key of ["bib", "imec", "kasteel", "stadhuis"]) expect(studyBuildingMinutes(key)).toBeGreaterThan(0);
     expect(studyBuildingMinutes("gasthuis")).toBeNull();
-    expect(studyLandmarkSeconds("stadhuis")).toBe(300 * 3600);
+    expect(studyLandmarkSeconds("stadhuis")).toBe(250 * 3600);
     expect(studyLandmarkSeconds("cba")).toBeNull();
   });
 });

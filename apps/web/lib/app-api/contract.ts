@@ -1592,7 +1592,7 @@ export const STUDY_LANDMARKS = [
   { key: "imec", hours: 100 },
   { key: "gasthuis", hours: 150 },
   { key: "kasteel", hours: 200 },
-  { key: "stadhuis", hours: 300 },
+  { key: "stadhuis", hours: 250 },
 ] as const;
 
 export type AppStudyLandmarkKey = (typeof STUDY_LANDMARKS)[number]["key"];
@@ -1667,8 +1667,8 @@ export const STUDY_AVATARS = [
 export const STUDY_THEMES = [
   { key: "gewoon", price: 0 },
   { key: "herfst", price: 150 },
-  { key: "lente", price: 150 },
-  { key: "winter", price: 250 },
+  { key: "lente", price: 250 },
+  { key: "winter", price: 150 },
 ] as const;
 
 export type AppStudyAvatarKey = (typeof STUDY_AVATARS)[number]["key"];
