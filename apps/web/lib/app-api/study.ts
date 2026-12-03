@@ -327,7 +327,7 @@ export async function setStudyTasks(userId: string, buildId: string, tasks: AppS
 // ── De grote bouwwerken ─────────────────────────────────────────────────────
 
 /**
- * De grote bouwwerken (december 2026): de universiteitsbibliotheek, imec, het kasteel
+ * De grote bouwwerken (december 2026): de universiteitsbibliotheek, imec, Gasthuisberg, het kasteel
  * en het stadhuis. Je kiest er één als doel, en elke sessie telt vanaf dan mee, naast
  * het gewone gebouw van die sessie.
  *

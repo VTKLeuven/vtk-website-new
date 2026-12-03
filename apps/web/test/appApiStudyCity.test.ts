@@ -143,8 +143,10 @@ describe("grote bouwwerken", () => {
   it("kies je niet met een timer, maar een oudere app mag ze nog bouwen", () => {
     for (const { key } of STUDY_LANDMARKS) {
       expect(STUDY_BUILDINGS.some((entry) => (entry.key as string) === key)).toBe(false);
-      expect(studyBuildingMinutes(key)).toBeGreaterThan(0);
     }
+    // Gasthuisberg was nooit een gebouw voor een timer.
+    for (const key of ["bib", "imec", "kasteel", "stadhuis"]) expect(studyBuildingMinutes(key)).toBeGreaterThan(0);
+    expect(studyBuildingMinutes("gasthuis")).toBeNull();
     expect(studyLandmarkSeconds("stadhuis")).toBe(300 * 3600);
     expect(studyLandmarkSeconds("cba")).toBeNull();
   });

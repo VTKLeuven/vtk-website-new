@@ -1544,16 +1544,27 @@ export const STUDY_BUILDINGS = [
   { key: "kot", minutes: 25 },
   { key: "alma3", minutes: 40 },
   { key: "cba", minutes: 45 },
+  { key: "kruidtuin", minutes: 50 },
   { key: "begijnhof", minutes: 60 },
   { key: "totem", minutes: 60 },
   { key: "molen", minutes: 75 },
+  { key: "wijk", minutes: 80 },
   { key: "oudemarkt", minutes: 90 },
+  { key: "cw", minutes: 100 },
   { key: "mtm", minutes: 105 },
+  { key: "bouwkunde", minutes: 110 },
   { key: "station", minutes: 120 },
+  { key: "quadrivium", minutes: 135 },
+  { key: "landbouw", minutes: 140 },
   { key: "park", minutes: 150 },
+  { key: "esat", minutes: 165 },
   { key: "tti", minutes: 180 },
+  { key: "gevangenis", minutes: 195 },
   { key: "michiel", minutes: 210 },
+  { key: "ohl", minutes: 225 },
   { key: "gerechtshof", minutes: 240 },
+  { key: "keizersberg", minutes: 255 },
+  { key: "kbc", minutes: 270 },
   { key: "pieter", minutes: 300 },
   { key: "hal", minutes: 360 },
 ] as const;
@@ -1561,7 +1572,7 @@ export const STUDY_BUILDINGS = [
 export type AppStudyBuildingKey = (typeof STUDY_BUILDINGS)[number]["key"];
 
 /**
- * Deze vier bouwde je in hun eerste week met een timer; nu zijn het grote bouwwerken
+ * Deze vier bouwde je in de eerste week met een timer; nu zijn het grote bouwwerken
  * (`STUDY_LANDMARKS`). De minuten blijven voor wat er toen gebouwd is, en voor een
  * oudere app die ze nog aanbiedt.
  */
@@ -1579,6 +1590,7 @@ export function studyBuildingMinutes(key: string): number | null {
 export const STUDY_LANDMARKS = [
   { key: "bib", hours: 50 },
   { key: "imec", hours: 100 },
+  { key: "gasthuis", hours: 150 },
   { key: "kasteel", hours: 200 },
   { key: "stadhuis", hours: 300 },
 ] as const;
