@@ -9,7 +9,8 @@ import { RECEIPT_PREFIX } from "@/lib/rekeningen/expenses";
 export const runtime = "nodejs";
 
 /**
- * De factuur van een aankoop in het kasboek, achter een login en enkel voor
+ * De factuur van een aankoop (of het bewijs van een ontvangst) in het
+ * kasboek, achter een login en enkel voor
  * wie de kassa's beheert. Zelfde redenering als het bonnetje van een rekening
  * (`/api/admin/rekeningen/[id]/bon`): `/api/media` vraagt niets, en dit is een
  * financieel stuk.

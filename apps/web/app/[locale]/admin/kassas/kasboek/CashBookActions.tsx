@@ -7,7 +7,7 @@ import type { CashBookKind } from "@/lib/kassas/cashBook";
 import { CashBookForm } from "./CashBookForm";
 
 /**
- * De drie handelingen op het cash van Beheer als knoppen die één formulier
+ * De vier handelingen op het cash van Beheer als knoppen die één formulier
  * openklappen, zoals de vaste kassa's (`vast/ManagerActions.tsx`). Hoogstens
  * één tegelijk.
  */
@@ -30,11 +30,13 @@ export function CashBookActions({
     { kind: "WITHDRAWAL", label: nl ? "Afhaling" : "Withdrawal" },
     { kind: "DEPOSIT", label: nl ? "Storting" : "Deposit" },
     { kind: "PURCHASE", label: nl ? "Aankoop" : "Purchase" },
+    { kind: "RECEIPT", label: nl ? "Ontvangst" : "Receipt" },
   ];
   const titles: Record<CashBookKind, string> = {
     WITHDRAWAL: nl ? "Cash afgehaald van de bank" : "Cash withdrawn from the bank",
     DEPOSIT: nl ? "Cash gestort op de bank" : "Cash deposited at the bank",
     PURCHASE: nl ? "Iets met cash betaald" : "Something paid in cash",
+    RECEIPT: nl ? "Cash ontvangen" : "Cash received",
   };
   const intros: Record<CashBookKind, string> = {
     WITHDRAWAL: nl
@@ -46,6 +48,9 @@ export function CashBookActions({
     PURCHASE: nl
       ? "Een aankoop die je met het cash van VTK betaalde. Voeg altijd de factuur toe."
       : "A purchase you paid with VTK's cash. Always add the invoice.",
+    RECEIPT: nl
+      ? "Cash dat binnenkwam buiten een kassa om, bijvoorbeeld statiegeld voor leeggoed. Voeg altijd het bewijs toe."
+      : "Cash that came in outside a register, for instance the deposit on empties. Always add the proof.",
   };
 
   return (

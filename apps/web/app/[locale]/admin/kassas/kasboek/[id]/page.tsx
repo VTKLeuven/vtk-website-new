@@ -32,6 +32,9 @@ export default async function KasboekRegel({ params }: { params: Promise<{ local
   const listHref = `${base}/admin/kassas/kasboek?jaar=${entry.workingYear}`;
   const kind = cashBookKindLabel(entry.kind, nl);
   const invoiceUrl = `/api/admin/kassas/kasboek/${entry.id}/factuur`;
+  // Bij een ontvangst hangt er een bewijs aan, geen factuur: zelfde kolommen.
+  const proof = entry.kind === "RECEIPT";
+  const fileWord = proof ? (nl ? "bewijs" : "proof") : nl ? "factuur" : "invoice";
 
   return (
     <div className="space-y-5">
@@ -49,7 +52,9 @@ export default async function KasboekRegel({ params }: { params: Promise<{ local
         </p>
         {entry.invoiceKey && (
           <a href={invoiceUrl} target="_blank" rel="noopener" className="vtk-link text-sm">
-            {nl ? `Factuur openen (${entry.invoiceName ?? "factuur"})` : `Open invoice (${entry.invoiceName ?? "invoice"})`}
+            {nl
+              ? `${proof ? "Bewijs" : "Factuur"} openen (${entry.invoiceName ?? fileWord})`
+              : `Open ${fileWord} (${entry.invoiceName ?? fileWord})`}
           </a>
         )}
       </header>
@@ -89,8 +94,8 @@ export default async function KasboekRegel({ params }: { params: Promise<{ local
           title={nl ? "Regel uit het kasboek verwijderen?" : "Delete this cash book line?"}
           description={
             nl
-              ? `${kind} van ${formatEuro(entry.amountCents, locale)} op ${formatSpentOn(entry.date, locale)} ("${entry.description}") verdwijnt uit het kasboek${entry.invoiceKey ? ", samen met de factuur" : ""}. De andere regels en de totalen van de andere jaren blijven staan.`
-              : `${kind} of ${formatEuro(entry.amountCents, locale)} on ${formatSpentOn(entry.date, locale)} ("${entry.description}") disappears from the cash book${entry.invoiceKey ? ", together with the invoice" : ""}. The other lines and other years' totals stay.`
+              ? `${kind} van ${formatEuro(entry.amountCents, locale)} op ${formatSpentOn(entry.date, locale)} ("${entry.description}") verdwijnt uit het kasboek${entry.invoiceKey ? `, samen met ${proof ? "het bewijs" : "de factuur"}` : ""}. De andere regels en de totalen van de andere jaren blijven staan.`
+              : `${kind} of ${formatEuro(entry.amountCents, locale)} on ${formatSpentOn(entry.date, locale)} ("${entry.description}") disappears from the cash book${entry.invoiceKey ? `, together with the ${fileWord}` : ""}. The other lines and other years' totals stay.`
           }
           confirmLabel={nl ? "Verwijderen" : "Delete"}
           cancelLabel={nl ? "Annuleren" : "Cancel"}

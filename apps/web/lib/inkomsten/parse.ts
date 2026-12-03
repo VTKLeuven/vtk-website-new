@@ -63,7 +63,7 @@ export type ParsedIncomeRow = {
 export type IncomeParseError = "EMPTY" | "UNKNOWN_FORMAT" | "BAD_ROW";
 
 /** Welk formaat de parser herkende; staat ook op `IncomeImport.format`. */
-export type IncomeFormat = "payconiq" | "mollie" | "mollie-balance" | "sumup" | "europabank";
+export type IncomeFormat = "payconiq" | "mollie" | "mollie-balance" | "sumup" | "sumup-2026" | "europabank";
 
 /**
  * Een uitbetaling zoals de export ze noemt: een overschrijving van de provider
@@ -297,6 +297,7 @@ export function parseIncomeExport(text: string): IncomeParseResult {
   if (recognises(columns, EXPORT_COLUMNS["mollie-balance"])) return parseMollieBalance(rows, columns);
   if (recognises(columns, EXPORT_COLUMNS.mollie)) return parseMollie(rows, columns);
   if (recognises(columns, EXPORT_COLUMNS.sumup)) return parseSumUp(rows, columns);
+  if (recognises(columns, EXPORT_COLUMNS["sumup-2026"])) return parseSumUp2026(rows, columns);
   if (recognises(columns, EXPORT_COLUMNS.europabank)) return parseEuropabank(rows, columns);
   return { ok: false, error: "UNKNOWN_FORMAT", closest: closestFormat(columns) };
 }
@@ -670,6 +671,103 @@ function parseSumUp(rows: string[][], columns: Columns): IncomeParseResult {
     if (fee) result.push(feeRow(payment, id, fee));
   }
   return { ok: true, format: "sumup", source: "SUMUP", rows: result, skipped, ignored, total: rows.length - 1, payouts: [...payouts.values()] };
+}
+
+/**
+ * De referentie van een uitbetaling in de transactielijst van SumUp sinds eind
+ * 2026, die geen Uitbetalingsnummer meer heeft: het account en de dag. SumUp
+ * betaalt een account hoogstens één keer per dag uit, dus dat is uniek. Een
+ * bankafschrift kent die referentie niet; `matchBankLines` zoekt zo'n
+ * uitbetaling op bedrag en dag.
+ */
+export function sumUpDayPayoutReference(account: string, paidOn: string): string {
+  return `${account} ${paidOn}`;
+}
+
+/**
+ * De dag van een SumUp-uitbetaling die `sumUpDayPayoutReference` maakte, of
+ * null voor een uitbetalingsnummer uit de oude export ("XYZ PID0000001").
+ */
+export function sumUpDayPayoutDay(reference: string): string | null {
+  return / (\d{4}-\d{2}-\d{2})$/.exec(reference)?.[1] ?? null;
+}
+
+/**
+ * De transactielijst van SumUp sinds eind 2026: één regel per verkoop, met de
+ * status van de uitbetaling erop ("Uitbetaald", "Succesvol" zolang ze nog niet
+ * uitbetaald is, "Mislukt"). De Transactiecode is de Transactie-ID van de oude
+ * opmaak, dus de sleutels zijn dezelfde: een verkoop die al met de oude export
+ * binnenkwam, telt niet nog eens. Wat telt, telt zoals in de oude opmaak: het
+ * totaalbedrag, met de kosten als eigen regel.
+ *
+ * Een terugbetaling zat nog in geen enkel voorbeeld van deze opmaak. Een regel
+ * met een negatief totaal wordt er een; een verkoop die later terugbetaald
+ * werd ("Terugbetaald"), telt zoals in de oude opmaak voor haar volle bedrag.
+ *
+ * Er is geen uitbetalingsnummer meer, maar wel per verkoop op welke dag ze
+ * uitbetaald werd. De uitbetaling wordt het account plus die dag. Wat ervan
+ * naar de bank ging (`Uitbetaling`) is het totaal min de kosten, dus precies
+ * de som van de betaling en haar kostenregel: die kolom leest de site niet.
+ */
+function parseSumUp2026(rows: string[][], columns: Columns): IncomeParseResult {
+  const c = indexes(columns, EXPORT_COLUMNS["sumup-2026"]);
+  const result: ParsedIncomeRow[] = [];
+  const payouts = new Map<string, ParsedPayout>();
+  let skipped = 0;
+
+  for (let i = 1; i < rows.length; i++) {
+    const row = rows[i];
+    const get = (index: number | undefined) => (index === undefined ? "" : (row[index] ?? ""));
+    const status = get(c.status).trim().toLowerCase();
+    const amount = parseDecimalCents(get(c.amount));
+
+    let kind: IncomeKindCode;
+    if (amount !== null && amount < 0) kind = "REFUND";
+    else if (status === "uitbetaald" || status === "succesvol" || status.startsWith("terugbetaald")) kind = "PAYMENT";
+    else {
+      skipped++;
+      continue;
+    }
+
+    const local = parseLocalDateTime(get(c.date));
+    const fee = c.fee === undefined || !get(c.fee).trim() ? 0 : parseDecimalCents(get(c.fee));
+    const id = get(c.id).trim();
+    if (!local || amount === null || fee === null || !id) {
+      return { ok: false, error: "BAD_ROW", detail: `regel ${i + 1}` };
+    }
+
+    const channel = get(c.account).trim() || SUMUP_CHANNEL;
+    let payoutReference: string | null = null;
+    const paidOnRaw = get(c.payoutDate).trim();
+    if (paidOnRaw) {
+      const day = parseLocalDateTime(paidOnRaw);
+      if (!day) return { ok: false, error: "BAD_ROW", detail: `regel ${i + 1}` };
+      const paidOn = ymdOf(day);
+      payoutReference = sumUpDayPayoutReference(channel, paidOn);
+      // Geen bedrag: een export die een uitbetaling doormidden knipt, zou er
+      // een half van bewaren. Het bedrag is de som van haar regels op de site.
+      if (!payouts.has(payoutReference)) payouts.set(payoutReference, { reference: payoutReference, paidOn, amountCents: null });
+    }
+
+    const payment: ParsedIncomeRow = {
+      source: "SUMUP",
+      kind,
+      externalKey: `${kind}:${id}`,
+      providerId: id,
+      occurredAt: toInstant(local),
+      periodMonth: monthKey(local.year, local.month),
+      amountCents: kind === "REFUND" ? -Math.abs(amount) : amount,
+      refundedCents: 0,
+      description: cleanDescription(get(c.description)),
+      reference: null,
+      bulkId: null,
+      payoutReference,
+      channel,
+    };
+    result.push(payment);
+    if (fee) result.push(feeRow(payment, id, fee));
+  }
+  return { ok: true, format: "sumup-2026", source: "SUMUP", rows: result, skipped, ignored: 0, total: rows.length - 1, payouts: [...payouts.values()] };
 }
 
 /** Resultaten van een Europabank-transactie die geld opleverde: de oude en de nieuwe opmaak. */

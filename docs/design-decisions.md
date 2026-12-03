@@ -9967,7 +9967,8 @@ onder Kassa's › Kasboek (`CashBookEntry`, `lib/kassas/cashBook.ts`), enkel voo
 wie de kassa's beheert.
 
 - **Drie soorten, één bedrag**: een afhaling (van de bank, het cash neemt toe),
-  een storting (naar de bank) en een aankoop met cash. Het bedrag staat altijd
+  een storting (naar de bank) en een aankoop met cash. Sinds december 2026 een
+  vierde, de ontvangst (zie onder). Het bedrag staat altijd
   positief; de richting zit in de soort. Per werkingsjaar, zoals de rekeningen,
   met de totalen per soort en het netto (afhalingen min stortingen en
   aankopen).
@@ -9981,6 +9982,14 @@ wie de kassa's beheert.
 - **Een aankoop is geen rekening.** Ze staat los van de rekeningen en gaat niet
   mee op het blad naar de boekhouder; zo koos Beheer het. De factuur zit bij de
   regel.
+- **Een ontvangst, altijd met een bewijs (december 2026).** Beheer vroeg er een
+  vierde soort bij (Dopl WEBSITE-91): cash dat binnenkomt buiten een kassa om,
+  zoals statiegeld voor leeggoed. Het cash neemt toe, net als bij een afhaling,
+  dus het netto is nu afhalingen en ontvangsten min stortingen en aankopen.
+  Een ontvangst heeft, zoals een aankoop, altijd een bewijs (het ticket van de
+  leeggoedautomaat, een ontvangstbewijs): zonder kan niemand later nagaan waar
+  het cash vandaan kwam. Het bewijs gebruikt dezelfde kolommen en dezelfde
+  afgeschermde route als de factuur van een aankoop; enkel het woord verschilt.
 
 ## Admin-navigatie: domeinen, losse modules en vastgepinde tabs
 
@@ -14864,6 +14873,25 @@ had.
   hangen eraan; de voorvertoning toont ze en verwijderen blijft een aparte,
   bevestigde stap. Enkel een volledige lijst bepaalt de volgorde: met een
   bestand van twee nieuwe codes zou de rest anders door elkaar geschud worden.
+- **Een SumUp-uitbetaling zonder nummer vindt het afschrift op bedrag en dag
+  (december 2026).** SumUp verving eind 2026 zijn transactielijst door een
+  zonder `Uitbetalingsnummer` (Dopl WEBSITE-93), en net op dat nummer koppelde
+  een regel van KBC aan zijn uitbetaling. Zonder koppeling zou elke
+  SumUp-uitbetaling op een gedekte dag "Niet op het afschrift" krijgen en
+  moest Beheer ze allemaal met de hand afvinken. Gekozen in december 2026:
+  een regel van SumUp die op de referentie niets vindt, koppelt aan de
+  uitbetaling van een account en dag wanneer het bedrag exact de som van haar
+  regels is, ze op die dag of de bankdag erna staat, de rekening klopt, en er
+  aan beide kanten precies één kandidaat is. Dat is de enige uitzondering op
+  "nooit op dag en bedrag", en ze geldt enkel voor SumUp: dat betaalt een
+  account hoogstens één keer per dag uit en zegt die dag in de export. Bij
+  Payconiq blijft het verboden, want wanneer een dag sluit, hangt daar af van
+  de soort winkel. Twee gelijke bedragen laten beide ongekoppeld: liever een
+  regel bij "Na te kijken" dan een stil verkeerde koppeling.
+- **De oude en de nieuwe lijst van SumUp mogen door elkaar.** Ze delen hun
+  ID's, dus een verkoop telt één keer, en wat al met de oude lijst binnenkwam,
+  houdt zijn uitbetalingsnummer. Zo moet Beheer niets opnieuw opladen, en
+  blijft de overgangsperiode waarin SumUp beide lijsten gaf, gewoon bruikbaar.
 
 ## Theokot: shiftenoverzicht
 

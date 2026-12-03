@@ -6,7 +6,8 @@ import { handleReceiptUpload } from "@/lib/rekeningen/receiptUpload";
 export const runtime = "nodejs";
 
 /**
- * Upload van de factuur bij een aankoop in het kasboek van Beheer. Zelfde
+ * Upload van de factuur bij een aankoop, of het bewijs bij een ontvangst, in
+ * het kasboek van Beheer. Zelfde
  * behandeling als een bonnetje bij een rekening (`lib/rekeningen/receiptUpload.ts`),
  * maar enkel voor wie de kassa's beheert.
  */

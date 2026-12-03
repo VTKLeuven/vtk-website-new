@@ -1,9 +1,9 @@
 import type { SpelTopic } from "../topics";
 
 /**
- * Eén weetje. Geschreven zoals een student het zou vertellen aan de toog, niet
- * zoals een encyclopedie: kort, een beetje los, en **altijd juist**. Twijfel je
- * aan een getal, laat het dan weg of zeg "ongeveer".
+ * Eén weetje. Geschreven zoals studenten in het Bakske schrijven, niet zoals een
+ * encyclopedie, en **altijd juist**. Twijfel je aan een getal, laat het dan weg
+ * of zeg "ongeveer". Zie de toon in `index.ts`.
  */
 export type Weetje = { id: string; topic: SpelTopic; nl: string; en: string };
 

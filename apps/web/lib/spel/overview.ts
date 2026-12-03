@@ -6,19 +6,23 @@ import { appError } from "@/lib/app-api/respond";
 import { factFor, spelDate } from "./daily";
 import { listDuels } from "./duels";
 import { SpelError, spelFriends } from "./friends";
+import { lineupFor } from "./lineup";
+import { getSpelLineup } from "./lineupSetting";
 import { quizSummary } from "./quiz";
 import { gameSummaries } from "./scores";
 import { topicName } from "./topics";
 
 /**
  * `GET /spel`: de sectie op Home en het scherm Spelen in één antwoord. Het weetje
- * is voor iedereen; de quiz, je scores en je uitdagingen enkel met een login.
+ * en welke spelletjes er vandaag staan, zijn voor iedereen; de quiz, je scores en
+ * je uitdagingen enkel met een login.
  */
 export async function spelOverview(userId: string | null, locale: AppLocale, now = new Date()): Promise<AppSpel> {
   const date = spelDate(now);
   const weetje = factFor(date);
   const fact = { date, text: weetje[locale], topic: topicName(weetje.topic, locale) };
-  if (!userId) return { date, fact, quiz: null, games: [], duels: [], friendCount: 0 };
+  const lineup = lineupFor(await getSpelLineup(), date);
+  if (!userId) return { date, fact, quiz: null, games: [], lineup, duels: [], friendCount: 0 };
 
   const friends = await spelFriends(userId);
   const [quiz, games, duels] = await Promise.all([
@@ -26,7 +30,7 @@ export async function spelOverview(userId: string | null, locale: AppLocale, now
     gameSummaries(userId, friends, now),
     listDuels(userId, friends, now),
   ]);
-  return { date, fact, quiz, games, duels, friendCount: friends.length };
+  return { date, fact, quiz, games, lineup, duels, friendCount: friends.length };
 }
 
 /** Een verwachte fout van Spelen als antwoord, of `null` voor al de rest. */

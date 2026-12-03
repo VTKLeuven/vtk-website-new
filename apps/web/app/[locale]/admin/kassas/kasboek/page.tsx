@@ -15,8 +15,9 @@ import { CashBookActions } from "./CashBookActions";
 import { cashBookErrorMessages } from "./messages";
 
 /**
- * Het kasboek van Beheer: cash dat naar of van de bank ging, en wat er met cash
- * betaald werd (met de factuur erbij). Per werkingsjaar, zoals de rekeningen.
+ * Het kasboek van Beheer: cash dat naar of van de bank ging, wat er met cash
+ * betaald werd (met de factuur erbij) en cash dat binnenkwam buiten een kassa
+ * om (met het bewijs erbij). Per werkingsjaar, zoals de rekeningen.
  * Zie docs/design-decisions.md, "Het kasboek van Beheer".
  */
 export default async function Kasboek({
@@ -64,10 +65,13 @@ export default async function Kasboek({
     { label: nl ? "Afgehaald" : "Withdrawn", value: euro(totals.WITHDRAWAL) },
     { label: nl ? "Gestort" : "Deposited", value: euro(totals.DEPOSIT) },
     { label: nl ? "Aankopen" : "Purchases", value: euro(totals.PURCHASE) },
+    { label: nl ? "Ontvangen" : "Received", value: euro(totals.RECEIPT) },
     {
       label: nl ? "Netto in de kas" : "Net into the cash",
       value: signed(totals.netCents),
-      note: nl ? "afgehaald min gestort en aankopen" : "withdrawn minus deposits and purchases",
+      note: nl
+        ? "afgehaald en ontvangen min gestort en aankopen"
+        : "withdrawn and received minus deposits and purchases",
     },
   ];
 
@@ -76,8 +80,8 @@ export default async function Kasboek({
       <section className="space-y-4 rounded-2xl border border-vtk-blue/12 bg-white p-5">
         <p className="max-w-3xl text-sm text-vtk-body">
           {nl
-            ? "Wat Beheer met het cash van VTK doet buiten de kassa's om: geld van de bank afhalen, cash op de bank storten, of iets met cash betalen. Bij een aankoop hoort altijd de factuur."
-            : "What Administration does with VTK's cash outside the registers: withdrawing from the bank, depositing cash, or paying for something in cash. A purchase always comes with its invoice."}
+            ? "Wat Beheer met het cash van VTK doet buiten de kassa's om: geld van de bank afhalen, cash op de bank storten, iets met cash betalen, of cash ontvangen (bv. statiegeld voor leeggoed). Bij een aankoop hoort altijd de factuur, bij een ontvangst het bewijs."
+            : "What Administration does with VTK's cash outside the registers: withdrawing from the bank, depositing cash, paying for something in cash, or receiving cash (e.g. the deposit on empties). A purchase always comes with its invoice, a receipt with its proof."}
         </p>
         <CashBookActions
           locale={locale}
@@ -107,7 +111,7 @@ export default async function Kasboek({
         ))}
       </nav>
 
-      <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <dl className="grid gap-3 sm:grid-cols-3 xl:grid-cols-5">
         {stats.map((stat) => (
           <div key={stat.label} className="rounded-2xl border border-vtk-blue/12 bg-white p-4">
             <dt className="text-[11px] font-semibold uppercase tracking-[0.08em] text-vtk-muted">{stat.label}</dt>
@@ -124,8 +128,8 @@ export default async function Kasboek({
         {entries.length === 0 ? (
           <p className="p-6 text-sm text-vtk-muted">
             {nl
-              ? `Nog niets in het kasboek van ${formatWorkingYear(year)}. Kies hierboven Afhaling, Storting of Aankoop.`
-              : `Nothing in the ${formatWorkingYear(year)} cash book yet. Choose Withdrawal, Deposit or Purchase above.`}
+              ? `Nog niets in het kasboek van ${formatWorkingYear(year)}. Kies hierboven Afhaling, Storting, Aankoop of Ontvangst.`
+              : `Nothing in the ${formatWorkingYear(year)} cash book yet. Choose Withdrawal, Deposit, Purchase or Receipt above.`}
           </p>
         ) : (
           <div className="overflow-x-auto">
@@ -137,7 +141,7 @@ export default async function Kasboek({
                   <th scope="col" className="px-4 py-3">{nl ? "Omschrijving" : "Description"}</th>
                   <th scope="col" className="w-[124px] px-4 py-3 text-right!">{nl ? "In de kas" : "Cash"}</th>
                   <th scope="col" className="w-[64px] px-4 py-3">
-                    <span className="sr-only">{nl ? "Factuur" : "Invoice"}</span>
+                    <span className="sr-only">{nl ? "Factuur of bewijs" : "Invoice or proof"}</span>
                   </th>
                 </tr>
               </thead>
@@ -145,6 +149,8 @@ export default async function Kasboek({
                 {entries.map((entry) => {
                   const href = `${base}/admin/kassas/kasboek/${entry.id}`;
                   const effect = cashEffectCents(entry);
+                  const proof = entry.kind === "RECEIPT";
+                  const fileLabel = proof ? (nl ? "Bewijs openen" : "Open proof") : nl ? "Factuur openen" : "Open invoice";
                   return (
                     <LinkedRow key={entry.id} href={href} className="cursor-pointer transition-colors hover:bg-vtk-blue-soft/30">
                       <td data-label={nl ? "Datum" : "Date"} className="whitespace-nowrap px-4 py-3 tabular-nums text-vtk-body">
@@ -171,15 +177,19 @@ export default async function Kasboek({
                       >
                         {signed(effect)}
                       </td>
-                      <td data-row-action data-label={nl ? "Factuur" : "Invoice"} className="px-4 py-2">
+                      <td
+                        data-row-action
+                        data-label={proof ? (nl ? "Bewijs" : "Proof") : nl ? "Factuur" : "Invoice"}
+                        className="px-4 py-2"
+                      >
                         {entry.invoiceKey && (
                           <IconLink
                             href={`/api/admin/kassas/kasboek/${entry.id}/factuur`}
                             prefetch={false}
                             target="_blank"
                             rel="noopener"
-                            label={nl ? "Factuur openen" : "Open invoice"}
-                            srLabel={nl ? `Factuur openen: ${entry.description}` : `Open invoice: ${entry.description}`}
+                            label={fileLabel}
+                            srLabel={`${fileLabel}: ${entry.description}`}
                           >
                             <DownloadIcon />
                           </IconLink>

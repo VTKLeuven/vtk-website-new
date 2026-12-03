@@ -445,7 +445,16 @@ export async function importIncomeExport(
       })
     : [];
   const payoutsByReference = new Map(knownPayouts.map((payout) => [payout.reference, payout]));
+  // De transactielijst van SumUp sinds eind 2026 noemt een uitbetaling bij
+  // account en dag. Een verkoop die al met de oude export binnenkwam, houdt het
+  // uitbetalingsnummer van toen; voor die dag komt er dan geen tweede
+  // uitbetaling bij die aan geen enkele regel hangt.
+  const referenced =
+    parsed.format === "sumup-2026"
+      ? new Set([...fresh, ...payoutUpdates.map((update) => update.row)].flatMap((row) => (row.payoutReference ? [row.payoutReference] : [])))
+      : null;
   const payouts = parsed.payouts.filter((payout) => {
+    if (referenced && !referenced.has(payout.reference)) return false;
     if (options.seen?.has(`payout:${source}:${payout.reference}`)) return false;
     const known = payoutsByReference.get(payout.reference);
     const changed =

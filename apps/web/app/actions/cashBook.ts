@@ -17,7 +17,8 @@ import {
 } from "@/lib/rekeningen/expenses";
 
 /**
- * Het kasboek van Beheer: stortingen, afhalingen en aankopen met cash. Enkel
+ * Het kasboek van Beheer: stortingen, afhalingen, aankopen met cash en
+ * ontvangsten van cash. Enkel
  * voor wie de kassa's beheert. Zie docs/design-decisions.md, "Het kasboek van
  * Beheer".
  */
@@ -79,7 +80,7 @@ export async function saveCashBookEntryAction(_prev: SaveState, formData: FormDa
       }
     : {};
   const hasInvoice = replaceInvoice || Boolean(existing?.invoiceKey);
-  if (needsInvoice(kind) && !hasInvoice) return saveError("MISSING_INVOICE");
+  if (needsInvoice(kind) && !hasInvoice) return saveError(kind === "RECEIPT" ? "MISSING_PROOF" : "MISSING_INVOICE");
 
   const data = {
     kind,
