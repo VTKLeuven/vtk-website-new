@@ -1675,12 +1675,12 @@ export const STUDY_AVATARS = [
   { key: "draak", shelf: "dieren", price: 400 },
 ] as const;
 
-/** Thema's voor je eiland: andere bomen, grond en kraan. `gewoon` heeft iedereen. */
+/** Thema's voor je eiland: andere bomen, grond en kraan. `gewoon` heeft iedereen. In de volgorde van de winkel: de seizoenen na elkaar. */
 export const STUDY_THEMES = [
   { key: "gewoon", price: 0 },
   { key: "herfst", price: 150 },
-  { key: "lente", price: 250 },
   { key: "winter", price: 150 },
+  { key: "lente", price: 250 },
 ] as const;
 
 export type AppStudyAvatarKey = (typeof STUDY_AVATARS)[number]["key"];
