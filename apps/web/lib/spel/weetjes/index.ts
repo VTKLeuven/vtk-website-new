@@ -17,10 +17,15 @@ export type { Weetje } from "./types";
  * elke dag kijkt, ziet ze allemaal voor er een terugkomt. Er zijn er genoeg voor
  * meer dan twee jaar (`spelQuiz.test.ts` bewaakt dat).
  *
- * **De toon**: zoals een student het aan de toog vertelt, of in het Bakske zou
- * zetten. Kort, een beetje los, een kwinkslag mag. Maar **enkel wat klopt**: een
- * ingenieur zoekt het op. Twijfel je aan een getal, laat het dan weg of zeg
- * "ongeveer".
+ * **De toon**: zoals studenten in het Bakske schrijven. Gewone woorden, "je",
+ * een vraag aan de lezer mag; geen boekentaal ("octrooieerde", "formuleerde"),
+ * geen opsomming van namen en jaartallen, en geen grapje achteraan geplakt.
+ * **Welke feiten**: wat een burgie of een prof verrast, het liefst iets dat
+ * aansluit bij wat je kent (je vakken, je gsm, je laptop, de campus, Leuven).
+ * Geen schoolboekfeitjes zoals g = 9,81. En **enkel wat klopt**: een ingenieur
+ * zoekt het op. Twijfel je aan een getal, laat het dan weg of zeg "ongeveer".
+ *
+ * Herschrijven mag op dezelfde plek: de id van een weetje wordt nergens bewaard.
  */
 export const WEETJES = [
   ...WISKUNDE,
