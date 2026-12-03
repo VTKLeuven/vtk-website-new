@@ -20,10 +20,12 @@ import {
   closeAbandonedSessions,
   dayStart,
   freeDaysOf,
+  landmarkStates,
   netSeconds,
   totalsPerDay,
   type StudySessionRow,
 } from "@/lib/app-api/study";
+import { foundVisitors, visitorsToday } from "@/lib/app-api/studyVisitors";
 import {
   brusselsMinutesOfDay,
   brusselsWallClockMinutes,
@@ -119,7 +121,7 @@ export async function studyCity(
   const start = brusselsWallClockMinutes(from, 0);
   const end = brusselsWallClockMinutes(shiftYMD(to, 1), 0);
 
-  const [builds, sessions, older] = await Promise.all([
+  const [builds, sessions, older, landmarks, visitors] = await Promise.all([
     prisma.studyBuild.findMany({
       where: { userId, endedAt: { not: null }, startedAt: { gte: start, lt: end } },
       orderBy: { startedAt: "desc" },
@@ -131,6 +133,8 @@ export async function studyCity(
       orderBy: { startedAt: "asc" },
     }),
     prisma.studySession.findFirst({ where: { userId, startedAt: { lt: start } }, select: { id: true } }),
+    landmarkStates(userId, now, end),
+    back === 0 ? visitorsToday(userId, now) : undefined,
   ]);
 
   return {
@@ -142,6 +146,8 @@ export async function studyCity(
     builds: builds.reverse().map(toAppBuild),
     subjects: secondsPerSubject(sessions, now),
     hasOlder: older !== null,
+    landmarks: landmarks.filter((landmark) => landmark.seconds > 0),
+    visitors,
   };
 }
 
@@ -303,7 +309,7 @@ export function achievementProgress(input: {
  * wordt nooit teruggenomen: wie later zijn dagdoel verhoogt, houdt zijn 14 dagen.
  */
 export async function studyCollection(userId: string, now: Date = new Date()): Promise<AppStudyCollection> {
-  const [rows, sessions, profile, freeDays, stored] = await Promise.all([
+  const [rows, sessions, profile, freeDays, stored, landmarks, visitors] = await Promise.all([
     prisma.studyBuild.findMany({
       where: { userId, endedAt: { not: null } },
       orderBy: { startedAt: "asc" },
@@ -313,6 +319,8 @@ export async function studyCollection(userId: string, now: Date = new Date()): P
     prisma.studyProfile.findUnique({ where: { userId }, select: { dailyGoalMinutes: true } }),
     freeDaysOf(userId),
     prisma.studyAchievement.findMany({ where: { userId } }),
+    landmarkStates(userId, now),
+    foundVisitors(userId),
   ]);
   const builds = rows.map((row) => ({ ...row, seconds: row.seconds ?? 0 }));
   const progress = achievementProgress({
@@ -338,6 +346,8 @@ export async function studyCollection(userId: string, now: Date = new Date()): P
       const mine = builds.filter((build) => build.completed && build.building === key);
       return { key, count: mine.length, firstAt: mine[0]?.startedAt.toISOString() ?? null };
     }),
+    landmarks,
+    visitors,
     achievements: entries.map(([key, state]) => ({
       key,
       ...state,

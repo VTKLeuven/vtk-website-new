@@ -10,6 +10,7 @@ import {
   notificationPreferences,
   setNotificationPreference,
 } from "@/lib/app-api/notificationPrefs";
+import { inPraesidiumGroup } from "@/lib/app-api/studyGroups";
 import { appErrorResponse, appJson, appNotFound, readAppJson } from "@/lib/app-api/respond";
 
 export const runtime = "nodejs";
@@ -33,13 +34,19 @@ const patchSchema = z.union([
   z.object({ category: z.string().min(1).max(120), follow: z.boolean() }),
 ]);
 
+/** Elke schakelaar die voor dit lid iets doet; die van de praesidiumgroep enkel voor wie erin zit. */
+async function visibleTopics(userId: string) {
+  const [topics, praesidium] = await Promise.all([notificationPreferences(userId), inPraesidiumGroup(userId)]);
+  return praesidium ? topics : topics.filter((entry) => entry.topic !== "study.praesidium");
+}
+
 export async function GET(request: Request) {
   try {
     const session = await requireSession();
     const locale = appLocaleFrom(new URL(request.url).searchParams.get("locale"));
 
     const [topics, followed, categories] = await Promise.all([
-      notificationPreferences(session.user.id),
+      visibleTopics(session.user.id),
       followedCategorySlugs(session.user.id),
       listCalendarCategories(),
     ]);
@@ -80,7 +87,7 @@ export async function PATCH(request: Request) {
     }
 
     const [topics, followed] = await Promise.all([
-      notificationPreferences(session.user.id),
+      visibleTopics(session.user.id),
       followedCategorySlugs(session.user.id),
     ]);
     return appJson(request, { topics, followedCategories: followed });

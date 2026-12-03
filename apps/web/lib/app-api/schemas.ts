@@ -1,6 +1,13 @@
 import { z } from "zod";
 
-import { APP_PUSH_TOKEN_PATTERN, STUDY_MAX_TASKS, STUDY_POMODOROS, studyBuildingMinutes } from "./contract";
+import {
+  APP_PUSH_TOKEN_PATTERN,
+  STUDY_MAX_TASKS,
+  STUDY_POMODOROS,
+  STUDY_VISITORS,
+  studyBuildingMinutes,
+  studyLandmarkSeconds,
+} from "./contract";
 
 /**
  * De zod-schema's voor wat de app naar de server stuurt.
@@ -123,10 +130,24 @@ export const appStudyShopSchema = z.union([
   z.object({ theme: z.string().max(40) }),
 ]);
 
+export const appStudyLandmarkSchema = z.object({
+  landmark: z
+    .string()
+    .refine((key) => studyLandmarkSeconds(key) !== null)
+    .nullable(),
+});
+
 export const appStudyFreeDaySchema = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) });
 
 export const appStudyCitySchema = z.object({
   periode: z.enum(["dag", "week", "maand", "jaar"]),
+  terug: z.coerce.number().int().min(0).max(400),
+});
+
+export const appStudyVisitorSchema = z.object({ key: z.enum(STUDY_VISITORS) });
+
+export const appStudyBoardSchema = z.object({
+  periode: z.enum(["week", "maand"]),
   terug: z.coerce.number().int().min(0).max(400),
 });
 

@@ -19,7 +19,9 @@ import { brusselsMinutesOfDay, brusselsYMD, ymdKey } from "@/lib/brussels";
  * - aanmoedigen en porren: één per dag per persoon van dezelfde persoon;
  * - porren: hoogstens drie per dag bij wie het ontvangt, en niet 's avonds laat of
  *   's nachts;
- * - een pauze voorstellen: enkel wie zelf bezig is, één per halfuur per groep.
+ * - een pauze voorstellen: enkel wie zelf bezig is, één per halfuur per groep;
+ * - uit de praesidiumgroep komt er niets, tenzij je het zelf aanzet (`study.praesidium`):
+ *   daar zit je vanzelf in en niet omdat je het vroeg.
  *
  * De unieke `slot` van `StudyNudge` is de grens zelf, zodat twee tikken tegelijk
  * geen twee berichten geven.
@@ -93,6 +95,13 @@ export async function sendStudyNudge(
     }
     receivers = [toId];
     slot = `${input.kind}:${userId}:${toId}:${day}`;
+  }
+
+  // Voor de grens hieronder: een bericht dat niemand wil, mag er geen opgebruiken die
+  // je in een gewone groep met dezelfde persoon nog nodig hebt.
+  if (group.kind === "praesidium") {
+    receivers = await usersWantingTopic(receivers, "study.praesidium");
+    if (receivers.length === 0) return { sent: 0 };
   }
 
   try {
