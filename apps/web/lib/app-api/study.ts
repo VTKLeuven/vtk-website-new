@@ -3,11 +3,15 @@ import "server-only";
 import { prisma } from "@vtk/db";
 
 import {
+  STUDY_LANDMARKS,
   STUDY_POMODOROS,
   stopwatchBuilding,
   studyBuildingMinutes,
+  studyLandmarkSeconds,
+  type AppStudyLandmark,
   type AppStudyMode,
   type AppStudyReward,
+  type AppStudyStopResult,
   type AppStudyTask,
 } from "@/lib/app-api/contract";
 import { buildReward, earnableSeconds } from "@/lib/app-api/studyRewards";
@@ -97,6 +101,7 @@ export type StudySessionRow = {
   breakSeconds: number | null;
   cycleOffset: number;
   cycleSkip: number;
+  landmark: string | null;
 };
 
 /** Of deze sessie nu loopt: open, en het laatste levensteken is niet te lang geleden. */
@@ -319,6 +324,72 @@ export async function setStudyTasks(userId: string, buildId: string, tasks: AppS
   await prisma.studyBuild.updateMany({ where: { id: buildId, userId }, data: { tasks } });
 }
 
+// ── De grote bouwwerken ─────────────────────────────────────────────────────
+
+/**
+ * De grote bouwwerken (december 2026): de universiteitsbibliotheek, imec, het kasteel
+ * en het stadhuis. Je kiest er één als doel, en elke sessie telt vanaf dan mee, naast
+ * het gewone gebouw van die sessie.
+ *
+ * Er wordt niets opgeteld en bewaard: elke sessie weet voor welk bouwwerk ze telde, en
+ * de stand is de som daarvan. Zo kan geen aanvraag die twee keer aankomt er uren bij
+ * doen, en houdt een bouwwerk zijn uren wanneer je tussendoor aan een ander werkt.
+ *
+ * Deze functie geeft de stand van alle vier; met `before` zoals ze op dat moment was.
+ */
+export async function landmarkStates(userId: string, now: Date, before?: Date): Promise<AppStudyLandmark[]> {
+  const where = { userId, landmark: { not: null }, ...(before ? { startedAt: { lt: before } } : {}) };
+  const [ended, open] = await Promise.all([
+    prisma.studySession.groupBy({ by: ["landmark"], where: { ...where, seconds: { not: null } }, _sum: { seconds: true } }),
+    prisma.studySession.findMany({ where: { ...where, seconds: null } }),
+  ]);
+  return STUDY_LANDMARKS.map(({ key }) => {
+    const total =
+      (ended.find((row) => row.landmark === key)?._sum.seconds ?? 0) +
+      open.filter((session) => session.landmark === key).reduce((sum, session) => sum + netSeconds(session, now), 0);
+    const target = studyLandmarkSeconds(key) ?? 0;
+    return { key, seconds: Math.min(total, target), completed: total >= target };
+  });
+}
+
+/**
+ * Kiezen waar je naartoe studeert. Een bouwwerk dat af is, kan niet opnieuw. Loopt er
+ * een sessie, dan telt die in haar geheel voor je nieuwe keuze, tenzij het vorige
+ * bouwwerk er net mee af raakte.
+ */
+export async function chooseLandmark(userId: string, landmark: string | null, now: Date = new Date()): Promise<void> {
+  await closeAbandonedSessions(userId, now);
+  const done = (await landmarkStates(userId, now)).filter((state) => state.completed).map((state) => state.key as string);
+  if (landmark !== null && done.includes(landmark)) return;
+  await prisma.$transaction([
+    prisma.studyProfile.upsert({ where: { userId }, update: { landmark }, create: { userId, landmark } }),
+    prisma.studySession.updateMany({
+      where: { userId, endedAt: null, OR: [{ landmark: null }, { landmark: { notIn: done } }] },
+      data: { landmark },
+    }),
+  ]);
+}
+
+/** Waar een nieuwe sessie voor telt: je keuze, zolang die niet af is. */
+export async function activeLandmark(userId: string, now: Date): Promise<string | null> {
+  const profile = await prisma.studyProfile.findUnique({ where: { userId }, select: { landmark: true } });
+  if (!profile?.landmark) return null;
+  const state = (await landmarkStates(userId, now)).find((entry) => entry.key === profile.landmark);
+  return state && !state.completed ? state.key : null;
+}
+
+/** Waar een afgesloten gebouw voor telde, en hoeveel het eraan toevoegde. */
+export async function landmarkGain(userId: string, buildId: string, now: Date): Promise<AppStudyStopResult["landmark"]> {
+  const sessions = await prisma.studySession.findMany({ where: { userId, buildId, landmark: { not: null } } });
+  const key = sessions.at(-1)?.landmark;
+  const state = key && (await landmarkStates(userId, now)).find((entry) => entry.key === key);
+  if (!state) return null;
+  const added = sessions
+    .filter((session) => session.landmark === key)
+    .reduce((total, session) => total + netSeconds(session, now), 0);
+  return { ...state, added: Math.min(added, state.seconds) };
+}
+
 export type DayTotal = { key: string; seconds: number };
 
 /**
@@ -426,6 +497,7 @@ async function splitOnLock(session: StudySessionRow, locked: boolean, at: Date):
         pausedAt: session.pausedAt ? at : null,
         locked,
         buildId: session.buildId,
+        landmark: session.landmark,
         focusSeconds: session.focusSeconds,
         breakSeconds: session.breakSeconds,
         cycleOffset: position === null ? 0 : Math.round(position),
@@ -515,6 +587,7 @@ export async function startStudySession(
           startedAt: now,
           lastSeenAt: now,
           locked: input.locked ?? false,
+          landmark: await activeLandmark(userId, now),
           focusSeconds: pomodoro ? pomodoro.focus * 60 : null,
           breakSeconds: pomodoro ? pomodoro.rest * 60 : null,
         },

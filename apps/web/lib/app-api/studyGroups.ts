@@ -25,6 +25,7 @@ import {
   dayStart,
   freeDaysOf,
   isLive,
+  landmarkStates,
   netSeconds,
   pomodoroPosition,
   streakFrom,
@@ -34,7 +35,7 @@ import {
   type StudySessionRow,
 } from "@/lib/app-api/study";
 import { brusselsWallClockMinutes, brusselsYMD, shiftYMD, ymdKey, type YMD } from "@/lib/brussels";
-import { currentWorkingYear, formatWorkingYear } from "@/lib/workingYear";
+import { currentWorkingYear, formatWorkingYear, workingYearStart } from "@/lib/workingYear";
 
 /**
  * Studiegroepen: wie er met wie vergelijkt.
@@ -329,6 +330,11 @@ async function praesidiumGroupFor(
   };
 }
 
+/** Of dit lid nu in de praesidiumgroep zit. */
+export async function inPraesidiumGroup(userId: string): Promise<boolean> {
+  return (await praesidiumGroupFor(userId, "nl")).state === "member";
+}
+
 /**
  * Uit de praesidiumgroep stappen. Er is niemand die een ander eruit kan zetten,
  * want er is geen eigenaar. Wie uitstapt, blijft eruit tot hij terugkomt
@@ -417,7 +423,7 @@ export async function studyOverview(
   await closeAbandonedSessions(userId, now);
 
   const since = new Date(dayStart(now).getTime() - HISTORY_DAYS * 24 * 60 * 60 * 1000);
-  const [mine, memberships, profile, freeDays] = await Promise.all([
+  const [mine, memberships, profile, freeDays, landmarks] = await Promise.all([
     prisma.studySession.findMany({
       where: { userId, OR: [{ startedAt: { gte: since } }, { endedAt: null }] },
       orderBy: { startedAt: "desc" },
@@ -440,6 +446,7 @@ export async function studyOverview(
     }),
     prisma.studyProfile.findUnique({ where: { userId } }),
     freeDaysOf(userId),
+    landmarkStates(userId, now),
   ]);
 
   const dailyGoalMinutes = profile?.dailyGoalMinutes ?? 240;
@@ -502,6 +509,8 @@ export async function studyOverview(
     theme: profile?.theme ?? "gewoon",
     weeklyGoalMinutes: profile?.weeklyGoalMinutes ?? null,
     freeDays: [...freeDays].filter((date) => date >= week[0].date).sort(),
+    landmark: landmarks.find((landmark) => landmark.key === profile?.landmark && !landmark.completed)?.key ?? null,
+    landmarks,
   };
 }
 
@@ -670,6 +679,23 @@ export async function groupMemberIds(
   const members = await prisma.studyGroupMember.findMany({ where: { groupId }, select: { userId: true } });
   if (!members.some((member) => member.userId === userId)) throw new StudyGroupError("NOT_FOUND");
   return { kind: "friends", members: members.map((member) => member.userId) };
+}
+
+/** Een groep waar dit lid in zit, met sinds wanneer ze bestaat, voor de stand van toen. */
+export async function groupForHistory(
+  userId: string,
+  groupId: string,
+  locale: AppLocale,
+): Promise<{ since: Date; members: string[]; postsOf: Map<string, PraesidiumPostRow[]> }> {
+  if (isPraesidiumGroupId(groupId)) {
+    const { row, postsOf } = await praesidiumGroupFor(userId, locale);
+    if (row?.id !== groupId) throw new StudyGroupError("NOT_FOUND");
+    const year = Number(groupId.slice(PRAESIDIUM_GROUP_PREFIX.length));
+    return { since: workingYearStart(year), members: [...postsOf.keys()], postsOf };
+  }
+  const { members } = await groupMemberIds(userId, groupId, locale);
+  const group = await prisma.studyGroup.findUniqueOrThrow({ where: { id: groupId }, select: { createdAt: true } });
+  return { since: group.createdAt, members, postsOf: new Map() };
 }
 
 /**

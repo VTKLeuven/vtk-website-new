@@ -1306,6 +1306,9 @@ export const APP_NOTIFICATION_TOPICS = [
   { topic: "study.pause", defaultOn: true },
   { topic: "study.cheer", defaultOn: true },
   { topic: "study.nudge", defaultOn: true },
+  // Of die drie ook uit de praesidiumgroep mogen komen: daar zit je vanzelf in, met
+  // zestig man, dus enkel wie het zelf aanzet. Enkel het praesidium krijgt deze te zien.
+  { topic: "study.praesidium", defaultOn: false },
   // Een vriend daagt je uit, of speelde jouw uitdaging (`lib/spel/duels.ts`).
   { topic: "spel.duel", defaultOn: true },
 ] as const;
@@ -1537,30 +1540,57 @@ export type AppAbilities = {
  */
 export const STUDY_BUILDINGS = [
   { key: "bos", minutes: 10 },
+  { key: "fonske", minutes: 15 },
   { key: "kot", minutes: 25 },
   { key: "alma3", minutes: 40 },
   { key: "cba", minutes: 45 },
-  { key: "begijnhof", minutes: 50 },
+  { key: "begijnhof", minutes: 60 },
   { key: "totem", minutes: 60 },
-  { key: "molen", minutes: 60 },
-  { key: "oudemarkt", minutes: 60 },
-  { key: "mtm", minutes: 75 },
-  { key: "park", minutes: 75 },
-  { key: "station", minutes: 75 },
-  { key: "tti", minutes: 90 },
-  { key: "kasteel", minutes: 90 },
-  { key: "pieter", minutes: 90 },
-  { key: "gerechtshof", minutes: 90 },
-  { key: "hal", minutes: 120 },
-  { key: "bib", minutes: 120 },
-  { key: "imec", minutes: 150 },
-  { key: "stadhuis", minutes: 180 },
+  { key: "molen", minutes: 75 },
+  { key: "oudemarkt", minutes: 90 },
+  { key: "mtm", minutes: 105 },
+  { key: "station", minutes: 120 },
+  { key: "park", minutes: 150 },
+  { key: "tti", minutes: 180 },
+  { key: "michiel", minutes: 210 },
+  { key: "gerechtshof", minutes: 240 },
+  { key: "pieter", minutes: 300 },
+  { key: "hal", minutes: 360 },
 ] as const;
 
 export type AppStudyBuildingKey = (typeof STUDY_BUILDINGS)[number]["key"];
 
+/**
+ * Deze vier bouwde je in hun eerste week met een timer; nu zijn het grote bouwwerken
+ * (`STUDY_LANDMARKS`). De minuten blijven voor wat er toen gebouwd is, en voor een
+ * oudere app die ze nog aanbiedt.
+ */
+const FORMER_BUILDINGS: Record<string, number> = { kasteel: 90, bib: 120, imec: 150, stadhuis: 180 };
+
 export function studyBuildingMinutes(key: string): number | null {
-  return STUDY_BUILDINGS.find((entry) => entry.key === key)?.minutes ?? null;
+  return STUDY_BUILDINGS.find((entry) => entry.key === key)?.minutes ?? FORMER_BUILDINGS[key] ?? null;
+}
+
+/**
+ * De grote bouwwerken, met hoeveel uur je eraan studeert. Je kiest er één als doel, en
+ * alle tijd vanaf dan telt mee, naast het gewone gebouw van je sessie. Elk kan je één
+ * keer bouwen, en ze staan op twee bij twee percelen.
+ */
+export const STUDY_LANDMARKS = [
+  { key: "bib", hours: 50 },
+  { key: "imec", hours: 100 },
+  { key: "kasteel", hours: 200 },
+  { key: "stadhuis", hours: 300 },
+] as const;
+
+export type AppStudyLandmarkKey = (typeof STUDY_LANDMARKS)[number]["key"];
+
+/** Hoever een groot bouwwerk staat. `seconds` stopt bij het doel. */
+export type AppStudyLandmark = { key: AppStudyLandmarkKey; seconds: number; completed: boolean };
+
+export function studyLandmarkSeconds(key: string): number | null {
+  const entry = STUDY_LANDMARKS.find((landmark) => landmark.key === key);
+  return entry ? entry.hours * 60 * 60 : null;
 }
 
 /**
@@ -1704,6 +1734,72 @@ export type AppStudyCity = {
   subjects: { name: string | null; seconds: number }[];
   /** Er is nog iets ouders om naar terug te bladeren. */
   hasOlder: boolean;
+  /** De grote bouwwerken waar al tijd in zit, zoals ze op het einde van deze periode stonden. */
+  landmarks?: AppStudyLandmark[];
+  /** Wie er vandaag rondloopt; enkel in de lopende periode. `found`: vandaag al gevonden. */
+  visitors?: { key: AppStudyVisitorKey; found: boolean }[];
+};
+
+/**
+ * Wie er af en toe over je eiland wandelt. Elke dag lopen er een paar rond; wie je
+ * aantikt, levert die dag muntjes op, de eerste keer het meest.
+ */
+export const STUDY_VISITORS = [
+  "rector",
+  "merckx",
+  "selahsue",
+  "erasmus",
+  "vesalius",
+  "lemaitre",
+  "damiaan",
+  "margriet",
+  "paepthoon",
+  "duif",
+  "frietkot",
+  "rosbeiaard",
+] as const;
+export type AppStudyVisitorKey = (typeof STUDY_VISITORS)[number];
+export const STUDY_VISITORS_PER_DAY = 2;
+export const STUDY_VISITOR_COINS = { first: 5, again: 1 } as const;
+
+/** `POST /studeren/bezoeker` met `{ key }`. `coins` is 0 wanneer je deze vandaag al vond. */
+export type AppStudyVisitorFind = { key: AppStudyVisitorKey; coins: number; first: boolean; balance: number };
+export type AppStudyVisitorErrorCode = "NOT_HERE";
+
+/** `GET /studeren/statistieken?periode=&terug=`: je eigen cijfers, die niemand anders ziet. */
+export type AppStudyStats = {
+  period: AppStudyCityPeriod;
+  back: number;
+  from: string;
+  to: string;
+  hasOlder: boolean;
+  seconds: number;
+  /** De hele periode ervoor. */
+  previousSeconds: number;
+  lockedSeconds: number;
+  /** Hoeveel keer je ging zitten, en de langste keer. */
+  sessions: number;
+  longestSeconds: number;
+  /** Elke dag van de periode, ook de dagen zonder tijd en die nog moeten komen. */
+  days: AppStudyDay[];
+  /** Seconden per uur van de dag, van 0 tot 23 uur (Brussel). */
+  hours: number[];
+  subjects: { name: string | null; seconds: number }[];
+  allTime: { seconds: number; days: number; streak: number; longestStreak: number };
+};
+
+/** `GET /studeren/groepen/:id/stand?periode=week|maand&terug=`: de ranglijst van toen. */
+export type AppStudyGroupBoard = {
+  period: "week" | "maand";
+  back: number;
+  from: string;
+  to: string;
+  /** Verder terug dan de groep bestaat, is er niets. */
+  hasOlder: boolean;
+  seconds: number;
+  members: { userId: string; seconds: number }[];
+  /** Enkel in de praesidiumgroep: het gemiddelde per lid van elke post. */
+  posts: { slug: string; averageSeconds: number }[];
 };
 
 export const STUDY_ACHIEVEMENTS = ["first", "cba10", "week25", "early5", "streak14", "all"] as const;
@@ -1712,6 +1808,10 @@ export type AppStudyAchievementKey = (typeof STUDY_ACHIEVEMENTS)[number];
 /** `GET /studeren/verzameling`: welke gebouwen je al maakte, en je prestaties. */
 export type AppStudyCollection = {
   buildings: { key: string; count: number; firstAt: string | null }[];
+  /** De vier grote bouwwerken. Ontbreekt bij een oudere server. */
+  landmarks?: AppStudyLandmark[];
+  /** Wie je al op je eiland vond; hoeveel dagen, en sinds wanneer. */
+  visitors?: { key: AppStudyVisitorKey; count: number; firstAt: string | null }[];
   achievements: {
     key: AppStudyAchievementKey;
     /** In de eenheid van het doel: aantallen, dagen of seconden (`week25`). */
@@ -1906,6 +2006,13 @@ export type AppStudyOverview = {
   weeklyGoalMinutes?: number | null;
   /** Je vrije dagen vanaf de laatste zeven dagen (`yyyy-mm-dd`). */
   freeDays?: string[];
+  /**
+   * Het grote bouwwerk waar je naartoe studeert, en de stand van alle vier, de lopende
+   * sessie meegeteld. `null` = je koos er geen, of wat je koos is af. Ontbreekt bij een
+   * oudere server.
+   */
+  landmark?: AppStudyLandmarkKey | null;
+  landmarks?: AppStudyLandmark[];
 };
 
 /** Wat het stoppen van een sessie oplevert: de uitkomst plus het verse overzicht. */
@@ -1919,6 +2026,8 @@ export type AppStudyStopResult = {
   reward?: AppStudyReward | null;
   /** Prestaties die je hiermee haalde. */
   achievements?: AppStudyAchievementKey[];
+  /** Het grote bouwwerk waar deze sessie voor telde, met wat ze eraan toevoegde. */
+  landmark?: (AppStudyLandmark & { added: number }) | null;
 };
 
 /**

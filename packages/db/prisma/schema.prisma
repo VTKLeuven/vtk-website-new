@@ -847,6 +847,7 @@ model User {
   studyItems              StudyItem[]                 @relation("StudyItemUser")
   studyFreeDays           StudyFreeDay[]              @relation("StudyFreeDayUser")
   studyAchievements       StudyAchievement[]          @relation("StudyAchievementUser")
+  studyVisitorFinds       StudyVisitorFind[]          @relation("StudyVisitorFindUser")
   studyNudgesSent         StudyNudge[]                @relation("StudyNudgeFrom")
   studyNudgesReceived     StudyNudge[]                @relation("StudyNudgeTo")
   planningFriendLink      PlanningFriendLink?         @relation("PlanningFriendLinkUser")
@@ -9181,6 +9182,8 @@ model StudySession {
   /// Pauzes die het lid oversloeg, in seconden: de cyclus schuift daarmee op, de
   /// gewerkte tijd niet.
   cycleSkip Int @default(0)
+  /// Het grote bouwwerk waar deze sessie voor telt (sleutel uit `STUDY_LANDMARKS`).
+  landmark  String?
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
@@ -9256,14 +9259,17 @@ model StudyProfile {
   praesidiumLeftYear Int?
   /// Het weekdoel in minuten; null = geen.
   weeklyGoalMinutes  Int?
-  /// Het saldo aan muntjes. Geen VTK-bonnetjes: je verdient ze enkel met studeren en
-  /// je koopt er enkel avatars, thema's en vrije dagen mee. Het saldo is altijd de
-  /// som van `StudyBuild.coins` min wat er in `StudyItem` en `StudyFreeDay` staat.
+  /// Het saldo aan muntjes. Geen VTK-bonnetjes: je verdient ze met studeren (en een
+  /// paar met wie er over je eiland wandelt) en je koopt er enkel avatars, thema's en
+  /// vrije dagen mee. Het saldo is altijd de som van `StudyBuild.coins` en
+  /// `StudyVisitorFind.coins` min wat er in `StudyItem` en `StudyFreeDay` staat.
   coins              Int       @default(0)
   /// De avatar in plaats van de profielfoto in een groep; null = de profielfoto.
   avatar             String?
   /// Het thema van het eiland; null = het gewone.
   theme              String?
+  /// Het grote bouwwerk waar dit lid naartoe studeert; null = geen.
+  landmark           String?
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
@@ -9344,6 +9350,22 @@ model StudyAchievement {
   user User @relation("StudyAchievementUser", fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, key])
+}
+
+/// Iemand die over je eiland wandelde en die je aantikte: hoogstens één keer per dag.
+model StudyVisitorFind {
+  id        String   @id @default(cuid())
+  userId    String
+  /// Sleutel uit `STUDY_VISITORS` in het contract.
+  key       String
+  /// `yyyy-mm-dd` in Brusselse tijd.
+  date      String
+  coins     Int
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  user User @relation("StudyVisitorFindUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key, date])
 }
 
 /// Een bericht van een groepsgenoot: een aanmoediging, "Zou jij niet moeten

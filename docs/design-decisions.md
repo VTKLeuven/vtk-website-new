@@ -9428,8 +9428,20 @@ wint altijd dezelfde.
 In december 2026 kwamen er gebouwen in de plaats van de skyline met verdiepingen. De
 bedoeling was dat studenten dit liever gebruiken dan Forest of YeolPumTa, en daarvoor
 moet het ook iets van Leuven zijn. Je kiest een gebouw uit Leuven of van campus
-Arenberg, en je bouwt het door te studeren. Een park duurt tien minuten, het stadhuis
-drie uur. De getallen staan in `STUDY_BUILDINGS` (contract).
+Arenberg, en je bouwt het door te studeren. Een park duurt tien minuten, de
+Universiteitshal zes uur. De getallen staan in `STUDY_BUILDINGS` (contract). Tot en met
+de CBA (45 minuten) zijn ze nooit veranderd, zodat er genoeg blijft voor een korte
+sessie. Wat al af was, blijft af: dat staat bij het gebouw zelf en wordt niet herrekend.
+
+**Vier grote bouwwerken zijn een doel en geen timer** (`STUDY_LANDMARKS`): de
+universiteitsbibliotheek (50 uur), imec (100), het kasteel (200) en het stadhuis (300).
+Je kiest er één, en alles wat je vanaf dan studeert telt ervoor, naast het gewone gebouw
+van je sessie. Zo blijft een korte sessie iets opleveren en is er toch iets dat een heel
+semester duurt. Tijd van voor je keuze telt niet mee. Wissel je, dan houdt het vorige
+zijn uren. Elk kan je één keer bouwen, en ze leveren geen muntjes op: die verdien je al
+per sessie. De stand wordt nergens bewaard maar is de som van de sessies die ervoor
+telden (`StudySession.landmark`). Wie er een bouwde toen ze nog een timer hadden (de
+eerste dagen van december 2026), houdt die in het klein.
 
 **Vroeger stoppen laat een werf staan, geen dode boom.** Wat je studeerde, is
 gestudeerd. Onder de vijf minuten bewaren we geen gebouw; de tijd telt wel. Loopt de
@@ -9457,8 +9469,21 @@ bezig is, kan de groep vragen om pauze te nemen, één keer per halfuur. In de
 praesidiumgroep gaat dat enkel naar wie nu zelf bezig is. Iemand aanmoedigen, of vragen
 of hij niet moet studeren, kan één keer per dag per persoon. Dat tweede komt hoogstens
 drie keer per dag aan, en enkel tussen 9 en 21 uur. Elk soort kan je uitzetten onder
-Meldingen. Ze halen de drempel van "Wanneer de app een pushbericht stuurt" niet; ze
+Meldingen. Uit de praesidiumgroep komen ze standaard niet aan (`study.praesidium`): daar
+zit je vanzelf in, dus wie ze wil, zet ze zelf aan. Ze halen de drempel van "Wanneer de app een pushbericht stuurt" niet; ze
 mogen omdat een vriend ze stuurt en niet VTK.
+
+**Een groep toont ook vorige weken en maanden, maar niet van voor ze bestond.** Wie in een
+groep stapt, koos er niet voor om zijn oude tijd te tonen. De praesidiumgroep gaat terug
+tot het begin van het werkingsjaar. Je eigen statistieken (per uur, per dag, per vak)
+ziet niemand anders.
+
+**Wie er over je eiland wandelt, levert een paar muntjes op** (`STUDY_VISITORS`). Elke dag
+lopen er twee van de twaalf rond; de server kiest ze uit het lid en de datum. De eerste
+keer dat je iemand aantikt, krijg je vijf muntjes, daarna één, en hoogstens één keer per
+dag. Dat is de enige manier om muntjes te krijgen zonder te studeren, dus het blijft klein:
+een avatar kost er zestig of meer. Bij een bestaande persoon staat enkel een controleerbaar
+feit. Wil iemand er niet in, haal dan de sleutel uit de lijst.
 
 **Wat er bewust niet in zit:** een VTK-brede ranglijst, betalen voor muntjes, en een
 straf voor wie stopt.

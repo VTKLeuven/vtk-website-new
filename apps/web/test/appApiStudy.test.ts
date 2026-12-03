@@ -49,6 +49,7 @@ function session(overrides: Partial<StudySessionRow> = {}): StudySessionRow {
     breakSeconds: null,
     cycleOffset: 0,
     cycleSkip: 0,
+    landmark: null,
     ...overrides,
   };
 }

@@ -3,7 +3,7 @@ import { requireSession } from "@/lib/session";
 import type { AppStudyStopResult } from "@/lib/app-api/contract";
 import { appErrorResponse, appJson, readAppJson } from "@/lib/app-api/respond";
 import { appStudyActionSchema, appStudyStartSchema } from "@/lib/app-api/schemas";
-import { startStudySession, stopStudySession, updateStudySession } from "@/lib/app-api/study";
+import { landmarkGain, startStudySession, stopStudySession, updateStudySession } from "@/lib/app-api/study";
 import { newAchievements, studyBuild } from "@/lib/app-api/studyCity";
 import { studyOverview } from "@/lib/app-api/studyGroups";
 
@@ -57,6 +57,7 @@ export async function DELETE(request: Request) {
       tasks: settled?.tasks ?? [],
       reward: settled?.reward ?? null,
       achievements: build ? await newAchievements(session.user.id, now) : [],
+      landmark: settled ? await landmarkGain(session.user.id, settled.id, now) : null,
       overview: await studyOverview(request, session.user.id),
     };
     return appJson(request, result);

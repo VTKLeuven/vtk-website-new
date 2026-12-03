@@ -8,7 +8,13 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@vtk/db", () => ({ prisma: {} }));
 
-import { STUDY_BUILDINGS, stopwatchBuilding } from "@/lib/app-api/contract";
+import {
+  STUDY_BUILDINGS,
+  STUDY_LANDMARKS,
+  stopwatchBuilding,
+  studyBuildingMinutes,
+  studyLandmarkSeconds,
+} from "@/lib/app-api/contract";
 import { netSeconds, pomodoroPosition, streakFrom, type StudySessionRow } from "@/lib/app-api/study";
 import { achievementProgress, cityRange, freeDayAllowed, longestStreak, secondsPerSubject } from "@/lib/app-api/studyCity";
 import { buildReward, earnableSeconds, nightSeconds } from "@/lib/app-api/studyRewards";
@@ -35,6 +41,7 @@ function pomodoro(overrides: Partial<StudySessionRow> = {}, seen = 0): StudySess
     breakSeconds: 5 * 60,
     cycleOffset: 0,
     cycleSkip: 0,
+    landmark: null,
     ...overrides,
   };
 }
@@ -125,9 +132,21 @@ describe("gebouwen", () => {
   it("geeft bij een stopwatch het grootste waar je tijd voor volstaat", () => {
     expect(stopwatchBuilding(0, "a")).toBe("bos");
     expect(stopwatchBuilding(44 * 60, "a")).toBe("alma3");
-    expect(stopwatchBuilding(10 * 3600, "a")).toBe("stadhuis");
+    expect(stopwatchBuilding(10 * 3600, "a")).toBe("hal");
+    expect(stopwatchBuilding(6 * 3600 - 1, "a")).toBe("pieter");
     const sixty = new Set(["a", "b", "c"].map((seed) => stopwatchBuilding(3600, seed)));
-    expect(sixty).toEqual(new Set(["totem", "molen", "oudemarkt"]));
+    expect(sixty).toEqual(new Set(["begijnhof", "totem"]));
+  });
+});
+
+describe("grote bouwwerken", () => {
+  it("kies je niet met een timer, maar een oudere app mag ze nog bouwen", () => {
+    for (const { key } of STUDY_LANDMARKS) {
+      expect(STUDY_BUILDINGS.some((entry) => (entry.key as string) === key)).toBe(false);
+      expect(studyBuildingMinutes(key)).toBeGreaterThan(0);
+    }
+    expect(studyLandmarkSeconds("stadhuis")).toBe(300 * 3600);
+    expect(studyLandmarkSeconds("cba")).toBeNull();
   });
 });
 
