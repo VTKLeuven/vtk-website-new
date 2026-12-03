@@ -758,3 +758,56 @@ ophaaladres, geen nota's. apps/web kan de code van apps/logistiek niet
 importeren, dus de query staat opnieuw in `lib/app-api/transport.ts`; houd ze
 gelijk.
 
+
+## Spelen
+
+Het weetje van de dag, de dagelijkse quiz en zestien minispelletjes (december
+2026). De code staat in `lib/spel/`; de spelletjes zelf draaien in de app, de
+server bewaart enkel scores en beslist wat telt.
+
+- **Weetjes** (`lib/spel/weetjes/`, een bestand per vakgebied): voor iedereen
+  dezelfde per dag, in een vaste geschudde volgorde vanaf `QUIZ_EPOCH`
+  (`factFor` in `daily.ts`). Er zijn er meer dan 730, dus twee jaar zonder
+  herhaling. Een weetje krijgt zijn id van zijn plaats in het bestand: **voeg
+  enkel achteraan toe**, anders verschuift de reeks.
+- **Quizvragen** (`lib/spel/vragen/`): een deel met de hand geschreven
+  (`quizvragen.ts`, ook enkel achteraan toevoegen), de rest gegenereerd per
+  categorie (rekenwerk, eenheden, talstelsels, chemie, ...), samen meer dan 8000.
+  Elke dag kiest `dagReeks` tien verschillende categorieën en neemt uit elk de
+  volgende vraag van een geschudde reeks per **vriendengroep** (`quizGroupKey`:
+  de kleinste userId van je groep vrienden). Jij en je vrienden krijgen dus
+  dezelfde vragen, een ander groepje andere. `test/spelQuiz.test.ts` bewaakt dat
+  geen groep binnen twee jaar een vraag terugziet.
+- Schrijf weetjes en vragen zoals een student ze in het Bakske zou zetten, niet
+  als een schoolboek, en zet er niets in waarvan je niet zeker bent dat het klopt.
+
+### `GET /api/app/v1/spel`
+
+Alles voor de sectie op Home en het scherm Spelen (`AppSpel`): het weetje, de
+quiz van vandaag (`null` zonder login), per spel je beste score en de vriend die
+deze week het best deed, je uitdagingen van de laatste week, en hoeveel vrienden
+je hebt. Zonder login enkel het weetje.
+
+### `GET`/`POST /api/app/v1/spel/quiz` en `POST /spel/quiz/antwoord`
+
+`GET` zegt hoe je ervoor staat; `POST` start de quiz en geeft pas dan de vragen,
+zonder antwoord. Per vraag `POST /antwoord` met `{ date, index, choice }`
+(`choice: -1` wanneer de 20 seconden op zijn); het antwoord zegt of het juist was,
+welke mogelijkheid juist was en waarom. Een uur na het starten sluit de quiz en
+tellen open vragen als fout (`QUIZ_CLOSED`). De ranglijst sorteert op aantal
+juist, dan op hoelang je erover deed.
+
+### `POST /api/app/v1/spel/scores` en `GET /spel/scores/[spel]`
+
+Een score van een spel uit `APP_GAMES`. Het contract zegt per spel of meer of
+minder beter is en binnen welke grenzen een score valt; daarbuiten antwoordt de
+server `SCORE_OUT_OF_RANGE`. Je beste ooit en je beste van de week (vanaf
+maandag, Brussel) worden bewaard; de ranglijst is die van de week, met je
+vrienden.
+
+### `POST /api/app/v1/spel/duels` en `POST /spel/duels/[id]`
+
+Een uitdaging: je speelt, en daagt een vriend uit met je score en het zaadje van
+je spel (`seed`), zodat die exact dezelfde opgaven krijgt. Je vriend heeft zeven dagen
+(`DUEL_DAYS`); je hebt er hooguit twintig tegelijk open (`MAX_OPEN_DUELS`). Beide
+kanten krijgen een pushbericht (`spel.duel`, uit te zetten onder Meldingen).

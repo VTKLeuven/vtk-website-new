@@ -827,6 +827,10 @@ model User {
   planningFriendsA        PlanningFriendship[]        @relation("PlanningFriendshipA")
   planningFriendsB        PlanningFriendship[]        @relation("PlanningFriendshipB")
   planningFriendLessons   PlanningFriendLesson[]      @relation("PlanningFriendLessonUser")
+  spelQuizAttempts        SpelQuizAttempt[]           @relation("SpelQuizAttemptUser")
+  spelScores              SpelScore[]                 @relation("SpelScoreUser")
+  spelDuelsSent           SpelDuel[]                  @relation("SpelDuelChallenger")
+  spelDuelsReceived       SpelDuel[]                  @relation("SpelDuelOpponent")
   /// De weergave die iemand koos op een beheerscherm met meer dan één weergave.
   viewPreferences         UserViewPreference[]
   calendarInterests       CalendarEventInterest[]     @relation("CalendarInterestUser")
@@ -8693,6 +8697,67 @@ model PlanningFriendLesson {
 /// ze. `userId` is wie er het laatst mee ingelogd was, en blijft staan na het
 /// uitloggen, zodat "hoeveel leden hebben de app" niet daalt telkens iemand
 /// uitlogt. Zie docs/app-gebruik.md.
+/// De quiz van één dag voor één lid (Spelen in de app; `lib/spel/quiz.ts`).
+///
+/// `questionIds` zijn de vragen zoals ze bij de start gekozen werden. Komen er
+/// vragen bij in de bank, dan verschuift de keuze van morgen, maar nooit die van
+/// een quiz die al loopt. `answers` is per vraag de gekozen mogelijkheid zoals de
+/// app ze zag (`-1`: niet beantwoord of de tijd was op), en `correct` telt mee.
+model SpelQuizAttempt {
+  id          String    @id @default(cuid())
+  userId      String
+  /// "YYYY-MM-DD", Brussel.
+  date        String
+  questionIds String[]
+  answers     Int[]
+  correct     Int       @default(0)
+  startedAt   DateTime  @default(now()) @db.Timestamptz(3)
+  finishedAt  DateTime? @db.Timestamptz(3)
+
+  user User @relation("SpelQuizAttemptUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@index([date])
+}
+
+/// De beste score van een lid in een minispel, per week (`week` is de maandag,
+/// "YYYY-MM-DD", Brussel). Het beste ooit is de beste van alle weken. Elke
+/// gespeelde ronde bewaren hoeft niet: enkel wat in een ranglijst kan staan.
+model SpelScore {
+  id         String   @id @default(cuid())
+  userId     String
+  game       String
+  week       String
+  score      Int
+  achievedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  user User @relation("SpelScoreUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, game, week])
+  @@index([game, week])
+}
+
+/// Een uitdaging tussen twee vrienden: dezelfde opgaven (`seed`), wie het best
+/// doet wint. De uitdager speelde al; de tegenstander heeft tot `expiresAt`.
+model SpelDuel {
+  id              String    @id @default(cuid())
+  game            String
+  seed            Int
+  challengerId    String
+  opponentId      String
+  challengerScore Int
+  opponentScore   Int?
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  playedAt        DateTime? @db.Timestamptz(3)
+  expiresAt       DateTime  @db.Timestamptz(3)
+
+  challenger User @relation("SpelDuelChallenger", fields: [challengerId], references: [id], onDelete: Cascade)
+  opponent   User @relation("SpelDuelOpponent", fields: [opponentId], references: [id], onDelete: Cascade)
+
+  @@index([challengerId, createdAt])
+  @@index([opponentId, createdAt])
+}
+
 model AppInstall {
   id             String          @id
   platform       AppPushPlatform

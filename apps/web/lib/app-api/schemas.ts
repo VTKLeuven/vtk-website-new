@@ -268,3 +268,29 @@ export const appUsageReportSchema = z.object({
     .max(200)
     .catch([]),
 });
+
+// ── Spelen ──────────────────────────────────────────────────────────────────
+
+export const appQuizAnswerSchema = z.object({
+  /** De quiz van deze dag; een antwoord na middernacht hoort nog bij de quiz waarmee je begon. */
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  index: z.number().int().min(0).max(49),
+  /** `-1`: de tijd was op. */
+  choice: z.number().int().min(-1).max(3),
+});
+
+export const appGameScoreSchema = z.object({
+  game: z.string().trim().min(1).max(40),
+  score: z.number().int().min(0).max(100_000_000),
+});
+
+export const appDuelCreateSchema = z.object({
+  game: z.string().trim().min(1).max(40),
+  friendId: z.string().trim().min(1).max(100),
+  seed: z.number().int().min(0).max(2_147_483_647),
+  score: z.number().int().min(0).max(100_000_000),
+});
+
+export const appDuelPlaySchema = z.object({
+  score: z.number().int().min(0).max(100_000_000),
+});

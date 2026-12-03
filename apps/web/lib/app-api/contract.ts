@@ -1306,6 +1306,8 @@ export const APP_NOTIFICATION_TOPICS = [
   { topic: "study.pause", defaultOn: true },
   { topic: "study.cheer", defaultOn: true },
   { topic: "study.nudge", defaultOn: true },
+  // Een vriend daagt je uit, of speelde jouw uitdaging (`lib/spel/duels.ts`).
+  { topic: "spel.duel", defaultOn: true },
 ] as const;
 
 export type AppNotificationTopic = (typeof APP_NOTIFICATION_TOPICS)[number]["topic"];
@@ -2889,3 +2891,190 @@ export type AppUsageReport = AppUsageDevice & {
 };
 
 export type AppUsageResult = { ok: true };
+
+// -----------------------------------------------------------------------------
+// Spelen: het weetje van de dag, de dagelijkse quiz en de minispellen
+// -----------------------------------------------------------------------------
+
+/**
+ * De minispellen, met hoe hun score werkt. De spellen zelf draaien in de app; de
+ * server kent enkel de sleutel, de richting en de grenzen, zodat een score die
+ * niet kan bestaan nooit in een ranglijst belandt.
+ *
+ * - `order`: `high` (meer is beter, een aantal) of `low` (minder is beter, een tijd
+ *   in milliseconden).
+ * - `min`, `max`: wat een mens kan halen. Daarbuiten weigert de server.
+ *
+ * Een sleutel die een oudere app niet kent, laat ze weg. Een spel weghalen kan dus
+ * zonder dat er iets breekt; een sleutel hernoemen niet.
+ */
+export const APP_GAMES = [
+  { key: "rekenen", order: "high", min: 0, max: 120 },
+  { key: "eenheden", order: "high", min: 0, max: 120 },
+  { key: "weerstand", order: "high", min: 0, max: 120 },
+  { key: "poorten", order: "high", min: 0, max: 120 },
+  { key: "binair", order: "high", min: 0, max: 120 },
+  { key: "elementen", order: "high", min: 0, max: 120 },
+  { key: "grafiek", order: "high", min: 0, max: 120 },
+  { key: "tandwielen", order: "high", min: 0, max: 120 },
+  { key: "hefboom", order: "high", min: 0, max: 120 },
+  { key: "kraan", order: "high", min: 0, max: 400 },
+  { key: "sorteerband", order: "high", min: 0, max: 1000 },
+  { key: "schatten", order: "high", min: 0, max: 500 },
+  { key: "relais", order: "low", min: 100, max: 5_000 },
+  { key: "leidingen", order: "low", min: 4_000, max: 3_600_000 },
+  { key: "zekeringen", order: "low", min: 2_000, max: 3_600_000 },
+  { key: "magazijn", order: "low", min: 6_000, max: 3_600_000 },
+] as const;
+
+export type AppGameKey = (typeof APP_GAMES)[number]["key"];
+export type AppGameOrder = (typeof APP_GAMES)[number]["order"];
+
+export function appGame(key: string): (typeof APP_GAMES)[number] | null {
+  return APP_GAMES.find((game) => game.key === key) ?? null;
+}
+
+/** Is `a` beter dan `b` in dit spel? Gelijk is niet beter. */
+export function betterGameScore(key: AppGameKey, a: number, b: number): boolean {
+  return appGame(key)?.order === "low" ? a < b : a > b;
+}
+
+/** Het weetje van vandaag, al in de gekozen taal. */
+export type AppFact = {
+  /** `yyyy-mm-dd`, Brussel. */
+  date: string;
+  text: string;
+  /** Het vakgebied, kort: "Bouwkunde", "Chemie". */
+  topic: string;
+};
+
+/**
+ * Eén regel in een ranglijst: jij of een vriend. `friendId` is de id van de
+ * vriendschap (zoals in `AppFriend`), `null` voor jezelf: een account-id gaat
+ * nooit naar buiten.
+ */
+export type AppBoardRow = {
+  friendId: string | null;
+  name: string;
+  me: boolean;
+  score: number;
+  /** Enkel bij de quiz: hoelang je erover deed, voor wie even veel juist had. */
+  seconds?: number | null;
+};
+
+/** Hoe jij en je vrienden de quiz van vandaag deden. */
+export type AppQuizSummary = {
+  date: string;
+  questionCount: number;
+  /** `null`: je begon nog niet. */
+  mine: { answered: number; correct: number; finished: boolean; seconds: number | null } | null;
+  /** Wie de quiz al uitspeelde, beste eerst. Jij staat erbij zodra je klaar bent. */
+  board: AppBoardRow[];
+};
+
+/** Eén minispel in het overzicht: je beste score en de beste van je vrienden deze week. */
+export type AppGameSummary = {
+  game: AppGameKey;
+  /** Je beste ooit, of `null`. */
+  best: number | null;
+  /** Je beste deze week (vanaf maandag, Brussel). */
+  weekBest: number | null;
+  /** De vriend die deze week het best deed, of `null`. */
+  leader: AppBoardRow | null;
+};
+
+/**
+ * Een uitdaging: de een speelt, en de ander speelt daarna exact hetzelfde spel
+ * (`seed`). Wie beter doet, wint. Na `expiresAt` kan het niet meer.
+ */
+export type AppDuel = {
+  id: string;
+  game: AppGameKey;
+  /** Het zaadje van het spel (0 tot 2^31), zodat jullie dezelfde opgaven krijgen. */
+  seed: number;
+  /** `challenger`: jij daagde uit. `opponent`: jij werd uitgedaagd. */
+  role: "challenger" | "opponent";
+  friendId: string;
+  friendName: string;
+  myScore: number | null;
+  theirScore: number | null;
+  status: "open" | "done" | "expired";
+  /** Vanuit jou bekeken; `null` zolang het niet gespeeld is. */
+  outcome: "won" | "lost" | "draw" | null;
+  createdAt: string;
+  expiresAt: string;
+};
+
+/** `GET /spel`: alles voor de sectie op Home en het scherm Spelen. */
+export type AppSpel = {
+  date: string;
+  fact: AppFact;
+  /** `null` zonder login. */
+  quiz: AppQuizSummary | null;
+  /** Zonder login leeg. */
+  games: AppGameSummary[];
+  /** Open uitdagingen en die van de laatste week. */
+  duels: AppDuel[];
+  /** Zonder vrienden is er geen ranglijst en geen uitdaging; de app zegt dan hoe. */
+  friendCount: number;
+};
+
+/** Een vraag zoals de app ze krijgt: zonder het antwoord. */
+export type AppQuizQuestion = {
+  index: number;
+  topic: string;
+  question: string;
+  /** Vier mogelijkheden, door elkaar; welke juist is, zegt pas het antwoord. */
+  options: string[];
+};
+
+/** Wat je op een vraag antwoordde. `choice` is `-1` wanneer de tijd op was. */
+export type AppQuizAnswer = {
+  choice: number;
+  correct: boolean;
+  /** De juiste mogelijkheid. */
+  answer: number;
+  explanation: string | null;
+};
+
+/** `GET` en `POST /spel/quiz`. `questions` is `null` tot je begint. */
+export type AppQuiz = AppQuizSummary & {
+  /** Zoveel seconden per vraag; daarna telt ze als fout. */
+  secondsPerQuestion: number;
+  questions: AppQuizQuestion[] | null;
+  /** Per vraag wat je antwoordde, `null` waar je nog niet was. */
+  answers: (AppQuizAnswer | null)[];
+};
+
+/** `POST /spel/quiz/antwoord`. */
+export type AppQuizAnswerResult = AppQuizAnswer & { index: number; quiz: AppQuiz };
+
+/** `GET /spel/scores/:spel` en het antwoord op `POST /spel/scores`. */
+export type AppGameBoard = {
+  game: AppGameKey;
+  best: number | null;
+  weekBest: number | null;
+  /** Jij en je vrienden, deze week, beste eerst. */
+  board: AppBoardRow[];
+};
+
+export type AppGameScoreResult = AppGameBoard & {
+  /** Dit is je beste ooit. */
+  record: boolean;
+  /** Ook je beste van de week, en dus wat in de ranglijst staat. */
+  weekRecord: boolean;
+};
+
+export const APP_SPEL_ERRORS = [
+  "QUIZ_NOT_STARTED",
+  "ALREADY_ANSWERED",
+  "QUIZ_CLOSED",
+  "UNKNOWN_GAME",
+  "SCORE_OUT_OF_RANGE",
+  "NOT_A_FRIEND",
+  "DUEL_NOT_FOUND",
+  "DUEL_PLAYED",
+  "DUEL_EXPIRED",
+  "TOO_MANY_DUELS",
+] as const;
+export type AppSpelErrorCode = (typeof APP_SPEL_ERRORS)[number];
