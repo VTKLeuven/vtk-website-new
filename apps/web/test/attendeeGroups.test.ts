@@ -11,7 +11,7 @@ import {
 function account(overrides: Partial<AttendeeAccount> = {}): AttendeeAccount {
   return {
     id: "user-1",
-    email: "lid@vtk.be",
+    emails: ["lid@vtk.be"],
     rNumber: "r0123456",
     praesidium: false,
     honorary: false,
@@ -40,12 +40,30 @@ describe("de groep van een deelnemer", () => {
     expect(groupOf(item({ attendeeEmail: "LID@vtk.be" }), [account({ member: true })])).toBe("MEMBER");
   });
 
+  it("vindt het account langs elk adres dat erop staat", () => {
+    const member = account({
+      emails: ["jan.peeters@student.kuleuven.be", "Jan@Example.com", "jan.peeters@vtk.be"],
+      member: true,
+    });
+    for (const attendeeEmail of ["jan.peeters@student.kuleuven.be", "jan@example.com", "jan.peeters@vtk.be"]) {
+      expect(groupOf(item({ attendeeEmail }), [member])).toBe("MEMBER");
+    }
+  });
+
+  it("neemt bij een adres op twee accounts de sterkste groep, in elke volgorde", () => {
+    const second = account({ id: "second", emails: ["jan@example.com"] });
+    const real = account({ id: "real", emails: ["jan@student.kuleuven.be", "jan@example.com"], member: true });
+    const ticket = item({ attendeeEmail: "jan@example.com" });
+    expect(groupOf(ticket, [second, real])).toBe("MEMBER");
+    expect(groupOf(ticket, [real, second])).toBe("MEMBER");
+  });
+
   it("vindt het account langs het r-nummer van de kaartcheck-in", () => {
     expect(groupOf(item({ rNumber: "R0123456" }), [account({ praesidium: true })])).toBe("PRAESIDIUM");
   });
 
   it("ziet zonder e-mailadres het ticket van de koper zelf aan zijn naam", () => {
-    const buyer = account({ id: "buyer", email: "koper@vtk.be", honorary: true });
+    const buyer = account({ id: "buyer", emails: ["koper@vtk.be"], honorary: true });
     const own = item({ attendeeName: " jan  PEETERS", order: { buyerUserId: "buyer", buyerName: "Jan Peeters" } });
     const friend = item({ attendeeName: "Een Vriend", order: { buyerUserId: "buyer", buyerName: "Jan Peeters" } });
     expect(groupOf(own, [buyer])).toBe("HONORARY");
@@ -54,7 +72,7 @@ describe("de groep van een deelnemer", () => {
   });
 
   it("laat een eigen e-mailadres beslissen, ook als de naam die van de koper is", () => {
-    const buyer = account({ id: "buyer", email: "koper@vtk.be", member: true });
+    const buyer = account({ id: "buyer", emails: ["koper@vtk.be"], member: true });
     const ticket = item({
       attendeeName: "Jan Peeters",
       attendeeEmail: "iemand@example.com",

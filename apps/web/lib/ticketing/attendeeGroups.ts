@@ -8,10 +8,11 @@
  *
  * Het gaat om de **deelnemer**, niet om de koper: een lid dat vier tickets koopt
  * voor vrienden, brengt geen vier leden mee. Een deelnemer koppelen we aan een
- * account langs zijn e-mailadres (het eerste ticket van een ingelogde koper
- * draagt dat van zijn account), zijn r-nummer, of, zonder e-mailadres, de naam
- * van de koper. Wie we zo niet terugvinden, is niet-lid: dat is precies wat we
- * van die persoon weten. Een ticket aan de ereledenprijs is altijd een erelid.
+ * account langs zijn e-mailadres, zijn r-nummer, of, zonder e-mailadres, de naam
+ * van de koper. Elk adres van het account telt: de login, het privéadres en het
+ * gekoppelde `@vtk.be`-adres. Wie we zo niet terugvinden, is niet-lid: dat is
+ * precies wat we van die persoon weten. Een ticket aan de ereledenprijs is altijd
+ * een erelid.
  *
  * Puur, zodat het zonder databank te testen is; het opzoeken van de accounts
  * staat in `attendeeAccounts.ts`.
@@ -27,7 +28,8 @@ export function parseAttendeeGroup(value: string | null | undefined): AttendeeGr
 /** Wat we over het account van een deelnemer weten. */
 export type AttendeeAccount = {
   id: string;
-  email: string;
+  /** Elk adres van dit account: login, privéadres en gekoppeld `@vtk.be`-adres. */
+  emails: string[];
   rNumber: string | null;
   /** In een praesidiumpost van het lopende werkingsjaar. */
   praesidium: boolean;
@@ -60,6 +62,13 @@ export function isBuyersOwnTicket(item: AttendeeGroupItem): boolean {
   );
 }
 
+/** Hoe hoog een account in de voorrang staat; lager is sterker. */
+function accountRank(account: AttendeeAccount): number {
+  if (account.praesidium) return 0;
+  if (account.honorary) return 1;
+  return account.member ? 2 : 3;
+}
+
 export type AttendeeAccountIndex = {
   byEmail: Map<string, AttendeeAccount>;
   byRNumber: Map<string, AttendeeAccount>;
@@ -69,7 +78,14 @@ export type AttendeeAccountIndex = {
 export function indexAttendeeAccounts(accounts: AttendeeAccount[]): AttendeeAccountIndex {
   const index: AttendeeAccountIndex = { byEmail: new Map(), byRNumber: new Map(), byId: new Map() };
   for (const account of accounts) {
-    index.byEmail.set(account.email.toLowerCase(), account);
+    for (const email of account.emails) {
+      // Een privéadres is niet uniek: wie er een tweede account mee maakte, heeft
+      // het op twee accounts staan. Dan telt het account met de sterkste groep,
+      // en niet toevallig het laatst gelezen.
+      const key = email.trim().toLowerCase();
+      const known = index.byEmail.get(key);
+      if (!known || accountRank(account) < accountRank(known)) index.byEmail.set(key, account);
+    }
     if (account.rNumber) index.byRNumber.set(account.rNumber.toLowerCase(), account);
     index.byId.set(account.id, account);
   }
@@ -81,7 +97,7 @@ export function attendeeAccount(
   index: AttendeeAccountIndex,
 ): AttendeeAccount | null {
   if (item.attendeeEmail) {
-    const byEmail = index.byEmail.get(item.attendeeEmail.toLowerCase());
+    const byEmail = index.byEmail.get(item.attendeeEmail.trim().toLowerCase());
     if (byEmail) return byEmail;
   }
   if (item.rNumber) {

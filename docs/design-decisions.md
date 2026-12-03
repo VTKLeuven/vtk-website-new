@@ -11130,11 +11130,17 @@ wie aan de deur wilde zien wie van het praesidium was.
 - **Het gaat om de deelnemer, niet om de koper.** Een lid dat vier tickets koopt,
   brengt geen vier leden mee. Daarom is dit niet `memberSeat`: dat is de plaats
   die de koper nam, en die blijft voor het plafond van de pot.
-- **Een deelnemer koppelen we aan een account** langs zijn e-mailadres (het
-  eerste ticket van een ingelogde koper draagt dat van zijn account), zijn
+- **Een deelnemer koppelen we aan een account** langs zijn e-mailadres, zijn
   r-nummer, of zonder e-mailadres de naam van de koper. Wie we zo niet
   terugvinden, is niet-lid: meer weten we niet. Een ticket aan de
   ereledenprijs is altijd een erelid.
+- **Elk adres van het account telt**: de login, het privéadres (ook dat van
+  "Toegang na KU Leuven") en het gekoppelde `@vtk.be`-adres. Enkel het eerste
+  ticket van een bestelling is vooraf ingevuld met de login; bij het tweede tikt
+  iemand even goed zijn Gmail of `@vtk.be` in, en stond dan als niet-lid naast
+  zijn eigen ticket als lid. Staat een privéadres op twee accounts, dan telt het
+  account met de sterkste groep. Het adres uit de e-mailhandtekening telt niet:
+  dat kan een gedeeld postadres zijn.
 - **Gerekend op het moment van kijken**, niet bij de aankoop: wie na 15 juli
   geen post meer heeft, staat bij een oud event niet meer als praesidium. Een
   overzicht van wie er nu komt, hoort te kloppen met wie het nu is.

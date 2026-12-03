@@ -25,17 +25,20 @@ export async function attendeeGroupsFor(items: AttendeeGroupItem[]): Promise<Att
   const rNumbers = new Set<string>();
   const buyerIds = new Set<string>();
   for (const item of items) {
-    if (item.attendeeEmail) emails.add(item.attendeeEmail.toLowerCase());
+    if (item.attendeeEmail) emails.add(item.attendeeEmail.trim().toLowerCase());
     if (item.rNumber) rNumbers.add(item.rNumber.toLowerCase());
     if (isBuyersOwnTicket(item)) buyerIds.add(item.order.buyerUserId!);
   }
 
+  const anyEmail = { in: [...emails], mode: "insensitive" as const };
   const workingYear = currentWorkingYear();
   const studyYear = currentStudyYear();
   const users = await prisma.user.findMany({
     where: {
       OR: [
-        ...(emails.size > 0 ? [{ email: { in: [...emails], mode: "insensitive" as const } }] : []),
+        ...(emails.size > 0
+          ? [{ email: anyEmail }, { personalEmail: anyEmail }, { googleEmail: anyEmail }]
+          : []),
         ...(rNumbers.size > 0 ? [{ rNumber: { in: [...rNumbers] } }] : []),
         ...(buyerIds.size > 0 ? [{ id: { in: [...buyerIds] } }] : []),
       ],
@@ -43,6 +46,8 @@ export async function attendeeGroupsFor(items: AttendeeGroupItem[]): Promise<Att
     select: {
       id: true,
       email: true,
+      personalEmail: true,
+      googleEmail: true,
       rNumber: true,
       honoraryMember: true,
       firwStudent: true,
@@ -63,7 +68,7 @@ export async function attendeeGroupsFor(items: AttendeeGroupItem[]): Promise<Att
       user.honoraryMember || (membership?.kind === "HONORARY" && membershipIsActive(membership));
     return {
       id: user.id,
-      email: user.email,
+      emails: [user.email, user.personalEmail, user.googleEmail].filter((email) => email !== null),
       rNumber: user.rNumber,
       praesidium: user.memberships.length > 0,
       honorary,
