@@ -6,6 +6,7 @@ import { pick } from "@vtk/i18n";
 import { absoluteMediaUrl } from "@/lib/app-api/media";
 import {
   appLocaleFrom,
+  stopwatchBuilding,
   type AppLocale,
   type AppStudyDay,
   type AppStudyGroup,
@@ -17,11 +18,17 @@ import {
 } from "@/lib/app-api/contract";
 import {
   STUDY_MAX_SECONDS,
+  activeBuild,
   closeAbandonedSessions,
+  closesAt,
+  countsOnBoard,
   dayStart,
+  freeDaysOf,
   isLive,
   netSeconds,
+  pomodoroPosition,
   streakFrom,
+  studyLockRequiredFrom,
   totalsPerDay,
   weekStart,
   type StudySessionRow,
@@ -410,7 +417,7 @@ export async function studyOverview(
   await closeAbandonedSessions(userId, now);
 
   const since = new Date(dayStart(now).getTime() - HISTORY_DAYS * 24 * 60 * 60 * 1000);
-  const [mine, memberships, profile] = await Promise.all([
+  const [mine, memberships, profile, freeDays] = await Promise.all([
     prisma.studySession.findMany({
       where: { userId, OR: [{ startedAt: { gte: since } }, { endedAt: null }] },
       orderBy: { startedAt: "desc" },
@@ -432,6 +439,7 @@ export async function studyOverview(
       },
     }),
     prisma.studyProfile.findUnique({ where: { userId } }),
+    freeDaysOf(userId),
   ]);
 
   const dailyGoalMinutes = profile?.dailyGoalMinutes ?? 240;
@@ -451,6 +459,9 @@ export async function studyOverview(
         paused: open.pausedAt !== null,
         pausedAt: open.pausedAt?.toISOString() ?? null,
         maxSeconds: STUDY_MAX_SECONDS,
+        locked: open.locked,
+        closesAt: closesAt(open, now).toISOString(),
+        build: await activeBuild(open, now),
       }
     : null;
 
@@ -477,7 +488,7 @@ export async function studyOverview(
     session,
     todaySeconds: sumFrom(mine, todayFrom, now),
     weekSeconds: sumFrom(mine, weekFrom, now),
-    streak: streakFrom(totals, dailyGoalMinutes * 60, now),
+    streak: streakFrom(totals, dailyGoalMinutes * 60, now, freeDays),
     dailyGoalMinutes,
     week,
     // De lijst die het lid zelf beheert, en tot dan wat het laatst intikte.
@@ -485,6 +496,12 @@ export async function studyOverview(
     groups,
     period,
     praesidiumGroup: praesidium.state,
+    lockRequiredFrom: studyLockRequiredFrom()?.toISOString() ?? null,
+    coins: profile?.coins ?? 0,
+    avatar: profile?.avatar ?? null,
+    theme: profile?.theme ?? "gewoon",
+    weeklyGoalMinutes: profile?.weeklyGoalMinutes ?? null,
+    freeDays: [...freeDays].filter((date) => date >= week[0].date).sort(),
   };
 }
 
@@ -529,13 +546,14 @@ async function groupStates(
   const everyone = [...new Set(groups.flatMap((group) => group.members.map((m) => m.userId)))];
   const weekFrom = weekStart(now);
   const todayFrom = dayStart(now);
+  const lockFrom = studyLockRequiredFrom();
   // De sessies van de week en van de periode in één keer; de periode loopt
   // bijna altijd verder terug dan maandag.
   const since = periodFrom < weekFrom ? periodFrom : weekFrom;
 
   // Eén vraag voor alle groepen samen. Per groep vragen zou betekenen dat wie in
   // vijf groepen zit vijf keer dezelfde rijen ophaalt.
-  const [people, sessions] = await Promise.all([
+  const [people, sessions, profiles] = await Promise.all([
     prisma.user.findMany({
       where: { id: { in: everyone } },
       select: { id: true, name: true, avatarKey: true },
@@ -546,10 +564,16 @@ async function groupStates(
         OR: [{ startedAt: { gte: since } }, { endedAt: null }],
       },
       orderBy: { startedAt: "desc" },
+      include: { build: { select: { id: true, building: true, mode: true } } },
+    }),
+    prisma.studyProfile.findMany({
+      where: { userId: { in: everyone }, avatar: { not: null } },
+      select: { userId: true, avatar: true },
     }),
   ]);
+  const avatarOf = new Map(profiles.map((profile) => [profile.userId, profile.avatar]));
 
-  const byUser = new Map<string, StudySessionRow[]>();
+  const byUser = new Map<string, typeof sessions>();
   for (const session of sessions) {
     const list = byUser.get(session.userId);
     if (list) list.push(session);
@@ -563,21 +587,29 @@ async function groupStates(
       const theirs = byUser.get(memberId) ?? [];
       const open = theirs.find((session) => session.endedAt === null) ?? null;
       const live = open ? isLive(open, now) : false;
+      // De pauze van een pomodoro is ook pauze; die volgt uit de klok.
+      const position = open ? pomodoroPosition(open, now) : null;
+      const resting = Boolean(open?.pausedAt) || (position !== null && position >= (open?.focusSeconds ?? 0));
+      // Wie nu zit, zie je altijd; in de totalen telt enkel wat mag meetellen.
+      const counted = theirs.filter((session) => countsOnBoard(session, lockFrom));
 
       return {
         userId: memberId,
         name: person?.name ?? "Onbekend",
         avatarUrl: absoluteMediaUrl(request, person?.avatarKey ?? null),
-        studying: live && !open?.pausedAt,
-        paused: live && Boolean(open?.pausedAt),
+        avatar: avatarOf.get(memberId) ?? null,
+        building: live ? buildingOf(open, theirs, now) : null,
+        studying: live && !resting,
+        paused: live && resting,
         // Wie zijn vak verbergt, verbergt het voor iedereen behalve zichzelf.
         subject:
           open && (!open.subjectHidden || memberId === userId) ? (open.subject ?? null) : null,
         liveSeconds: live && open ? netSeconds(open, now) : null,
+        locked: live && Boolean(open?.locked),
         startedAt: live && open ? open.startedAt.toISOString() : null,
-        weekSeconds: sumFrom(theirs, weekFrom, now),
-        todaySeconds: sumFrom(theirs, todayFrom, now),
-        periodSeconds: sumFrom(theirs, periodFrom, now),
+        weekSeconds: sumFrom(counted, weekFrom, now),
+        todaySeconds: sumFrom(counted, todayFrom, now),
+        periodSeconds: sumFrom(counted, periodFrom, now),
         post:
           group.kind === "praesidium"
             ? (postsOf.get(memberId) ?? []).map((post) => post.name).join(" · ") || null
@@ -610,6 +642,34 @@ async function groupStates(
       ...(group.kind === "praesidium" ? { posts: postCompetition(members, postsOf) } : {}),
     };
   });
+}
+
+type SessionWithBuild = StudySessionRow & { build: { id: string; building: string; mode: string } | null };
+
+/** Waar iemand nu aan bouwt. Bij een stopwatch hangt dat af van hoelang hij al bezig is. */
+function buildingOf(open: SessionWithBuild | null, theirs: SessionWithBuild[], now: Date): string | null {
+  if (!open?.build) return null;
+  if (open.build.mode !== "stopwatch") return open.build.building;
+  const seconds = theirs
+    .filter((session) => session.buildId === open.buildId)
+    .reduce((total, session) => total + netSeconds(session, now), 0);
+  return stopwatchBuilding(seconds, open.build.id);
+}
+
+/** Wie er in een groep zit waar dit lid zelf in zit; anders bestaat ze niet voor hem. */
+export async function groupMemberIds(
+  userId: string,
+  groupId: string,
+  locale: AppLocale,
+): Promise<{ kind: "friends" | "praesidium"; members: string[] }> {
+  if (isPraesidiumGroupId(groupId)) {
+    const { row } = await praesidiumGroupFor(userId, locale);
+    if (row?.id !== groupId) throw new StudyGroupError("NOT_FOUND");
+    return { kind: "praesidium", members: row.members.map((member) => member.userId) };
+  }
+  const members = await prisma.studyGroupMember.findMany({ where: { groupId }, select: { userId: true } });
+  if (!members.some((member) => member.userId === userId)) throw new StudyGroupError("NOT_FOUND");
+  return { kind: "friends", members: members.map((member) => member.userId) };
 }
 
 /**

@@ -2,6 +2,15 @@ import "server-only";
 
 import { prisma } from "@vtk/db";
 
+import {
+  STUDY_POMODOROS,
+  stopwatchBuilding,
+  studyBuildingMinutes,
+  type AppStudyMode,
+  type AppStudyReward,
+  type AppStudyTask,
+} from "@/lib/app-api/contract";
+import { buildReward, earnableSeconds } from "@/lib/app-api/studyRewards";
 import { brusselsYMD, brusselsWallClockMinutes, shiftYMD, ymdKey, type YMD } from "@/lib/brussels";
 
 /**
@@ -37,6 +46,37 @@ import { brusselsYMD, brusselsWallClockMinutes, shiftYMD, ymdKey, type YMD } fro
 export const STUDY_AWAY_SECONDS = 3 * 60 * 60;
 /** Een pauze korter dan dit telt niet. Even iets opzoeken is geen pauze. */
 export const STUDY_PAUSE_GRACE_SECONDS = 60;
+
+/**
+ * Vanaf wanneer enkel een sessie met de apps op slot meetelt in de ranglijsten,
+ * of `null` zolang die regel niet geldt.
+ *
+ * **Een datum en geen schakelaar.** Wat voor die datum begon, blijft meetellen;
+ * anders staat iedereen op de dag van de wissel op nul, midden in zijn blok. Zet
+ * hem pas wanneer ook een iPhone kan blokkeren (Apple moet Family Controls
+ * goedkeuren), want tot dan kan de helft van de leden niet voldoen.
+ */
+export function studyLockRequiredFrom(raw = process.env.STUDY_LOCK_REQUIRED_FROM): Date | null {
+  const value = raw?.trim();
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/** Of deze sessie meetelt in de ranglijst van een groep. Je eigen cijfers tellen alles. */
+export function countsOnBoard(session: StudySessionRow, requiredFrom: Date | null): boolean {
+  return requiredFrom === null || session.locked || session.startedAt < requiredFrom;
+}
+
+/**
+ * De marge op een pauze. Met de apps op slot is er geen: een pauze haalt het slot
+ * eraf, en met de marge kon je telkens 59 seconden je telefoon gebruiken terwijl
+ * de teller doorliep.
+ */
+function pauseGrace(session: StudySessionRow): number {
+  return session.locked ? 0 : STUDY_PAUSE_GRACE_SECONDS;
+}
+
 /** Netto maximum per sessie. Wie langer zit, splitst maar. */
 export const STUDY_MAX_SECONDS = 8 * 60 * 60;
 
@@ -51,6 +91,12 @@ export type StudySessionRow = {
   pausedSeconds: number;
   lastSeenAt: Date;
   seconds: number | null;
+  locked: boolean;
+  buildId: string | null;
+  focusSeconds: number | null;
+  breakSeconds: number | null;
+  cycleOffset: number;
+  cycleSkip: number;
 };
 
 /** Of deze sessie nu loopt: open, en het laatste levensteken is niet te lang geleden. */
@@ -64,6 +110,38 @@ function awayLimit(session: StudySessionRow): Date {
   return new Date(session.lastSeenAt.getTime() + STUDY_AWAY_SECONDS * 1000);
 }
 
+/** Hoelang deze sessie al liep, zonder de pauzes die het lid zelf nam. */
+function activeSeconds(session: StudySessionRow, now: Date): number {
+  const cutoff = cutoffFor(session, now);
+  const gross = (cutoff.getTime() - session.startedAt.getTime()) / 1000;
+
+  let paused = session.pausedSeconds;
+  if (session.pausedAt && !session.endedAt) {
+    const open = (cutoff.getTime() - session.pausedAt.getTime()) / 1000;
+    paused += Math.max(0, open - pauseGrace(session));
+  }
+  return Math.max(0, gross - paused);
+}
+
+/**
+ * Waar een pomodoro nu in zijn cyclus zit: vanaf `focusSeconds` is het pauze.
+ * `null` bij een timer of een stopwatch.
+ *
+ * **Een pauze van de pomodoro staat nergens opgeslagen.** Ze volgt uit de klok, dus
+ * ze begint en eindigt ook wanneer de telefoon weg ligt en niemand iets vraagt.
+ */
+export function pomodoroPosition(session: StudySessionRow, now: Date): number | null {
+  if (!session.focusSeconds || session.breakSeconds === null) return null;
+  const at = session.cycleOffset + session.cycleSkip + activeSeconds(session, now);
+  return at % (session.focusSeconds + session.breakSeconds);
+}
+
+/** Hoeveel er in de eerste `at` seconden van een pomodoro gewerkt is. */
+function focusedIn(at: number, focus: number, rest: number): number {
+  const cycle = focus + rest;
+  return Math.floor(at / cycle) * focus + Math.min(at % cycle, focus);
+}
+
 /**
  * De netto seconden van een sessie op dit moment.
  *
@@ -74,16 +152,13 @@ function awayLimit(session: StudySessionRow): Date {
 export function netSeconds(session: StudySessionRow, now: Date): number {
   if (session.seconds !== null) return session.seconds;
 
-  const cutoff = cutoffFor(session, now);
-  const gross = (cutoff.getTime() - session.startedAt.getTime()) / 1000;
-
-  let paused = session.pausedSeconds;
-  if (session.pausedAt && !session.endedAt) {
-    const open = (cutoff.getTime() - session.pausedAt.getTime()) / 1000;
-    paused += Math.max(0, open - STUDY_PAUSE_GRACE_SECONDS);
+  let seconds = activeSeconds(session, now);
+  const { focusSeconds: focus, breakSeconds: rest, cycleOffset } = session;
+  if (focus && rest !== null) {
+    seconds =
+      focusedIn(cycleOffset + session.cycleSkip + seconds, focus, rest) - focusedIn(cycleOffset, focus, rest);
   }
-
-  return Math.max(0, Math.min(STUDY_MAX_SECONDS, Math.round(gross - paused)));
+  return Math.max(0, Math.min(STUDY_MAX_SECONDS, Math.round(seconds)));
 }
 
 /** Middernacht in Brussel van de dag waarin dit instant valt. */
@@ -107,13 +182,14 @@ export function weekStart(now: Date): Date {
  * een sessie die niemand meer opvraagt hoeft ook niet opgeruimd te zijn, en zodra
  * iemand terugkomt, gebeurt het vanzelf en op het juiste moment.
  */
-export async function closeAbandonedSessions(userId: string, now: Date): Promise<void> {
+export async function closeAbandonedSessions(userId: string, now: Date): Promise<SettledBuild[]> {
   const open = await prisma.studySession.findMany({
     where: { userId, endedAt: null },
     orderBy: { startedAt: "desc" },
   });
-  if (open.length === 0) return;
+  if (open.length === 0) return [];
 
+  let closed = false;
   for (const [index, session] of open.entries()) {
     const stale = !isLive(session, now);
     const seconds = netSeconds(session, now);
@@ -124,6 +200,7 @@ export async function closeAbandonedSessions(userId: string, now: Date): Promise
     const duplicate = index > 0;
 
     if (!stale && !overCap && !duplicate) continue;
+    closed = true;
 
     await prisma.studySession.update({
       where: { id: session.id },
@@ -135,6 +212,111 @@ export async function closeAbandonedSessions(userId: string, now: Date): Promise
       },
     });
   }
+  return closed ? settleBuilds(userId, now) : [];
+}
+
+// ── Gebouwen afsluiten ──────────────────────────────────────────────────────
+
+/** Korter dan dit bewaren we niet als gebouw; de tijd zelf telt wel gewoon mee. */
+export const STUDY_MIN_BUILD_SECONDS = 5 * 60;
+/** De klok op het scherm en die van de server mogen zoveel verschillen. */
+const FINISH_MARGIN_SECONDS = 10;
+/** Hoe ver terug we kijken om te weten of een dag de reeks verlengt. */
+const STREAK_DAYS = 400;
+
+export type SettledBuild = { id: string; reward: AppStudyReward; tasks: AppStudyTask[] };
+
+/**
+ * Elk gebouw waar geen sessie meer aan werkt, afsluiten: hoeveel tijd het kreeg, of
+ * het af is, en wat het aan muntjes opleverde.
+ *
+ * Twee aanvragen kunnen dit tegelijk doen (stoppen, en de zaal die ververst). De
+ * voorwaarde `endedAt: null` in de update bepaalt wie het doet, en enkel die schrijft
+ * de muntjes bij, in dezelfde transactie.
+ */
+export async function settleBuilds(userId: string, now: Date): Promise<SettledBuild[]> {
+  const builds = await prisma.studyBuild.findMany({
+    where: { userId, endedAt: null, sessions: { none: { endedAt: null } } },
+    include: { sessions: { orderBy: { startedAt: "asc" } } },
+  });
+  if (builds.length === 0) return [];
+
+  const since = new Date(dayStart(now).getTime() - STREAK_DAYS * 24 * 60 * 60 * 1000);
+  const [all, profile, freeDays] = await Promise.all([
+    prisma.studySession.findMany({ where: { userId, startedAt: { gte: since } } }),
+    prisma.studyProfile.findUnique({ where: { userId }, select: { dailyGoalMinutes: true } }),
+    freeDaysOf(userId),
+  ]);
+  const goal = (profile?.dailyGoalMinutes ?? 240) * 60;
+  const totals = totalsPerDay(all, now);
+
+  const settled: SettledBuild[] = [];
+  for (const build of builds) {
+    const seconds = build.sessions.reduce((total, session) => total + netSeconds(session, now), 0);
+    const last = build.sessions[build.sessions.length - 1];
+    if (seconds < STUDY_MIN_BUILD_SECONDS || !last) {
+      await prisma.studyBuild.deleteMany({ where: { id: build.id, endedAt: null } });
+      continue;
+    }
+
+    const building = build.mode === "stopwatch" ? stopwatchBuilding(seconds, build.id) : build.building;
+    const minutes = studyBuildingMinutes(building) ?? 0;
+    const completed = seconds + FINISH_MARGIN_SECONDS >= minutes * 60;
+
+    const day = ymdKey(brusselsYMD(build.startedAt));
+    const dayTotal = totals.get(day) ?? 0;
+    const streak =
+      dayTotal >= goal && dayTotal - seconds < goal ? streakFrom(totals, goal, build.startedAt, freeDays) : 0;
+    const earlier = all
+      .filter((session) => session.buildId !== build.id && session.startedAt < build.startedAt)
+      .filter((session) => ymdKey(brusselsYMD(session.startedAt)) === day)
+      .reduce((total, session) => total + earnableSeconds(session), 0);
+    const reward = buildReward({
+      earnable: build.sessions.reduce((total, session) => total + earnableSeconds(session), 0),
+      locked: build.sessions.reduce((total, session) => total + (session.locked ? (session.seconds ?? 0) : 0), 0),
+      earlier,
+      minutes,
+      finished: completed && build.mode !== "stopwatch",
+      streak,
+    });
+
+    const won = await prisma.$transaction(async (tx) => {
+      const { count } = await tx.studyBuild.updateMany({
+        where: { id: build.id, endedAt: null },
+        data: { endedAt: last.endedAt ?? now, seconds, building, completed, coins: reward.total },
+      });
+      if (count === 0) return false;
+      if (reward.total > 0) {
+        await tx.studyProfile.upsert({
+          where: { userId },
+          update: { coins: { increment: reward.total } },
+          create: { userId, coins: reward.total },
+        });
+      }
+      return true;
+    });
+    if (won) settled.push({ id: build.id, reward, tasks: parseTasks(build.tasks) });
+  }
+  return settled;
+}
+
+/** De vrije dagen die dit lid kocht, als `yyyy-mm-dd`. */
+export async function freeDaysOf(userId: string): Promise<Set<string>> {
+  const rows = await prisma.studyFreeDay.findMany({ where: { userId }, select: { date: true } });
+  return new Set(rows.map((row) => row.date));
+}
+
+/** De taken zoals ze in de databank staan; iets anders dan een lijst taken is leeg. */
+export function parseTasks(value: unknown): AppStudyTask[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) =>
+    entry && typeof entry.text === "string" ? [{ text: entry.text, done: entry.done === true }] : [],
+  );
+}
+
+/** Taken afvinken of aanpassen, tijdens de sessie en op het scherm erna. */
+export async function setStudyTasks(userId: string, buildId: string, tasks: AppStudyTask[]): Promise<void> {
+  await prisma.studyBuild.updateMany({ where: { id: buildId, userId }, data: { tasks } });
 }
 
 export type DayTotal = { key: string; seconds: number };
@@ -161,8 +343,16 @@ export function totalsPerDay(sessions: StudySessionRow[], now: Date): Map<string
  * Vandaag telt enkel mee wanneer het doel al gehaald is; is dat nog niet zo, dan
  * loopt de reeks vanaf gisteren door. Anders zou je reeks elke ochtend op nul
  * springen en 's avonds terug op tien, en dat is geen reeks maar een sirene.
+ *
+ * Een vrije dag (`StudyFreeDay`) breekt de reeks niet, en telt er ook niet in mee
+ * tenzij je je doel toch haalde.
  */
-export function streakFrom(totals: Map<string, number>, goalSeconds: number, now: Date): number {
+export function streakFrom(
+  totals: Map<string, number>,
+  goalSeconds: number,
+  now: Date,
+  freeDays: ReadonlySet<string> = new Set(),
+): number {
   if (goalSeconds <= 0) return 0;
 
   let day: YMD = brusselsYMD(now);
@@ -172,8 +362,9 @@ export function streakFrom(totals: Map<string, number>, goalSeconds: number, now
   // Een jaar is ruim genoeg; niemand studeert 365 dagen op rij, en zo eindigt de
   // lus ook wanneer er iets geks in de gegevens staat.
   for (let guard = 0; guard < 366; guard += 1) {
-    if ((totals.get(ymdKey(day)) ?? 0) < goalSeconds) break;
-    streak += 1;
+    const met = (totals.get(ymdKey(day)) ?? 0) >= goalSeconds;
+    if (!met && !freeDays.has(ymdKey(day))) break;
+    if (met) streak += 1;
     day = shiftYMD(day, -1);
   }
   return streak;
@@ -192,12 +383,91 @@ export function cutoffFor(session: StudySessionRow, now: Date): Date {
   return session.endedAt ?? (isLive(session, now) ? now : awayLimit(session));
 }
 
+/**
+ * Wanneer deze sessie vanzelf dichtgaat als de app niets meer laat horen: de
+ * grens na het laatste levensteken, of het maximum als dat eerder valt. De app
+ * haalt op dat moment ook het slot van de andere apps.
+ */
+export function closesAt(session: StudySessionRow, now: Date): Date {
+  const cap = now.getTime() + (STUDY_MAX_SECONDS - netSeconds(session, now)) * 1000;
+  const limit = awayLimit(session).getTime();
+  return new Date(session.pausedAt ? limit : Math.min(limit, cap));
+}
+
+/**
+ * Waar een sessie geknipt wordt wanneer het slot wegviel. De app zegt wanneer dat
+ * was, maar nooit vroeger dan het laatste levensteken (toen stond het er nog) en
+ * nooit in de toekomst.
+ */
+export function lockChangePoint(session: StudySessionRow, reported: Date | null, now: Date): Date {
+  if (!reported || Number.isNaN(reported.getTime())) return now;
+  return new Date(Math.min(now.getTime(), Math.max(session.lastSeenAt.getTime(), reported.getTime())));
+}
+
+/**
+ * Het slot ging aan of viel weg: deze sessie stopt hier en loopt verder in een
+ * nieuwe. Zo is een rij altijd helemaal met of helemaal zonder slot, en blijft
+ * het rekenwerk hierboven voor allebei hetzelfde.
+ */
+async function splitOnLock(session: StudySessionRow, locked: boolean, at: Date): Promise<StudySessionRow> {
+  const position = pomodoroPosition(session, at);
+  const [, next] = await prisma.$transaction([
+    prisma.studySession.update({
+      where: { id: session.id },
+      data: { endedAt: at, seconds: netSeconds(session, at), endedReason: "lock", pausedAt: null },
+    }),
+    prisma.studySession.create({
+      data: {
+        userId: session.userId,
+        subject: session.subject,
+        subjectHidden: session.subjectHidden,
+        startedAt: at,
+        lastSeenAt: at,
+        pausedAt: session.pausedAt ? at : null,
+        locked,
+        buildId: session.buildId,
+        focusSeconds: session.focusSeconds,
+        breakSeconds: session.breakSeconds,
+        cycleOffset: position === null ? 0 : Math.round(position),
+      },
+    }),
+  ]);
+  return next;
+}
+
 /** De open sessie van dit lid, of `null`. */
 export async function openSessionOf(userId: string): Promise<StudySessionRow | null> {
   return prisma.studySession.findFirst({
     where: { userId, endedAt: null },
     orderBy: { startedAt: "desc" },
   });
+}
+
+/** Wat er nu gebouwd wordt: het gebouw van de open sessie met al haar rijen. */
+export async function activeBuild(session: StudySessionRow, now: Date) {
+  if (!session.buildId) return null;
+  const build = await prisma.studyBuild.findUnique({
+    where: { id: session.buildId },
+    include: { sessions: true },
+  });
+  if (!build) return null;
+
+  const seconds = build.sessions.reduce((total, row) => total + netSeconds(row, now), 0);
+  const mode = build.mode as AppStudyMode;
+  const position = pomodoroPosition(session, now);
+  return {
+    id: build.id,
+    mode,
+    building: mode === "stopwatch" ? stopwatchBuilding(seconds, build.id) : build.building,
+    startedAt: build.startedAt.toISOString(),
+    seconds,
+    targetSeconds: mode === "stopwatch" ? null : (studyBuildingMinutes(build.building) ?? 0) * 60,
+    tasks: parseTasks(build.tasks),
+    pomodoro:
+      position === null
+        ? null
+        : { focusSeconds: session.focusSeconds ?? 0, restSeconds: session.breakSeconds ?? 0, position: Math.round(position) },
+  };
 }
 
 /**
@@ -209,7 +479,15 @@ export async function openSessionOf(userId: string): Promise<StudySessionRow | n
  */
 export async function startStudySession(
   userId: string,
-  input: { subject?: string; subjectHidden?: boolean },
+  input: {
+    subject?: string;
+    subjectHidden?: boolean;
+    locked?: boolean;
+    mode?: AppStudyMode;
+    building?: string;
+    pomodoro?: number;
+    tasks?: AppStudyTask[];
+  },
   now: Date = new Date(),
 ): Promise<{ session: StudySessionRow; started: boolean }> {
   await closeAbandonedSessions(userId, now);
@@ -219,17 +497,33 @@ export async function startStudySession(
 
   const subject = input.subject?.trim();
   if (subject) await rememberSubject(userId, subject);
-  const session = await prisma.studySession.create({
+  // Zonder gekozen gebouw is het een stopwatch: zo werkt een oudere app, en Burgieclan.
+  const mode: AppStudyMode = input.building ? (input.mode ?? "stopwatch") : "stopwatch";
+  const pomodoro = mode === "pomodoro" ? STUDY_POMODOROS[input.pomodoro ?? 0] : undefined;
+  const build = await prisma.studyBuild.create({
     data: {
       userId,
-      subject: subject ? subject : null,
-      subjectHidden: input.subjectHidden ?? false,
+      building: mode === "stopwatch" ? stopwatchBuilding(0, "") : (input.building as string),
+      mode,
       startedAt: now,
-      lastSeenAt: now,
+      tasks: input.tasks ?? [],
+      sessions: {
+        create: {
+          userId,
+          subject: subject ? subject : null,
+          subjectHidden: input.subjectHidden ?? false,
+          startedAt: now,
+          lastSeenAt: now,
+          locked: input.locked ?? false,
+          focusSeconds: pomodoro ? pomodoro.focus * 60 : null,
+          breakSeconds: pomodoro ? pomodoro.rest * 60 : null,
+        },
+      },
     },
+    include: { sessions: true },
   });
 
-  return { session, started: true };
+  return { session: build.sessions[0], started: true };
 }
 
 /**
@@ -242,13 +536,26 @@ export async function startStudySession(
  */
 export async function updateStudySession(
   userId: string,
-  input: { action: "pause" | "resume" | "heartbeat"; subject?: string; subjectHidden?: boolean },
+  input: {
+    /** `skipBreak`: de pauze van een pomodoro overslaan en meteen weer beginnen. */
+    action: "pause" | "resume" | "heartbeat" | "skipBreak";
+    subject?: string;
+    subjectHidden?: boolean;
+    /** Enkel van het toestel dat het slot beheert; een ander toestel zwijgt erover. */
+    locked?: boolean;
+    lockLostAt?: string;
+  },
   now: Date = new Date(),
 ): Promise<void> {
   await closeAbandonedSessions(userId, now);
 
-  const session = await openSessionOf(userId);
+  let session = await openSessionOf(userId);
   if (!session) return;
+
+  if (input.locked !== undefined && input.locked !== session.locked) {
+    const reported = !input.locked && input.lockLostAt ? new Date(input.lockLostAt) : null;
+    session = await splitOnLock(session, input.locked, lockChangePoint(session, reported, now));
+  }
 
   const subject = input.subject?.trim();
   const text: { subject?: string | null; subjectHidden?: boolean } = {
@@ -280,15 +587,21 @@ export async function updateStudySession(
         lastSeenAt: now,
         pausedAt: null,
         pausedSeconds:
-          session.pausedSeconds + Math.max(0, Math.round(paused - STUDY_PAUSE_GRACE_SECONDS)),
+          session.pausedSeconds + Math.max(0, Math.round(paused - pauseGrace(session))),
       },
     });
     return;
   }
 
+  const position = input.action === "skipBreak" ? pomodoroPosition(session, now) : null;
+  const focus = session.focusSeconds ?? 0;
+  const skipped =
+    position !== null && position >= focus
+      ? Math.ceil(focus + (session.breakSeconds ?? 0) - position)
+      : 0;
   await prisma.studySession.update({
     where: { id: session.id },
-    data: { ...text, lastSeenAt: now },
+    data: { ...text, lastSeenAt: now, ...(skipped > 0 ? { cycleSkip: { increment: skipped } } : {}) },
   });
 }
 
@@ -302,11 +615,12 @@ export async function updateStudySession(
 export async function stopStudySession(
   userId: string,
   now: Date = new Date(),
-): Promise<{ seconds: number; subject: string | null } | null> {
-  await closeAbandonedSessions(userId, now);
+): Promise<{ seconds: number; subject: string | null; settled: SettledBuild | null } | null> {
+  const closed = await closeAbandonedSessions(userId, now);
 
   const session = await openSessionOf(userId);
-  if (!session) return null;
+  // De server was je voor (de app bleef te lang weg); wat je bouwde, krijg je nog te zien.
+  if (!session) return closed[0] ? { seconds: 0, subject: null, settled: closed[0] } : null;
 
   const seconds = netSeconds(session, now);
   await prisma.studySession.update({
@@ -319,7 +633,15 @@ export async function stopStudySession(
     },
   });
 
-  return { seconds, subject: session.subject };
+  const settled = await settleBuilds(userId, now);
+  const total = session.buildId
+    ? (await prisma.studyBuild.findUnique({ where: { id: session.buildId }, select: { seconds: true } }))?.seconds
+    : null;
+  return {
+    seconds: total ?? seconds,
+    subject: session.subject,
+    settled: settled.find((build) => build.id === session.buildId) ?? null,
+  };
 }
 
 /** Zoveel vakken mag de lijst onder "Waaraan werk je?" hebben. */
@@ -368,12 +690,10 @@ async function rememberSubject(userId: string, subject: string): Promise<void> {
   });
 }
 
-/** Het dagdoel van dit lid, in minuten. */
-export async function setDailyGoal(userId: string, minutes: number): Promise<void> {
-  const dailyGoalMinutes = Math.max(15, Math.min(1440, Math.round(minutes)));
-  await prisma.studyProfile.upsert({
-    where: { userId },
-    update: { dailyGoalMinutes },
-    create: { userId, dailyGoalMinutes },
-  });
+/** Het dagdoel en het weekdoel van dit lid, in minuten; wat ontbreekt, blijft staan. */
+export async function setStudyGoals(
+  userId: string,
+  goals: { dailyGoalMinutes?: number; weeklyGoalMinutes?: number | null },
+): Promise<void> {
+  await prisma.studyProfile.upsert({ where: { userId }, update: goals, create: { userId, ...goals } });
 }

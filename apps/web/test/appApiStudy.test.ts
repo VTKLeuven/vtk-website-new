@@ -16,9 +16,13 @@ vi.mock("@vtk/db", () => ({ prisma: {} }));
 import {
   STUDY_AWAY_SECONDS,
   STUDY_MAX_SECONDS,
+  closesAt,
+  countsOnBoard,
   isLive,
+  lockChangePoint,
   netSeconds,
   streakFrom,
+  studyLockRequiredFrom,
   totalsPerDay,
   weekStart,
   type StudySessionRow,
@@ -39,9 +43,51 @@ function session(overrides: Partial<StudySessionRow> = {}): StudySessionRow {
     pausedSeconds: 0,
     lastSeenAt: NOW,
     seconds: null,
+    locked: false,
+    buildId: null,
+    focusSeconds: null,
+    breakSeconds: null,
+    cycleOffset: 0,
+    cycleSkip: 0,
     ...overrides,
   };
 }
+
+describe("de apps op slot", () => {
+  const from = new Date("2026-08-25T09:00:00.000Z");
+
+  it("telt alles in de ranglijst zolang er geen datum staat", () => {
+    expect(studyLockRequiredFrom("")).toBeNull();
+    expect(studyLockRequiredFrom("geen datum")).toBeNull();
+    expect(countsOnBoard(session(), null)).toBe(true);
+  });
+
+  it("telt na de datum enkel met slot, en laat wat ervoor begon staan", () => {
+    expect(countsOnBoard(session(), from)).toBe(false);
+    expect(countsOnBoard(session({ locked: true }), from)).toBe(true);
+    expect(countsOnBoard(session({ startedAt: new Date("2026-08-24T10:00:00.000Z") }), from)).toBe(true);
+  });
+
+  it("geeft geen marge op een pauze: daar is het slot eraf", () => {
+    const paused = session({ locked: true, pausedAt: new Date("2026-08-25T11:59:30.000Z") });
+    expect(netSeconds(paused, NOW)).toBe(2 * 60 * 60 - 30);
+  });
+
+  it("knipt nooit voor het laatste levensteken en nooit in de toekomst", () => {
+    const running = session({ locked: true, lastSeenAt: new Date("2026-08-25T11:00:00.000Z") });
+    const at = (iso: string) => lockChangePoint(running, new Date(iso), NOW).toISOString();
+    expect(at("2026-08-25T10:30:00.000Z")).toBe("2026-08-25T11:00:00.000Z");
+    expect(at("2026-08-25T11:30:00.000Z")).toBe("2026-08-25T11:30:00.000Z");
+    expect(at("2026-08-25T13:00:00.000Z")).toBe(NOW.toISOString());
+    expect(lockChangePoint(running, null, NOW)).toEqual(NOW);
+  });
+
+  it("gaat open op de eerste grens: geen levensteken of het maximum", () => {
+    expect(closesAt(session(), NOW).getTime()).toBe(NOW.getTime() + STUDY_AWAY_SECONDS * 1000);
+    const long = session({ startedAt: new Date("2026-08-25T05:00:00.000Z") });
+    expect(closesAt(long, NOW).getTime()).toBe(NOW.getTime() + 60 * 60 * 1000);
+  });
+});
 
 describe("een lopende sessie", () => {
   it("telt tot nu zolang de app zich meldt", () => {

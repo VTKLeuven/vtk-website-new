@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { APP_PUSH_TOKEN_PATTERN } from "./contract";
+import { APP_PUSH_TOKEN_PATTERN, STUDY_MAX_TASKS, STUDY_POMODOROS, studyBuildingMinutes } from "./contract";
 
 /**
  * De zod-schema's voor wat de app naar de server stuurt.
@@ -96,15 +96,51 @@ export const appPollAnswerSchema = z.object({
  */
 const studySubjectSchema = z.string().trim().max(60).optional();
 
+const studyTasksSchema = z
+  .array(z.object({ text: z.string().trim().min(1).max(120), done: z.boolean() }))
+  .max(STUDY_MAX_TASKS);
+
 export const appStudyStartSchema = z.object({
   subject: studySubjectSchema,
   subjectHidden: z.boolean().optional(),
+  locked: z.boolean().optional(),
+  /** Zonder `mode` (een oudere app, Burgieclan) is het een stopwatch. */
+  mode: z.enum(["timer", "stopwatch", "pomodoro"]).optional(),
+  building: z
+    .string()
+    .refine((key) => studyBuildingMinutes(key) !== null)
+    .optional(),
+  /** De index in `STUDY_POMODOROS`. */
+  pomodoro: z.number().int().min(0).max(STUDY_POMODOROS.length - 1).optional(),
+  tasks: studyTasksSchema.optional(),
 });
 
+export const appStudyTasksSchema = z.object({ buildId: z.string().max(60), tasks: studyTasksSchema });
+
+export const appStudyShopSchema = z.union([
+  z.object({ buy: z.string().max(60) }),
+  z.object({ avatar: z.string().max(40).nullable() }),
+  z.object({ theme: z.string().max(40) }),
+]);
+
+export const appStudyFreeDaySchema = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) });
+
+export const appStudyCitySchema = z.object({
+  periode: z.enum(["dag", "week", "maand", "jaar"]),
+  terug: z.coerce.number().int().min(0).max(400),
+});
+
+export const appStudyNudgeSchema = z.union([
+  z.object({ kind: z.literal("pause") }),
+  z.object({ kind: z.enum(["cheer", "nudge"]), userId: z.string().max(60) }),
+]);
+
 export const appStudyActionSchema = z.object({
-  action: z.enum(["pause", "resume", "heartbeat"]),
+  action: z.enum(["pause", "resume", "heartbeat", "skipBreak"]),
   subject: studySubjectSchema,
   subjectHidden: z.boolean().optional(),
+  locked: z.boolean().optional(),
+  lockLostAt: z.string().datetime().optional(),
 });
 
 export const appStudyGroupCreateSchema = z.object({ name: z.string().trim().min(2).max(40) });
@@ -118,7 +154,9 @@ export const appStudyGroupUpdateSchema = z.object({
 });
 
 export const appStudyGoalSchema = z.object({
-  dailyGoalMinutes: z.number().int().min(15).max(1440),
+  dailyGoalMinutes: z.number().int().min(15).max(1440).optional(),
+  /** `null` haalt het weekdoel weg. */
+  weeklyGoalMinutes: z.number().int().min(60).max(10_080).nullable().optional(),
 });
 
 /** De vakken onder "Waaraan werk je?"; `cleanSubjects` kuist ze daarna nog op. */

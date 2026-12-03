@@ -1,8 +1,10 @@
 import { corsPreflight } from "@/lib/cors";
 import { requireSession } from "@/lib/session";
+import type { AppStudyStopResult } from "@/lib/app-api/contract";
 import { appErrorResponse, appJson, readAppJson } from "@/lib/app-api/respond";
 import { appStudyActionSchema, appStudyStartSchema } from "@/lib/app-api/schemas";
 import { startStudySession, stopStudySession, updateStudySession } from "@/lib/app-api/study";
+import { newAchievements, studyBuild } from "@/lib/app-api/studyCity";
 import { studyOverview } from "@/lib/app-api/studyGroups";
 
 export const runtime = "nodejs";
@@ -44,12 +46,20 @@ export async function PATCH(request: Request) {
 export async function DELETE(request: Request) {
   try {
     const session = await requireSession();
-    const finished = await stopStudySession(session.user.id);
-    return appJson(request, {
+    const now = new Date();
+    const finished = await stopStudySession(session.user.id, now);
+    const settled = finished?.settled ?? null;
+    const build = settled ? await studyBuild(session.user.id, settled.id) : null;
+    const result: AppStudyStopResult = {
       finishedSeconds: finished?.seconds ?? 0,
       subject: finished?.subject ?? null,
+      build,
+      tasks: settled?.tasks ?? [],
+      reward: settled?.reward ?? null,
+      achievements: build ? await newAchievements(session.user.id, now) : [],
       overview: await studyOverview(request, session.user.id),
-    });
+    };
+    return appJson(request, result);
   } catch (error) {
     return appErrorResponse(request, error);
   }

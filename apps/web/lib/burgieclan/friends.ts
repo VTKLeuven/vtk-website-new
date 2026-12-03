@@ -1,11 +1,15 @@
 import "server-only";
 
+import { randomBytes } from "node:crypto";
+
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@vtk/db";
 
 import type {
   AppFriend,
   AppFriendError,
+  AppFriendInvite,
+  AppFriendLink,
   AppFriendSession,
   AppFriendTimetable,
   AppPlanningFriendLesson,
@@ -13,6 +17,7 @@ import type {
   AppPlanningSession,
 } from "@/lib/app-api/contract";
 import { verifyFriendToken } from "@/lib/app-api/tokens";
+import { siteUrl } from "@/lib/seo";
 
 /**
  * Vrienden in de planning van de app: wie wiens lessenrooster ziet, en de lessen
@@ -86,11 +91,67 @@ export async function listFriends(userId: string): Promise<AppFriend[]> {
     .sort((a, b) => a.name.localeCompare(b.name, "nl"));
 }
 
-/** Iemands code gescand: vanaf nu zien jullie elkaars rooster. Twee keer scannen mag. */
-export async function addFriend(userId: string, code: string): Promise<AppFriend> {
+// ── De link voor in een groepschat ───────────────────────────────────────────
+
+/** Zo lang werkt een link; lang genoeg voor wie zijn groepschat pas in het weekend leest. */
+const LINK_DAYS = 14;
+const LINK_CODE = /^[A-Za-z0-9_-]{16}$/;
+
+export const friendLinkUrl = (code: string) => `${siteUrl()}/vriend/${code}`;
+
+/** Je huidige link, of `null`: er wordt er geen gemaakt voor je erom vraagt. */
+export async function friendLink(userId: string, now = new Date()): Promise<AppFriendLink | null> {
+  const row = await prisma.planningFriendLink.findUnique({ where: { userId } });
+  if (!row || row.expiresAt <= now) return null;
+  return { url: friendLinkUrl(row.code), expiresAt: row.expiresAt.toISOString() };
+}
+
+/** Een nieuwe link. De vorige werkt vanaf nu niet meer. */
+export async function createFriendLink(userId: string, now = new Date()): Promise<AppFriendLink> {
+  const code = randomBytes(12).toString("base64url");
+  const expiresAt = new Date(now.getTime() + LINK_DAYS * 24 * 60 * 60 * 1000);
+  await prisma.planningFriendLink.upsert({
+    where: { userId },
+    update: { code, expiresAt, createdAt: now },
+    create: { userId, code, expiresAt },
+  });
+  return { url: friendLinkUrl(code), expiresAt: expiresAt.toISOString() };
+}
+
+async function linkOwner(code: string, now = new Date()): Promise<string> {
+  const row = LINK_CODE.test(code)
+    ? await prisma.planningFriendLink.findUnique({ where: { code }, select: { userId: true, expiresAt: true } })
+    : null;
+  if (!row) throw new FriendCodeError("CODE_INVALID");
+  if (row.expiresAt <= now) throw new FriendCodeError("CODE_EXPIRED");
+  return row.userId;
+}
+
+/**
+ * Van wie een link is. Je ziet dat voor je bevestigt: wie vrienden wordt, deelt ook
+ * zijn eigen lessenrooster, en dat mag niet gebeuren door enkel een link te openen.
+ */
+export async function friendInvite(userId: string | null, code: string): Promise<AppFriendInvite> {
+  const ownerId = await linkOwner(code);
+  if (ownerId === userId) throw new FriendCodeError("OWN_CODE");
+  const owner = await prisma.user.findUnique({ where: { id: ownerId }, select: { name: true } });
+  if (!owner) throw new FriendCodeError("CODE_INVALID");
+  const friends = userId
+    ? await prisma.planningFriendship.count({ where: { AND: [mine(userId), mine(ownerId)] } })
+    : 0;
+  return { name: owner.name, alreadyFriends: friends > 0 };
+}
+
+async function friendIdFrom(code: string): Promise<string> {
+  if (LINK_CODE.test(code.trim())) return linkOwner(code.trim());
   const verified = verifyFriendToken(code);
   if (!verified.ok) throw new FriendCodeError(verified.reason === "PASS_EXPIRED" ? "CODE_EXPIRED" : "CODE_INVALID");
-  const friendId = verified.userId;
+  return verified.userId;
+}
+
+/** Iemands QR-code gescand of zijn link bevestigd: vanaf nu zien jullie elkaars rooster. Twee keer mag. */
+export async function addFriend(userId: string, code: string): Promise<AppFriend> {
+  const friendId = await friendIdFrom(code);
   if (friendId === userId) throw new FriendCodeError("OWN_CODE");
   const friend = await prisma.user.findUnique({ where: { id: friendId }, select: { name: true } });
   if (!friend) throw new FriendCodeError("CODE_INVALID");

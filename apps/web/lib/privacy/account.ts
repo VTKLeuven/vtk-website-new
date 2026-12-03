@@ -432,6 +432,8 @@ export async function eraseUserData(userId: string) {
       // Om dezelfde reden: een persoonlijke feed-URL blijft anders werken en zou de
       // agenda van een gewist account aan de houder van de link blijven tonen.
       await tx.calendarFeedToken.deleteMany({ where: { userId } });
+      // Net zo: een openstaande vriendenlink mag niemand meer aan deze rij koppelen.
+      await tx.planningFriendLink.deleteMany({ where: { userId } });
       // Bevestigings- en herstellinks per mail: een openstaande link zou na het
       // wissen nog altijd een wachtwoord op deze rij kunnen zetten.
       await tx.accountEmailToken.deleteMany({ where: { userId } });

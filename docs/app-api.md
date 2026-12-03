@@ -541,19 +541,33 @@ kwartier zolang het scherm openstaat.
 Gaan zitten, pauzeren of hervatten, opstaan. Alle drie geven het volledige
 overzicht terug, zodat de app na een tik niets extra hoeft op te halen.
 
-- `POST` met `{ subject?, subjectHidden? }` start. Loopt er al een sessie, dan
+- `POST` met `{ subject?, subjectHidden?, locked?, mode?, building?, pomodoro?, tasks? }`
+  start. `mode` is `timer`, `stopwatch` of `pomodoro`; zonder gebouw (een oudere app,
+  Burgieclan) is het altijd een stopwatch. Loopt er al een sessie, dan
   gebeurt er niets en krijg je die terug: twee keer op de knop hoort geen tweede
   sessie te maken.
-- `PATCH` met `{ action: "pause" | "resume" | "heartbeat" }`. De app pauzeert
+- `PATCH` met `{ action: "pause" | "resume" | "heartbeat" | "skipBreak" }`. `skipBreak`
+  slaat de pauze van een pomodoro over en doet daarbuiten niets. De app pauzeert
   niet meer wanneer je haar verlaat (sinds november 2026): de teller loopt door
   met de telefoon weg. Het levensteken is geen beleefdheid maar meting: blijft
   het langer dan drie uur weg (`STUDY_AWAY_SECONDS`), dan telt de server de
   sessie tot drie uur na het laatste en sluit ze daar.
-- `DELETE` sluit af en geeft `{ finishedSeconds, subject, overview }`.
+- `DELETE` sluit af en geeft `{ finishedSeconds, subject, overview }`, met daarbij
+  `build` (wat je bouwde, `null` onder de vijf minuten), `tasks`, `reward` (de muntjes,
+  regel per regel) en `achievements` (wat je er net mee haalde).
 
 Het rekenwerk staat in `lib/app-api/study.ts`; de regels erachter (pauzemarge,
 maximumduur, aan welke dag een sessie toebehoort) staan in
 `docs/design-decisions.md`.
+
+**De apps op slot** (`locked`). De app meldt bij het starten of de andere apps op
+slot staan, en daarna bij elke `PATCH` van het toestel dat het slot beheert.
+Verandert het, dan knipt de server de sessie in twee; met `lockLostAt` zegt de app
+wanneer het slot wegviel. Vanaf `STUDY_LOCK_REQUIRED_FROM` tellen `weekSeconds`,
+`todaySeconds` en `periodSeconds` van een groepslid enkel sessies met slot die na
+dat moment begonnen, plus alles van ervoor. `session.closesAt` zegt wanneer de
+server sluit zonder levensteken; dan gaat ook het slot eraf. De server gelooft de
+app op haar woord: dit houdt eerlijke mensen eerlijk en is geen bewijs.
 
 ### `POST /api/app/v1/studeren/groepen` en `/groepen/deelnemen`
 
@@ -569,9 +583,34 @@ Hernoemen of het groepsdoel zetten (enkel wie de groep maakte, anders
 `NOT_OWNER`), en vertrekken. `DELETE` zonder parameters laat jezelf vertrekken;
 `?lid=<userId>` zet iemand anders eruit en kan enkel de eigenaar.
 
+### `POST /api/app/v1/studeren/groepen/[id]/bericht`
+
+`{ kind: "pause" }` stelt de groep een pauze voor, `{ kind: "cheer" | "nudge", userId }`
+moedigt iemand aan die bezig is of port iemand die dat niet is. Geeft `{ sent }`.
+De grenzen staan in `lib/app-api/studyNudges.ts`. Foutcodes: `TOO_SOON`,
+`NOT_STUDYING`, `IS_STUDYING`, `QUIET_HOURS`, `NOT_FOUND`.
+
 ### `PATCH /api/app/v1/studeren/doel`
 
-`{ dailyGoalMinutes }`. Bepaalt wat de reeks telt en wanneer een dag "gehaald" is.
+`{ dailyGoalMinutes?, weeklyGoalMinutes? }`; wat ontbreekt, blijft staan. Het dagdoel
+bepaalt wat de reeks telt en wanneer een dag "gehaald" is; het weekdoel is er enkel om
+te zien hoever je staat, en mag `null`.
+
+### Het eiland, de winkel en de verzameling
+
+Het rekenwerk staat in `lib/app-api/study.ts` (`settleBuilds`), `studyRewards.ts` en
+`studyCity.ts`; de lijst gebouwen, avatars, thema's en prijzen staat in het contract,
+zodat de app en de server hetzelfde tonen en rekenen.
+
+- `GET /studeren/stad?periode=dag|week|maand|jaar&terug=0`: de gebouwen, de tijd en de
+  tijd per vak van een periode (`AppStudyCity`). Een jaar loopt van 1 september.
+- `GET /studeren/verzameling`: welke gebouwen je afwerkte en hoever je staat met de
+  prestaties. Wat gehaald is, wordt hier meteen bewaard en nooit teruggenomen.
+- `GET /studeren/winkel`, en `POST` met `{ buy }`, `{ avatar }` (`null` = je profielfoto)
+  of `{ theme }`. Foutcodes: `UNKNOWN_ITEM`, `NOT_ENOUGH_COINS`, `NOT_OWNED`.
+- `POST /studeren/vrije-dag` met `{ date }`, van gisteren tot veertien dagen vooruit.
+  Foutcodes: `DAY_NOT_ALLOWED`, `ONE_PER_WEEK`, `NOT_ENOUGH_COINS`.
+- `PUT /studeren/taken` met `{ buildId, tasks }`: hoogstens drie, de hele lijst.
 
 ### `PUT /api/app/v1/studeren/vakken`
 
@@ -628,6 +667,14 @@ ondertekend, vijf minuten geldig); een vriend post ze naar `/vrienden` en dan
 geldt het in beide richtingen. Fouten zijn codes (`AppFriendError`), de app
 vertaalt ze. Verwijderen stopt het voor allebei, met de lessen die jullie van
 elkaar overnamen.
+
+### `GET`/`POST /api/app/v1/vrienden/link`, `GET /vrienden/uitnodiging/[code]`
+
+Een link voor in een groepschat, `vtk.be/vriend/<code>`, veertien dagen geldig. `GET`
+geeft `{ link: null }` zolang je er geen maakte; `POST` maakt een nieuwe en zet de
+vorige uit. `uitnodiging` zegt van wie een link is; bevestigen is `POST /vrienden` met
+diezelfde code. **Openen alleen maakt geen vrienden**: je deelt er je eigen rooster
+mee, en een chatapp opent elke link voor zijn voorvertoning.
 
 ### `GET /api/app/v1/vrienden/[id]/rooster`
 

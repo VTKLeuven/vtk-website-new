@@ -1302,6 +1302,10 @@ export const APP_NOTIFICATION_TOPICS = [
   { topic: "calendar.follow", defaultOn: true },
   { topic: "calendar.interest", defaultOn: true },
   { topic: "calendar.ticketSales", defaultOn: true },
+  // Van een groepsgenoot in Samen blokken, en begrensd (`lib/app-api/studyNudges.ts`).
+  { topic: "study.pause", defaultOn: true },
+  { topic: "study.cheer", defaultOn: true },
+  { topic: "study.nudge", defaultOn: true },
 ] as const;
 
 export type AppNotificationTopic = (typeof APP_NOTIFICATION_TOPICS)[number]["topic"];
@@ -1525,6 +1529,221 @@ export type AppAbilities = {
 // -----------------------------------------------------------------------------
 
 /**
+ * De gebouwen, met hoeveel minuten je eraan bouwt. De volgorde is die van de app.
+ * De naam, de tekening en het weetje staan in de app; een sleutel die een oudere
+ * app niet kent, tekent ze als een werf.
+ */
+export const STUDY_BUILDINGS = [
+  { key: "bos", minutes: 10 },
+  { key: "kot", minutes: 25 },
+  { key: "alma3", minutes: 40 },
+  { key: "cba", minutes: 45 },
+  { key: "begijnhof", minutes: 50 },
+  { key: "totem", minutes: 60 },
+  { key: "molen", minutes: 60 },
+  { key: "oudemarkt", minutes: 60 },
+  { key: "mtm", minutes: 75 },
+  { key: "park", minutes: 75 },
+  { key: "station", minutes: 75 },
+  { key: "tti", minutes: 90 },
+  { key: "kasteel", minutes: 90 },
+  { key: "pieter", minutes: 90 },
+  { key: "gerechtshof", minutes: 90 },
+  { key: "hal", minutes: 120 },
+  { key: "bib", minutes: 120 },
+  { key: "imec", minutes: 150 },
+  { key: "stadhuis", minutes: 180 },
+] as const;
+
+export type AppStudyBuildingKey = (typeof STUDY_BUILDINGS)[number]["key"];
+
+export function studyBuildingMinutes(key: string): number | null {
+  return STUDY_BUILDINGS.find((entry) => entry.key === key)?.minutes ?? null;
+}
+
+/**
+ * Bij een stopwatch kies je niets: je krijgt het grootste gebouw waar je tijd voor
+ * volstaat. Zijn er meer van dezelfde grootte, dan kiest `seed` (het id van het
+ * gebouw) er altijd dezelfde uit, zodat de app en de server hetzelfde tekenen.
+ */
+export function stopwatchBuilding(seconds: number, seed: string): AppStudyBuildingKey {
+  const reached = STUDY_BUILDINGS.filter((entry) => entry.minutes * 60 <= seconds);
+  if (reached.length === 0) return STUDY_BUILDINGS[0].key;
+  const largest = reached[reached.length - 1].minutes;
+  const same = reached.filter((entry) => entry.minutes === largest);
+  let sum = 0;
+  for (let index = 0; index < seed.length; index += 1) sum += seed.charCodeAt(index);
+  return same[sum % same.length].key;
+}
+
+/** Eén muntje per zoveel minuten met je andere apps op slot. */
+export const STUDY_COIN_MINUTES = 5;
+/** Na zoveel minuten met slot op een dag komen er geen muntjes meer bij. */
+export const STUDY_COIN_DAY_MINUTES = 8 * 60;
+/** Tussen deze uren (Brussel) verdien je er ook geen: dan hoor je te slapen. */
+export const STUDY_COIN_NIGHT = { fromHour: 1, toHour: 6 } as const;
+/** Wat een vrije dag kost. Hoogstens één per week. */
+export const STUDY_FREE_DAY_PRICE = 40;
+
+/** Avatars en hun prijs in muntjes. `uil` heeft iedereen. */
+export const STUDY_AVATARS = [
+  { key: "tandwiel", shelf: "burgie", price: 60 },
+  { key: "chip", shelf: "burgie", price: 60 },
+  { key: "erlenmeyer", shelf: "burgie", price: 60 },
+  { key: "werfkegel", shelf: "burgie", price: 60 },
+  { key: "lamp", shelf: "burgie", price: 60 },
+  { key: "koffie", shelf: "burgie", price: 60 },
+  { key: "rekenmachine", shelf: "burgie", price: 90 },
+  { key: "geodriehoek", shelf: "burgie", price: 90 },
+  { key: "terminal", shelf: "burgie", price: 90 },
+  { key: "broodje", shelf: "burgie", price: 90 },
+  { key: "integraal", shelf: "burgie", price: 90 },
+  { key: "ingenieur", shelf: "burgie", price: 120 },
+  { key: "lashelm", shelf: "burgie", price: 120 },
+  { key: "kristal", shelf: "burgie", price: 120 },
+  { key: "atoom", shelf: "burgie", price: 150 },
+  { key: "brug", shelf: "burgie", price: 150 },
+  { key: "windmolen", shelf: "burgie", price: 150 },
+  { key: "robotarm", shelf: "burgie", price: 180 },
+  { key: "raket", shelf: "burgie", price: 300 },
+  { key: "uil", shelf: "dieren", price: 0 },
+  { key: "kever", shelf: "dieren", price: 60 },
+  { key: "koe", shelf: "dieren", price: 60 },
+  { key: "vos", shelf: "dieren", price: 90 },
+  { key: "kikker", shelf: "dieren", price: 90 },
+  { key: "pinguin", shelf: "dieren", price: 120 },
+  { key: "eend", shelf: "dieren", price: 120 },
+  { key: "kat", shelf: "dieren", price: 150 },
+  { key: "robot", shelf: "dieren", price: 180 },
+  { key: "spook", shelf: "dieren", price: 240 },
+  { key: "draak", shelf: "dieren", price: 400 },
+] as const;
+
+/** Thema's voor je eiland: andere bomen, grond en kraan. `gewoon` heeft iedereen. */
+export const STUDY_THEMES = [
+  { key: "gewoon", price: 0 },
+  { key: "herfst", price: 150 },
+  { key: "lente", price: 150 },
+  { key: "winter", price: 250 },
+] as const;
+
+export type AppStudyAvatarKey = (typeof STUDY_AVATARS)[number]["key"];
+export type AppStudyThemeKey = (typeof STUDY_THEMES)[number]["key"];
+
+export type AppStudyMode = "timer" | "stopwatch" | "pomodoro";
+
+/** De pomodoro's die je kan kiezen, in minuten. */
+export const STUDY_POMODOROS = [
+  { focus: 25, rest: 5 },
+  { focus: 50, rest: 10 },
+] as const;
+
+/** Wat je in deze sessie wil afwerken; hoogstens drie. */
+export const STUDY_MAX_TASKS = 3;
+export type AppStudyTask = { text: string; done: boolean };
+
+/** Het gebouw waar de lopende sessie aan werkt. */
+export type AppStudyActiveBuild = {
+  id: string;
+  mode: AppStudyMode;
+  /** Bij een stopwatch het gebouw dat je tot nu toe haalde. */
+  building: string;
+  startedAt: string;
+  /** Netto seconden aan dit gebouw, ook van voor het slot aan- of afging. */
+  seconds: number;
+  /** Wanneer het af is; `null` bij een stopwatch. Daarna telt de tijd gewoon verder. */
+  targetSeconds: number | null;
+  tasks: AppStudyTask[];
+  /**
+   * Enkel bij een pomodoro. `position` is hoever je nu in de cyclus zit: modulo
+   * `focusSeconds + restSeconds`, en vanaf `focusSeconds` is het pauze. De tijd
+   * staat dan vanzelf stil en loopt vanzelf weer door.
+   */
+  pomodoro: { focusSeconds: number; restSeconds: number; position: number } | null;
+};
+
+/** Een gebouw dat af is, of een werf die bleef staan. */
+export type AppStudyBuild = {
+  id: string;
+  building: string;
+  startedAt: string;
+  seconds: number;
+  completed: boolean;
+  subject: string | null;
+  coins: number;
+};
+
+/** Wat een sessie opleverde aan muntjes, regel per regel. */
+export type AppStudyReward = {
+  /** Voor de tijd met je apps op slot. */
+  time: number;
+  /** Omdat je de timer of de pomodoro uitzat. */
+  finished: number;
+  /** Omdat je hiermee je dagdoel haalde, op een reeks van minstens twee dagen. */
+  streak: number;
+  total: number;
+  /** De rem: je zat over het maximum van de dag, of midden in de nacht. */
+  capped: boolean;
+};
+
+/** `GET /studeren/stad?periode=&terug=`: je eiland over een dag, week, maand of jaar. */
+export type AppStudyCityPeriod = "dag" | "week" | "maand" | "jaar";
+export type AppStudyCity = {
+  period: AppStudyCityPeriod;
+  /** 0 = de lopende periode, 1 = de vorige, ... */
+  back: number;
+  /** `yyyy-mm-dd`, allebei inbegrepen. Een jaar is een academiejaar. */
+  from: string;
+  to: string;
+  seconds: number;
+  /** Oudste eerst. */
+  builds: AppStudyBuild[];
+  /** Tijd per vak, meeste eerst. `name` is null voor tijd zonder vak. */
+  subjects: { name: string | null; seconds: number }[];
+  /** Er is nog iets ouders om naar terug te bladeren. */
+  hasOlder: boolean;
+};
+
+export const STUDY_ACHIEVEMENTS = ["first", "cba10", "week25", "early5", "streak14", "all"] as const;
+export type AppStudyAchievementKey = (typeof STUDY_ACHIEVEMENTS)[number];
+
+/** `GET /studeren/verzameling`: welke gebouwen je al maakte, en je prestaties. */
+export type AppStudyCollection = {
+  buildings: { key: string; count: number; firstAt: string | null }[];
+  achievements: {
+    key: AppStudyAchievementKey;
+    /** In de eenheid van het doel: aantallen, dagen of seconden (`week25`). */
+    progress: number;
+    target: number;
+    achievedAt: string | null;
+  }[];
+};
+
+/** `GET` en `POST /studeren/winkel`. */
+export type AppStudyShop = {
+  coins: number;
+  /** `avatar:<sleutel>` en `theme:<sleutel>`, met wat iedereen heeft erbij. */
+  owned: string[];
+  /** `null`: je profielfoto. */
+  avatar: string | null;
+  theme: string;
+};
+
+export const STUDY_SHOP_ERRORS = ["UNKNOWN_ITEM", "NOT_ENOUGH_COINS", "NOT_OWNED", "DAY_NOT_ALLOWED", "ONE_PER_WEEK"] as const;
+export type AppStudyShopErrorCode = (typeof STUDY_SHOP_ERRORS)[number];
+
+/**
+ * `POST /studeren/groepen/:id/bericht`. `pause` gaat naar de groep ("Lotte vraagt
+ * om pauze te nemen"), `cheer` naar iemand die bezig is en `nudge` naar iemand die
+ * dat niet is.
+ */
+export type AppStudyNudgeKind = "pause" | "cheer" | "nudge";
+export const STUDY_NUDGE_ERRORS = ["TOO_SOON", "NOT_STUDYING", "IS_STUDYING", "QUIET_HOURS", "NOT_FOUND"] as const;
+export type AppStudyNudgeErrorCode = (typeof STUDY_NUDGE_ERRORS)[number];
+/** `sent` is naar hoeveel mensen; `0` als niemand zulke berichten wil of de app heeft. */
+export type AppStudyNudgeResult = { sent: number };
+
+/**
  * De sessie die nu loopt.
  *
  * `seconds` is de stand op het moment van het antwoord; de app telt zelf verder
@@ -1544,6 +1763,15 @@ export type AppStudySession = {
   pausedAt: string | null;
   /** Waar de server afkapt, zodat de app het kan zeggen voor het gebeurt. */
   maxSeconds: number;
+  /** De andere apps staan op slot. Ontbreekt bij een oudere server. */
+  locked?: boolean;
+  /**
+   * Wanneer de server de sessie sluit als de app niets meer laat horen. Het slot
+   * gaat er dan ook af, zodat niemand opgesloten blijft achter een vergeten teller.
+   */
+  closesAt?: string;
+  /** Het gebouw. Ontbreekt bij een oudere server. */
+  build?: AppStudyActiveBuild | null;
 };
 
 /** Eén persoon in de zaal van een groep. */
@@ -1551,6 +1779,10 @@ export type AppStudyMemberState = {
   userId: string;
   name: string;
   avatarUrl: string | null;
+  /** De gekozen avatar in plaats van de profielfoto; `null` of afwezig is de foto. */
+  avatar?: string | null;
+  /** Waar dit lid nu aan bouwt, of `null`. */
+  building?: string | null;
   /** Nu echt bezig: de app meldde zich net nog en staat niet op pauze. */
   studying: boolean;
   paused: boolean;
@@ -1558,7 +1790,10 @@ export type AppStudyMemberState = {
   subject: string | null;
   /** Seconden van de lopende sessie; `null` wanneer er geen loopt. */
   liveSeconds: number | null;
+  /** De lopende sessie heeft de andere apps op slot. */
+  locked?: boolean;
   startedAt: string | null;
+  /** Vanaf `AppStudyOverview.lockRequiredFrom` enkel tijd met de apps op slot. */
   weekSeconds: number;
   todaySeconds: number;
   /**
@@ -1654,6 +1889,21 @@ export type AppStudyOverview = {
    * praesidiumgroep stapte (`left`; dan kan je terugkomen). `null`: geen praesidium.
    */
   praesidiumGroup?: "member" | "left" | null;
+  /**
+   * Vanaf dit moment telt in de ranglijsten enkel een sessie met de andere apps
+   * op slot. `null` of afwezig: alles telt. `todaySeconds`, `weekSeconds` en
+   * `week` hierboven zijn je eigen cijfers en tellen altijd alles.
+   */
+  lockRequiredFrom?: string | null;
+  /** Je saldo aan muntjes. Ontbreekt bij een oudere server, en dan is er geen winkel. */
+  coins?: number;
+  /** Je avatar in plaats van je profielfoto, en het thema van je eiland. */
+  avatar?: string | null;
+  theme?: string;
+  /** Je weekdoel in minuten; `null` = geen. */
+  weeklyGoalMinutes?: number | null;
+  /** Je vrije dagen vanaf de laatste zeven dagen (`yyyy-mm-dd`). */
+  freeDays?: string[];
 };
 
 /** Wat het stoppen van een sessie oplevert: de uitkomst plus het verse overzicht. */
@@ -1661,6 +1911,12 @@ export type AppStudyStopResult = {
   finishedSeconds: number;
   subject: string | null;
   overview: AppStudyOverview;
+  /** Wat je bouwde; `null` wanneer het te kort was om te bewaren. */
+  build?: AppStudyBuild | null;
+  tasks?: AppStudyTask[];
+  reward?: AppStudyReward | null;
+  /** Prestaties die je hiermee haalde. */
+  achievements?: AppStudyAchievementKey[];
 };
 
 /**
@@ -1670,7 +1926,7 @@ export type AppStudyStopResult = {
  * weer terugkomt; `heartbeat` is het levensteken dat zegt dat het scherm nog
  * openstaat. Blijft dat weg, dan telt de sessie tot het laatste teken van leven.
  */
-export type AppStudyAction = "pause" | "resume" | "heartbeat";
+export type AppStudyAction = "pause" | "resume" | "heartbeat" | "skipBreak";
 
 export const STUDY_GROUP_ERRORS = [
   "NOT_FOUND",
@@ -2002,6 +2258,15 @@ export type AppFriends = {
 
 /** De inhoud van je eigen QR-code; ze vervalt, dus haal op tijd een nieuwe. */
 export type AppFriendCode = { code: string; expiresAt: string };
+
+/**
+ * `GET /vrienden/link` (of `null` zolang je er geen maakte) en `POST /vrienden/link`:
+ * een link voor in een groepschat. Wie hem opent en bevestigt, wordt je vriend. Een
+ * nieuwe link maken zet de vorige uit.
+ */
+export type AppFriendLink = { url: string; expiresAt: string };
+/** `GET /vrienden/uitnodiging/:code`: van wie de link is, voor je bevestigt. */
+export type AppFriendInvite = { name: string; alreadyFriends: boolean };
 
 /** Foutcodes van `POST /vrienden`. */
 export type AppFriendError = "CODE_INVALID" | "CODE_EXPIRED" | "OWN_CODE" | "TOO_MANY_FRIENDS";

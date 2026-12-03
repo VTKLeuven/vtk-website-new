@@ -839,6 +839,13 @@ model User {
   studyGroupsOwned        StudyGroup[]                @relation("StudyGroupOwner")
   studyGroupMemberships   StudyGroupMember[]          @relation("StudyGroupMemberUser")
   studyProfile            StudyProfile?               @relation("StudyProfileUser")
+  studyBuilds             StudyBuild[]                @relation("StudyBuildUser")
+  studyItems              StudyItem[]                 @relation("StudyItemUser")
+  studyFreeDays           StudyFreeDay[]              @relation("StudyFreeDayUser")
+  studyAchievements       StudyAchievement[]          @relation("StudyAchievementUser")
+  studyNudgesSent         StudyNudge[]                @relation("StudyNudgeFrom")
+  studyNudgesReceived     StudyNudge[]                @relation("StudyNudgeTo")
+  planningFriendLink      PlanningFriendLink?         @relation("PlanningFriendLinkUser")
 
   fakbarEvenings        FakbarEvening[]        @relation("FakbarHoofdtapper")
   photoTakedownsHandled PhotoTakedownRequest[] @relation("PhotoTakedownHandler")
@@ -8633,6 +8640,18 @@ model PlanningFriendship {
   @@index([userBId])
 }
 
+/// De link waarmee iemand vrienden maakt zonder QR-code, om in een groepschat te
+/// zetten: wie hem opent en bevestigt, wordt vriend. Eén per lid. Een nieuwe link
+/// maken vervangt de vorige, en dan werkt die niet meer (`lib/burgieclan/friends.ts`).
+model PlanningFriendLink {
+  userId    String   @id
+  code      String   @unique
+  expiresAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  user User @relation("PlanningFriendLinkUser", fields: [userId], references: [id], onDelete: Cascade)
+}
+
 /// Een les uit het rooster van een vriend die een lid in zijn eigen planning zette
 /// (de oefenzitting van een andere reeks). Verdwijnt met de vriendschap.
 ///
@@ -9077,14 +9096,34 @@ model StudySession {
   /// Netto seconden. Pas ingevuld bij het afsluiten.
   seconds       Int?
   /// `user` (zelf gestopt), `timeout` (levensteken bleef weg) of `cap` (over de
-  /// maximumduur). Staat er voor de uitleg aan het lid, niet voor statistiek.
+  /// maximumduur), of `lock` (het slot op de apps ging aan of viel weg; de sessie
+  /// loopt dan verder in een nieuwe rij). Staat er voor de uitleg aan het lid,
+  /// niet voor statistiek.
   endedReason   String?
+  /// De andere apps op de telefoon stonden op slot zolang deze sessie liep. De app
+  /// meldt dat zelf; vanaf `STUDY_LOCK_REQUIRED_FROM` telt enkel zo'n sessie mee
+  /// in de ranglijsten van een groep.
+  locked        Boolean   @default(false)
+
+  /// Het gebouw waaraan deze sessie werkt. Bij een wissel van het slot loopt de
+  /// sessie verder in een nieuwe rij, met hetzelfde gebouw.
+  buildId      String?
+  /// Pomodoro: zo lang werken en zo lang pauze. Null bij een timer en een stopwatch.
+  focusSeconds Int?
+  breakSeconds Int?
+  /// Waar deze rij in de cyclus van werken en pauze begint, in seconden.
+  cycleOffset  Int     @default(0)
+  /// Pauzes die het lid oversloeg, in seconden: de cyclus schuift daarmee op, de
+  /// gewerkte tijd niet.
+  cycleSkip Int @default(0)
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
-  user User @relation("StudySessionUser", fields: [userId], references: [id], onDelete: Cascade)
+  user  User        @relation("StudySessionUser", fields: [userId], references: [id], onDelete: Cascade)
+  build StudyBuild? @relation(fields: [buildId], references: [id], onDelete: SetNull)
 
+  @@index([buildId])
   @@index([userId, startedAt])
   @@index([endedAt, lastSeenAt])
 }
@@ -9150,11 +9189,118 @@ model StudyProfile {
   /// uitgestapt. Een nieuw werkingsjaar is een nieuw praesidium, en dan zit je er
   /// weer in.
   praesidiumLeftYear Int?
+  /// Het weekdoel in minuten; null = geen.
+  weeklyGoalMinutes  Int?
+  /// Het saldo aan muntjes. Geen VTK-bonnetjes: je verdient ze enkel met studeren en
+  /// je koopt er enkel avatars, thema's en vrije dagen mee. Het saldo is altijd de
+  /// som van `StudyBuild.coins` min wat er in `StudyItem` en `StudyFreeDay` staat.
+  coins              Int       @default(0)
+  /// De avatar in plaats van de profielfoto in een groep; null = de profielfoto.
+  avatar             String?
+  /// Het thema van het eiland; null = het gewone.
+  theme              String?
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
   user User @relation("StudyProfileUser", fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// Eén gebouw in het Leuven van een lid: wat het bouwde in één keer studeren.
+///
+/// Een gebouw is niet hetzelfde als een `StudySession`: valt het slot weg of gaat
+/// het aan, dan knipt de server de sessie, en dan horen er twee rijen bij één
+/// gebouw. `seconds`, `completed` en `coins` liggen vast zodra het af is
+/// (`settleBuilds` in `lib/app-api/study.ts`).
+model StudyBuild {
+  id       String @id @default(cuid())
+  userId   String
+  /// Sleutel uit `STUDY_BUILDINGS` in het contract.
+  building String
+  /// `timer`, `stopwatch` of `pomodoro`.
+  mode     String
+
+  startedAt DateTime  @db.Timestamptz(3)
+  endedAt   DateTime? @db.Timestamptz(3)
+  seconds   Int?
+  /// Niet afgewerkt blijft als werf op het eiland staan.
+  completed Boolean   @default(false)
+  coins     Int       @default(0)
+  /// Hoogstens drie taken: `[{ text, done }]`.
+  tasks     Json      @default("[]")
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  user     User           @relation("StudyBuildUser", fields: [userId], references: [id], onDelete: Cascade)
+  sessions StudySession[]
+
+  @@index([userId, startedAt])
+  @@index([userId, endedAt])
+}
+
+/// Een avatar of thema dat een lid kocht. `price` is wat het toen kostte.
+model StudyItem {
+  id        String   @id @default(cuid())
+  userId    String
+  /// `avatar:<sleutel>` of `theme:<sleutel>`.
+  item      String
+  price     Int
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  user User @relation("StudyItemUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, item])
+}
+
+/// Een vrije dag, gekocht met muntjes: ze breekt de reeks niet en telt er niet in mee.
+model StudyFreeDay {
+  id        String   @id @default(cuid())
+  userId    String
+  /// `yyyy-mm-dd` in Brusselse tijd.
+  date      String
+  /// De ISO-week van die dag; hoogstens één vrije dag per week.
+  week      String
+  price     Int
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  user User @relation("StudyFreeDayUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@unique([userId, week])
+}
+
+/// Een behaalde prestatie. Ze blijft behaald, ook wanneer je later je doel verlegt.
+model StudyAchievement {
+  id         String   @id @default(cuid())
+  userId     String
+  key        String
+  achievedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  user User @relation("StudyAchievementUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key])
+}
+
+/// Een bericht van een groepsgenoot: een aanmoediging, "Zou jij niet moeten
+/// studeren?" of een voorstel om samen pauze te nemen. Staat er enkel om te
+/// begrenzen hoe vaak het kan.
+model StudyNudge {
+  id        String   @id @default(cuid())
+  fromId    String
+  /// Null bij een pauzevoorstel: dat gaat naar de groep.
+  toId      String?
+  groupId   String
+  /// `cheer`, `nudge` of `pause`.
+  kind      String
+  /// Wat er maar één keer mag staan: het paar en de dag, of de groep en het halfuur.
+  slot      String   @unique
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  from User  @relation("StudyNudgeFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  to   User? @relation("StudyNudgeTo", fields: [toId], references: [id], onDelete: Cascade)
+
+  @@index([fromId])
+  @@index([toId, kind, createdAt])
 }
 
 // -----------------------------------------------------------------------------

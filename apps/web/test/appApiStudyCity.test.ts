@@ -1,0 +1,212 @@
+import { describe, expect, it, vi } from "vitest";
+
+/**
+ * Samen blokken als pixelstad: wat een gebouw oplevert en hoe een pomodoro telt.
+ * De databankkant (sluiten, kopen, berichten) staat in
+ * `test/integration/study-city.integration.ts`.
+ */
+
+vi.mock("@vtk/db", () => ({ prisma: {} }));
+
+import { STUDY_BUILDINGS, stopwatchBuilding } from "@/lib/app-api/contract";
+import { netSeconds, pomodoroPosition, streakFrom, type StudySessionRow } from "@/lib/app-api/study";
+import { achievementProgress, cityRange, freeDayAllowed, longestStreak, secondsPerSubject } from "@/lib/app-api/studyCity";
+import { buildReward, earnableSeconds, nightSeconds } from "@/lib/app-api/studyRewards";
+import { ymdKey } from "@/lib/brussels";
+
+const START = new Date("2026-12-03T10:00:00.000Z");
+const after = (minutes: number) => new Date(START.getTime() + minutes * 60_000);
+
+function pomodoro(overrides: Partial<StudySessionRow> = {}, seen = 0): StudySessionRow {
+  return {
+    id: "s1",
+    userId: "u1",
+    subject: null,
+    subjectHidden: false,
+    startedAt: START,
+    endedAt: null,
+    pausedAt: null,
+    pausedSeconds: 0,
+    lastSeenAt: after(seen),
+    seconds: null,
+    locked: true,
+    buildId: "b1",
+    focusSeconds: 25 * 60,
+    breakSeconds: 5 * 60,
+    cycleOffset: 0,
+    cycleSkip: 0,
+    ...overrides,
+  };
+}
+
+describe("een pomodoro", () => {
+  it("staat stil in de pauze en loopt daarna vanzelf door", () => {
+    expect(netSeconds(pomodoro(), after(20))).toBe(20 * 60);
+    expect(netSeconds(pomodoro(), after(28))).toBe(25 * 60);
+    expect(pomodoroPosition(pomodoro(), after(28))).toBe(28 * 60);
+    expect(netSeconds(pomodoro(), after(40))).toBe(35 * 60);
+    expect(pomodoroPosition(pomodoro(), after(40))).toBe(10 * 60);
+  });
+
+  it("geeft geen tijd voor een pauze die je oversloeg", () => {
+    // Na 26 minuten overgeslagen: vier minuten pauze minder.
+    const skipped = pomodoro({ cycleSkip: 4 * 60 });
+    expect(netSeconds(skipped, after(26))).toBe(25 * 60);
+    expect(netSeconds(skipped, after(36))).toBe(35 * 60);
+  });
+
+  it("telt verder waar de vorige rij stopte wanneer het slot wisselde", () => {
+    // De nieuwe rij begint tien minuten ver in de ronde.
+    const next = pomodoro({ cycleOffset: 10 * 60 });
+    expect(netSeconds(next, after(15))).toBe(15 * 60);
+    expect(netSeconds(next, after(19))).toBe(15 * 60);
+    expect(netSeconds(next, after(25))).toBe(20 * 60);
+  });
+
+  it("laat de klok stilstaan wanneer je zelf pauzeert", () => {
+    const paused = pomodoro({ pausedAt: after(10) }, 10);
+    expect(netSeconds(paused, after(60))).toBe(10 * 60);
+    expect(pomodoroPosition(paused, after(60))).toBe(10 * 60);
+  });
+});
+
+describe("muntjes", () => {
+  const closed = (from: string, to: string, locked = true) => {
+    const startedAt = new Date(from);
+    const endedAt = new Date(to);
+    return { startedAt, endedAt, seconds: (endedAt.getTime() - startedAt.getTime()) / 1000, locked };
+  };
+  const reward = (overrides: Partial<Parameters<typeof buildReward>[0]> = {}) =>
+    buildReward({ earnable: 7200, locked: 7200, earlier: 0, minutes: 120, finished: true, streak: 0, ...overrides });
+
+  it("geeft er één per vijf minuten, en een extraatje wie zijn timer uitzit", () => {
+    expect(reward()).toEqual({ time: 24, finished: 4, streak: 0, total: 28, capped: false });
+    expect(reward({ finished: false }).total).toBe(24);
+  });
+
+  it("maakt veel kleine gebouwen niet lonender dan één groot", () => {
+    const park = reward({ earnable: 600, locked: 600, minutes: 10 });
+    expect(park.total * 12).toBeLessThanOrEqual(reward().total);
+  });
+
+  it("geeft niets voor tijd zonder slot, ook geen extraatje", () => {
+    expect(earnableSeconds(closed("2026-12-03T10:00:00Z", "2026-12-03T12:00:00Z", false))).toBe(0);
+    expect(reward({ earnable: 0, locked: 0, streak: 9 }).total).toBe(0);
+  });
+
+  it("stopt na acht uur op een dag", () => {
+    expect(reward({ earlier: 7.5 * 3600 })).toMatchObject({ time: 6, capped: true });
+    expect(reward({ earlier: 9 * 3600 })).toMatchObject({ total: 0, capped: true });
+  });
+
+  it("geeft niets tussen een en zes uur 's nachts in Brussel", () => {
+    // In de winter is Brussel een uur voor op UTC.
+    expect(nightSeconds(new Date("2026-12-03T23:00:00Z"), new Date("2026-12-04T02:00:00Z"))).toBe(2 * 3600);
+    expect(earnableSeconds(closed("2026-12-03T23:00:00Z", "2026-12-04T02:00:00Z"))).toBe(3600);
+    expect(earnableSeconds(closed("2026-12-04T02:00:00Z", "2026-12-04T04:00:00Z"))).toBe(0);
+    // En in de zomer twee uur.
+    expect(nightSeconds(new Date("2026-06-03T22:00:00Z"), new Date("2026-06-04T01:00:00Z"))).toBe(2 * 3600);
+  });
+
+  it("beloont een reeks vanaf twee dagen, met hoogstens vijf", () => {
+    expect(reward({ streak: 1 }).streak).toBe(0);
+    expect(reward({ streak: 2 }).streak).toBe(2);
+    expect(reward({ streak: 30 }).streak).toBe(5);
+  });
+});
+
+describe("gebouwen", () => {
+  it("staan van klein naar groot, want de stopwatch leest ze zo", () => {
+    const minutes = STUDY_BUILDINGS.map((entry) => entry.minutes);
+    expect([...minutes].sort((a, b) => a - b)).toEqual(minutes);
+    expect(new Set(STUDY_BUILDINGS.map((entry) => entry.key)).size).toBe(STUDY_BUILDINGS.length);
+  });
+
+  it("geeft bij een stopwatch het grootste waar je tijd voor volstaat", () => {
+    expect(stopwatchBuilding(0, "a")).toBe("bos");
+    expect(stopwatchBuilding(44 * 60, "a")).toBe("alma3");
+    expect(stopwatchBuilding(10 * 3600, "a")).toBe("stadhuis");
+    const sixty = new Set(["a", "b", "c"].map((seed) => stopwatchBuilding(3600, seed)));
+    expect(sixty).toEqual(new Set(["totem", "molen", "oudemarkt"]));
+  });
+});
+
+describe("de reeks en de vrije dagen", () => {
+  const goal = 3600;
+  const now = new Date("2026-12-04T18:00:00Z");
+  const totals = new Map([
+    ["2026-12-01", 4000],
+    ["2026-12-02", 4000],
+    ["2026-12-04", 4000],
+  ]);
+
+  it("loopt door over een vrije dag, zonder die mee te tellen", () => {
+    expect(streakFrom(totals, goal, now)).toBe(1);
+    expect(streakFrom(totals, goal, now, new Set(["2026-12-03"]))).toBe(3);
+    expect(longestStreak(totals, goal, new Set(["2026-12-03"]))).toBe(3);
+    expect(longestStreak(totals, goal, new Set())).toBe(2);
+  });
+
+  it("laat je er een nemen van gisteren tot veertien dagen vooruit", () => {
+    expect(freeDayAllowed("2026-12-02", now)).toBe(false);
+    expect(freeDayAllowed("2026-12-03", now)).toBe(true);
+    expect(freeDayAllowed("2026-12-18", now)).toBe(true);
+    expect(freeDayAllowed("2026-12-19", now)).toBe(false);
+  });
+});
+
+describe("het eiland per periode", () => {
+  const now = new Date("2026-12-03T12:00:00Z");
+  const range = (period: "dag" | "week" | "maand" | "jaar", back = 0) => {
+    const { from, to } = cityRange(period, back, now);
+    return [ymdKey(from), ymdKey(to)];
+  };
+
+  it("kent de grenzen", () => {
+    expect(range("dag", 1)).toEqual(["2026-12-02", "2026-12-02"]);
+    expect(range("week")).toEqual(["2026-11-30", "2026-12-06"]);
+    expect(range("maand")).toEqual(["2026-12-01", "2026-12-31"]);
+    expect(range("maand", 10)).toEqual(["2026-02-01", "2026-02-28"]);
+    expect(range("jaar")).toEqual(["2026-09-01", "2027-08-31"]);
+    expect(range("jaar", 1)).toEqual(["2025-09-01", "2026-08-31"]);
+  });
+
+  it("telt een vak samen, los van hoofdletters", () => {
+    const row = (subject: string | null, seconds: number) => pomodoro({ subject, seconds, endedAt: after(60) });
+    expect(secondsPerSubject([row("Analyse", 100), row("analyse ", 200), row(null, 50)], now)).toEqual([
+      { name: "analyse", seconds: 300 },
+      { name: null, seconds: 50 },
+    ]);
+  });
+});
+
+describe("prestaties", () => {
+  it("rekent enkel af wat af is, en vroeg is niet midden in de nacht", () => {
+    const build = (building: string, at: string, seconds: number, completed = true) => ({
+      building,
+      startedAt: new Date(at),
+      seconds,
+      completed,
+    });
+    const progress = achievementProgress({
+      builds: [
+        build("cba", "2026-12-01T06:30:00Z", 2700),
+        build("cba", "2026-12-01T10:00:00Z", 1200, false),
+        build("bos", "2026-12-02T02:00:00Z", 1600),
+        build("bos", "2026-12-02T06:30:00Z", 600),
+      ],
+      totals: new Map([
+        ["2026-12-01", 50_000],
+        ["2026-12-06", 40_000],
+        ["2026-12-07", 1],
+      ]),
+      goalSeconds: 3600,
+      freeDays: new Set(),
+    });
+    expect(progress.first.progress).toBe(1);
+    expect(progress.cba10.progress).toBe(1);
+    expect(progress.early5.progress).toBe(1);
+    expect(progress.week25).toEqual({ progress: 90_000, target: 90_000 });
+    expect(progress.all.progress).toBe(2);
+  });
+});

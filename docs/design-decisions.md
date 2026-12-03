@@ -9393,6 +9393,16 @@ uur na het laatste levensteken en sluit ze daar. Anders levert een telefoon die
 's avonds leegloopt, of een teller die iemand vergat, de volgende ochtend een
 nacht op. Boven de acht uur netto wordt een sessie afgekapt.
 
+**Enkel tijd met de apps op slot telt in de ranglijst** (december 2026). De app
+kan de andere apps op je telefoon op slot zetten zolang de teller loopt, alles
+behalve wat je zelf toelaat, zoals Deep Focus in Forest. Zonder slot mag je blijven
+meten, en je eigen cijfers tellen dat; in de ranglijst van een groep en van het
+praesidium telt het niet. Een pauze haalt het slot eraf en telt dan volledig als
+pauze, zonder de marge van een minuut. De regel gaat in op
+`STUDY_LOCK_REQUIRED_FROM` en raakt niets van ervoor. Ze staat uit tot Apple
+Family Controls goedkeurde: anders staat elke iPhone op nul. Een sessie gestart
+op Burgieclan heeft geen slot en telt dan dus ook niet mee.
+
 **Een sessie hoort bij de dag waarop ze begon.** Wie om half twaalf 's avonds
 begint en tot twee uur doorgaat, heeft dat op één avond gedaan. Die tijd over twee
 kalenderdagen splitsen zou een reeks breken die niemand gebroken heeft.
@@ -9410,20 +9420,48 @@ iets waar de laatste in de lijst ook aan meedoet, en dat is in een blokgroep
 meestal het punt. Zonder zo'n doel blijft er enkel een wedstrijd over, en die
 wint altijd dezelfde.
 
-**Er vertrekt één bericht per groep per dag**, wanneer de eerste gaat zitten. Niet
-bij elk van de acht: dan zet iedereen het na één dag uit. Zie ook "Wanneer de app
-een pushbericht stuurt" hierboven; dit bericht is een uitzondering op de regel dat
-push enkel voor "je moet nu iets doen" is, en het mag om dezelfde reden als het
-volgen van een kalendercategorie: je vroeg er zelf om, en één tik zet het uit.
+**Starten stuurt de groep geen bericht meer** (december 2026). Dat bericht vertrok
+één keer per groep per dag, en in een grote groep zette iedereen het uit.
 
-**De skyline is niet decoratie maar de meting zelf.** Elke tien minuten komt er
-een verdieping bij en gaan er ramen aan; zolang je sessie loopt staat er een kraan
-bovenop. In een groep is elk lid een gebouw, hoog naar wat het deze week zat, met
-licht achter de ramen bij wie nu bezig is. Dat is de enige plek in de app waar een
-beeld iets zegt dat een getal niet zegt: je ziet in één oogopslag of er iemand zit.
-De vormen komen uit het VTK-posterbeeld en blijven binnen de huisstijl (navy
-silhouetten, geel als enige accent), precies omdat een tekenfilmboom dat niet zou
-doen.
+### Samen blokken als pixelstad
+
+In december 2026 kwamen er gebouwen in de plaats van de skyline met verdiepingen. De
+bedoeling was dat studenten dit liever gebruiken dan Forest of YeolPumTa, en daarvoor
+moet het ook iets van Leuven zijn. Je kiest een gebouw uit Leuven of van campus
+Arenberg, en je bouwt het door te studeren. Een park duurt tien minuten, het stadhuis
+drie uur. De getallen staan in `STUDY_BUILDINGS` (contract).
+
+**Vroeger stoppen laat een werf staan, geen dode boom.** Wat je studeerde, is
+gestudeerd. Onder de vijf minuten bewaren we geen gebouw; de tijd telt wel. Loopt de
+timer af en ben je nog bezig, dan telt de tijd gewoon verder.
+
+**Muntjes zijn geen bonnetjes en niet te koop.** Je krijgt er één per vijf minuten met
+je andere apps op slot, en een extraatje wie zijn timer uitzit of zijn dagdoel haalt
+op een reeks. Je koopt er avatars, thema's en een vrije dag mee, en niets anders. Een
+extraatje per gebouw is er enkel vanaf een halfuur, want anders is twaalf keer een
+park lonender dan één bibliotheek.
+
+**Er staat een rem op.** Boven acht uur op een dag en tussen één en zes uur 's nachts
+verdien je niets. De tijd telt dan wel. Een app die blokken beloont, mag slapen niet
+bestraffen.
+
+**Een vrije dag breekt de reeks niet.** Ze kost muntjes, er is er hoogstens één per
+week, en ze kan ook nog voor gisteren. Een reeks die op één zieke dag sneuvelt, doet
+mensen stoppen.
+
+**Je avatar vervangt je profielfoto enkel in een blokgroep.** Nergens anders op de
+site of in de app.
+
+**Berichten tussen groepsgenoten zijn begrensd** (`lib/app-api/studyNudges.ts`). Wie
+bezig is, kan de groep vragen om pauze te nemen, één keer per halfuur. In de
+praesidiumgroep gaat dat enkel naar wie nu zelf bezig is. Iemand aanmoedigen, of vragen
+of hij niet moet studeren, kan één keer per dag per persoon. Dat tweede komt hoogstens
+drie keer per dag aan, en enkel tussen 9 en 21 uur. Elk soort kan je uitzetten onder
+Meldingen. Ze halen de drempel van "Wanneer de app een pushbericht stuurt" niet; ze
+mogen omdat een vriend ze stuurt en niet VTK.
+
+**Wat er bewust niet in zit:** een VTK-brede ranglijst, betalen voor muntjes, en een
+straf voor wie stopt.
 
 ## Rekeningen (de opvolger van billsheet)
 
