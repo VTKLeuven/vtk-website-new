@@ -6,6 +6,7 @@ import { pick } from "@vtk/i18n";
 import { absoluteMediaUrl } from "@/lib/app-api/media";
 import {
   appLocaleFrom,
+  currentLandmarkKey,
   stopwatchBuilding,
   type AppLocale,
   type AppStudyDay,
@@ -509,7 +510,7 @@ export async function studyOverview(
     theme: profile?.theme ?? "gewoon",
     weeklyGoalMinutes: profile?.weeklyGoalMinutes ?? null,
     freeDays: [...freeDays].filter((date) => date >= week[0].date).sort(),
-    landmark: landmarks.find((landmark) => landmark.key === profile?.landmark && !landmark.completed)?.key ?? null,
+    landmark: landmarks.find((landmark) => landmark.key === currentLandmarkKey(profile?.landmark) && !landmark.completed)?.key ?? null,
     landmarks,
   };
 }

@@ -4,6 +4,7 @@ import { prisma } from "@vtk/db";
 
 import {
   STUDY_LANDMARKS,
+  currentLandmarkKey,
   STUDY_POMODOROS,
   stopwatchBuilding,
   studyBuildingMinutes,
@@ -327,8 +328,8 @@ export async function setStudyTasks(userId: string, buildId: string, tasks: AppS
 // ── De grote bouwwerken ─────────────────────────────────────────────────────
 
 /**
- * De grote bouwwerken (december 2026): de universiteitsbibliotheek, imec, Gasthuisberg, het kasteel
- * en het stadhuis. Je kiest er één als doel, en elke sessie telt vanaf dan mee, naast
+ * De grote bouwwerken (december 2026): de universiteitsbibliotheek, imec, het kasteel, het
+ * stadhuis en de Oude Markt. Je kiest er één als doel, en elke sessie telt vanaf dan mee, naast
  * het gewone gebouw van die sessie.
  *
  * Er wordt niets opgeteld en bewaard: elke sessie weet voor welk bouwwerk ze telde, en
@@ -345,8 +346,8 @@ export async function landmarkStates(userId: string, now: Date, before?: Date): 
   ]);
   return STUDY_LANDMARKS.map(({ key }) => {
     const total =
-      (ended.find((row) => row.landmark === key)?._sum.seconds ?? 0) +
-      open.filter((session) => session.landmark === key).reduce((sum, session) => sum + netSeconds(session, now), 0);
+      ended.filter((row) => currentLandmarkKey(row.landmark) === key).reduce((sum, row) => sum + (row._sum.seconds ?? 0), 0) +
+      open.filter((session) => currentLandmarkKey(session.landmark) === key).reduce((sum, session) => sum + netSeconds(session, now), 0);
     const target = studyLandmarkSeconds(key) ?? 0;
     return { key, seconds: Math.min(total, target), completed: total >= target };
   });
@@ -374,18 +375,19 @@ export async function chooseLandmark(userId: string, landmark: string | null, no
 export async function activeLandmark(userId: string, now: Date): Promise<string | null> {
   const profile = await prisma.studyProfile.findUnique({ where: { userId }, select: { landmark: true } });
   if (!profile?.landmark) return null;
-  const state = (await landmarkStates(userId, now)).find((entry) => entry.key === profile.landmark);
+  const key = currentLandmarkKey(profile.landmark);
+  const state = (await landmarkStates(userId, now)).find((entry) => entry.key === key);
   return state && !state.completed ? state.key : null;
 }
 
 /** Waar een afgesloten gebouw voor telde, en hoeveel het eraan toevoegde. */
 export async function landmarkGain(userId: string, buildId: string, now: Date): Promise<AppStudyStopResult["landmark"]> {
   const sessions = await prisma.studySession.findMany({ where: { userId, buildId, landmark: { not: null } } });
-  const key = sessions.at(-1)?.landmark;
+  const key = currentLandmarkKey(sessions.at(-1)?.landmark);
   const state = key && (await landmarkStates(userId, now)).find((entry) => entry.key === key);
   if (!state) return null;
   const added = sessions
-    .filter((session) => session.landmark === key)
+    .filter((session) => currentLandmarkKey(session.landmark) === key)
     .reduce((total, session) => total + netSeconds(session, now), 0);
   return { ...state, added: Math.min(added, state.seconds) };
 }

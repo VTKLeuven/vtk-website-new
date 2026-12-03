@@ -1549,7 +1549,6 @@ export const STUDY_BUILDINGS = [
   { key: "totem", minutes: 60 },
   { key: "molen", minutes: 75 },
   { key: "wijk", minutes: 80 },
-  { key: "oudemarkt", minutes: 90 },
   { key: "cw", minutes: 100 },
   { key: "mtm", minutes: 105 },
   { key: "bouwkunde", minutes: 110 },
@@ -1573,10 +1572,10 @@ export type AppStudyBuildingKey = (typeof STUDY_BUILDINGS)[number]["key"];
 
 /**
  * Deze vier bouwde je in de eerste week met een timer; nu zijn het grote bouwwerken
- * (`STUDY_LANDMARKS`). De minuten blijven voor wat er toen gebouwd is, en voor een
- * oudere app die ze nog aanbiedt.
+ * (`STUDY_LANDMARKS`). De Oude Markt volgde in december 2026, als het grootste. De
+ * minuten blijven voor wat er toen gebouwd is, en voor een oudere app die ze nog aanbiedt.
  */
-const FORMER_BUILDINGS: Record<string, number> = { kasteel: 90, bib: 120, imec: 150, stadhuis: 180 };
+const FORMER_BUILDINGS: Record<string, number> = { kasteel: 90, bib: 120, imec: 150, stadhuis: 180, oudemarkt: 90 };
 
 export function studyBuildingMinutes(key: string): number | null {
   return STUDY_BUILDINGS.find((entry) => entry.key === key)?.minutes ?? FORMER_BUILDINGS[key] ?? null;
@@ -1590,10 +1589,23 @@ export function studyBuildingMinutes(key: string): number | null {
 export const STUDY_LANDMARKS = [
   { key: "bib", hours: 50 },
   { key: "imec", hours: 100 },
-  { key: "gasthuis", hours: 150 },
   { key: "kasteel", hours: 200 },
   { key: "stadhuis", hours: 250 },
+  { key: "oudemarkt", hours: 300 },
 ] as const;
+
+/**
+ * Een groot bouwwerk dat niet meer bestaat, en waar zijn uren naartoe gaan. Gasthuisberg
+ * stond er één avond (3 december 2026); wat ervoor gestudeerd is, telt voor de Oude Markt.
+ */
+export const FORMER_LANDMARKS: Record<string, AppStudyLandmarkKey> = { gasthuis: "oudemarkt" };
+
+/** De sleutel zoals hij nu heet, of `null` voor iets dat geen groot bouwwerk is. */
+export function currentLandmarkKey(key: string | null | undefined): AppStudyLandmarkKey | null {
+  if (!key) return null;
+  if (key in FORMER_LANDMARKS) return FORMER_LANDMARKS[key];
+  return STUDY_LANDMARKS.some((entry) => entry.key === key) ? (key as AppStudyLandmarkKey) : null;
+}
 
 export type AppStudyLandmarkKey = (typeof STUDY_LANDMARKS)[number]["key"];
 

@@ -11,6 +11,7 @@ vi.mock("@vtk/db", () => ({ prisma: {} }));
 import {
   STUDY_BUILDINGS,
   STUDY_LANDMARKS,
+  currentLandmarkKey,
   stopwatchBuilding,
   studyBuildingMinutes,
   studyLandmarkSeconds,
@@ -145,10 +146,19 @@ describe("grote bouwwerken", () => {
       expect(STUDY_BUILDINGS.some((entry) => (entry.key as string) === key)).toBe(false);
     }
     // Gasthuisberg was nooit een gebouw voor een timer.
-    for (const key of ["bib", "imec", "kasteel", "stadhuis"]) expect(studyBuildingMinutes(key)).toBeGreaterThan(0);
+    for (const key of ["bib", "imec", "kasteel", "stadhuis", "oudemarkt"]) expect(studyBuildingMinutes(key)).toBeGreaterThan(0);
     expect(studyBuildingMinutes("gasthuis")).toBeNull();
     expect(studyLandmarkSeconds("stadhuis")).toBe(250 * 3600);
+    expect(studyLandmarkSeconds("oudemarkt")).toBe(300 * 3600);
     expect(studyLandmarkSeconds("cba")).toBeNull();
+  });
+
+  it("telt de uren van Gasthuisberg voor de Oude Markt", () => {
+    expect(studyLandmarkSeconds("gasthuis")).toBeNull();
+    expect(currentLandmarkKey("gasthuis")).toBe("oudemarkt");
+    expect(currentLandmarkKey("kasteel")).toBe("kasteel");
+    expect(currentLandmarkKey("cba")).toBeNull();
+    expect(currentLandmarkKey(null)).toBeNull();
   });
 });
 
