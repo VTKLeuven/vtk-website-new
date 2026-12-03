@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   presaleViewerFor: vi.fn(),
   hasPrivateTicketAccess: vi.fn(),
   reserveInventory: vi.fn(),
+  userFindUnique: vi.fn(),
 }));
 
 vi.mock("@vtk/db", () => ({
@@ -21,7 +22,7 @@ vi.mock("@vtk/db", () => ({
     ticketOrderItem: { count: mocks.ticketOrderItemCount },
     ticketAuditLog: { create: mocks.ticketAuditLogCreate },
     ticketPayment: { create: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
-    user: { findUnique: vi.fn() },
+    user: { findUnique: mocks.userFindUnique },
   },
 }));
 
@@ -310,6 +311,27 @@ describe("presale self-only and per-account checkout", () => {
     ).resolves.toMatchObject({ orderId: expect.any(String) });
   });
 
+  it("accepts the member's preferred personal address, which the shop prefills", async () => {
+    mocks.userFindUnique.mockResolvedValue({
+      email: "driek.rediers@student.kuleuven.be",
+      personalEmail: "Driek@Example.com",
+      emailPreference: "PERSONAL",
+    });
+    mocks.ticketEventFindUnique.mockResolvedValue(presaleEvent());
+
+    await expect(
+      checkout({ name: "Driek Rediers", email: "driek@example.com" }, [
+        { name: "Driek Rediers", email: "driek@example.com" },
+      ]),
+    ).resolves.toMatchObject({ orderId: expect.any(String) });
+
+    await expect(
+      checkout({ name: "Driek Rediers", email: "iemand.anders@example.com" }, [
+        { name: "Driek Rediers", email: "" },
+      ]),
+    ).rejects.toMatchObject({ code: "PRESALE_SELF_ONLY" });
+  });
+
   it("holds a logged-in buyer to self-only even when they followed the presale link", async () => {
     mocks.presaleViewerFor.mockResolvedValue({ groups: [], hasPresaleLink: true });
     mocks.ticketEventFindUnique.mockResolvedValue(presaleEvent());
@@ -421,6 +443,21 @@ describe("what the shop learns about the account limit", () => {
       oneTicketPerOrder: true,
       presaleSelfOnly: false,
     });
+  });
+
+  it("prefills the preferred address, and the login address without one", async () => {
+    mocks.ticketEventFindUnique.mockResolvedValue(makeEvent());
+    mocks.userFindUnique.mockResolvedValue({
+      email: "driek.rediers@student.kuleuven.be",
+      personalEmail: "driek@example.com",
+      emailPreference: "PERSONAL",
+    });
+    const preferred = await getPublishedTicketEventBySlug("wijvenschijvencantus3", "nl");
+    expect(preferred?.viewer?.email).toBe("driek@example.com");
+
+    mocks.userFindUnique.mockResolvedValue(null);
+    const fallback = await getPublishedTicketEventBySlug("wijvenschijvencantus3", "nl");
+    expect(fallback?.viewer?.email).toBe("driek.rediers@student.kuleuven.be");
   });
 
   it("marks a logged-in presale buyer as self-only with their held count", async () => {

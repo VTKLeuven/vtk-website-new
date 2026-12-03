@@ -20,6 +20,7 @@ import {
   type TicketTargetAudience,
 } from "./audience";
 import { ticketViewerProfile } from "./viewerProfile";
+import { getTicketViewerContact } from "./viewerContact";
 import { accountHeldTicketsWhere, honoraryHeldTicketsWhere } from "./honorary";
 import { getTicketEventAccess } from "./authorization";
 import {
@@ -513,8 +514,14 @@ export async function getPublishedTicketEventBySlug(slug: string, locale: Public
       Boolean(session) &&
       ticketTypes.length === 0 &&
       visibleTypes.some((type) => ticketTypeNeedsMembership(type, isMember)),
+    // Het voorkeursadres uit de accountinstellingen, niet de login-mail: daar
+    // gaan de tickets heen (WEBSITE-87).
     viewer: session
-      ? { id: session.user.id, name: session.user.name, email: session.user.email }
+      ? {
+          id: session.user.id,
+          name: session.user.name,
+          email: (await getTicketViewerContact(session)).email,
+        }
       : null,
   };
 }
@@ -546,7 +553,11 @@ export async function getTicketEventPreviewBySlug(slug: string, locale: PublicLo
     ...publicEventDto(event, locale, session, await getTicketVenues()),
     requiresLogin: false,
     audienceLoginHint: [] as TicketTargetAudience[],
-    viewer: { id: session.user.id, name: session.user.name, email: session.user.email },
+    viewer: {
+      id: session.user.id,
+      name: session.user.name,
+      email: (await getTicketViewerContact(session)).email,
+    },
   };
 }
 

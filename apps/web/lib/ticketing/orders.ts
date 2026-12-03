@@ -54,6 +54,7 @@ import { presaleViewerFor } from "./presaleViewer";
 import { hasPrivateTicketAccess } from "./privateLink";
 import { userIsMember } from "@/lib/membership";
 import { ticketViewerProfile } from "./viewerProfile";
+import { getTicketViewerContact } from "./viewerContact";
 import { accountHeldTicketsWhere, honoraryHeldTicketsWhere } from "./honorary";
 import { sanitizeSourceKey } from "./source";
 
@@ -280,13 +281,16 @@ export async function createTicketCheckout(
     // komt al in kleine letters uit het schema.
     const normalize = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
     const accountName = normalize(session.user.name);
-    const accountEmail = normalize(session.user.email);
+    // De shop vult het voorkeursadres in (eventueel de persoonlijke mail);
+    // elk adres van het account zelf is goed.
+    const ownEmails = (await getTicketViewerContact(session)).ownEmails;
+    const isOwnEmail = (value: string) => ownEmails.includes(normalize(value));
     const singleItem = input.items[0];
     if (
       normalize(input.buyerName) !== accountName ||
-      normalize(input.buyerEmail) !== accountEmail ||
+      !isOwnEmail(input.buyerEmail) ||
       normalize(singleItem.attendeeName) !== accountName ||
-      (singleItem.attendeeEmail !== null && normalize(singleItem.attendeeEmail) !== accountEmail)
+      (singleItem.attendeeEmail !== null && !isOwnEmail(singleItem.attendeeEmail))
     ) {
       throw new TicketCheckoutError("PRESALE_SELF_ONLY");
     }
