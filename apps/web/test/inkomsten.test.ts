@@ -8,6 +8,8 @@ import {
   parseDecimalCents,
   parseIncomeExport,
   parseLocalDateTime,
+  sumUpDayPayoutDay,
+  sumUpDayPayoutReference,
   type ParsedIncomeRow,
 } from "@/lib/inkomsten/parse";
 import { codeAtStart, deviceAt, incomeRuleText, kassaAt, lendingOn, matchTransaction, nameRuleKey, type MatchContext, type MatchInput } from "@/lib/inkomsten/match";
@@ -86,6 +88,18 @@ const SUMUP = [
   "kassa@voorbeeld.be,2026-10-01 00:20:03,TTEST000001,Uitbetaling,Betaald,VISA,4321,DEBIT,POS,CONTACTLESS,AUTHX1,,3.40,3.40,0.0,0.0,0.03,3.37,2026-10-02,XYZ PID0000001,",
 ].join("\n");
 
+// De transactielijst van SumUp sinds eind 2026: één regel per verkoop, een
+// offset achter de datum, geen type en geen uitbetalingsnummer. TTEST000001 is
+// dezelfde verkoop als in SUMUP hierboven.
+const SUMUP_2026 = [
+  "E-mail,Datum,Transactiecode,Status,Kaarttype,Betaalmethode,Beschrijving,Totaal bedrag,Netto verkoop,Belasting totaal,Kostenbedrag,Uitbetaling,Uitbetaling datum",
+  "kassa@voorbeeld.be,2026-10-01 00:20:00 +0200,TTEST000001,Uitbetaald,VISA,Kaartlezer,,3.4,3.4,0.0,0.03,3.37,2026-10-02",
+  "kassa@voorbeeld.be,2026-10-01 21:05:10 +0200,TTEST000005,Uitbetaald,MASTERCARD,Kaartlezer,,12.0,12.0,0.0,0.12,11.88,2026-10-02",
+  "kassa@voorbeeld.be,2026-10-01 22:00:00 +0200,TTEST000006,Mislukt,VISA,Kaartlezer,,2.8,2.8,0.0,0,2.8,",
+  "kassa@voorbeeld.be,2026-11-30 23:40:00 +0100,TTEST000007,Succesvol,MAESTRO,Kaartlezer,,5.0,5.0,0.0,0.05,4.95,",
+  "kassa@voorbeeld.be,2026-11-04 10:00:00 +0100,TTEST000008,Uitbetaald,VISA,Kaartlezer,,-3.4,-3.4,0.0,,-3.4,2026-11-05",
+].join("\n");
+
 // De opmaak tot maart 2026, zoals het tabblad van Beheer: "Datum en tijd" is een formule.
 const EUROPABANK_OUD = [
   "Datum en tijd,Datum,Tijd,Terminal,Ticket/Uw ref,Origineel bedrag (EUR),Resterend bedrag (EUR),Betaalmiddel,Aard toeslag,Kaartnr/Tx-id,Land,Resultaat,Autorisatie nr,EB-ref,Boekingsdatum,OV-ref,Commissie (EUR),E-commerce (EUR),Interchange (EUR),Schema kost (EUR)",
@@ -149,6 +163,7 @@ describe("de kolomkoppen", () => {
       [MOLLIE_NL, "mollie"],
       [MOLLIE_BALANCE, "mollie-balance"],
       [SUMUP, "sumup"],
+      [SUMUP_2026, "sumup-2026"],
       [EUROPABANK_OUD, "europabank"],
       [EUROPABANK_NIEUW, "europabank"],
     ];
@@ -438,6 +453,86 @@ describe("SumUp", () => {
     const text = JSON.stringify(rowsOf(SUMUP));
     expect(text).not.toContain("AUTHX1");
     expect(text).not.toContain("VISA");
+  });
+});
+
+describe("SumUp, de transactielijst sinds eind 2026", () => {
+  it("telt Uitbetaald en Succesvol met hun kosten, slaat Mislukt over, en maakt van een negatief totaal een terugbetaling", () => {
+    const result = parseIncomeExport(SUMUP_2026);
+    expect(result.ok && result.format).toBe("sumup-2026");
+    if (!result.ok) return;
+    expect(result.total).toBe(5);
+    expect(result.skipped).toBe(1);
+    expect(result.ignored).toBe(0);
+    expect(result.rows.map((row) => [row.kind, row.amountCents, row.externalKey])).toEqual([
+      ["PAYMENT", 340, "PAYMENT:TTEST000001"],
+      ["FEE", -3, "FEE:TTEST000001"],
+      ["PAYMENT", 1200, "PAYMENT:TTEST000005"],
+      ["FEE", -12, "FEE:TTEST000005"],
+      ["PAYMENT", 500, "PAYMENT:TTEST000007"],
+      ["FEE", -5, "FEE:TTEST000007"],
+      ["REFUND", -340, "REFUND:TTEST000008"],
+    ]);
+  });
+
+  it("geeft dezelfde verkoop dezelfde sleutel als de oude lijst, zodat ze niet twee keer telt", () => {
+    const oud = rowsOf(SUMUP).filter((row) => row.providerId === "TTEST000001");
+    const nieuw = rowsOf(SUMUP_2026).filter((row) => row.providerId === "TTEST000001");
+    expect(nieuw.map((row) => [row.externalKey, row.amountCents, row.occurredAt.toISOString(), row.periodMonth])).toEqual(
+      oud.map((row) => [row.externalKey, row.amountCents, row.occurredAt.toISOString(), row.periodMonth]),
+    );
+  });
+
+  it("leest de datum op de Brusselse klok, met of zonder offset erachter", () => {
+    const rows = rowsOf(SUMUP_2026);
+    expect(rows[0].occurredAt.toISOString()).toBe("2026-09-30T22:20:00.000Z");
+    expect(rows[0].periodMonth).toBe("2026-10");
+    // Wintertijd: 23:40 op 30 november is nog november.
+    const lateNovember = rows.find((row) => row.externalKey === "PAYMENT:TTEST000007")!;
+    expect(lateNovember.occurredAt.toISOString()).toBe("2026-11-30T22:40:00.000Z");
+    expect(lateNovember.periodMonth).toBe("2026-11");
+  });
+
+  it("maakt van account en dag de uitbetaling, zonder bedrag", () => {
+    const result = parseIncomeExport(SUMUP_2026);
+    if (!result.ok) throw new Error(result.error);
+    expect(result.rows.map((row) => [row.externalKey, row.payoutReference])).toEqual([
+      ["PAYMENT:TTEST000001", "kassa@voorbeeld.be 2026-10-02"],
+      ["FEE:TTEST000001", "kassa@voorbeeld.be 2026-10-02"],
+      ["PAYMENT:TTEST000005", "kassa@voorbeeld.be 2026-10-02"],
+      ["FEE:TTEST000005", "kassa@voorbeeld.be 2026-10-02"],
+      // Succesvol: nog niet uitbetaald.
+      ["PAYMENT:TTEST000007", null],
+      ["FEE:TTEST000007", null],
+      ["REFUND:TTEST000008", "kassa@voorbeeld.be 2026-11-05"],
+    ]);
+    expect(result.payouts).toEqual([
+      { reference: "kassa@voorbeeld.be 2026-10-02", paidOn: "2026-10-02", amountCents: null },
+      { reference: "kassa@voorbeeld.be 2026-11-05", paidOn: "2026-11-05", amountCents: null },
+    ]);
+    expect(sumUpDayPayoutDay("kassa@voorbeeld.be 2026-10-02")).toBe("2026-10-02");
+    expect(sumUpDayPayoutDay("XYZ PID0000001")).toBeNull();
+    expect(sumUpDayPayoutReference("kassa@voorbeeld.be", "2026-10-02")).toBe("kassa@voorbeeld.be 2026-10-02");
+  });
+
+  it("neemt het account als kanaal, zoals de oude lijst", () => {
+    expect(new Set(rowsOf(SUMUP_2026).map((row) => row.channel))).toEqual(new Set(["kassa@voorbeeld.be"]));
+  });
+
+  it("zegt bij een lijst zonder Transactiecode dat precies die ontbreekt", () => {
+    const required = Object.values(EXPORT_COLUMNS["sumup-2026"]).filter((column) => column.required);
+    expect(required.map((column) => column.names[0])).toEqual(["Datum", "Transactiecode", "Status", "Totaal bedrag"]);
+    const withoutCode = SUMUP_2026.replace("Transactiecode", "Nummer");
+    expect(parseIncomeExport(withoutCode)).toMatchObject({ ok: false, error: "UNKNOWN_FORMAT", closest: { format: "sumup-2026", missing: ["Transactiecode"] } });
+  });
+
+  it("weigert een regel met een onleesbare uitbetalingsdag in plaats van ze stil zonder uitbetaling te tellen", () => {
+    const broken = SUMUP_2026.replace("11.88,2026-10-02", "11.88,ergens");
+    expect(parseIncomeExport(broken)).toMatchObject({ ok: false, error: "BAD_ROW" });
+  });
+
+  it("bewaart geen kaarttype", () => {
+    expect(JSON.stringify(rowsOf(SUMUP_2026))).not.toContain("MASTERCARD");
   });
 });
 

@@ -73,6 +73,19 @@ export const EXPORT_COLUMNS = {
     description: may("Beschrijving"),
     reference: may("Kenmerk"),
   },
+  // De transactielijst van SumUp sinds eind 2026: één regel per verkoop, geen
+  // Transactietype, geen Uitbetalingsnummer en geen Kenmerk. De Transactiecode
+  // is dezelfde als de Transactie-ID van de oude opmaak.
+  "sumup-2026": {
+    date: need("Datum"),
+    id: need("Transactiecode"),
+    status: need("Status"),
+    amount: need("Totaal bedrag"),
+    account: may("email", "E-mail", "E-mailadres", "Account"),
+    fee: may("Kostenbedrag", "Transactiekosten"),
+    payoutDate: may("Uitbetaling datum"),
+    description: may("Beschrijving"),
+  },
   europabank: {
     date: need("Datum"),
     time: need("Tijd"),

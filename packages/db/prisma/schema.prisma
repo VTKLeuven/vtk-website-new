@@ -9790,10 +9790,13 @@ enum CashBookKind {
   WITHDRAWAL
   /// Iets met cash betaald. Altijd met een factuur.
   PURCHASE
+  /// Cash dat binnenkwam buiten een kassa om, bv. statiegeld voor leeggoed.
+  /// Altijd met een bewijs, in dezelfde kolommen als de factuur.
+  RECEIPT
 }
 
-/// Eén regel in het kasboek van Beheer: een storting, een afhaling of een
-/// aankoop met cash (`/admin/kassas/kasboek`). Zie docs/design-decisions.md,
+/// Eén regel in het kasboek van Beheer: een storting, een afhaling, een
+/// aankoop met cash of een ontvangst van cash (`/admin/kassas/kasboek`). Zie docs/design-decisions.md,
 /// "Het kasboek van Beheer".
 model CashBookEntry {
   id          String       @id @default(cuid())
@@ -9807,8 +9810,9 @@ model CashBookEntry {
   description String
   note        String?
 
-  /// De factuur, verplicht bij een aankoop. Onder `bonnetjes/` en enkel te
-  /// lezen via de afgeschermde route, net als een bonnetje bij een rekening.
+  /// De factuur, verplicht bij een aankoop; bij een ontvangst het bewijs, ook
+  /// verplicht. Onder `bonnetjes/` en enkel te lezen via de afgeschermde
+  /// route, net als een bonnetje bij een rekening.
   invoiceKey  String?
   invoiceName String?
   invoiceMime String?
