@@ -239,6 +239,69 @@ export function matchBankLine(
   return { payoutKey: null, reason: "NOT_FOUND" };
 }
 
+/**
+ * Een SumUp-uitbetaling zonder uitbetalingsnummer (de transactielijst sinds
+ * eind 2026): het account en de dag, en wat er volgens de site naar de bank
+ * ging, de som van haar regels (betalingen, terugbetalingen en kosten).
+ */
+export type SumUpDayPayout = {
+  payoutKey: string;
+  reference: string;
+  /** De dag van de uitbetaling volgens de export, "2026-11-03". */
+  paidOn: string;
+  amountCents: number;
+  /** De rekening van het kanaal op die dag, genormaliseerd; null = niet ingesteld. */
+  account: string | null;
+};
+
+/**
+ * Elke regel aan een uitbetaling koppelen, in twee rondes.
+ *
+ * 1. Op de referentie (`matchBankLine`), zoals voor elke provider.
+ * 2. Een regel van SumUp die zo niets vond, op bedrag en dag, tegen de
+ *    SumUp-uitbetalingen zonder nummer die nog geen regel hebben. Het bedrag
+ *    moet exact gelijk zijn, de regel staat op de dag van de uitbetaling of de
+ *    bankdag erna, en heeft het kanaal een rekening, dan moet het die van het
+ *    afschrift zijn. Enkel wanneer de regel precies één uitbetaling vindt én
+ *    die uitbetaling precies die ene regel: twee gelijke bedragen laten beide
+ *    ongekoppeld.
+ *
+ * Dat is de enige uitzondering op "nooit op dag en bedrag": SumUp betaalt een
+ * account hoogstens één keer per dag uit, en de export zegt die dag. Bij
+ * Payconiq kan het niet (wanneer een dag sluit, hangt af van de soort winkel).
+ * Zie docs/design-decisions.md, "Online inkomsten".
+ */
+export function matchBankLines(
+  lines: ReadonlyArray<Pick<ParsedBankLine, "provider" | "reference" | "bookedOn" | "amountCents"> & { account: string }>,
+  known: ReadonlyMap<string, string>,
+  payconiqHasPayoutIds: boolean,
+  sumUpDayPayouts: readonly SumUpDayPayout[] = [],
+): BankMatch[] {
+  const matches = lines.map((line) => matchBankLine(line, known, payconiqHasPayoutIds));
+  if (sumUpDayPayouts.length === 0) return matches;
+
+  const taken = new Set(matches.flatMap((match) => (match.payoutKey ? [match.payoutKey] : [])));
+  const open = sumUpDayPayouts.filter((payout) => !taken.has(payout.payoutKey));
+  const candidates = new Map<number, SumUpDayPayout[]>();
+  const linesPerPayout = new Map<string, number>();
+  lines.forEach((line, index) => {
+    if (line.provider !== "SUMUP" || matches[index].payoutKey !== null) return;
+    const found = open.filter(
+      (payout) =>
+        payout.amountCents === line.amountCents &&
+        (payout.account === null || payout.account === line.account) &&
+        (line.bookedOn === payout.paidOn || line.bookedOn === nextBankingDay(payout.paidOn)),
+    );
+    candidates.set(index, found);
+    for (const payout of found) linesPerPayout.set(payout.payoutKey, (linesPerPayout.get(payout.payoutKey) ?? 0) + 1);
+  });
+  for (const [index, found] of candidates) {
+    if (found.length !== 1 || linesPerPayout.get(found[0].payoutKey) !== 1) continue;
+    matches[index] = { payoutKey: found[0].payoutKey, reference: found[0].reference };
+  }
+  return matches;
+}
+
 // -----------------------------------------------------------------------------
 // De volgende bankdag
 // -----------------------------------------------------------------------------

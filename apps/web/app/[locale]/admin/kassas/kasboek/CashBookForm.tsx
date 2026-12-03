@@ -5,7 +5,7 @@ import { useId, useState } from "react";
 import { Button, Input, Label, Textarea } from "@vtk/ui";
 import { SaveForm } from "@/components/ui/SaveForm";
 import type { SaveAction } from "@/lib/saveState";
-import { cashBookKindLabel, needsInvoice, type CashBookKind } from "@/lib/kassas/cashBook";
+import { CASH_BOOK_KINDS, cashBookKindLabel, needsInvoice, type CashBookKind } from "@/lib/kassas/cashBook";
 import { ReceiptField } from "../../rekeningen/ReceiptField";
 
 export type CashBookFormValues = {
@@ -25,7 +25,8 @@ export type CashBookFormValues = {
 /**
  * Eén regel in het kasboek van Beheer. De soort kies je met de knop die het
  * formulier opende (nieuw) of in het formulier zelf (aanpassen). Bij een
- * aankoop is de factuur verplicht, en dat zegt het veld ook.
+ * aankoop is de factuur verplicht en bij een ontvangst het bewijs, en dat zegt
+ * het veld ook.
  */
 export function CashBookForm({
   locale,
@@ -58,7 +59,11 @@ export function CashBookForm({
     DEPOSIT: nl ? "Bv. de opbrengst van de kassa's van de cantus" : "E.g. the takings of the cantus registers",
     WITHDRAWAL: nl ? "Bv. wisselgeld voor de onthaaldagen" : "E.g. change for the welcome days",
     PURCHASE: nl ? "Wat je kocht en waar" : "What you bought and where",
+    RECEIPT: nl ? "Wat je ontving en van wie, bv. statiegeld voor leeggoed" : "What you received and from whom, e.g. deposit on empties",
   }[kind];
+  // Bij een ontvangst is er geen factuur maar een bewijs: een ticket, een
+  // ontvangstbewijs of een foto. Zelfde veld, zelfde kolommen.
+  const proof = kind === "RECEIPT";
 
   return (
     <SaveForm
@@ -95,7 +100,7 @@ export function CashBookForm({
           <fieldset className="min-w-0">
             <legend className="mb-1.5 text-sm font-medium text-vtk-ink">{nl ? "Soort" : "Kind"}</legend>
             <div className="flex flex-wrap gap-3 pt-2 text-sm">
-              {(["WITHDRAWAL", "DEPOSIT", "PURCHASE"] as const).map((option) => (
+              {CASH_BOOK_KINDS.map((option) => (
                 <label key={option} className="inline-flex items-center gap-2">
                   <input
                     type="radio"
@@ -148,12 +153,16 @@ export function CashBookForm({
           locale={locale}
           existing={values.invoice}
           uploadUrl="/api/admin/kassas/kasboek/upload"
-          label={nl ? "Factuur" : "Invoice"}
+          label={proof ? (nl ? "Bewijs" : "Proof") : nl ? "Factuur" : "Invoice"}
           required={invoiceRequired}
           hint={
-            nl
-              ? "Foto of PDF van de factuur. Bij een aankoop met cash is die verplicht: zonder factuur kan de boekhouder de uitgave niet verantwoorden."
-              : "Photo or PDF of the invoice. For a cash purchase it is required: without it the accountant cannot justify the expense."
+            proof
+              ? nl
+                ? "Foto of PDF van het bewijs, bv. het ticket van de leeggoedautomaat of een ontvangstbewijs. Bij een ontvangst is dat verplicht: zonder bewijs kan de boekhouder niet nagaan waar het cash vandaan kwam."
+                : "Photo or PDF of the proof, e.g. the ticket from the bottle return machine or a receipt. It is required for a receipt: without it the accountant cannot tell where the cash came from."
+              : nl
+                ? "Foto of PDF van de factuur. Bij een aankoop met cash is die verplicht: zonder factuur kan de boekhouder de uitgave niet verantwoorden."
+                : "Photo or PDF of the invoice. For a cash purchase it is required: without it the accountant cannot justify the expense."
           }
         />
       )}

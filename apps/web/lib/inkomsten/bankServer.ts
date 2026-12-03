@@ -3,7 +3,7 @@ import "server-only";
 import { prisma } from "@vtk/db";
 import { brusselsYMD, parseYMD, shiftYMD, ymdKey } from "@/lib/brussels";
 import {
-  matchBankLine,
+  matchBankLines,
   nextBankingDay,
   normaliseAccount,
   parseBankStatement,
@@ -13,11 +13,12 @@ import {
   type BankProvider,
   type ReconLine,
   type ReconRow,
+  type SumUpDayPayout,
   type UnmatchedReason,
 } from "./bank";
 import { accountOn } from "./overview";
 import { displayAccount } from "./labels";
-import { MOLLIE_CHANNEL } from "./parse";
+import { MOLLIE_CHANNEL, sumUpDayPayoutDay } from "./parse";
 
 /**
  * De bankafschriften van /admin/inkomsten: opladen, de lijst, verwijderen, en
@@ -50,21 +51,71 @@ async function knownAccounts(): Promise<Set<string>> {
 /**
  * De uitbetalingen die de site kent, op `payoutKey`: de referenties op de
  * transacties (SumUp, Payconiq, Europabank, Mollie) en de uitbetalingen uit de
- * exports (`IncomePayout`).
+ * exports (`IncomePayout`). Daarnaast de SumUp-uitbetalingen zonder nummer,
+ * die een afschrift enkel op bedrag en dag terugvindt.
  */
-async function knownPayouts(): Promise<{ known: Map<string, string>; payconiqHasPayoutIds: boolean }> {
-  const [fromRows, fromPayouts] = await Promise.all([
+async function knownPayouts(): Promise<{ known: Map<string, string>; payconiqHasPayoutIds: boolean; sumUpDayPayouts: SumUpDayPayout[] }> {
+  const [fromRows, fromPayouts, dayPayouts] = await Promise.all([
     prisma.incomeTransaction.findMany({
       where: { payoutReference: { not: null }, source: { not: "TRANSFER" } },
       distinct: ["source", "payoutReference"],
       select: { source: true, payoutReference: true },
     }),
     prisma.incomePayout.findMany({ where: { source: { not: "TRANSFER" } }, select: { source: true, reference: true } }),
+    loadSumUpDayPayouts(),
   ]);
   const known = new Map<string, string>();
   for (const row of fromRows) known.set(payoutKey(row.source as BankProvider, row.payoutReference!), row.payoutReference!);
   for (const row of fromPayouts) known.set(payoutKey(row.source as BankProvider, row.reference), row.reference);
-  return { known, payconiqHasPayoutIds: fromRows.some((row) => row.source === "PAYCONIQ") };
+  return { known, payconiqHasPayoutIds: fromRows.some((row) => row.source === "PAYCONIQ"), sumUpDayPayouts: dayPayouts };
+}
+
+/**
+ * De SumUp-uitbetalingen zonder nummer (account plus dag, uit de
+ * transactielijst sinds eind 2026), met de som van hun regels en de rekening
+ * van hun kanaal op die dag: wat `matchBankLines` op bedrag en dag zoekt.
+ */
+async function loadSumUpDayPayouts(): Promise<SumUpDayPayout[]> {
+  const groups = await prisma.incomeTransaction.groupBy({
+    by: ["payoutReference", "channelId"],
+    where: { source: "SUMUP", payoutReference: { not: null } },
+    _sum: { amountCents: true },
+  });
+  const days = groups.flatMap((group) => {
+    const reference = group.payoutReference;
+    const paidOn = reference ? sumUpDayPayoutDay(reference) : null;
+    return reference && paidOn ? [{ reference, paidOn, channelId: group.channelId, amountCents: group._sum.amountCents ?? 0 }] : [];
+  });
+  if (days.length === 0) return [];
+  const channelIds = [...new Set(days.flatMap((day) => (day.channelId ? [day.channelId] : [])))];
+  const channels = channelIds.length
+    ? await prisma.incomeChannel.findMany({
+        where: { id: { in: channelIds } },
+        select: { id: true, accounts: { select: { from: true, bankAccount: true } } },
+      })
+    : [];
+  const accountsOf = new Map(
+    channels.map((channel) => [channel.id, channel.accounts.map((entry) => ({ from: ymdOf(entry.from), bankAccount: normaliseAccount(entry.bankAccount) }))]),
+  );
+  // Een uitbetaling hoort bij één account, dus bij één kanaal; per referentie samen voor de zekerheid.
+  const byReference = new Map<string, SumUpDayPayout>();
+  for (const day of days) {
+    const account = day.channelId ? accountOn(accountsOf.get(day.channelId) ?? [], day.paidOn) : null;
+    const known = byReference.get(day.reference);
+    if (known) {
+      known.amountCents += day.amountCents;
+      known.account = known.account ?? account;
+    } else {
+      byReference.set(day.reference, {
+        payoutKey: payoutKey("SUMUP", day.reference),
+        reference: day.reference,
+        paidOn: day.paidOn,
+        amountCents: day.amountCents,
+        account,
+      });
+    }
+  }
+  return [...byReference.values()];
 }
 
 // -----------------------------------------------------------------------------
@@ -131,7 +182,13 @@ export async function importBankStatement(
   for (const line of parsed.lines) options.seen?.add(`bank:${account}:${line.externalKey}`);
   options.seen?.add(`bank:${account}:${parsed.coveredFrom}:${parsed.coveredTo}`);
 
-  const [accounts, { known, payconiqHasPayoutIds }] = await Promise.all([knownAccounts(), knownPayouts()]);
+  const [accounts, { known, payconiqHasPayoutIds, sumUpDayPayouts }] = await Promise.all([knownAccounts(), knownPayouts()]);
+  const matches = matchBankLines(
+    parsed.lines.map((line) => ({ ...line, account })),
+    known,
+    payconiqHasPayoutIds,
+    sumUpDayPayouts,
+  );
   const summary: BankImportSummary = {
     fileName,
     account,
@@ -142,7 +199,7 @@ export async function importBankStatement(
     providerLines: parsed.lines.length,
     created,
     duplicates: parsed.lines.length - created,
-    matched: parsed.lines.filter((line) => matchBankLine(line, known, payconiqHasPayoutIds).payoutKey !== null).length,
+    matched: matches.filter((match) => match.payoutKey !== null).length,
     newCoverage: !covering && !seenCoverage,
   };
   if (options.dryRun) return { ok: true, summary, statementId: null };
@@ -207,11 +264,11 @@ export async function listBankStatements(): Promise<BankStatementItem[]> {
       providerCount: true,
       createdAt: true,
       importedBy: { select: { name: true } },
-      lines: { select: { provider: true, reference: true } },
+      lines: { select: { provider: true, reference: true, bookedOn: true, amountCents: true } },
     },
   });
   if (statements.length === 0) return [];
-  const [accounts, { known, payconiqHasPayoutIds }] = await Promise.all([knownAccounts(), knownPayouts()]);
+  const [accounts, { known, payconiqHasPayoutIds, sumUpDayPayouts }] = await Promise.all([knownAccounts(), knownPayouts()]);
   return statements.map((statement) => ({
     id: statement.id,
     account: statement.account,
@@ -220,9 +277,18 @@ export async function listBankStatements(): Promise<BankStatementItem[]> {
     coveredTo: ymdOf(statement.coveredTo),
     lineCount: statement.lineCount,
     providerCount: statement.providerCount,
-    matched: statement.lines.filter(
-      (line) => matchBankLine({ provider: line.provider as BankProvider, reference: line.reference }, known, payconiqHasPayoutIds).payoutKey !== null,
-    ).length,
+    matched: matchBankLines(
+      statement.lines.map((line) => ({
+        provider: line.provider as BankProvider,
+        reference: line.reference,
+        bookedOn: ymdOf(line.bookedOn),
+        amountCents: line.amountCents,
+        account: statement.account,
+      })),
+      known,
+      payconiqHasPayoutIds,
+      sumUpDayPayouts,
+    ).filter((match) => match.payoutKey !== null).length,
     knownAccount: accounts.has(statement.account),
     createdAt: statement.createdAt,
     importedBy: statement.importedBy?.name ?? null,
@@ -277,10 +343,23 @@ export async function loadBankLines(from: string, to: string): Promise<BankLineV
     if (!unique.has(key)) unique.set(key, row);
   }
   if (unique.size === 0) return [];
-  const { known, payconiqHasPayoutIds } = await knownPayouts();
-  return [...unique.values()].map((row) => {
+  const { known, payconiqHasPayoutIds, sumUpDayPayouts } = await knownPayouts();
+  const uniqueRows = [...unique.values()];
+  const matches = matchBankLines(
+    uniqueRows.map((row) => ({
+      provider: row.provider as BankProvider,
+      reference: row.reference,
+      bookedOn: ymdOf(row.bookedOn),
+      amountCents: row.amountCents,
+      account: row.account,
+    })),
+    known,
+    payconiqHasPayoutIds,
+    sumUpDayPayouts,
+  );
+  return uniqueRows.map((row, index) => {
     const provider = row.provider as BankProvider;
-    const match = matchBankLine({ provider, reference: row.reference }, known, payconiqHasPayoutIds);
+    const match = matches[index];
     return {
       account: row.account,
       bookedOn: ymdOf(row.bookedOn),

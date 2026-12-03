@@ -24,12 +24,12 @@ per rij of voor veel rijen tegelijk.
 
 | Bestand | Wat |
 |---|---|
-| `lib/inkomsten/parse.ts` | De exports van Payconiq, Mollie (betalingen en balansrapport), SumUp en Europabank lezen: de kolommen per formaat (`EXPORT_COLUMNS`), CSV, bedragen, datums op de Brusselse klok, kosten per betaling, de uitbetalingen en de betalingen in het balansrapport. Puur. |
+| `lib/inkomsten/parse.ts` | De exports van Payconiq, Mollie (betalingen en balansrapport), SumUp (de oude lijst en die sinds eind 2026) en Europabank lezen: de kolommen per formaat (`EXPORT_COLUMNS`), CSV, bedragen, datums op de Brusselse klok, kosten per betaling, de uitbetalingen en de betalingen in het balansrapport. Puur. |
 | `lib/inkomsten/match.ts` | De koppelregels als pure functie (`matchTransaction`), de kassa die een toestel had (`kassaAt`), de uitlening van een dag (`lendingOn`), en de onthouden tekst (`incomeRuleText`). |
 | `lib/inkomsten/lending.ts` | De dagen van een uitlening nakijken (`checkLendingDays`, `overlappingLending`). Puur. |
 | `lib/inkomsten/lendingServer.ts` | De uitleningen: lijst, bewaren, verwijderen, overnemen wat met de hand gezet werd. |
 | `lib/inkomsten/columns.ts` | De kolommen die de site leest, per export (`EXPORT_COLUMNS`) en van het afschrift (`BANK_COLUMNS`). Zonder afhankelijkheden: de "i" bij Uploaden toont ze in de browser. |
-| `lib/inkomsten/bank.ts` | Een afschrift van KBC lezen (enkel de regels van providers), een regel aan haar uitbetaling koppelen (`matchBankLine`), de volgende bankdag, en per rekening afstemmen (`reconcileAccounts`). Puur. |
+| `lib/inkomsten/bank.ts` | Een afschrift van KBC lezen (enkel de regels van providers), een regel aan haar uitbetaling koppelen (`matchBankLine`, en `matchBankLines` met SumUp zonder nummer op bedrag en dag), de volgende bankdag, en per rekening afstemmen (`reconcileAccounts`). Puur. |
 | `lib/inkomsten/bankServer.ts` | De afschriften: opladen (met voorvertoning), de lijst, verwijderen, en wat het overzicht toont (`loadBankLines`, `loadBankOverview`). |
 | `lib/inkomsten/transfer.ts` | Een overschrijving met de hand nakijken (`checkTransfer`, `parseTransferAmount`) en haar moment (`transferMoment`). Puur. |
 | `lib/inkomsten/transferServer.ts` | De overschrijvingen met de hand: lijst, de gekende rekeningen, bewaren, verwijderen. |
@@ -208,6 +208,35 @@ kanaal is. Ontbreekt die kolom, dan komt alles op één kanaal `SumUp`.
 | Kosten | de kolom `Transactiekosten` van een betaling | `FEE`, één per betaling |
 | Uitbetaling | `Uitbetaling` met status `Betaald`, dezelfde ID en hetzelfde bedrag als de verkoop | overgeslagen, apart geteld (`ignored`): hetzelfde geld nog eens. Het `Uitbetalingsnummer` en de `Uitbetaling datum` gaan naar de verkoop en haar kosten (`payoutReference`) en naar `IncomePayout` |
 | De rest | `Mislukt`, `Geannuleerd` | overgeslagen |
+
+**SumUp sinds eind 2026** (formaat `sumup-2026`, Dopl WEBSITE-93): SumUp
+verving de lijst hierboven door een met één regel per verkoop: `Datum` (met een
+offset erachter, `2026-08-01 00:01:09 +0200`), `Transactiecode`, `Status`,
+`Totaal bedrag`, `Kostenbedrag`, `Uitbetaling` en `Uitbetaling datum`, en het
+account (`E-mail`). Er is geen `Transactietype`, geen `Uitbetalingsnummer` en
+geen `Kenmerk` meer. Op de twee voorbeelden van Beheer (augustus tot november
+2026, één account) is de `Transactiecode` voor elke verkoop dezelfde als de
+`Transactie-ID` van de oude lijst, net als de datum, de kosten en de dag van de
+uitbetaling; `Uitbetaling` is het totaal min de kosten.
+
+| Regel | Herkend aan | Soort |
+|---|---|---|
+| Verkoop | status `Uitbetaald`, `Succesvol` (nog niet uitbetaald) of `Terugbetaald...` | `PAYMENT`, voor het totaalbedrag |
+| Terugbetaling | een negatief `Totaal bedrag` | `REFUND` |
+| Kosten | de kolom `Kostenbedrag` | `FEE`, één per betaling |
+| De rest | `Mislukt` en elke andere status | overgeslagen |
+
+- **Dezelfde sleutels als de oude lijst** (`PAYMENT:<id>`, `FEE:<id>`), dus oud
+  en nieuw mogen door elkaar opgeladen worden: een verkoop telt één keer.
+- **De uitbetaling is het account plus de dag** (`sumUpDayPayoutReference`,
+  "kassa@... 2026-11-03"): SumUp betaalt een account hoogstens één keer per dag
+  uit. Ze heeft geen bedrag in `IncomePayout`; het bedrag is de som van haar
+  regels, zoals bij de oude lijst. De kolom `Uitbetaling` leest de site niet:
+  een export die een uitbetaling doormidden knipt, zou er een half bedrag van
+  bewaren.
+- **Een terugbetaling zat in geen van beide voorbeelden.** De site rekent een
+  negatief totaal als terugbetaling; komt er een, kijk dan na of SumUp ze zo
+  schrijft.
 
 **Europabank** (CSV per terminal), in twee opmaken: tot maart 2026
 `Origineel bedrag (EUR)` met resultaat `Sale` of `Denied`, daarna `Bedrag` met
@@ -573,6 +602,24 @@ stemt per rekening af.
   - Europabank: `OV.REF.<n>`, de OV-ref van de export, die sinds deze versie
     de uitbetaling is (één per kaartmerk en dag, het bruto min de commissie,
     op de Boekingsdatum).
+- **Eén uitzondering: SumUp zonder uitbetalingsnummer** (`matchBankLines`,
+  Dopl WEBSITE-93). De transactielijst sinds eind 2026 noemt geen nummer meer,
+  dus een regel van SumUp die op de referentie niets vond, zoekt in een tweede
+  ronde een uitbetaling van account en dag (`SumUpDayPayout`) die nog geen
+  regel heeft:
+  - het bedrag is exact de som van de regels van die uitbetaling op de site;
+  - de regel staat op de dag van de uitbetaling of de bankdag erna
+    (`nextBankingDay`);
+  - heeft het kanaal een rekening in Instellingen, dan is het die van het
+    afschrift;
+  - en de regel vindt precies één uitbetaling, die precies die ene regel
+    vindt. Twee gelijke bedragen laten beide ongekoppeld ("Geen uitbetaling
+    met die referentie"), en een uitbetaling met een nummer gaat altijd voor.
+
+  Dat kan voor SumUp omdat het een account hoogstens één keer per dag uitbetaalt
+  en de export die dag zegt. De drie plekken die een koppeling tonen (de
+  voorvertoning, de lijst van afschriften en het overzicht) gaan langs
+  `matchBankLines`, zodat ze hetzelfde zeggen. Zie `docs/design-decisions.md`.
 - **De koppeling wordt bij het lezen berekend**, niet bewaard: een export of
   afschrift dat later komt of weggaat, verandert ze vanzelf.
 - **Overlappende afschriften** houden elk hun eigen regels (uniek per afschrift
@@ -833,6 +880,13 @@ fouten), dan opladen.
 - **Dubbel.** `IncomeTransaction` is uniek op bron en `externalKey` (soort plus
   ID, of een hash bij een regel zonder ID). De soort staat erin, zodat een
   terugbetaling met dezelfde ID als haar betaling niet als dubbel wegvalt.
+- **De oude en de nieuwe lijst van SumUp door elkaar.** Ze dragen dezelfde ID's,
+  dus een verkoop telt één keer, en de eerste upload bepaalt haar uitbetaling:
+  kwam ze met de oude lijst binnen, dan houdt ze het uitbetalingsnummer (en
+  vindt het afschrift haar op de referentie); de nieuwe lijst maakt voor die dag
+  geen tweede uitbetaling (`referenced` in `importIncomeExport`). Verander je
+  de sleutel in `parseSumUp2026`, dan telt elke verkoop die al met de oude
+  lijst binnenkwam, dubbel.
 - **Europabank heeft geen ID.** De sleutel is een hash van terminal, datum,
   uur, bedrag en autorisatienummer, zonder voorloopnullen: een rekenblad
   schrapt die, het portaal niet. Zo krijgt dezelfde betaling in de oude en de

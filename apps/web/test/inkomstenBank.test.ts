@@ -6,6 +6,7 @@ import {
   isBankingDay,
   isCovered,
   matchBankLine,
+  matchBankLines,
   nextBankingDay,
   normaliseAccount,
   parseBankStatement,
@@ -13,6 +14,7 @@ import {
   reconcileAccounts,
   recognisesBankStatement,
   type ReconRow,
+  type SumUpDayPayout,
 } from "@/lib/inkomsten/bank";
 import { parseIncomeExport } from "@/lib/inkomsten/parse";
 
@@ -185,6 +187,82 @@ describe("een bankregel koppelen", () => {
       reason: "PAYCONIQ_WITHOUT_PAYOUT_ID",
     });
     expect(matchBankLine({ provider: "SUMUP", reference: "MDA PID7654321" }, known, true)).toEqual({ payoutKey: null, reason: "NOT_FOUND" });
+  });
+});
+
+describe("een SumUp-uitbetaling zonder nummer koppelen op bedrag en dag", () => {
+  const ACCOUNT = "BE00000000000001";
+  const OTHER = "BE00000000000002";
+  const dayPayout = (reference: string, paidOn: string, amountCents: number, account: string | null = ACCOUNT): SumUpDayPayout => ({
+    payoutKey: payoutKey("SUMUP", reference),
+    reference,
+    paidOn,
+    amountCents,
+    account,
+  });
+  const line = (bookedOn: string, amountCents: number, reference: string | null = "MDA PID7654321", account = ACCOUNT) => ({
+    provider: "SUMUP" as const,
+    reference,
+    bookedOn,
+    amountCents,
+    account,
+  });
+  const known = new Map([[payoutKey("SUMUP", "MDA PID1234567"), "MDA PID1234567"]]);
+
+  it("vindt de uitbetaling op de dag zelf en op de bankdag erna", () => {
+    const payouts = [dayPayout("kassa@voorbeeld.be 2026-10-02", "2026-10-02", 1525), dayPayout("kassa@voorbeeld.be 2026-10-09", "2026-10-09", 800)];
+    // 9 oktober 2026 is een vrijdag: de bankdag erna is maandag 12 oktober.
+    expect(matchBankLines([line("2026-10-02", 1525), line("2026-10-12", 800)], known, true, payouts)).toEqual([
+      { payoutKey: "SUMUP|KASSA@VOORBEELD.BE 2026-10-02", reference: "kassa@voorbeeld.be 2026-10-02" },
+      { payoutKey: "SUMUP|KASSA@VOORBEELD.BE 2026-10-09", reference: "kassa@voorbeeld.be 2026-10-09" },
+    ]);
+  });
+
+  it("koppelt niet bij een ander bedrag, een dag te laat of een andere rekening", () => {
+    const payouts = [dayPayout("kassa@voorbeeld.be 2026-10-02", "2026-10-02", 1525)];
+    expect(matchBankLines([line("2026-10-02", 1524)], known, true, payouts)).toEqual([{ payoutKey: null, reason: "NOT_FOUND" }]);
+    expect(matchBankLines([line("2026-10-06", 1525)], known, true, payouts)).toEqual([{ payoutKey: null, reason: "NOT_FOUND" }]);
+    expect(matchBankLines([line("2026-10-02", 1525, "MDA PID7654321", OTHER)], known, true, payouts)).toEqual([
+      { payoutKey: null, reason: "NOT_FOUND" },
+    ]);
+  });
+
+  it("koppelt wel zonder rekening bij het kanaal", () => {
+    const payouts = [dayPayout("kassa@voorbeeld.be 2026-10-02", "2026-10-02", 1525, null)];
+    expect(matchBankLines([line("2026-10-02", 1525, null, OTHER)], known, true, payouts)[0]).toMatchObject({
+      reference: "kassa@voorbeeld.be 2026-10-02",
+    });
+  });
+
+  it("laat twee gelijke kandidaten allebei ongekoppeld", () => {
+    // Twee accounts met hetzelfde bedrag op dezelfde rekening en dag.
+    const payouts = [dayPayout("a@voorbeeld.be 2026-10-02", "2026-10-02", 1000), dayPayout("b@voorbeeld.be 2026-10-02", "2026-10-02", 1000)];
+    expect(matchBankLines([line("2026-10-02", 1000)], known, true, payouts)).toEqual([{ payoutKey: null, reason: "NOT_FOUND" }]);
+    // En twee regels voor één uitbetaling: ook geen van beide.
+    const one = [dayPayout("a@voorbeeld.be 2026-10-02", "2026-10-02", 1000)];
+    expect(matchBankLines([line("2026-10-02", 1000), line("2026-10-05", 1000)], known, true, one)).toEqual([
+      { payoutKey: null, reason: "NOT_FOUND" },
+      { payoutKey: null, reason: "NOT_FOUND" },
+    ]);
+  });
+
+  it("gebruikt een uitbetaling die al op haar nummer een regel vond niet nog eens, en raakt andere providers niet aan", () => {
+    const payouts = [dayPayout("kassa@voorbeeld.be 2026-10-02", "2026-10-02", 1525)];
+    const withNumber = new Map([...known, [payoutKey("SUMUP", "kassa@voorbeeld.be 2026-10-02"), "kassa@voorbeeld.be 2026-10-02"]]);
+    const matches = matchBankLines(
+      [line("2026-10-02", 1525, "kassa@voorbeeld.be 2026-10-02"), line("2026-10-02", 1525), { ...line("2026-10-02", 1525), provider: "PAYCONIQ" as const }],
+      withNumber,
+      true,
+      payouts,
+    );
+    expect(matches.map((match) => match.payoutKey)).toEqual(["SUMUP|KASSA@VOORBEELD.BE 2026-10-02", null, null]);
+  });
+
+  it("koppelt een regel met een gekend nummer zoals voorheen", () => {
+    const payouts = [dayPayout("kassa@voorbeeld.be 2026-10-02", "2026-10-02", 1525)];
+    expect(matchBankLines([line("2026-10-02", 1525, "MDA PID1234567")], known, true, payouts)).toEqual([
+      { payoutKey: "SUMUP|MDA PID1234567", reference: "MDA PID1234567" },
+    ]);
   });
 });
 
