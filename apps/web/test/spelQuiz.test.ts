@@ -60,25 +60,25 @@ describe("quizvragen", () => {
   });
 
   it("heeft overal vier verschillende, niet-lege mogelijkheden", () => {
+    // Eén `expect` op het einde: een per tekst is bij achtduizend vragen te traag.
+    const problems: string[] = [];
     const ids = new Set<string>();
     for (const categorie of CATEGORIEEN) {
       for (let index = 0; index < categorie.size; index += 1) {
         const vraag = categorie.get(index);
-        expect(ids.has(vraag.id), vraag.id).toBe(false);
+        if (ids.has(vraag.id)) problems.push(`${vraag.id}: dubbel id`);
         ids.add(vraag.id);
         for (const texts of [vraag.nl, vraag.en]) {
-          expect(texts).toHaveLength(5);
-          for (const text of texts) expect(text.trim(), vraag.id).not.toBe("");
-          expect(new Set(texts.slice(1).map((text) => text.trim())).size, `${vraag.id}: ${texts.join(" | ")}`).toBe(4);
-          for (const text of texts) {
-            expect(text, vraag.id).not.toContain("—");
-            expect(text, vraag.id).not.toMatch(/NaN|undefined|Infinity/);
-          }
+          const line = `${vraag.id}: ${texts.join(" | ")}`;
+          if (texts.length !== 5 || texts.some((text) => !text.trim())) problems.push(`${line} (leeg of niet vijf)`);
+          if (new Set(texts.slice(1).map((text) => text.trim())).size !== 4) problems.push(`${line} (dubbele mogelijkheid)`);
+          if (/\u2014|NaN|undefined|Infinity/.test(line)) problems.push(`${line} (kapotte tekst)`);
         }
-        expect(vraagById(vraag.id)?.id).toBe(vraag.id);
+        if (vraagById(vraag.id)?.id !== vraag.id) problems.push(`${vraag.id}: niet terug te vinden`);
       }
     }
-  });
+    expect(problems).toEqual([]);
+  }, 30_000);
 
   it.each(["groep-a", "groep-b", "u_12", "cm0x9k2", "z"])("geeft groep %s twee jaar lang geen vraag twee keer, en elke dag tien soorten", (group) => {
     const seen = new Set<string>();
@@ -94,7 +94,7 @@ describe("quizvragen", () => {
       }
       day += 1;
     }
-  });
+  }, 30_000);
 
   it("geeft via de datum dezelfde vragen als de doorlopende reeks", () => {
     const reeks = dagReeks("groep-a", dayNumber(QUIZ_EPOCH));

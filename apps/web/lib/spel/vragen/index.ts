@@ -124,24 +124,29 @@ export function vraagById(id: string): Vraag | null {
  * dag, en komt een vraag pas terug als alles op is. Pas dan begint een nieuwe
  * ronde, met een nieuwe volgorde.
  *
- * Het rekent elke keer van `EPOCH` tot vandaag. Dat is een lus over dagen met
- * een handvol categorieën; ook na tien jaar nog geen milliseconde.
+ * Het rekent elke keer van `EPOCH` tot vandaag, maar werkt enkel de vragen van
+ * vandaag uit. Alle dagen uitwerken kostte 1,7 ms per dag, en dat zou de server na
+ * een jaar bij elke quiz een halve seconde ophouden.
  */
 export function vragenVoor(groupKey: string, day: number, epochDay: number, size = 10): Vraag[] {
   let current = Math.min(day, epochDay);
-  for (const picked of dagReeks(groupKey, current, size)) {
-    if (current === day) return picked;
+  for (const picked of dagKeuzes(groupKey, current, size)) {
+    if (current === day) return picked();
     current += 1;
   }
   return [];
 }
 
 /**
- * De vragen van elke dag na elkaar, vanaf `startDay`, voor altijd. `vragenVoor`
- * loopt hier tot vandaag doorheen; de test gebruikt het om twee jaar in één keer
- * af te lopen.
+ * De vragen van elke dag na elkaar, vanaf `startDay`, voor altijd. De test gebruikt
+ * het om twee jaar in één keer af te lopen.
  */
 export function* dagReeks(groupKey: string, startDay: number, size = 10): Generator<Vraag[]> {
+  for (const picked of dagKeuzes(groupKey, startDay, size)) yield picked();
+}
+
+/** Per dag een functie die de vragen uitwerkt; overslaan kost dan bijna niets. */
+function* dagKeuzes(groupKey: string, startDay: number, size: number): Generator<() => Vraag[]> {
   const seed = hashString(`quiz:${groupKey}`);
   const total = poolSize();
   const used = new Map<string, number>();
@@ -173,11 +178,13 @@ export function* dagReeks(groupKey: string, startDay: number, size = 10): Genera
       candidates.splice(choice, 1);
     }
 
-    yield picked.map((categorie) => {
-      const position = used.get(categorie.key) ?? 0;
-      const order = shuffled(categorie.size, hashString(`${seed}:${round}:${categorie.key}`));
-      return categorie.get(order[position]);
-    });
+    const chosen = picked.map((categorie) => ({ categorie, position: used.get(categorie.key) ?? 0 }));
+    const currentRound = round;
+    yield () =>
+      chosen.map(({ categorie, position }) => {
+        const order = shuffled(categorie.size, hashString(`${seed}:${currentRound}:${categorie.key}`));
+        return categorie.get(order[position]);
+      });
     for (const categorie of picked) {
       used.set(categorie.key, (used.get(categorie.key) ?? 0) + 1);
       usedTotal += 1;
