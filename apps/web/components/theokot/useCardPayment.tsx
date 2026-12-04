@@ -177,8 +177,14 @@ export function CardPaymentProgress({
           ? `${formatEuro(payment.amountCents)} staat op de SumUp. Wacht op de kaart…`
           : `${formatEuro(payment.amountCents)} is on the SumUp. Waiting for the card…`}
       </span>
-      <Button variant="ghost" size="sm" onClick={onCancel} disabled={pending}>
-        {nl ? "Afbreken op de SumUp" : "Cancel on the SumUp"}
+      <Button variant="ghost" size="sm" onClick={onCancel} disabled={pending} aria-keyshortcuts="Escape">
+        <span>{nl ? "Afbreken op de SumUp" : "Cancel on the SumUp"}</span>
+        <kbd
+          aria-hidden="true"
+          className="ml-1.5 rounded border border-current/25 px-1 py-0.5 font-sans text-[10px] font-medium leading-none opacity-75"
+        >
+          Esc
+        </kbd>
       </Button>
     </div>
   );

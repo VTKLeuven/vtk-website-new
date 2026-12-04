@@ -121,8 +121,8 @@ export function CardTilesEditor({ nl, tiles }: { nl: boolean; tiles: CardTiles }
         <legend className="mb-1 text-sm font-semibold text-vtk-ink">{nl ? "Knoppen voor waarvoor" : "Buttons for what"}</legend>
         <p className="mb-2 max-w-prose text-sm text-vtk-muted">
           {nl
-            ? "De prijs mag leeg blijven. Met een prijs kiest de knop meteen het bedrag (cola, 1,50); zonder geeft hij enkel de naam en kiest de shifter het bedrag zelf (snack)."
-            : "The price may stay empty. With a price the button also picks the amount (coke, 1.50); without one it only gives the name and the shifter picks the amount (snack)."}
+            ? "De prijs mag leeg blijven. Met een prijs zet één klik op de knop het item meteen op het ticket (worstenbroodje, 1,50); zonder kiest de knop eerst de naam en zet de volgende bedragtegel het erbij (snack)."
+            : "The price may stay empty. With a price one click adds the item straight to the ticket (sausage roll, 1.50); without one the button picks the name first and the next amount tile adds it (snack)."}
         </p>
         {items.length > 0 ? (
           <div className="mb-1 flex gap-2 text-xs font-semibold uppercase tracking-[0.08em] text-vtk-muted" aria-hidden="true">

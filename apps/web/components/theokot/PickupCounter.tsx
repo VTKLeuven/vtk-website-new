@@ -42,8 +42,10 @@ function candidateStatus(candidate: PickupCandidate, nl: boolean): string | null
  * tonen, opgehaald markeren.
  *
  * Met `autoPickup` (Theokot-instellingen) staat een gewone reservatie meteen op
- * opgehaald zodra de student gevonden is; gebruikt hij bonnetjes, dan pas na die
- * vraag. "Ongedaan maken" staat er dan vlak onder, voor een foute match.
+ * opgehaald zodra de student gevonden is. "Ongedaan maken" staat er dan vlak
+ * onder, voor een foute match. Digitale medewerkersbonnetjes springen niet
+ * vanzelf open (anders verwarren shifters het venster met de fysieke plastieken
+ * gele bonnetjes), maar staan achter een knop op de bestelling.
  *
  * `sumup` staat er enkel op een balie-pc met een SumUp (`cardReaderAtCounter`):
  * dan staat de SumUp-kassa (`SumUpKassa`) naast de balie, met de bestelling van
@@ -177,28 +179,18 @@ export function PickupCounter({
         const res = await unsentGuard.run(fetchResult);
         if (res === UNSENT) return;
         setResult(res);
-        const eligibleOrder =
-          res.ok
-            ? res.orders.find(
-                (order) =>
-                  (order.status === "RESERVED" || order.status === "NO_SHOW") &&
-                  !order.grocomeet &&
-                  !order.voucherRedemption &&
-                  order.voucherCost > 0 &&
-                  res.outstandingBonnetjes >= order.voucherCost,
-              )
-            : null;
-        setVoucherOrderId(eligibleOrder?.orderId ?? null);
-        setVoucherCovers(eligibleOrder?.voucherCoversCents ?? null);
-        setVoucherCost(eligibleOrder?.voucherCost ?? null);
+        // Geen automatische pop-up voor digitale bonnetjes: shifters verwarren
+        // die met de fysieke plastieken gele bonnetjes waardoor studenten twee
+        // keer betalen. Afboeken gebeurt enkel via de knop op de bestelling.
+        setVoucherOrderId(null);
+        setVoucherCovers(null);
+        setVoucherCost(null);
         setVoucherError(null);
         // Enkel wissen wat er gezocht werd. Hangt een kaartcontrole even, dan
         // tikt de shifter intussen de naam al in; die mag niet verdwijnen.
         setValue((current) => (current.trim() === submitted ? "" : current));
 
-        if (eligibleOrder) {
-          shouldFocusInput = false;
-        } else if (!res.ok && "candidates" in res && res.candidates.length > 0) {
+        if (!res.ok && "candidates" in res && res.candidates.length > 0) {
           shouldFocusInput = false;
           focusFirstCandidate = true;
         }
@@ -235,6 +227,13 @@ export function PickupCounter({
     }
   }
 
+  function openVoucherDialog(order: PickupOrder) {
+    setVoucherOrderId(order.orderId);
+    setVoucherCovers(order.voucherCoversCents);
+    setVoucherCost(order.voucherCost);
+    setVoucherError(null);
+  }
+
   function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     if (suggestions.length === 0) return;
     if (e.key === "ArrowDown") {
@@ -246,7 +245,12 @@ export function PickupCounter({
     } else if (e.key === "Escape") {
       e.preventDefault();
       clearSuggestions();
-    } else if (e.key === "Enter" && activeSuggestion >= 0) {
+    } else if (
+      e.key === "Enter" &&
+      activeSuggestion >= 0 &&
+      !e.nativeEvent.isComposing &&
+      e.keyCode !== 229
+    ) {
       e.preventDefault();
       choose(suggestions[activeSuggestion]!);
     }
@@ -296,6 +300,8 @@ export function PickupCounter({
           };
         });
         setVoucherOrderId(null);
+        setVoucherCovers(null);
+        setVoucherCost(null);
         setVoucherError(null);
         setAnnouncement(nl ? "Medewerkersbonnetjes verwerkt." : "Staff vouchers redeemed.");
         requestAnimationFrame(() => {
@@ -379,6 +385,7 @@ export function PickupCounter({
               <Input
                 id={inputId}
                 ref={inputRef}
+                data-scanner-input="true"
                 value={value}
                 onChange={onChange}
                 onKeyDown={onKeyDown}
@@ -487,7 +494,7 @@ export function PickupCounter({
               <div className="text-sm text-[#5c667f]">{result.rNumber}</div>
               <div className="mt-1 text-xs font-medium text-vtk-blue">
                 {formatVouchers(result.outstandingBonnetjes, nl ? "nl" : "en")}{" "}
-                {nl ? "openstaande medewerkersbonnetjes" : "outstanding staff vouchers"}
+                {nl ? "openstaande digitale bonnetjes" : "outstanding digital staff vouchers"}
               </div>
             </div>
             <Button variant="ghost" size="sm" onClick={reset}>
@@ -500,9 +507,9 @@ export function PickupCounter({
                 key={o.orderId}
                 nl={nl}
                 order={o}
-                // Pas na de bonnetjesvraag: eerst weten of er nog iets te
-                // betalen valt, dan pas uitdelen.
-                autoMark={autoPickup && voucherOrderId === null}
+                outstandingBonnetjes={result.outstandingBonnetjes}
+                autoMark={autoPickup}
+                onRequestVoucher={() => openVoucherDialog(o)}
                 onAnnounce={setAnnouncement}
               />
             ))}
@@ -512,28 +519,28 @@ export function PickupCounter({
 
       <ConfirmDialog
         open={voucherOrderId !== null}
-        title={nl ? "Medewerkersbonnetjes gebruiken?" : "Use staff vouchers?"}
+        title={nl ? "Digitale bonnetjes van het account afboeken?" : "Deduct digital vouchers from account?"}
         description={
-          <div className="space-y-2">
+          <div className="space-y-2.5">
+            <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-950">
+              {nl
+                ? "Niet bevestigen als de student fysieke plastieken gele bonnetjes (muntjes) afgeeft — anders betaalt de student twee keer."
+                : "Do not confirm if the student hands over physical yellow plastic voucher coins — otherwise the student pays twice."}
+            </p>
             {voucherCost !== null && (
               <p>
                 {nl
-                  ? `Wilt de student ${formatVoucherCount(voucherCost)} gebruiken in ruil voor dit broodje?`
-                  : `Does the student want to use ${formatVoucherCount(voucherCost, "en")} for this sandwich?`}
+                  ? `Boek enkel ${formatVoucherCount(voucherCost)} digitaal van het account af wanneer de student daar expliciet om vraagt.`
+                  : `Only deduct ${formatVoucherCount(voucherCost, "en")} digitally from the student's account when they explicitly ask to do so.`}
               </p>
             )}
             {voucherCovers !== null && (
               <p>
                 {nl
-                  ? `Bonnetjes betalen één broodje: het duurste uit deze bestelling, ${formatEuro(voucherCovers)}. Geen opleg, geen geld terug.`
-                  : `Vouchers pay for one sandwich: the most expensive in this order, ${formatEuro(voucherCovers)}. No surcharge, no change.`}
+                  ? `Digitale bonnetjes betalen één broodje: het duurste uit deze bestelling, ${formatEuro(voucherCovers)}. Geen opleg, geen geld terug.`
+                  : `Digital vouchers pay for one sandwich: the most expensive in this order, ${formatEuro(voucherCovers)}. No surcharge, no change.`}
               </p>
             )}
-            <p>
-              {nl
-                ? "Kies Nee wanneer de student ter plaatse betaalt of fysieke bonnetjes gebruikt."
-                : "Choose No when the student pays on site or uses physical vouchers."}
-            </p>
             {voucherError ? (
               <p className="font-medium text-red-600" role="alert">
                 {voucherError}
@@ -541,14 +548,15 @@ export function PickupCounter({
             ) : null}
           </div>
         }
-        confirmLabel={nl ? "Ja" : "Yes"}
-        cancelLabel={nl ? "Nee" : "No"}
+        confirmLabel={nl ? "Ja, digitaal afboeken" : "Yes, deduct digitally"}
+        cancelLabel={nl ? "Annuleren" : "Cancel"}
         destructive={false}
         pending={voucherPending}
         onConfirm={redeemVouchers}
         onCancel={() => {
           if (voucherPending) return;
           setVoucherOrderId(null);
+          setVoucherCovers(null);
           setVoucherCost(null);
           setVoucherError(null);
           requestAnimationFrame(() => {
@@ -587,13 +595,17 @@ export function PickupCounter({
 function PickupOrderPanel({
   nl,
   order,
+  outstandingBonnetjes,
   autoMark,
+  onRequestVoucher,
   onAnnounce,
 }: {
   nl: boolean;
   order: PickupOrder;
+  outstandingBonnetjes: number;
   /** Meteen op opgehaald zetten, zonder klik; enkel voor een gewone reservatie. */
   autoMark: boolean;
+  onRequestVoucher: () => void;
   onAnnounce: (message: string) => void;
 }) {
   const [status, setStatus] = useState(order.status);
@@ -664,6 +676,14 @@ function PickupOrderPanel({
     ? Math.max(0, order.totalCents - order.voucherCoversCents)
     : null;
   const paidByCard = order.cardPayment?.status === "SUCCESSFUL" ? order.cardPayment : null;
+  const canRedeemDigitalVouchers =
+    !order.grocomeet &&
+    !nothingHere &&
+    !order.voucherRedemption &&
+    order.cardPayment?.status !== "SUCCESSFUL" &&
+    order.cardPayment?.status !== "PENDING" &&
+    order.voucherCost > 0 &&
+    outstandingBonnetjes >= order.voucherCost;
 
   return (
     <div className="rounded-xl border border-vtk-blue/12 p-4">
@@ -749,6 +769,21 @@ function PickupOrderPanel({
             ✓ {nl ? "Betaald met de kaart" : "Paid by card"}: {formatEuro(paidByCard.amountCents)}
             {extraLabel(paidByCard, nl)}
           </p>
+        ) : null}
+        {canRedeemDigitalVouchers ? (
+          <div className="mb-2.5">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="w-full"
+              onClick={onRequestVoucher}
+            >
+              {nl
+                ? `Digitale bonnetjes afboeken (${formatVoucherCount(order.voucherCost)})`
+                : `Deduct digital vouchers (${formatVoucherCount(order.voucherCost, "en")})`}
+            </Button>
+          </div>
         ) : null}
         {order.grocomeet ? (
           // Geen knop: dit broodje ligt niet hier, en betaald wordt het bij de

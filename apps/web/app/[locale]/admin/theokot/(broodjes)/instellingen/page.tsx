@@ -145,8 +145,8 @@ export default async function TheokotSettingsPage({ params }: { params: Promise<
                 </span>
                 <span className="text-[#5c667f]">
                   {nl
-                    ? "Aan de afhaalbalie staat een bestelling meteen op opgehaald zodra de student gevonden is: met de kaartlezer, de pas uit de app, een r-nummer, een naam of een keuze uit de lijst. Gebruikt de student bonnetjes, dan gebeurt het na die vraag. Een laattijdige bestelling blijft een klik. Een foute match zet de shifter meteen terug met Ongedaan maken."
-                    : "At the pickup counter an order is marked as picked up as soon as the student is found: with the card reader, the app pass, an r-number, a name or a choice from the list. If the student uses vouchers, it happens after that question. A late order still needs a click. A wrong match can be reverted at once with Undo."}
+                    ? "Aan de afhaalbalie staat een bestelling meteen op opgehaald zodra de student gevonden is: met de kaartlezer, de pas uit de app, een r-nummer, een naam of een keuze uit de lijst. Digitale bonnetjes kunnen daarna nog via de knop op de bestelling afgeboekt worden. Een laattijdige bestelling blijft een klik. Een foute match zet de shifter meteen terug met Ongedaan maken."
+                    : "At the pickup counter an order is marked as picked up as soon as the student is found: with the card reader, the app pass, an r-number, a name or a choice from the list. Digital vouchers can still be deducted afterwards via the button on the order. A late order still needs a click. A wrong match can be reverted at once with Undo."}
                 </span>
               </span>
             </label>

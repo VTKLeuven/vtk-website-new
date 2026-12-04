@@ -658,8 +658,14 @@ statistieken scheeftrokken en "Er liep iets mis" per ongeluk aangeduid werd.
 - **"Automatisch op afgehaald zetten"** (`autoPickup`, standaard uit): zodra de
   student gevonden is, langs welke weg ook, staat een gewone reservatie meteen
   op opgehaald. Aan een drukke balie scheelt dat een klik per broodje.
-  - **Na de bonnetjesvraag, niet ervoor.** Eerst weten of er nog iets te betalen
-    valt, dan pas uitdelen.
+  - **Geen automatische pop-up voor digitale bonnetjes** (december 2026). Een
+    venster dat bij elke student met een digitaal saldo open sprong, werd door
+    shifters geregeld verward met betalen met fysieke plastieken gele
+    bonnetjes (muntjes), waardoor studenten twee keer betaalden. Digitale
+    bonnetjes staan daarom achter een knop op de bestelling (ook wanneer ze al
+    op opgehaald staat, zolang de dag niet afgesloten is en er geen
+    kaartbetaling loopt), met een expliciete waarschuwing in het
+    bevestigingsvenster.
   - **Een laattijdige bestelling blijft een klik.** Die kreeg al een no-show; ze
     alsnog uitdelen is een bewuste keuze.
   - **Een foute match is meteen te herstellen**: "Ongedaan maken" zet de
@@ -727,17 +733,22 @@ een gedeelde pc. Dat zit nu in de site zelf (`lib/sumup`,
   student is het ticket een **los bedrag**. Eén paneel en één knop "Naar de
   SumUp sturen", geen betaalknop per bestelling plus een apart paneel: uit tien
   ontwerpen koos Theokot deze kassa met tegels.
-  - Iets erbij gaat in twee tikken: een **bedragtegel** en, als je wil, een
-    **knop voor waarvoor**. Twee keer cola wordt één regel "2× cola"; een regel
-    gaat er met een kruisje weer af.
+  - Iets erbij gaat in één tik: een **knop met prijs** (worstenbroodje, 1,50)
+    of een **bedragtegel** zet de regel meteen op het ticket. Een **knop zonder
+    prijs** (snack) kiest eerst de naam; de bedragtegel daarna voegt die naam
+    met dat bedrag toe. Twee keer worstenbroodje wordt één regel
+    "2× worstenbroodje"; een regel gaat er met een kruisje weer af.
   - **Theokot zet de tegels zelf** in Instellingen (`theokot.cardTiles`,
     `lib/theokotCardTiles.ts`): de bedragen, en de knoppen voor waarvoor.
-    **Een knop mag een prijs hebben, maar moet niet.** Met een prijs (cola,
-    1,50) kiest de knop ook het bedrag; zonder (snack) geeft hij enkel de naam
-    en kiest de shifter het bedrag. Een tegel die je daarna kiest, wint: een
-    grote cola is een andere prijs, niet een andere knop. Zonder instelling
-    staan er vijf bedragen en geen knoppen: wat Theokot verkoopt en wat het
-    kost, staat niet in de code.
+    **Een knop mag een prijs hebben, maar moet niet.** Zonder instelling staan
+    er vijf bedragen en geen knoppen: wat Theokot verkoopt en wat het kost,
+    staat niet in de code.
+  - **Sneltoetsen op de kassa** (`lib/theokotCardShortcuts.ts`): `Alt+1` t.e.m.
+    `Alt+9` klikt de eerste negen productknoppen en bedragtegels (op `event.code`
+    zodat Belgisch AZERTY en macOS werken, en zonder `AltGr`), `Space` stuurt
+    het ticket naar de SumUp (ook vanuit het lege scanveld, maar niet tijdens
+    het tikken van een naam of op een gefocuste knop), en `Escape` breekt een
+    lopende betaling af. Geen enkele sneltoets botst met de kaart- of QR-scanner.
   - "Ander…" en "anders…" openen een veld voor wat niet op een tegel staat.
   - Een betaling die op de Solo staat, blijft in de kassa staan tot ze
     afgelopen is, ook wanneer de shifter links al de volgende student zoekt.
