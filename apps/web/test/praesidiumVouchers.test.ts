@@ -219,4 +219,56 @@ describe('afhaalbalie: bonnetjes voor een broodje', () => {
     expect(mocks.allocate).not.toHaveBeenCalled();
     expect(mocks.voucherRedemptionCreate).not.toHaveBeenCalled();
   });
+
+  it('laat ook digitaal afboeken wanneer automatisch afhalen de bestelling al op opgehaald zette', async () => {
+    mocks.orderFindUnique.mockResolvedValue({
+      id: 'order1',
+      userId: 'student',
+      status: 'PICKED_UP',
+      session: { processedAt: null },
+      voucherRedemption: null,
+      cardPayments: [],
+      lines: [{ unitPriceCents: 230 }],
+    });
+
+    const result = await redeemEmployeeVouchersAction('order1', 2);
+
+    expect(result).toEqual({ ok: true, amount: 2, remainingBonnetjes: 4 });
+    expect(mocks.voucherRedemptionCreate).toHaveBeenCalled();
+  });
+
+  it('weigert wanneer er al een kaartbetaling loopt of gelukt is, of de dag afgesloten is', async () => {
+    mocks.orderFindUnique.mockResolvedValue({
+      id: 'order1',
+      userId: 'student',
+      status: 'PICKED_UP',
+      session: { processedAt: null },
+      voucherRedemption: null,
+      cardPayments: [{ id: 'pay1', status: 'PENDING' }],
+      lines: [{ unitPriceCents: 230 }],
+    });
+
+    const cardActive = await redeemEmployeeVouchersAction('order1', 2);
+    expect(cardActive).toEqual({
+      ok: false,
+      error: 'Voor deze bestelling staat al een kaartbetaling open of is ze al met de kaart betaald.',
+    });
+
+    mocks.orderFindUnique.mockResolvedValue({
+      id: 'order1',
+      userId: 'student',
+      status: 'PICKED_UP',
+      session: { processedAt: new Date('2026-12-04T15:00:00Z') },
+      voucherRedemption: null,
+      cardPayments: [],
+      lines: [{ unitPriceCents: 230 }],
+    });
+
+    const closed = await redeemEmployeeVouchersAction('order1', 2);
+    expect(closed).toEqual({
+      ok: false,
+      error: 'Deze bestelling kan niet meer met bonnetjes betaald worden.',
+    });
+    expect(mocks.voucherRedemptionCreate).not.toHaveBeenCalled();
+  });
 });

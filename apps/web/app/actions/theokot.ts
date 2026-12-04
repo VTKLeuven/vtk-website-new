@@ -1640,20 +1640,26 @@ export async function redeemEmployeeVouchersAction(
           userId: true,
           status: true,
           grocomeetId: true,
+          session: { select: { processedAt: true } },
           voucherRedemption: { select: { id: true } },
+          cardPayments: {
+            where: { status: { in: ["PENDING", "SUCCESSFUL"] } },
+            select: { id: true, status: true },
+          },
           lines: { select: { unitPriceCents: true } },
         },
       });
       if (!order) throw new Error("ORDER_NOT_FOUND");
       // Wordt bij de grocomeet afgerekend, niet aan de balie.
       if (order.grocomeetId) throw new Error("GROCOMEET_ORDER");
-      // Ook een bestelling die als niet-opgehaald geboekt staat: die mag aan de
-      // balie nog uitgedeeld worden, en dan hoort ze ook nog met bonnetjes
-      // betaald te kunnen worden. Opgehaald en geannuleerd niet meer.
-      if (order.status !== "RESERVED" && order.status !== "NO_SHOW") {
+      // Ook wanneer de bestelling (met automatisch afhalen) al op opgehaald
+      // staat of laattijdig is: zolang de verkoopdag niet afgesloten is, mag
+      // de balie nog digitale bonnetjes afboeken. Geannuleerd niet.
+      if (order.status === "CANCELLED" || order.session?.processedAt) {
         throw new Error("ORDER_NOT_OPEN");
       }
       if (order.voucherRedemption) throw new Error("ALREADY_REDEEMED");
+      if ((order.cardPayments?.length ?? 0) > 0) throw new Error("CARD_PAYMENT_ACTIVE");
 
       const cost = sandwichVoucherCost(
         mostExpensiveSandwichCents(order.lines),
@@ -1709,6 +1715,12 @@ export async function redeemEmployeeVouchersAction(
       }
       if (error.message === "ALREADY_REDEEMED") {
         return { ok: false, error: "Voor deze bestelling zijn al medewerkersbonnetjes gebruikt." };
+      }
+      if (error.message === "CARD_PAYMENT_ACTIVE") {
+        return {
+          ok: false,
+          error: "Voor deze bestelling staat al een kaartbetaling open of is ze al met de kaart betaald.",
+        };
       }
       if (error.message === "GROCOMEET_ORDER") {
         return { ok: false, error: GROCOMEET_ORDER_AT_COUNTER };

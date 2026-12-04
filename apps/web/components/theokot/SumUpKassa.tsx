@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, Input, Label } from "@vtk/ui";
 import { IconButton } from "@/components/ui/IconButton";
@@ -14,6 +14,12 @@ import {
   type CardLine,
   type CardTiles,
 } from "@/lib/theokotCardTiles";
+import {
+  kassaShortcutTargets,
+  matchKassaShortcut,
+  slotForAmount,
+  slotForItem,
+} from "@/lib/theokotCardShortcuts";
 import { startCardPaymentAction, startDirectCardPaymentAction } from "@/app/actions/theokot-card";
 import { CardPaymentProgress, releaseFocus, useCardPayment, type CardPayment } from "./useCardPayment";
 
@@ -53,10 +59,15 @@ function statusWord(status: CardPaymentStatus, nl: boolean): string | null {
  * aanraakscherm van de SumUp hoeft daarvoor niet te werken: deze kassa is zijn
  * toetsenbord.
  *
- * Iets erbij gaat in twee tikken: een bedragtegel en, als je wil, waarvoor. Een
- * knop voor "waarvoor" met een prijs kiest het bedrag zelf; een tegel die je
- * daarna kiest, wint. Theokot zet de tegels en knoppen in Instellingen
+ * Knoppen met een prijs (bv. worstenbroodje 1,50) en bedragtegels zetten het
+ * item met één klik meteen op het ticket. Een knop zonder prijs (bv. snack)
+ * kiest eerst de naam; de volgende bedragtegel voegt die naam met dat bedrag
+ * toe. Theokot zet de tegels en knoppen in Instellingen
  * (`lib/theokotCardTiles.ts`).
+ *
+ * Sneltoetsen (`lib/theokotCardShortcuts.ts`): `Alt+1`–`Alt+9` voor de eerste
+ * negen knoppen/tegels, `Space` om te sturen (ook vanuit het lege scanveld),
+ * `Escape` om op de SumUp af te breken.
  *
  * Een betaling die op de SumUp staat, blijft hier staan tot ze afgelopen is,
  * ook wanneer de shifter links al de volgende student zoekt.
@@ -96,7 +107,7 @@ export function SumUpKassa({
   };
 
   const [lines, setLines] = useState<CardLine[]>([]);
-  const [amount, setAmount] = useState<number | "other" | null>(null);
+  const [customAmountOpen, setCustomAmountOpen] = useState(false);
   const [otherAmount, setOtherAmount] = useState("");
   const [item, setItem] = useState<number | "other" | null>(null);
   const [otherNote, setOtherNote] = useState("");
@@ -142,70 +153,86 @@ export function SumUpKassa({
   const extrasCents = cardLinesTotal(lines);
   const total = orderCents + extrasCents;
   const tooMuch = total > CARD_PAYMENT_MAX_CENTS;
+  const canSend = !busy && !card.pending && total > 0 && !tooMuch;
 
-  const pickedCents = amount === "other" ? parseEuroCents(otherAmount) : amount;
+  const pickedCents = customAmountOpen ? parseEuroCents(otherAmount) : null;
   const pickedLabel =
     item === "other" ? otherNote.trim() || null : item !== null ? (tiles.items[item]?.label ?? null) : null;
-  const otherInvalid = amount === "other" && triedOther && otherAmount.trim() !== "" && pickedCents === null;
+  const otherInvalid = customAmountOpen && triedOther && otherAmount.trim() !== "" && pickedCents === null;
+  const selectedPricelessItem =
+    typeof item === "number" && tiles.items[item]?.cents === null ? tiles.items[item]!.label : null;
+
+  const shortcutTargets = kassaShortcutTargets(tiles);
 
   function clearPick() {
-    setAmount(null);
+    setCustomAmountOpen(false);
     setOtherAmount("");
     setItem(null);
     setOtherNote("");
     setTriedOther(false);
   }
 
-  function pickAmount(next: number | "other") {
+  function appendLine(unitCents: number, label: string | null) {
     if (card.payment && !busy) card.reset();
-    if (amount === next && next !== "other") {
-      setAmount(null);
-      return;
-    }
-    setAmount(next);
-    if (next === "other") {
-      if (otherAmountRef.current) otherAmountRef.current.focus();
-      else focusNext.current = "amount";
-    }
-  }
-
-  function pickItem(index: number | "other") {
-    if (card.payment && !busy) card.reset();
-    if (item === index) {
-      setItem(null);
-      return;
-    }
-    setItem(index);
-    if (index === "other") {
-      focusNext.current = "note";
-      return;
-    }
-    // Een knop met een prijs kiest ook het bedrag.
-    const cents = tiles.items[index]?.cents ?? null;
-    if (cents === null) return;
-    if (tiles.amounts.includes(cents)) {
-      setAmount(cents);
-      setOtherAmount("");
-    } else {
-      setAmount("other");
-      setOtherAmount((cents / 100).toFixed(2).replace(".", ","));
-    }
-  }
-
-  function add() {
-    setTriedOther(true);
-    if (pickedCents === null || pickedCents <= 0) {
-      if (amount === "other") otherAmountRef.current?.focus();
-      return;
-    }
-    const next = addCardLine(lines, { label: pickedLabel, unitCents: pickedCents });
+    const next = addCardLine(lines, { label, unitCents });
     setLines(next);
     clearPick();
     onAnnounce(
       nl
-        ? `${pickedLabel ? `${capitalize(pickedLabel)} ` : ""}${formatEuro(pickedCents)} erbij. Totaal ${formatEuro(orderCents + cardLinesTotal(next))}.`
-        : `${pickedLabel ? `${capitalize(pickedLabel)} ` : ""}${formatEuro(pickedCents)} added. Total ${formatEuro(orderCents + cardLinesTotal(next))}.`,
+        ? `${label ? `${capitalize(label)} ` : ""}${formatEuro(unitCents)} erbij. Totaal ${formatEuro(orderCents + cardLinesTotal(next))}.`
+        : `${label ? `${capitalize(label)} ` : ""}${formatEuro(unitCents)} added. Total ${formatEuro(orderCents + cardLinesTotal(next))}.`,
     );
+  }
+
+  function pickAmount(next: number | "other") {
+    if (next === "other") {
+      if (card.payment && !busy) card.reset();
+      if (customAmountOpen) {
+        setCustomAmountOpen(false);
+        setOtherAmount("");
+        setTriedOther(false);
+        return;
+      }
+      setCustomAmountOpen(true);
+      if (otherAmountRef.current) otherAmountRef.current.focus();
+      else focusNext.current = "amount";
+      return;
+    }
+    appendLine(next, pickedLabel);
+  }
+
+  function pickItem(index: number | "other") {
+    if (index === "other") {
+      if (card.payment && !busy) card.reset();
+      if (item === "other") {
+        setItem(null);
+        setOtherNote("");
+        return;
+      }
+      setItem("other");
+      focusNext.current = "note";
+      return;
+    }
+    const tile = tiles.items[index];
+    if (!tile) return;
+    // Met een prijs meteen op het ticket; zonder prijs eerst de naam kiezen
+    // zodat de volgende bedragtegel die naam meeneemt.
+    if (tile.cents !== null) {
+      appendLine(tile.cents, tile.label);
+      return;
+    }
+    if (card.payment && !busy) card.reset();
+    setItem(item === index ? null : index);
+  }
+
+  function addCustom() {
+    setTriedOther(true);
+    if (pickedCents === null || pickedCents <= 0) {
+      otherAmountRef.current?.focus();
+      return;
+    }
+    appendLine(pickedCents, pickedLabel);
+    releaseFocus();
   }
 
   function removeLine(index: number) {
@@ -213,7 +240,7 @@ export function SumUpKassa({
   }
 
   function send() {
-    if (total <= 0 || tooMuch || busy) return;
+    if (!canSend) return;
     const note = cardLinesNote(lines);
     setSentFor({ orderId: orderCents > 0 ? order!.orderId : null, name: orderCents > 0 ? order!.name : null });
     card.start(
@@ -227,6 +254,61 @@ export function SumUpKassa({
       },
     );
   }
+
+  const onShortcutKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    const rawTarget = event.target instanceof HTMLElement ? event.target : null;
+    const target = rawTarget
+      ? {
+          tagName: rawTarget.tagName,
+          isContentEditable: rawTarget.isContentEditable,
+          role: rawTarget.getAttribute("role"),
+          isEmptyScannerInput:
+            rawTarget instanceof HTMLInputElement &&
+            rawTarget.dataset.scannerInput === "true" &&
+            rawTarget.value === "",
+        }
+      : null;
+    const dialogOpen = document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]') !== null;
+    const action = matchKassaShortcut(
+      {
+        key: event.key,
+        code: event.code,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        altKey: event.altKey,
+        shiftKey: event.shiftKey,
+        altGraph: event.getModifierState?.("AltGraph") ?? false,
+        repeat: event.repeat,
+        isComposing: event.isComposing,
+        defaultPrevented: event.defaultPrevented,
+      },
+      target,
+      { busy, canSend, dialogOpen },
+    );
+    if (!action) return;
+
+    if (action.kind === "send") {
+      event.preventDefault();
+      send();
+      return;
+    }
+    if (action.kind === "cancel") {
+      if (card.pending) return;
+      event.preventDefault();
+      card.cancel();
+      return;
+    }
+    const slotTarget = shortcutTargets[action.slot - 1];
+    if (!slotTarget) return;
+    event.preventDefault();
+    if (slotTarget.kind === "item") pickItem(slotTarget.index);
+    else pickAmount(tiles.amounts[slotTarget.index]!);
+  });
+
+  useEffect(() => {
+    window.addEventListener("keydown", onShortcutKeyDown);
+    return () => window.removeEventListener("keydown", onShortcutKeyDown);
+  }, []);
 
   const subtitle = busy
     ? sentFor?.name
@@ -314,26 +396,108 @@ export function SumUpKassa({
 
       {busy ? null : (
         <div className="space-y-3">
+          {tiles.items.length > 0 ? (
+            <div>
+              <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-vtk-muted">
+                {orderCents > 0 ? (nl ? "Erbij" : "Extra") : nl ? "Producten" : "Items"}
+              </span>
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label={nl ? "Waarvoor" : "What for"}>
+                {tiles.items.map((tile, index) => {
+                  const slot = slotForItem(index);
+                  return (
+                    <ChipButton
+                      key={`${index}-${tile.label}`}
+                      pressed={tile.cents === null ? item === index : undefined}
+                      shortcut={slot}
+                      title={
+                        slot !== null
+                          ? `${tile.label}${tile.cents !== null ? ` (${formatEuro(tile.cents)})` : ""} — Alt+${slot}`
+                          : undefined
+                      }
+                      onClick={() => pickItem(index)}
+                    >
+                      <span>{tile.label}</span>
+                      {tile.cents !== null ? (
+                        <span className="ml-1.5 tabular-nums text-vtk-muted">
+                          {(tile.cents / 100).toFixed(2).replace(".", ",")}
+                        </span>
+                      ) : null}
+                    </ChipButton>
+                  );
+                })}
+                <ChipButton pressed={item === "other"} onClick={() => pickItem("other")}>
+                  {nl ? "anders…" : "other…"}
+                </ChipButton>
+              </div>
+              {selectedPricelessItem ? (
+                <p className="mt-1.5 text-xs font-medium text-vtk-blue">
+                  {nl
+                    ? `Kies nu een bedrag voor ${selectedPricelessItem}.`
+                    : `Now pick an amount for ${selectedPricelessItem}.`}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
+          {tiles.items.length === 0 || item === "other" ? (
+            <div>
+              <Label htmlFor={otherNoteId} className={tiles.items.length > 0 ? "sr-only" : undefined}>
+                {nl ? "Waarvoor (mag leeg)" : "What for (optional)"}
+              </Label>
+              <Input
+                id={otherNoteId}
+                ref={focusWhenAsked("note")}
+                autoComplete="off"
+                maxLength={CARD_NOTE_MAX}
+                placeholder={nl ? "cola" : "coke"}
+                value={otherNote}
+                className="h-10"
+                onChange={(event) => {
+                  setOtherNote(event.target.value);
+                  if (tiles.items.length === 0) setItem(event.target.value.trim() ? "other" : null);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+                    event.preventDefault();
+                    if (customAmountOpen) addCustom();
+                  } else if (event.key === "Escape") {
+                    event.preventDefault();
+                    clearPick();
+                    releaseFocus();
+                  }
+                }}
+              />
+            </div>
+          ) : null}
+
           <div>
             <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-vtk-muted">
-              {orderCents > 0 ? (nl ? "Erbij" : "Extra") : nl ? "Bedrag" : "Amount"}
+              {orderCents > 0 && tiles.items.length === 0 ? (nl ? "Erbij" : "Extra") : nl ? "Bedrag" : "Amount"}
             </span>
             <div
               className="grid grid-cols-3 gap-1.5"
               role="group"
               aria-label={orderCents > 0 ? (nl ? "Bedrag erbij" : "Extra amount") : nl ? "Bedrag" : "Amount"}
             >
-              {tiles.amounts.map((cents) => (
-                <TileButton key={cents} pressed={amount === cents} onClick={() => pickAmount(cents)}>
-                  {(cents / 100).toFixed(2).replace(".", ",")}
-                </TileButton>
-              ))}
-              <TileButton pressed={amount === "other"} onClick={() => pickAmount("other")} small>
+              {tiles.amounts.map((cents, index) => {
+                const slot = slotForAmount(tiles, index);
+                return (
+                  <TileButton
+                    key={cents}
+                    shortcut={slot}
+                    title={slot !== null ? `${formatEuro(cents)} — Alt+${slot}` : undefined}
+                    onClick={() => pickAmount(cents)}
+                  >
+                    {(cents / 100).toFixed(2).replace(".", ",")}
+                  </TileButton>
+                );
+              })}
+              <TileButton pressed={customAmountOpen} onClick={() => pickAmount("other")} small>
                 {nl ? "Ander…" : "Other…"}
               </TileButton>
             </div>
-            {amount === "other" ? (
-              <div className="mt-2">
+            {customAmountOpen ? (
+              <div className="mt-2 space-y-2">
                 <Label htmlFor={otherAmountId} className="sr-only">
                   {nl ? "Ander bedrag" : "Other amount"}
                 </Label>
@@ -355,9 +519,13 @@ export function SumUpKassa({
                     onChange={(event) => setOtherAmount(event.target.value)}
                     onBlur={() => setTriedOther(true)}
                     onKeyDown={(event) => {
-                      if (event.key === "Enter") {
+                      if (event.key === "Enter" && !event.nativeEvent.isComposing && event.keyCode !== 229) {
                         event.preventDefault();
-                        add();
+                        addCustom();
+                      } else if (event.key === "Escape") {
+                        event.preventDefault();
+                        clearPick();
+                        releaseFocus();
                       }
                     }}
                     aria-invalid={otherInvalid || undefined}
@@ -365,65 +533,20 @@ export function SumUpKassa({
                   />
                 </div>
                 {otherInvalid ? (
-                  <p id={amountErrorId} className="mt-1 text-sm text-vtk-danger">
+                  <p id={amountErrorId} className="text-sm text-vtk-danger">
                     {nl ? "Tik een bedrag zoals 1,50." : "Type an amount such as 1.50."}
                   </p>
                 ) : null}
+                <Button variant="ghost" className="w-full" onClick={addCustom} disabled={pickedCents === null}>
+                  {pickedCents === null
+                    ? nl
+                      ? "Tik een bedrag"
+                      : "Enter an amount"
+                    : `${pickedLabel ? `${capitalize(pickedLabel)} ` : ""}${formatEuro(pickedCents)} ${nl ? "toevoegen" : "add"}`}
+                </Button>
               </div>
             ) : null}
           </div>
-
-          {tiles.items.length > 0 ? (
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label={nl ? "Waarvoor" : "What for"}>
-              {tiles.items.map((tile, index) => (
-                <ChipButton key={`${index}-${tile.label}`} pressed={item === index} onClick={() => pickItem(index)}>
-                  {tile.label}
-                  {tile.cents !== null ? (
-                    <span className="ml-1.5 tabular-nums text-vtk-muted">
-                      {(tile.cents / 100).toFixed(2).replace(".", ",")}
-                    </span>
-                  ) : null}
-                </ChipButton>
-              ))}
-              <ChipButton pressed={item === "other"} onClick={() => pickItem("other")}>
-                {nl ? "anders…" : "other…"}
-              </ChipButton>
-            </div>
-          ) : null}
-          {tiles.items.length === 0 || item === "other" ? (
-            <div>
-              <Label htmlFor={otherNoteId} className={tiles.items.length > 0 ? "sr-only" : undefined}>
-                {nl ? "Waarvoor (mag leeg)" : "What for (optional)"}
-              </Label>
-              <Input
-                id={otherNoteId}
-                ref={focusWhenAsked("note")}
-                autoComplete="off"
-                maxLength={CARD_NOTE_MAX}
-                placeholder={nl ? "cola" : "coke"}
-                value={otherNote}
-                className="h-10"
-                onChange={(event) => {
-                  setOtherNote(event.target.value);
-                  if (tiles.items.length === 0) setItem(event.target.value.trim() ? "other" : null);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    add();
-                  }
-                }}
-              />
-            </div>
-          ) : null}
-
-          <Button variant="ghost" className="w-full" onClick={add} disabled={pickedCents === null}>
-            {pickedCents === null
-              ? nl
-                ? "Kies een bedrag"
-                : "Choose an amount"
-              : `${pickedLabel ? `${capitalize(pickedLabel)} ` : ""}${formatEuro(pickedCents)} ${nl ? "toevoegen" : "add"}`}
-          </Button>
         </div>
       )}
 
@@ -441,15 +564,39 @@ export function SumUpKassa({
                 : `The counter does not put more than ${formatEuro(CARD_PAYMENT_MAX_CENTS)} on the SumUp. Remove something.`}
             </p>
           ) : null}
-          <Button className="h-12 w-full text-base" onClick={send} disabled={card.pending || total <= 0 || tooMuch}>
-            {card.pending
-              ? nl
-                ? "Naar de SumUp sturen..."
-                : "Sending to the SumUp..."
-              : nl
-                ? "Naar de SumUp sturen"
-                : "Send to the SumUp"}
+          <Button
+            className="h-12 w-full text-base"
+            onClick={send}
+            disabled={!canSend}
+            aria-keyshortcuts="Space"
+          >
+            <span>
+              {card.pending
+                ? nl
+                  ? "Naar de SumUp sturen..."
+                  : "Sending to the SumUp..."
+                : nl
+                  ? "Naar de SumUp sturen"
+                  : "Send to the SumUp"}
+            </span>
+            {!card.pending ? (
+              <kbd
+                aria-hidden="true"
+                className="ml-2 rounded border border-current/30 px-1.5 py-0.5 font-sans text-xs font-medium leading-none opacity-80"
+              >
+                {nl ? "Spatie" : "Space"}
+              </kbd>
+            ) : null}
           </Button>
+          <p className="text-xs text-vtk-muted">
+            {shortcutTargets.length > 0
+              ? nl
+                ? `Sneltoetsen: Alt+1–${shortcutTargets.length} toevoegen · Spatie sturen · Esc afbreken`
+                : `Shortcuts: Alt+1–${shortcutTargets.length} add · Space send · Esc cancel`
+              : nl
+                ? "Sneltoetsen: Spatie sturen · Esc afbreken"
+                : "Shortcuts: Space send · Esc cancel"}
+          </p>
         </>
       )}
       {card.error ? (
@@ -488,11 +635,15 @@ export function SumUpKassa({
 
 function TileButton({
   pressed,
+  shortcut = null,
+  title,
   onClick,
   small = false,
   children,
 }: {
-  pressed: boolean;
+  pressed?: boolean;
+  shortcut?: number | null;
+  title?: string;
   onClick: () => void;
   small?: boolean;
   children: React.ReactNode;
@@ -501,22 +652,41 @@ function TileButton({
     <button
       type="button"
       aria-pressed={pressed}
-      onClick={onClick}
-      className={`h-12 rounded-xl border bg-vtk-surface-elevated tabular-nums text-vtk-ink transition-colors hover:bg-vtk-blue-soft/60 ${
+      aria-keyshortcuts={shortcut !== null ? `Alt+${shortcut}` : undefined}
+      title={title}
+      onClick={(event) => {
+        onClick();
+        // Na een muisklik de focus lossen zodat Spatie meteen naar de SumUp
+        // stuurt in plaats van deze tegel opnieuw in te drukken.
+        if (event.detail > 0) event.currentTarget.blur();
+      }}
+      className={`relative flex h-12 items-center justify-center rounded-xl border bg-vtk-surface-elevated tabular-nums text-vtk-ink transition-colors hover:bg-vtk-blue-soft/60 ${
         small ? "text-sm font-medium" : "text-base font-semibold"
       } ${pressed ? "border-2 border-vtk-navy bg-vtk-blue-soft" : "border-vtk-muted/60"}`}
     >
       {children}
+      {shortcut !== null ? (
+        <kbd
+          aria-hidden="true"
+          className="absolute right-1.5 top-1 font-sans text-[10px] font-medium leading-none text-vtk-muted"
+        >
+          {shortcut}
+        </kbd>
+      ) : null}
     </button>
   );
 }
 
 function ChipButton({
   pressed,
+  shortcut = null,
+  title,
   onClick,
   children,
 }: {
-  pressed: boolean;
+  pressed?: boolean;
+  shortcut?: number | null;
+  title?: string;
   onClick: () => void;
   children: React.ReactNode;
 }) {
@@ -524,12 +694,25 @@ function ChipButton({
     <button
       type="button"
       aria-pressed={pressed}
-      onClick={onClick}
+      aria-keyshortcuts={shortcut !== null ? `Alt+${shortcut}` : undefined}
+      title={title}
+      onClick={(event) => {
+        onClick();
+        if (event.detail > 0) event.currentTarget.blur();
+      }}
       className={`inline-flex h-8 items-center rounded-full border px-3 text-sm text-vtk-ink transition-colors hover:bg-vtk-blue-soft/60 ${
         pressed ? "border-2 border-vtk-navy bg-vtk-blue-soft" : "border-vtk-muted/60 bg-vtk-surface-elevated"
       }`}
     >
       {children}
+      {shortcut !== null ? (
+        <kbd
+          aria-hidden="true"
+          className="ml-1.5 rounded border border-vtk-muted/35 px-1 py-0.5 font-sans text-[10px] font-medium leading-none text-vtk-muted"
+        >
+          {shortcut}
+        </kbd>
+      ) : null}
     </button>
   );
 }
