@@ -2,7 +2,15 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@vtk/db", () => ({ prisma: {} }));
 
-import { appUserTotals, filterAppUsers, parsePopulation, parseSort, parseStatus, type AppUserRow } from "@/lib/app-users";
+import {
+  appUserTotals,
+  filterAppUsers,
+  formatStudySeconds,
+  parsePopulation,
+  parseSort,
+  parseStatus,
+  type AppUserRow,
+} from "@/lib/app-users";
 
 const now = new Date("2026-11-26T12:00:00Z");
 const app = (lastSeenAt: string, platforms: Array<"ios" | "android"> = ["ios"], firstSeenAt = "2026-11-01T12:00:00Z") => ({
@@ -19,13 +27,14 @@ const person = (name: string, extra: Partial<AppUserRow> = {}): AppUserRow => ({
   rNumber: null,
   posts: [],
   app: null,
+  study: null,
   ...extra,
 });
 
 const rows: AppUserRow[] = [
-  person("Bram", { app: app("2026-11-25T12:00:00Z", ["ios", "android"]), posts: ["IT"] }),
+  person("Bram", { app: app("2026-11-25T12:00:00Z", ["ios", "android"]), posts: ["IT"], study: { seconds: 3 * 60 * 60 } }),
   person("Anna"),
-  person("Cas", { app: app("2026-09-01T12:00:00Z", ["android"], "2026-08-15T12:00:00Z") }),
+  person("Cas", { app: app("2026-09-01T12:00:00Z", ["android"], "2026-08-15T12:00:00Z"), study: { seconds: 0 } }),
   person("Dirk", { posts: ["Cultuur"] }),
 ];
 
@@ -52,6 +61,22 @@ describe("filterAppUsers", () => {
   it("zoekt in naam, e-mail en post", () => {
     expect(filterAppUsers(rows, "alle", "cultuur").map((row) => row.name)).toEqual(["Dirk"]);
     expect(filterAppUsers(rows, "alle", "CAS@").map((row) => row.name)).toEqual(["Cas"]);
+  });
+});
+
+describe("formatStudySeconds", () => {
+  it("toont seconden zoals de app: minuten, hele uren en uren plus minuten", () => {
+    expect(formatStudySeconds(0, true)).toBe("0 min");
+    expect(formatStudySeconds(45 * 60, true)).toBe("45 min");
+    expect(formatStudySeconds(90 * 60, true)).toBe("1u 30");
+    expect(formatStudySeconds(2 * 60 * 60, true)).toBe("2u");
+    expect(formatStudySeconds(2 * 60 * 60 + 5 * 60, true)).toBe("2u 05");
+    expect(formatStudySeconds(100 * 60 * 60, true)).toBe("100u");
+  });
+
+  it("heet het uur `h` in het Engels", () => {
+    expect(formatStudySeconds(2 * 60 * 60 + 5 * 60, false)).toBe("2h 05");
+    expect(formatStudySeconds(45 * 60, false)).toBe("45 min");
   });
 });
 

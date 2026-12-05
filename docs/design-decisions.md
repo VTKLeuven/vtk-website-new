@@ -15474,8 +15474,14 @@ nog moet aanspreken.
 
 - **Of iemand de app heeft, wel; wat iemand erin doet, niet.** Per persoon: het
   toestel, sinds wanneer, laatst geopend, de versie en of meldingen aan staan.
-  Schermen, sessies en bestellingen per persoon blijven weg; die staan enkel in
-  de totalen.
+  Schermen en bestellingen per persoon blijven weg; die staan enkel in de
+  totalen.
+- **Behalve studietijd** (sinds december 2026, op vraag): een laatste kolom toont
+  hoeveel uur iemand al via de app heeft gestudeerd, of die er nog niet is. Het
+  is de som van de `StudySession`-rijen van die persoon, met wat nu loopt
+  meegerekend via `netSeconds`, zodat het beheer hetzelfde cijfer ziet als het
+  lid. Dit is geen VTK-brede ranglijst: de kolom staat achter `users.view` en de
+  lijst sorteert er niet naar.
 - **Standaard het praesidium van dit werkingsjaar**: dat is de groep die de app
   zeker hoort te hebben, en een lijst van negentig mensen leest beter dan een van
   duizenden. De leden van dit academiejaar en elk account met de app zijn een

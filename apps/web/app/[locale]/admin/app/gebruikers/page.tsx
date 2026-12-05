@@ -8,6 +8,7 @@ import { currentStudyYear, currentWorkingYear, formatWorkingYear } from "@/lib/w
 import {
   appUserTotals,
   filterAppUsers,
+  formatStudySeconds,
   loadAppUsers,
   parsePopulation,
   parseSort,
@@ -23,10 +24,11 @@ import { MemberSearch } from "../../(leden)/leden/MemberSearch";
 
 /**
  * Admin › Website › App › Wie heeft de app: per persoon of die de app heeft,
- * op welk toestel en wanneer laatst geopend. Voor het praesidium (standaard: wie
- * moet ze zeker hebben), de leden van dit academiejaar, of elk account met de
- * app. De statistieken zelf blijven totalen; wat iemand in de app deed, staat
- * hier niet. Zie `lib/app-users.ts` en docs/app-gebruik.md.
+ * op welk toestel en wanneer laatst geopend, en hoeveel uur die al heeft
+ * gestudeerd via de app. Voor het praesidium (standaard: wie moet ze zeker
+ * hebben), de leden van dit academiejaar, of elk account met de app. De
+ * statistieken zelf blijven totalen; behalve studietijd staat er niets van wat
+ * iemand in de app deed hier. Zie `lib/app-users.ts` en docs/app-gebruik.md.
  */
 export default async function AdminAppUsers({
   params,
@@ -111,14 +113,14 @@ export default async function AdminAppUsers({
   // leden en elk account zie je zo wie van het praesidium is. Buiten het
   // praesidium is de kolom altijd leeg.
   const showPosts = population !== "buiten";
-  const columns = showPosts ? 6 : 5;
+  const columns = showPosts ? 7 : 6;
 
   return (
     <div className="space-y-5">
       <p className="max-w-3xl text-sm text-zinc-500">
         {t(
-          "Wie de VTK-app heeft en wie niet. De app hebben betekent hier: ooit ingelogd in de app. Wie de app installeerde maar nooit inlogde, is niet te herkennen en staat bij zonder de app. Wat iemand in de app doet, staat hier niet; dat blijft bij de totalen van de statistieken.",
-          "Who has the VTK app and who does not. Having the app means here: signed in to the app at some point. Someone who installed it but never signed in cannot be recognised and is listed without the app. What someone does in the app is not shown here; that stays in the totals of the statistics.",
+          "Wie de VTK-app heeft en wie niet. De app hebben betekent hier: ooit ingelogd in de app. Wie de app installeerde maar nooit inlogde, is niet te herkennen en staat bij zonder de app. Wat iemand in de app doet, staat hier niet, behalve de studietijd: hoeveel uur iemand al via de app heeft gestudeerd staat per persoon in de laatste kolom.",
+          "Who has the VTK app and who does not. Having the app means here: signed in to the app at some point. Someone who installed it but never signed in cannot be recognised and is listed without the app. What someone does in the app is not shown here, apart from study time: how many hours someone has already studied through the app is shown per person in the last column.",
         )}
       </p>
 
@@ -213,6 +215,7 @@ export default async function AdminAppUsers({
               <th>{t("App sinds", "App since")}</th>
               <th>{t("Laatst geopend", "Last opened")}</th>
               <th>{t("Meldingen", "Notifications")}</th>
+              <th>{t("Studeren", "Studying")}</th>
             </tr>
           </thead>
           <tbody>
@@ -242,6 +245,7 @@ export default async function AdminAppUsers({
                 <td data-label={t("App sinds", "App since")}>{row.app ? dateFmt.format(row.app.firstSeenAt) : "–"}</td>
                 <td data-label={t("Laatst geopend", "Last opened")}>{row.app ? lastOpened(row.app.lastSeenAt) : "–"}</td>
                 <td data-label={t("Meldingen", "Notifications")}>{row.app ? (row.app.pushEnabled === null ? t("niet gevraagd", "not asked") : row.app.pushEnabled ? t("aan", "on") : t("uit", "off")) : "–"}</td>
+                <td data-label={t("Studeren", "Studying")}>{row.study ? formatStudySeconds(row.study.seconds, nl) : "–"}</td>
               </LinkedRow>
             ))}
             {rows.length === 0 ? (

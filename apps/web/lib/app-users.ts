@@ -1,4 +1,5 @@
 import { prisma } from "@vtk/db";
+import { netSeconds } from "@/lib/app-api/study";
 import { currentStudyYear, currentWorkingYear } from "@/lib/workingYear";
 
 /**
@@ -13,9 +14,10 @@ import { currentStudyYear, currentWorkingYear } from "@/lib/workingYear";
  * - `AppPushDevice`: een pushtoken, ook van voor die update. Wie de app eerder
  *   had en die update nog niet opende, staat enkel hier.
  *
- * Bewust enkel of iemand de app heeft, op welk toestel en wanneer laatst. Wat
- * iemand erin deed (schermen, sessies) blijft enkel in de totalen van de
- * statistieken. Zie docs/app-gebruik.md.
+ * Bewust enkel of iemand de app heeft, op welk toestel en wanneer laatst, en
+ * hoeveel er in "Samen blokken" al is gestudeerd. Wat iemand verder in de app
+ * deed (schermen, bestellingen) blijft enkel in de totalen van de statistieken.
+ * Zie docs/app-gebruik.md.
  */
 
 /**
@@ -37,6 +39,11 @@ export type AppUsage = {
   appVersion: string | null;
 };
 
+export type AppStudyUsage = {
+  /** Netto seconden over alle sessies, inclusief wat op dit moment loopt. */
+  seconds: number;
+};
+
 export type AppUserRow = {
   userId: string;
   name: string;
@@ -45,6 +52,8 @@ export type AppUserRow = {
   /** De praesidiumposten van dit werkingsjaar; leeg = niet in het praesidium. */
   posts: string[];
   app: AppUsage | null;
+  /** Studiesessies in "Samen blokken"; null = nog nooit een sessie gestart. */
+  study: AppStudyUsage | null;
 };
 
 export type AppUserTotals = {
@@ -171,6 +180,46 @@ async function appUsageByUser(userIds: string[] | null): Promise<Map<string, App
   );
 }
 
+/**
+ * Per account: de studietijd in "Samen blokken", in seconden. Wat al af is staat
+ * vast in `seconds`; wat nu loopt rekenen we bij met `netSeconds`, zodat het
+ * beheer dezelfde tijd ziet als het lid zelf. Geen sessies = geen entry.
+ */
+async function studyUsageByUser(userIds: string[], now: Date): Promise<Map<string, AppStudyUsage>> {
+  if (userIds.length === 0) return new Map();
+  const [settled, open] = await Promise.all([
+    prisma.$queryRaw<Array<{ userId: string; seconds: number }>>`
+      SELECT "userId", COALESCE(SUM("seconds"), 0)::int AS seconds
+      FROM "StudySession"
+      WHERE "userId" = ANY(${userIds}::text[])
+      GROUP BY "userId"
+    `,
+    prisma.studySession.findMany({ where: { userId: { in: userIds }, endedAt: null } }),
+  ]);
+  const usage = new Map<string, AppStudyUsage>();
+  for (const row of settled) usage.set(row.userId, { seconds: row.seconds });
+  for (const session of open) {
+    const entry = usage.get(session.userId) ?? { seconds: 0 };
+    entry.seconds += netSeconds(session, now);
+    usage.set(session.userId, entry);
+  }
+  return usage;
+}
+
+/**
+ * Studietijd zoals de app ze toont (`formatSpan` in vtk-app): "45 min", "2u" of
+ * "2u 45". Het uur heet `u` in het Nederlands en `h` in het Engels. Uren blijven
+ * uren, ook boven de dag: een groot bouwwerk van 100 uur is geen "4 dagen".
+ */
+export function formatStudySeconds(seconds: number, nl: boolean): string {
+  const minutes = Math.max(0, Math.round(seconds / 60));
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  const h = nl ? "u" : "h";
+  return rest === 0 ? `${hours}${h}` : `${hours}${h} ${String(rest).padStart(2, "0")}`;
+}
+
 type Person = { id: string; name: string; email: string; rNumber: string | null };
 
 /**
@@ -236,6 +285,8 @@ export async function loadAppUsers(population: AppUserPopulation, locale: "nl" |
     for (const [id, person] of people) if (person.posts.length > 0) people.delete(id);
   }
 
+  const study = await studyUsageByUser([...people.keys()], now);
+
   return [...people.values()].map((person) => ({
     userId: person.id,
     name: person.name,
@@ -243,5 +294,6 @@ export async function loadAppUsers(population: AppUserPopulation, locale: "nl" |
     rNumber: person.rNumber,
     posts: person.posts,
     app: usage.get(person.id) ?? null,
+    study: study.get(person.id) ?? null,
   }));
 }

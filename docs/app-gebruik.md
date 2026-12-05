@@ -36,17 +36,22 @@ nooit een lijst van wie wat deed.
 
 Het tabblad Wie heeft de app (`/admin/app/gebruikers`, `lib/app-users.ts`) toont
 per persoon óf die de app heeft: op welk toestel, sinds wanneer, wanneer laatst
-geopend, de appversie en of meldingen aan staan. Voor het praesidium van dit
-werkingsjaar (standaard), de leden van dit academiejaar, of elk account met de
-app. Wie de app niet heeft, staat bovenaan.
+geopend, de appversie en of meldingen aan staan, en hoeveel uur die al via de
+app heeft gestudeerd. Voor het praesidium van dit werkingsjaar (standaard), de
+leden van dit academiejaar, of elk account met de app. Wie de app niet heeft,
+staat bovenaan.
 
 - **De app hebben is ooit ingelogd in de app.** Een installatie zonder login is
   van niemand; die persoon staat bij "zonder de app".
 - **Twee bronnen**: `AppInstall` (sinds 24 november 2026, houdt de laatste
   `userId` ook na uitloggen) en `AppPushDevice` (ook van voor die update). Wie de
   app eerder had en de update nog niet opende, staat enkel in die tweede.
-- **Wat iemand in de app deed (schermen, sessies, bestellingen), staat hier
-  niet.** Dat blijft bij de totalen van de statistieken.
+- **Wat iemand in de app deed (schermen, sessies, bestellingen), staat hier niet,
+  behalve de studietijd.** Die komt uit `StudySession` (sinds december 2026, op
+  vraag): de som van de sessies van die persoon, met wat nu loopt meegerekend
+  via `netSeconds`, zodat het cijfer klopt met wat het lid zelf ziet. Wie nog
+  geen sessie startte heeft een streep. De rest blijft bij de totalen van de
+  statistieken.
 - Het tabblad vraagt `users.view` naast `home.edit`: het toont namen en
   e-mailadressen. Zie `docs/design-decisions.md`, "Wie heeft de app".
 
