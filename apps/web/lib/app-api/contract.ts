@@ -3077,6 +3077,10 @@ export const APP_GAMES = [
   { key: "robot", order: "low", min: 2_000, max: 3_600_000 },
   { key: "si", order: "low", min: 8_000, max: 3_600_000 },
   { key: "stopwatch", order: "low", min: 0, max: 30_000 },
+  // December 2026: Robotdokter. Acht rondes (drie robots om te herstellen, twee keer
+  // zelf afstellen, drie keer zelf de robot zijn), elk 100 punten plus tot 50 voor
+  // snelheid of een strakke afstelling.
+  { key: "robotica", order: "high", min: 0, max: 1_200 },
 ] as const;
 
 export type AppGameKey = (typeof APP_GAMES)[number]["key"];

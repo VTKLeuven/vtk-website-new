@@ -37,4 +37,5 @@ export const GAME_NAMES: Record<AppGameKey, { nl: string; en: string }> = {
   robot: { nl: "Robot", en: "Robot" },
   si: { nl: "SI-eenheden", en: "SI units" },
   stopwatch: { nl: "Stopwatch", en: "Stopwatch" },
+  robotica: { nl: "Robotdokter", en: "Robot doctor" },
 };
