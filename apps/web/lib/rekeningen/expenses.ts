@@ -112,11 +112,18 @@ export function paidStateOnMethodChange(
 }
 
 /**
- * De mededeling bij de overschrijving: "Terugbetaling Jan Peeters - Doopcantus".
+ * De mededeling bij de overschrijving: "Terugbetaling Jan Peeters - Fakbar - Doopcantus".
  * Beheer tikte die vroeger voor elke terugbetaling zelf over in de bankapp.
  */
-export function reimbursementReference(expense: { payerName: string; activity: string }): string {
-  return `Terugbetaling ${expense.payerName.trim()} - ${expense.activity.trim()}`;
+export function reimbursementReference(expense: {
+  payerName: string;
+  postLabel: string;
+  activity: string;
+}): string {
+  const details = [expense.postLabel.trim(), expense.activity.trim()].filter(Boolean).join(" - ");
+  return details
+    ? `Terugbetaling ${expense.payerName.trim()} - ${details}`
+    : `Terugbetaling ${expense.payerName.trim()}`;
 }
 
 // -----------------------------------------------------------------------------

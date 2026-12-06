@@ -74,7 +74,7 @@ export type ExpenseRow = {
 export type ExpenseDetail = ExpenseRow & {
   comment: string | null;
   iban: string | null;
-  /** "Terugbetaling Jan Peeters - Doopcantus", enkel voor wie terugbetaalt. */
+  /** "Terugbetaling Jan Peeters - Fakbar - Doopcantus", enkel voor wie terugbetaalt. */
   reimbursementReference: string | null;
   submittedByName: string | null;
   submittedAtLabel: string;

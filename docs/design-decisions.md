@@ -9601,7 +9601,7 @@ terugbetaald werd, is voor het lid nog open. De datums van doorsturen en
 inboeken gaan in die weergave ook niet mee naar de browser.
 
 **De mededeling van een terugbetaling staat klaar om te kopiëren.** Beheer schreef
-voor elke overschrijving "Terugbetaling Voornaam Achternaam - Activiteit" over in
+voor elke overschrijving "Terugbetaling Voornaam Achternaam - Post - Activiteit" over in
 de bankapp. Bij een rekening met een persoonlijke kaart staat die tekst nu in het
 detail met een kopieerknop, net als het IBAN. Enkel voor wie terugbetaalt.
 
