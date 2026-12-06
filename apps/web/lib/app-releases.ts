@@ -66,6 +66,8 @@ export type ReleaseRequest = {
   submit: boolean;
   track: (typeof ANDROID_TRACKS)[number];
   status: (typeof ANDROID_STATUSES)[number];
+  /** Nodig zolang Google Play een app in concept of na afkeuring niet automatisch wil indienen. */
+  changesNotSentForReview?: boolean;
   notes: string;
 };
 
@@ -78,13 +80,15 @@ export function workflowInputs(request: ReleaseRequest): Record<string, string> 
   if (request.platform === "ios") {
     return { upload_to_testflight: String(request.submit), version_name: request.version };
   }
+  const trimmedNotes = request.notes.trim();
+  const cappedNotes = trimmedNotes ? Array.from(trimmedNotes).slice(0, 500).join("") : "";
   return {
     upload_to_play: String(request.submit),
     track: request.track,
     release_status: request.status,
-    changes_not_sent_for_review: "false",
+    changes_not_sent_for_review: String(Boolean(request.changesNotSentForReview)),
     version_name: request.version,
-    ...(request.notes ? { release_notes: request.notes.slice(0, 500) } : {}),
+    ...(cappedNotes ? { release_notes: cappedNotes } : {}),
   };
 }
 
@@ -139,13 +143,49 @@ export async function getReleaseLog(): Promise<ReleaseLogEntry[]> {
 }
 
 export async function addReleaseLog(entries: ReleaseLogEntry[]): Promise<void> {
-  const log = [...entries, ...(await getReleaseLog())].slice(0, LOG_LIMIT);
-  const value = log as unknown as Prisma.InputJsonValue;
-  await prisma.setting.upsert({
-    where: { key: APP_RELEASES_LOG_SETTING },
-    create: { key: APP_RELEASES_LOG_SETTING, value },
-    update: { value },
+  await prisma.$transaction(async (tx) => {
+    const row = await tx.setting.findUnique({ where: { key: APP_RELEASES_LOG_SETTING } });
+    const existing = Array.isArray(row?.value) ? (row.value as unknown as ReleaseLogEntry[]) : [];
+    const value = [...entries, ...existing].slice(0, LOG_LIMIT) as unknown as Prisma.InputJsonValue;
+    await tx.setting.upsert({
+      where: { key: APP_RELEASES_LOG_SETTING },
+      create: { key: APP_RELEASES_LOG_SETTING, value },
+      update: { value },
+    });
   });
+}
+
+/**
+ * Koppelt een run van GitHub aan wie op de site op de knop drukte. Eerst op
+ * exact runId; als GitHub 204 zonder runId teruggaf, op app + platform binnen
+ * twee minuten van de starttijd.
+ */
+export function matchReleaseLog(
+  appKey: string,
+  run: Pick<ReleaseRun, "id" | "platform" | "createdAt">,
+  log: ReleaseLogEntry[],
+): ReleaseLogEntry | undefined {
+  const exact = log.find((entry) => entry.app === appKey && entry.runId === run.id);
+  if (exact) return exact;
+
+  const runTime = new Date(run.createdAt).getTime();
+  if (!Number.isFinite(runTime)) return undefined;
+
+  let best: ReleaseLogEntry | undefined;
+  let bestDiff = Number.POSITIVE_INFINITY;
+  for (const entry of log) {
+    if (entry.app !== appKey || entry.platform !== run.platform || entry.runId !== null) continue;
+    const entryTime = new Date(entry.at).getTime();
+    if (!Number.isFinite(entryTime)) continue;
+    const delta = runTime - entryTime;
+    if (delta < -10_000 || delta > 120_000) continue;
+    const abs = Math.abs(delta);
+    if (abs < bestDiff) {
+      bestDiff = abs;
+      best = entry;
+    }
+  }
+  return best;
 }
 
 /** Startte iemand de laatste drie minuten een build? Dan staat ze misschien nog niet in de lijst van GitHub. */
@@ -161,6 +201,31 @@ export class GitHubError extends Error {
     readonly status: number,
   ) {
     super(message);
+  }
+}
+
+export function classifyDispatchError(
+  error: unknown,
+): "GITHUB_UNAUTHORIZED" | "GITHUB_INVALID_INPUTS" | "GITHUB_FAILED" {
+  if (error instanceof GitHubError) {
+    if (error.status === 401 || error.status === 403) return "GITHUB_UNAUTHORIZED";
+    if (error.status === 422) return "GITHUB_INVALID_INPUTS";
+  }
+  return "GITHUB_FAILED";
+}
+
+/** Controleert of een GitHub-token geldig is voor we ze versleuteld bewaren. */
+export async function verifyReleaseToken(
+  token: string,
+): Promise<{ ok: true } | { ok: false; reason: "TOKEN_REJECTED" | "TOKEN_VERIFY_FAILED" }> {
+  try {
+    await github(token, "/user");
+    return { ok: true };
+  } catch (error) {
+    if (error instanceof GitHubError && (error.status === 401 || error.status === 403)) {
+      return { ok: false, reason: "TOKEN_REJECTED" };
+    }
+    return { ok: false, reason: "TOKEN_VERIFY_FAILED" };
   }
 }
 

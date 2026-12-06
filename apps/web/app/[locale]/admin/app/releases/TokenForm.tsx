@@ -22,6 +22,14 @@ export function TokenForm({ source, nl }: { source: "database" | "environment" |
           "Dat is geen GitHub-token: die begint met ghp_ of github_pat_.",
           "That is not a GitHub token: it starts with ghp_ or github_pat_.",
         ),
+        TOKEN_REJECTED: t(
+          "GitHub weigert deze token. Kijk na of ze niet verlopen of ingetrokken is.",
+          "GitHub rejected this token. Check that it has not expired or been revoked.",
+        ),
+        TOKEN_VERIFY_FAILED: t(
+          "Kon de token niet controleren bij GitHub. Probeer het zo opnieuw.",
+          "Could not verify the token with GitHub. Please try again.",
+        ),
       }}
       fallbackErrorMessage={t("Opslaan lukte niet.", "Saving failed.")}
       secondarySubmit={

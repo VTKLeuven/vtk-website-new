@@ -10,6 +10,7 @@ import {
   getReleaseToken,
   hasRecentDispatch,
   listReleaseRuns,
+  matchReleaseLog,
   type ReleaseApp,
   type ReleaseLogEntry,
   type ReleaseRun,
@@ -131,12 +132,11 @@ function RunList({ app, runs, log, nl }: { app: ReleaseApp; runs: ReleaseRun[]; 
     return <p className="text-sm text-zinc-500">{t("Nog geen builds.", "No builds yet.")}</p>;
   }
   const time = new Intl.DateTimeFormat(nl ? "nl-BE" : "en-GB", TIME_OPTIONS);
-  const byRun = new Map(log.filter((entry) => entry.app === app.key && entry.runId).map((entry) => [entry.runId, entry]));
 
   return (
     <ul className="divide-y divide-zinc-100 rounded-xl border border-zinc-200">
       {runs.slice(0, 8).map((run) => {
-        const started = byRun.get(run.id);
+        const started = matchReleaseLog(app.key, run, log);
         return (
           <li key={run.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
             <RunStatus run={run} nl={nl} />

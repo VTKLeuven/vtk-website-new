@@ -30,12 +30,16 @@ export function ReleaseForm({
   const [ver, setVer] = useState(version);
   const [track, setTrack] = useState("internal");
   const [status, setStatus] = useState("draft");
+  const [changesNotSentForReview, setChangesNotSentForReview] = useState(false);
 
   const targets = [
     ios ? (submit ? t("iOS naar TestFlight", "iOS to TestFlight") : "iOS") : null,
     android
       ? submit
-        ? t(`Android naar de track ${track} (${status === "draft" ? "als concept" : "meteen uitgerold"})`, `Android to the ${track} track (${status === "draft" ? "as a draft" : "rolled out right away"})`)
+        ? t(
+            `Android naar de track ${track} (${status === "draft" ? "als concept" : "meteen uitgerold"}${changesNotSentForReview ? ", handmatige review" : ""})`,
+            `Android to the ${track} track (${status === "draft" ? "as a draft" : "rolled out right away"}${changesNotSentForReview ? ", manual review" : ""})`,
+          )
         : "Android"
       : null,
   ].filter(Boolean);
@@ -54,6 +58,14 @@ export function ReleaseForm({
         NO_TOKEN: t(
           "Er is nog geen GitHub-token ingesteld. Een superadmin zet ze onderaan deze pagina.",
           "No GitHub token is set yet. A superadmin sets it at the bottom of this page.",
+        ),
+        GITHUB_UNAUTHORIZED: t(
+          "GitHub weigerde de token. Kijk na of de token nog geldig is en schrijfrechten heeft op de repo.",
+          "GitHub rejected the token. Check that it is still valid and has write access to the repo.",
+        ),
+        GITHUB_INVALID_INPUTS: t(
+          "De workflow op GitHub weigerde de opgegeven inputs of branch. Kijk of android-release.yml en ios-release.yml op main up-to-date zijn.",
+          "The GitHub workflow rejected the inputs or branch. Check that android-release.yml and ios-release.yml on main are up to date.",
         ),
         GITHUB_FAILED: t(
           "GitHub weigerde de build te starten. Kijk na of de token nog geldig is en schrijfrechten heeft op de repo.",
@@ -139,15 +151,29 @@ export function ReleaseForm({
         ) : null}
       </div>
       {android && submit ? (
-        <div>
-          <Label htmlFor={`notes-${appKey}`}>{t("Wat is er nieuw (Google Play, Nederlands)", "What's new (Google Play, Dutch)")}</Label>
-          <Textarea id={`notes-${appKey}`} name="notes" maxLength={500} rows={3} />
-          <p className="mt-1 text-xs text-zinc-500">
+        <div className="space-y-3">
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              name="changesNotSentForReview"
+              checked={changesNotSentForReview}
+              onChange={(e) => setChangesNotSentForReview(e.target.checked)}
+            />
             {t(
-              "Leeg laten neemt de tekst uit de repo, of anders het laatste commitbericht.",
-              "Leave empty to use the text in the repo, or else the last commit message.",
+              "Niet automatisch indienen voor review (nodig bij een afgekeurde of concept-app in Play Console)",
+              "Do not send for review automatically (needed when the app is rejected or still in draft in Play Console)",
             )}
-          </p>
+          </label>
+          <div>
+            <Label htmlFor={`notes-${appKey}`}>{t("Wat is er nieuw (Google Play, Nederlands)", "What's new (Google Play, Dutch)")}</Label>
+            <Textarea id={`notes-${appKey}`} name="notes" maxLength={500} rows={3} />
+            <p className="mt-1 text-xs text-zinc-500">
+              {t(
+                "Leeg laten neemt de tekst uit de repo, of anders het laatste commitbericht.",
+                "Leave empty to use the text in the repo, or else the last commit message.",
+              )}
+            </p>
+          </div>
         </div>
       ) : null}
       <p className="text-xs text-zinc-500">

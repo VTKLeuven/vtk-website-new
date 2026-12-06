@@ -53,5 +53,9 @@ het adminlogboek (`appRelease`).
   geen build meer aan. Kies een hogere versie in het formulier.
 - **De eerste `.aab` van een nieuwe app** moet met de hand naar de Play Console;
   Google laat de API pas daarna toe. Ze staat als artifact bij de run.
+- **Afgekeurde of concept-app in Play Console**: Google weigert soms automatisch
+  indienen via de API (`changesNotSentForReview`). Vink dan "Niet automatisch
+  indienen voor review" aan in het formulier en dien daarna zelf in via de Play
+  Console.
 - **Een run verschijnt niet meteen**: GitHub zet ze pas na enkele seconden in de
   lijst. De pagina ververst zichzelf zolang er een build loopt of net gestart is.

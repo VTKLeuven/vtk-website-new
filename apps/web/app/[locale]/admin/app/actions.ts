@@ -16,9 +16,11 @@ import {
   APP_RELEASES_SETTING,
   VERSION_PATTERN,
   addReleaseLog,
+  classifyDispatchError,
   dispatchRelease,
   getReleaseToken,
   releaseApp,
+  verifyReleaseToken,
   type ReleaseLogEntry,
   type ReleasePlatform,
   type ReleaseRequest,
@@ -110,6 +112,7 @@ export async function startAppReleaseAction(_prev: SaveState, formData: FormData
     return saveError("INVALID_TRACK");
   }
   const submit = formData.get("submit") === "on";
+  const changesNotSentForReview = formData.get("changesNotSentForReview") === "on";
   const notes = String(formData.get("notes") ?? "").trim();
 
   const { token } = await getReleaseToken();
@@ -117,6 +120,7 @@ export async function startAppReleaseAction(_prev: SaveState, formData: FormData
 
   const started: ReleaseLogEntry[] = [];
   let failed = 0;
+  let lastError: ReturnType<typeof classifyDispatchError> = "GITHUB_FAILED";
   for (const platform of platforms) {
     const request: ReleaseRequest = {
       platform,
@@ -124,6 +128,7 @@ export async function startAppReleaseAction(_prev: SaveState, formData: FormData
       submit,
       track: track as ReleaseRequest["track"],
       status: status as ReleaseRequest["status"],
+      changesNotSentForReview,
       notes,
     };
     try {
@@ -140,6 +145,7 @@ export async function startAppReleaseAction(_prev: SaveState, formData: FormData
       });
     } catch (error) {
       console.error(`[app-releases] ${app.name} ${platform} niet gestart`, error);
+      lastError = classifyDispatchError(error);
       failed++;
     }
   }
@@ -155,13 +161,13 @@ export async function startAppReleaseAction(_prev: SaveState, formData: FormData
         .map((s) =>
           s.platform === "ios"
             ? `${label.ios}${s.submit ? " naar TestFlight" : ""}`
-            : `${label.android}${s.submit ? ` naar ${s.track} (${s.status})` : ""}`,
+            : `${label.android}${s.submit ? ` naar ${s.track} (${s.status}${changesNotSentForReview ? ", handmatige review" : ""})` : ""}`,
         )
         .join(", "),
     });
   }
   revalidatePath("/[locale]/admin/app/releases", "page");
-  if (failed) return saveError(started.length ? "PARTIAL" : "GITHUB_FAILED");
+  if (failed) return saveError(started.length ? "PARTIAL" : lastError);
   return saveOk();
 }
 
@@ -182,6 +188,8 @@ export async function saveAppReleaseTokenAction(_prev: SaveState, formData: Form
   if (clear) {
     await prisma.setting.deleteMany({ where: { key: APP_RELEASES_SETTING } });
   } else {
+    const check = await verifyReleaseToken(token);
+    if (!check.ok) return saveError(check.reason);
     const value = { tokenEnc: encryptSecret(token) };
     await prisma.setting.upsert({
       where: { key: APP_RELEASES_SETTING },
