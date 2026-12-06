@@ -42,6 +42,7 @@ import {
   deviceWindow,
   importAmountOf,
   kassaControlState,
+  kassaControlWindow,
   type ControlRegister,
   type DeviceUse,
   type KassaControlState,
@@ -1596,17 +1597,42 @@ async function controlAmounts(
   if (linked.length === 0) return wanted.map(() => null);
 
   const dayMs = 86_400_000;
+  const ownWindows = linked.map((item) => kassaControlWindow(item.register, false));
   const days = [
     ...new Map(
-      linked.flatMap((item) => {
-        const ms = item.register.date.getTime();
-        return [ms - dayMs, ms, ms + dayMs].map((t) => [t, new Date(t)] as const);
+      linked.flatMap((item, index) => {
+        const own = ownWindows[index];
+        const first = item.register.date.getTime() - dayMs;
+        const endDay = Date.UTC(own.end.getUTCFullYear(), own.end.getUTCMonth(), own.end.getUTCDate());
+        const last = Math.max(item.register.date.getTime(), endDay) + dayMs;
+        const entries: Array<readonly [number, Date]> = [];
+        for (let t = first; t <= last; t += dayMs) entries.push([t, new Date(t)] as const);
+        return entries;
       }),
     ).values(),
   ];
+  const mergedRanges: Array<{ from: number; to: number }> = [];
+  for (const range of ownWindows
+    .map((own) => ({ from: own.start.getTime() - dayMs, to: own.end.getTime() + dayMs }))
+    .sort((a, b) => a.from - b.from)) {
+    const prev = mergedRanges.at(-1);
+    if (prev && range.from <= prev.to) prev.to = Math.max(prev.to, range.to);
+    else mergedRanges.push({ ...range });
+  }
   const uses: DeviceUse[] = (
     await prisma.cashRegisterPayment.findMany({
-      where: { register: { status: { not: "REQUESTED" }, date: { in: days } } },
+      where: {
+        register: {
+          status: { not: "REQUESTED" },
+          OR: [
+            { date: { in: days } },
+            ...mergedRanges.map((range) => ({
+              startsAt: { lt: new Date(range.to) },
+              endsAt: { gt: new Date(range.from) },
+            })),
+          ],
+        },
+      },
       select: {
         registerId: true,
         method: true,

@@ -692,15 +692,18 @@ elke aanvaarde kassa van een werkingsjaar, per toestel een rij.
   Bancontact-bakje, met de naam uit de instellingen van de kassa's. Meerdere
   kanalen kunnen één toestel zijn (de twee terminals van Cudi).
 - **Het venster** (`kassaControlWindow`): de uren van de kassa met 2 uur marge
-  ervoor en erna wanneer een andere kassa dat toestel dezelfde dag had, en
-  anders de hele dag, tot het einde van de marge als die voorbij middernacht
-  loopt. Zo leest Beheer af: voor en na een evenement, of het dagtotaal als dat
-  evenement het enige was. Een andere kassa met hetzelfde toestel begrenst de
-  marge (`withKassaMargin`): ligt ze minder dan 4 uur ervandaan, dan delen ze
-  het gat in het midden, en waar ze overlappen, komt er geen marge bij. Zo telt
-  een betaling nooit bij twee kassa's. Een kassa zonder uren telt altijd de
-  hele dag, zonder marge. Het telformulier en de lijst tonen beide: "van 20:00
-  tot 03:00, met marge van 18:00 tot 05:00" (`controlSpanLabel`).
+  ervoor en erna wanneer een andere kassa dat toestel dezelfde dag had (of haar
+  uren of marge het dagvenster van deze kassa raken, bv. vlak na elkaar over
+  middernacht heen), en anders de hele dag, tot het einde van de marge als die
+  voorbij middernacht loopt. Zo leest Beheer af: voor en na een evenement, of
+  het dagtotaal als dat evenement het enige was. Een andere kassa met hetzelfde
+  toestel begrenst de marge (`withKassaMargin`): ligt ze minder dan 4 uur
+  ervandaan, dan delen ze het gat in het midden, en sluiten ze op elkaar aan of
+  overlappen ze, dan komt er aan die kant geen marge bij. Zo telt een betaling
+  nooit bij twee kassa's. Een kassa zonder uren telt altijd de hele dag, zonder
+  marge. Het telformulier en de lijst tonen beide: "van 20:00 tot 03:00, met
+  marge van 18:00 tot 05:00" (`controlSpanLabel`), of enkel de uren wanneer er
+  aan beide kanten geen marge overblijft.
 - **Wat telt**: alle betalingen en terugbetalingen op die kanalen in dat
   venster, ook wat "telt niet mee" kreeg: dit is wat er op het toestel
   binnenkwam.
