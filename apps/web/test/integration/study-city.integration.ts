@@ -13,7 +13,8 @@ const { StudyShopError, buyFreeDay, buyStudyItem, newAchievements, studyCity, st
 );
 const { PRAESIDIUM_GROUP_PREFIX, createStudyGroup, inPraesidiumGroup, joinStudyGroup, studyOverview } = await import('@/lib/app-api/studyGroups');
 const { findVisitor, visitorsOn } = await import('@/lib/app-api/studyVisitors');
-const { studyGroupBoard, studyStats } = await import('@/lib/app-api/studyStats');
+const { studyGroupBoard, studyMemberStats, studyStats } = await import('@/lib/app-api/studyStats');
+const { deleteStudySitting, shortenStudySitting } = await import('@/lib/app-api/studySittings');
 const { setNotificationPreference } = await import('@/lib/app-api/notificationPrefs');
 const { currentWorkingYear } = await import('@/lib/workingYear');
 const { sendStudyNudge } = await import('@/lib/app-api/studyNudges');
@@ -290,6 +291,50 @@ describe('samen blokken als pixelstad', () => {
     expect((await board('maand', 1)).members).toContainEqual({ userId: daan, seconds: 4 * 3600 });
     expect((await board('maand', 2)).seconds).toBe(0);
     await expect(studyGroupBoard(noor, groupId, 'week', 1, 'nl', now)).rejects.toThrow('NOT_FOUND');
+  });
+
+  it('kort een vergeten timer in en gooit een keer weg, met de muntjes erbij', async () => {
+    const [lotte] = people;
+    await startStudySession(lotte, { locked: true, mode: 'timer', building: 'kot' }, START);
+    await updateStudySession(lotte, { action: 'heartbeat' }, after(170));
+    const stopped = await stopStudySession(lotte, after(180));
+    const buildId = stopped!.settled!.id;
+    const before = (await studyShop(lotte)).coins;
+    expect(before).toBeGreaterThan(30);
+
+    await expect(shortenStudySitting(lotte, buildId, 181 * 60, after(200))).rejects.toThrow('TOO_LONG');
+    const shorter = await shortenStudySitting(lotte, buildId, 30 * 60, after(200));
+    expect(shorter.seconds).toBe(30 * 60);
+    expect(shorter.coins).toBe(before - shorter.coinsLost);
+    expect(shorter.coinsLost).toBeGreaterThan(0);
+    const session = await prisma.studySession.findFirstOrThrow({ where: { buildId } });
+    expect(session.seconds).toBe(30 * 60);
+    expect(session.endedAt).toEqual(after(30));
+    const stats = await studyStats(lotte, 'dag', 0, after(200));
+    expect(stats.seconds).toBe(30 * 60);
+    expect(stats.sittings).toMatchObject([{ id: buildId, seconds: 30 * 60, mode: 'timer' }]);
+
+    const gone = await deleteStudySitting(lotte, buildId, after(210));
+    expect(gone.coins).toBe(0);
+    expect(await prisma.studySession.count({ where: { userId: lotte } })).toBe(0);
+    await expect(deleteStudySitting(lotte, buildId, after(211))).rejects.toThrow('NOT_FOUND');
+  });
+
+  it('toont de cijfers van een groepsgenoot, zonder verborgen vak, met de toegelaten apps', async () => {
+    const [lotte, daan, noor] = people;
+    await startStudySession(daan, { subject: 'Geheim', subjectHidden: true, locked: true, allowedApps: ['Spotify'], allowedAppCount: 1 }, START);
+    await stopStudySession(daan, after(45));
+    const stats = await studyMemberStats(lotte, groupId, daan, 'dag', 0, 'nl', after(60));
+    expect(stats).toMatchObject({
+      seconds: 45 * 60,
+      sessions: 1,
+      longestSeconds: 45 * 60,
+      firstStart: START.toISOString(),
+      lastEnd: after(45).toISOString(),
+      subjects: [{ name: null, seconds: 45 * 60 }],
+      allowedApps: { names: ['Spotify'], count: 1 },
+    });
+    await expect(studyMemberStats(lotte, groupId, noor, 'dag', 0, 'nl', after(60))).rejects.toThrow('NOT_FOUND');
   });
 
   it('stuurt uit de praesidiumgroep niets, tenzij je het aanzet', async () => {

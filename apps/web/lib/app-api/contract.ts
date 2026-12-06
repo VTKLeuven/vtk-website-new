@@ -1676,6 +1676,24 @@ export const STUDY_AVATARS = [
   { key: "robot", shelf: "dieren", price: 180 },
   { key: "spook", shelf: "dieren", price: 240 },
   { key: "draak", shelf: "dieren", price: 400 },
+  // Per studierichting (december 2026), en het DNA erbij.
+  { key: "architectuur", shelf: "burgie", price: 90 },
+  { key: "biomedisch", shelf: "burgie", price: 90 },
+  { key: "bouwkunde", shelf: "burgie", price: 90 },
+  { key: "chemie", shelf: "burgie", price: 90 },
+  { key: "computer", shelf: "burgie", price: 90 },
+  { key: "cyber", shelf: "burgie", price: 90 },
+  { key: "humanities", shelf: "burgie", price: 90 },
+  { key: "elektro", shelf: "burgie", price: 90 },
+  { key: "energie", shelf: "burgie", price: 90 },
+  { key: "ai", shelf: "burgie", price: 90 },
+  { key: "materialen", shelf: "burgie", price: 90 },
+  { key: "mobiliteit", shelf: "burgie", price: 90 },
+  { key: "nano", shelf: "burgie", price: 90 },
+  { key: "urbanisme", shelf: "burgie", price: 90 },
+  { key: "wiskunde", shelf: "burgie", price: 90 },
+  { key: "werktuigkunde", shelf: "burgie", price: 90 },
+  { key: "dna", shelf: "burgie", price: 120 },
 ] as const;
 
 /** Thema's voor je eiland: andere bomen, grond en kraan. `gewoon` heeft iedereen. In de volgorde van de winkel: de seizoenen na elkaar. */
@@ -1812,12 +1830,102 @@ export type AppStudyStats = {
   /** Seconden per uur van de dag, van 0 tot 23 uur (Brussel). */
   hours: number[];
   subjects: { name: string | null; seconds: number }[];
-  allTime: { seconds: number; days: number; streak: number; longestStreak: number };
+  allTime: {
+    seconds: number;
+    days: number;
+    streak: number;
+    longestStreak: number;
+    /** Ontbreken bij een oudere server, net als alles hieronder. */
+    sessions?: number;
+    longestSeconds?: number;
+    bestDay?: { date: string; seconds: number } | null;
+    /** De maandag van je beste week. */
+    bestWeek?: { from: string; seconds: number } | null;
+  };
+  /** Pauzes die je zelf nam, in seconden. De pauzes van een pomodoro tellen niet. */
+  pausedSeconds?: number;
+  /**
+   * Wanneer je begon en stopte, in minuten na middernacht (Brussel): gemiddeld over de
+   * dagen waarop je studeerde, en het vroegste en het laatste. Een einde na middernacht
+   * telt verder dan 1440, zodat het gemiddelde niet in de ochtend belandt.
+   */
+  rhythm?: { averageStart: number; averageEnd: number; earliestStart: number; latestEnd: number } | null;
+  /** Tijd per manier van studeren. */
+  modes?: { mode: AppStudyMode; seconds: number }[];
+  /** Hoeveel keer je zo lang zat, per vak van `STUDY_SITTING_BUCKETS`. */
+  lengths?: number[];
+  /** Gebouwen die af raakten, werven die bleven staan, en wat ze opleverden. */
+  builds?: { completed: number; unfinished: number; coins: number };
+  /** Elke keer dat je ging zitten, oudste eerst. Niet bij een jaar. */
+  sittings?: AppStudySitting[];
 };
 
-/** `GET /studeren/groepen/:id/stand?periode=week|maand&terug=`: de ranglijst van toen. */
+/** De vakken van `AppStudyStats.lengths`, in minuten: korter dan 30, 30 tot 60, ... */
+export const STUDY_SITTING_BUCKETS = [30, 60, 90, 120] as const;
+
+/**
+ * Eén keer gaan zitten: een gebouw met al zijn rijen (een wissel van het slot knipt een
+ * sessie), of een losse sessie van voor de pixelstad. `id` is dat van het gebouw of de sessie.
+ */
+export type AppStudySitting = {
+  id: string;
+  startedAt: string;
+  /** `null` zolang ze loopt; dan kan je ze ook niet aanpassen. */
+  endedAt: string | null;
+  seconds: number;
+  subject: string | null;
+  mode: AppStudyMode | null;
+  building: string | null;
+  completed: boolean;
+  coins: number;
+  /** Seconden met je andere apps op slot. */
+  lockedSeconds: number;
+};
+
+/**
+ * `PATCH /studeren/sessies/:id` met `{ seconds }` kort een afgesloten keer in, `DELETE`
+ * gooit ze weg. Langer maken kan niet. De muntjes die de tijd opleverde, gaan mee.
+ */
+export type AppStudySittingChange = { seconds: number; coinsLost: number; coins: number };
+export const STUDY_SITTING_ERRORS = ["NOT_FOUND", "RUNNING", "TOO_LONG"] as const;
+export type AppStudySittingErrorCode = (typeof STUDY_SITTING_ERRORS)[number];
+
+/**
+ * `GET /studeren/groepen/:id/leden/:userId?periode=dag|week|maand&terug=`: de cijfers van
+ * een groepsgenoot, zoals in YeolPumTa. Enkel wat ook in de ranglijst telt, niet van voor
+ * de groep bestond, en een verborgen vak blijft verborgen.
+ */
+export type AppStudyMemberStats = {
+  userId: string;
+  period: "dag" | "week" | "maand";
+  back: number;
+  from: string;
+  to: string;
+  hasOlder: boolean;
+  seconds: number;
+  sessions: number;
+  longestSeconds: number;
+  lockedSeconds: number;
+  /** Het begin van de eerste keer en het einde van de laatste; `lastEnd` is `null` zolang er een loopt. */
+  firstStart: string | null;
+  lastEnd: string | null;
+  studying: boolean;
+  days: { date: string; seconds: number }[];
+  hours: number[];
+  /** `name` is null voor tijd zonder vak, of met een verborgen vak. */
+  subjects: { name: string | null; seconds: number }[];
+  sittings: { startedAt: string; endedAt: string | null; seconds: number; subject: string | null; locked: boolean }[];
+  /**
+   * De apps die open bleven terwijl de rest op slot stond, zoals het lid ze laatst
+   * koos. Op een iPhone enkel hoeveel (`names` leeg); `null`: nooit een slot gezet.
+   */
+  allowedApps: { names: string[]; count: number } | null;
+};
+
+/** `GET /studeren/groepen/:id/stand?periode=dag|week|maand&terug=`: de ranglijst van toen. */
 export type AppStudyGroupBoard = {
-  period: "week" | "maand";
+  /** `dag` sinds december 2026. */
+  period: "dag" | "week" | "maand";
   back: number;
   from: string;
   to: string;

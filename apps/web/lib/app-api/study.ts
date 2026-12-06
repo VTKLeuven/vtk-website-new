@@ -226,7 +226,7 @@ export async function closeAbandonedSessions(userId: string, now: Date): Promise
 /** Korter dan dit bewaren we niet als gebouw; de tijd zelf telt wel gewoon mee. */
 export const STUDY_MIN_BUILD_SECONDS = 5 * 60;
 /** De klok op het scherm en die van de server mogen zoveel verschillen. */
-const FINISH_MARGIN_SECONDS = 10;
+export const FINISH_MARGIN_SECONDS = 10;
 /** Hoe ver terug we kijken om te weten of een dag de reeks verlengt. */
 const STREAK_DAYS = 400;
 
@@ -544,6 +544,20 @@ export async function activeBuild(session: StudySessionRow, now: Date) {
   };
 }
 
+type AllowedAppsInput = { locked?: boolean; allowedApps?: string[]; allowedAppCount?: number };
+
+/**
+ * Welke apps open bleven toen het slot aanging, zodat groepsgenoten het zien (december
+ * 2026). Enkel wanneer het slot echt aanging; een oudere app stuurt niets, en dan blijft
+ * staan wat er stond.
+ */
+async function rememberAllowedApps(userId: string, input: AllowedAppsInput): Promise<void> {
+  if (!input.locked || input.allowedAppCount === undefined) return;
+  const names = [...new Set(input.allowedApps ?? [])].slice(0, 40);
+  const data = { allowedApps: names, allowedAppCount: Math.max(input.allowedAppCount, names.length) };
+  await prisma.studyProfile.upsert({ where: { userId }, update: data, create: { userId, ...data } });
+}
+
 /**
  * Gaan zitten.
  *
@@ -561,10 +575,11 @@ export async function startStudySession(
     building?: string;
     pomodoro?: number;
     tasks?: AppStudyTask[];
-  },
+  } & AllowedAppsInput,
   now: Date = new Date(),
 ): Promise<{ session: StudySessionRow; started: boolean }> {
   await closeAbandonedSessions(userId, now);
+  await rememberAllowedApps(userId, input);
 
   const existing = await openSessionOf(userId);
   if (existing) return { session: existing, started: false };
@@ -619,10 +634,11 @@ export async function updateStudySession(
     /** Enkel van het toestel dat het slot beheert; een ander toestel zwijgt erover. */
     locked?: boolean;
     lockLostAt?: string;
-  },
+  } & AllowedAppsInput,
   now: Date = new Date(),
 ): Promise<void> {
   await closeAbandonedSessions(userId, now);
+  await rememberAllowedApps(userId, input);
 
   let session = await openSessionOf(userId);
   if (!session) return;

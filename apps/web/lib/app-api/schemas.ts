@@ -107,6 +107,12 @@ const studyTasksSchema = z
   .array(z.object({ text: z.string().trim().min(1).max(120), done: z.boolean() }))
   .max(STUDY_MAX_TASKS);
 
+/** De toegelaten apps bij het slot: namen op Android, enkel een aantal op een iPhone. */
+const studyAllowedAppsSchema = {
+  allowedApps: z.array(z.string().trim().min(1).max(60)).max(40).optional(),
+  allowedAppCount: z.number().int().min(0).max(500).optional(),
+};
+
 export const appStudyStartSchema = z.object({
   subject: studySubjectSchema,
   subjectHidden: z.boolean().optional(),
@@ -120,6 +126,7 @@ export const appStudyStartSchema = z.object({
   /** De index in `STUDY_POMODOROS`. */
   pomodoro: z.number().int().min(0).max(STUDY_POMODOROS.length - 1).optional(),
   tasks: studyTasksSchema.optional(),
+  ...studyAllowedAppsSchema,
 });
 
 export const appStudyTasksSchema = z.object({ buildId: z.string().max(60), tasks: studyTasksSchema });
@@ -147,9 +154,12 @@ export const appStudyCitySchema = z.object({
 export const appStudyVisitorSchema = z.object({ key: z.enum(STUDY_VISITORS) });
 
 export const appStudyBoardSchema = z.object({
-  periode: z.enum(["week", "maand"]),
+  periode: z.enum(["dag", "week", "maand"]),
   terug: z.coerce.number().int().min(0).max(400),
 });
+
+/** Een keer gaan zitten inkorten: de nieuwe netto duur, minstens een minuut. */
+export const appStudySittingSchema = z.object({ seconds: z.number().int().min(60) });
 
 export const appStudyNudgeSchema = z.union([
   z.object({ kind: z.literal("pause") }),
@@ -162,6 +172,7 @@ export const appStudyActionSchema = z.object({
   subjectHidden: z.boolean().optional(),
   locked: z.boolean().optional(),
   lockLostAt: z.string().datetime().optional(),
+  ...studyAllowedAppsSchema,
 });
 
 export const appStudyGroupCreateSchema = z.object({ name: z.string().trim().min(2).max(40) });

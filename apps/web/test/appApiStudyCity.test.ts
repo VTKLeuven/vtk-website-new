@@ -19,6 +19,7 @@ import {
 import { netSeconds, pomodoroPosition, streakFrom, type StudySessionRow } from "@/lib/app-api/study";
 import { achievementProgress, cityRange, freeDayAllowed, longestStreak, secondsPerSubject } from "@/lib/app-api/studyCity";
 import { buildReward, earnableSeconds, nightSeconds } from "@/lib/app-api/studyRewards";
+import { lengthsOf, rhythmOf, sittingsOf } from "@/lib/app-api/studyStats";
 import { ymdKey } from "@/lib/brussels";
 
 const START = new Date("2026-12-03T10:00:00.000Z");
@@ -240,5 +241,28 @@ describe("prestaties", () => {
     expect(progress.early5.progress).toBe(1);
     expect(progress.week25).toEqual({ progress: 90_000, target: 90_000 });
     expect(progress.all.progress).toBe(2);
+  });
+});
+
+describe("statistieken", () => {
+  const row = (id: string, buildId: string | null, from: number, to: number, seconds: number): StudySessionRow => ({
+    ...pomodoro({ id, buildId, startedAt: after(from), endedAt: after(to), seconds }),
+    focusSeconds: null,
+    breakSeconds: null,
+  });
+
+  it("telt rijen van hetzelfde gebouw als één keer zitten", () => {
+    const sittings = sittingsOf([row("a", "b1", 0, 30, 1800), row("b", "b1", 30, 60, 1800), row("c", null, 90, 100, 600)]);
+    expect(sittings.map((rows) => rows.map((entry) => entry.id))).toEqual([["a", "b"], ["c"]]);
+  });
+
+  it("geeft begin en einde in minuten na middernacht, ook na middernacht verder", () => {
+    // START is 11:00 in Brussel; de tweede keer loopt tot 00:30 de dag erna.
+    const rhythm = rhythmOf([[row("a", null, 0, 60, 3600)], [row("b", null, 600, 810, 7200)]], after(900));
+    expect(rhythm).toEqual({ averageStart: 660, averageEnd: 1470, earliestStart: 660, latestEnd: 1470 });
+  });
+
+  it("deelt elke keer in bij hoelang ze duurde", () => {
+    expect(lengthsOf([0, 600, 1800, 3000, 5400, 9000])).toEqual([1, 2, 0, 1, 1]);
   });
 });

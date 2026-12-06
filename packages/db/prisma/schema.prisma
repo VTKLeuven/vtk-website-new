@@ -9287,6 +9287,12 @@ model StudyProfile {
   theme              String?
   /// Het grote bouwwerk waar dit lid naartoe studeert; null = geen.
   landmark           String?
+  /// De apps die open bleven toen dit lid voor het laatst zijn andere apps op slot
+  /// zette, zoals groepsgenoten ze zien (december 2026). Op Android de namen; een
+  /// iPhone geeft enkel hoeveel, en dan blijft de lijst leeg. `allowedAppCount`
+  /// null = nog nooit een slot gezet.
+  allowedApps        String[]  @default([])
+  allowedAppCount    Int?
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
