@@ -103,13 +103,21 @@ export function controlSpanLabel(amount: Pick<KassaImportAmount, "window" | "sha
     if (!amount.sharedThatDay) return day;
     return day + (nl ? ", ook die van een andere kassa" : ", including another register");
   }
-  const start = timeInputValue(new Date(amount.window.start));
-  const end = timeInputValue(new Date(amount.window.end));
+  const startAt = new Date(amount.window.start);
+  const endAt = new Date(amount.window.end);
+  const start = timeInputValue(startAt);
+  const end = timeInputValue(endAt);
   const hours = amount.window.hours;
   if (!hours) return nl ? `van ${start} tot ${end}` : `from ${start} to ${end}`;
-  // De uren van de kassa, en waarover er met de marge echt geteld werd.
-  const from = timeInputValue(new Date(hours.start));
-  const to = timeInputValue(new Date(hours.end));
+  // De uren van de kassa, en waarover er met de marge echt geteld werd. Sluiten
+  // andere kassa's aan beide kanten aan, dan blijft er geen marge over.
+  const hoursStart = new Date(hours.start);
+  const hoursEnd = new Date(hours.end);
+  const from = timeInputValue(hoursStart);
+  const to = timeInputValue(hoursEnd);
+  if (startAt.getTime() === hoursStart.getTime() && endAt.getTime() === hoursEnd.getTime()) {
+    return nl ? `van ${from} tot ${to}` : `from ${from} to ${to}`;
+  }
   return nl
     ? `van ${from} tot ${to}, met marge van ${start} tot ${end}`
     : `from ${from} to ${to}, with margin from ${start} to ${end}`;
@@ -156,10 +164,11 @@ export function deviceKey(method: PaymentMethod, terminal: string): string {
 
 /**
  * Het venster van één toestel op één kassa. `uses` is elk toestel op elke
- * kassa van die dagen; raakt het interval van een andere kassa met hetzelfde
- * toestel het dagvenster van deze kassa (ook een kassa van de dag ervoor die na
- * middernacht doorloopt, zoals een 24-uurseetstand), dan telt de controle enkel
- * de eigen uren.
+ * kassa van die dagen; raakt het interval (of de marge) van een andere kassa
+ * met hetzelfde toestel het dagvenster van deze kassa (ook een kassa van de
+ * dag ervoor die na middernacht doorloopt, of twee kassa's vlak na elkaar over
+ * middernacht heen), dan telt de controle enkel de eigen uren met begrensde
+ * marge. Zo telt een betaling nooit bij twee kassa's.
  */
 export function deviceWindow(
   register: ControlRegister,
@@ -175,8 +184,10 @@ export function deviceWindow(
       interval: registerInterval({ date: use.date, startsAt: use.startsAt ?? null, endsAt: use.endsAt ?? null }),
       hasHours: Boolean(use.startsAt && use.endsAt),
     }));
-  const wholeDay = registerInterval({ date: register.date, startsAt: null, endsAt: null });
-  const sharedThatDay = others.some((other) => intervalsOverlap(wholeDay, other.interval));
+  const ownWholeDay = kassaControlWindow(register, false);
+  const sharedThatDay = others.some((other) =>
+    intervalsOverlap(ownWholeDay, other.hasHours ? withKassaMargin(other.interval, []) : other.interval),
+  );
   const bounds = others.filter((other) => other.hasHours).map((other) => other.interval);
   return { window: kassaControlWindow(register, sharedThatDay, bounds), sharedThatDay };
 }

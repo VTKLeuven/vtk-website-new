@@ -764,9 +764,22 @@ describe("koppelregels", () => {
       { id: "tweede", start: new Date("2026-10-07T19:00:00Z"), end: new Date("2026-10-07T21:00:00Z"), code },
     ];
     expect(kassaAt(spans, new Date("2026-10-07T18:20:00Z"), true)?.id).toBe("eerste");
+    // Exact in het midden wint de volgende kassa, net als `[start, end)` in `withKassaMargin`, ongeacht de volgorde.
+    expect(kassaAt(spans, new Date("2026-10-07T18:30:00Z"), true)?.id).toBe("tweede");
+    expect(kassaAt([...spans].reverse(), new Date("2026-10-07T18:30:00Z"), true)?.id).toBe("tweede");
     expect(kassaAt(spans, new Date("2026-10-07T18:40:00Z"), true)?.id).toBe("tweede");
     expect(kassaAt(spans, new Date("2026-10-07T23:00:00Z"), true)?.id).toBe("tweede");
     expect(kassaAt(spans, new Date("2026-10-07T23:01:00Z"), true)).toBeNull();
+    // Twee kassa's vlak na elkaar (zonder gat): de eigen uren gaan altijd voor op de 2u marge van de andere.
+    const adjacent = [
+      { id: "eerste", start: new Date("2026-10-07T16:00:00Z"), end: new Date("2026-10-07T18:00:00Z"), code },
+      { id: "tweede", start: new Date("2026-10-07T18:00:00Z"), end: new Date("2026-10-07T20:00:00Z"), code: null },
+    ];
+    expect(kassaAt(adjacent, new Date("2026-10-07T15:00:00Z"), true)?.id).toBe("eerste");
+    expect(kassaAt(adjacent, new Date("2026-10-07T17:59:00Z"), true)?.id).toBe("eerste");
+    expect(kassaAt(adjacent, new Date("2026-10-07T18:00:00Z"), true)?.id).toBe("tweede");
+    expect(kassaAt(adjacent, new Date("2026-10-07T18:30:00Z"), true)?.id).toBe("tweede");
+    expect(kassaAt(adjacent, new Date("2026-10-07T21:00:00Z"), true)?.id).toBe("tweede");
     const day = [{ id: "dag", start: new Date("2026-10-06T22:00:00Z"), end: new Date("2026-10-07T22:00:00Z"), code, wholeDay: true }];
     expect(kassaAt(day, new Date("2026-10-07T21:00:00Z"), true)?.id).toBe("dag");
     expect(kassaAt(day, new Date("2026-10-07T23:00:00Z"), true)).toBeNull();
@@ -1209,6 +1222,25 @@ describe("de kassacontrole", () => {
       expect(controlSpanLabel(hours, true)).toBe("van 20:00 tot 03:00, met marge van 18:00 tot 05:00");
       const day = deviceWindow({ ...avond, startsAt: null, endsAt: null }, "BANCONTACT", "Evenementen", [use("kassa-middag", "Evenementen")]);
       expect(controlSpanLabel(day, true)).toBe("de hele dag, ook die van een andere kassa");
+      // Sluit aan beide kanten een kassa aan, dan blijft er geen marge over en noemt het label enkel de uren.
+      const middle = {
+        id: "kassa-tussen",
+        date,
+        startsAt: new Date("2026-10-07T16:00:00Z"), // 18:00
+        endsAt: new Date("2026-10-07T18:00:00Z"), // 20:00
+      };
+      const sandwiched = deviceWindow(middle, "BANCONTACT", "Evenementen", [
+        { registerId: "kassa-voor", date, startsAt: new Date("2026-10-07T14:00:00Z"), endsAt: new Date("2026-10-07T16:00:00Z"), method: "BANCONTACT", terminal: "Evenementen" },
+        { registerId: "kassa-na", date, startsAt: new Date("2026-10-07T18:00:00Z"), endsAt: new Date("2026-10-07T21:00:00Z"), method: "BANCONTACT", terminal: "Evenementen" },
+      ]);
+      expect(sandwiched.window).toEqual({
+        start: middle.startsAt,
+        end: middle.endsAt,
+        wholeDay: false,
+        hours: { start: middle.startsAt, end: middle.endsAt },
+      });
+      expect(controlSpanLabel(sandwiched, true)).toBe("van 18:00 tot 20:00");
+      expect(controlSpanLabel(sandwiched, false)).toBe("from 18:00 to 20:00");
       // Zoals ze in de browser aankomt: als tekst.
       const asText = (at: Date) => at.toISOString() as unknown as Date;
       const travelled = {
@@ -1220,6 +1252,62 @@ describe("de kassacontrole", () => {
         },
       };
       expect(controlSpanLabel(travelled, false)).toBe("from 20:00 to 03:00, with margin from 18:00 to 05:00");
+    });
+
+    it("laat twee kassa's vlak na elkaar nooit dubbel tellen, ook niet over middernacht heen", () => {
+      const nextDate = new Date("2026-10-08T00:00:00Z");
+      const asUse = (reg: { id: string; date: Date; startsAt: Date; endsAt: Date }): DeviceUse => ({
+        registerId: reg.id,
+        date: reg.date,
+        startsAt: reg.startsAt,
+        endsAt: reg.endsAt,
+        method: "BANCONTACT",
+        terminal: "Evenementen",
+      });
+
+      // Vlak na elkaar op dezelfde dag (19:00-21:00 en 21:00-02:00 in Brussel): geen marge tussen beide.
+      const peme = { id: "peme", date, startsAt: new Date("2026-10-07T17:00:00Z"), endsAt: new Date("2026-10-07T19:00:00Z") };
+      const cara = { id: "cara", date, startsAt: new Date("2026-10-07T19:00:00Z"), endsAt: new Date("2026-10-08T00:00:00Z") };
+      const sameDayUses = [asUse(peme), asUse(cara)];
+      const pemeWin = deviceWindow(peme, "BANCONTACT", "Evenementen", sameDayUses);
+      const caraWin = deviceWindow(cara, "BANCONTACT", "Evenementen", sameDayUses);
+      expect(pemeWin.window.end).toEqual(new Date("2026-10-07T19:00:00Z"));
+      expect(caraWin.window.start).toEqual(new Date("2026-10-07T19:00:00Z"));
+      expect(controlSpanLabel(pemeWin, true)).toBe("van 19:00 tot 21:00, met marge van 17:00 tot 21:00");
+      expect(controlSpanLabel(caraWin, true)).toBe("van 21:00 tot 02:00, met marge van 21:00 tot 04:00");
+
+      // Vlak na elkaar over middernacht (20:00-23:30 en 00:00-03:00 in Brussel): delen het halfuur in het midden (23:45).
+      const late = { id: "laat", date, startsAt: new Date("2026-10-07T18:00:00Z"), endsAt: new Date("2026-10-07T21:30:00Z") };
+      const midnight = { id: "nacht", date: nextDate, startsAt: new Date("2026-10-07T22:00:00Z"), endsAt: new Date("2026-10-08T01:00:00Z") };
+      const midnightUses = [asUse(late), asUse(midnight)];
+      const lateWin = deviceWindow(late, "BANCONTACT", "Evenementen", midnightUses);
+      const midnightWin = deviceWindow(midnight, "BANCONTACT", "Evenementen", midnightUses);
+      expect(lateWin.sharedThatDay).toBe(true);
+      expect(midnightWin.sharedThatDay).toBe(true);
+      expect(lateWin.window.end).toEqual(new Date("2026-10-07T21:45:00Z"));
+      expect(midnightWin.window.start).toEqual(new Date("2026-10-07T21:45:00Z"));
+
+      // Aansluitend na middernacht (20:00-02:00 en 02:00-05:00 in Brussel): geen marge ertussen, geen overlap.
+      const night1 = { id: "n1", date, startsAt: new Date("2026-10-07T18:00:00Z"), endsAt: new Date("2026-10-08T00:00:00Z") };
+      const night2 = { id: "n2", date: nextDate, startsAt: new Date("2026-10-08T00:00:00Z"), endsAt: new Date("2026-10-08T03:00:00Z") };
+      const nightUses = [asUse(night1), asUse(night2)];
+      const night1Win = deviceWindow(night1, "BANCONTACT", "Evenementen", nightUses);
+      const night2Win = deviceWindow(night2, "BANCONTACT", "Evenementen", nightUses);
+      expect(night1Win.sharedThatDay).toBe(true);
+      expect(night2Win.sharedThatDay).toBe(true);
+      expect(night1Win.window.end).toEqual(new Date("2026-10-08T00:00:00Z"));
+      expect(night2Win.window.start).toEqual(new Date("2026-10-08T00:00:00Z"));
+
+      // Avondkassa tot 23:00 (marge tot 01:00) en kassa de ochtend erna (10:00-14:00): 00:00-01:00 telt niet dubbel.
+      const evening = { id: "avond-23", date, startsAt: new Date("2026-10-07T18:00:00Z"), endsAt: new Date("2026-10-07T21:00:00Z") };
+      const morning = { id: "ochtend", date: nextDate, startsAt: new Date("2026-10-08T08:00:00Z"), endsAt: new Date("2026-10-08T12:00:00Z") };
+      const nextMorningUses = [asUse(evening), asUse(morning)];
+      const eveningWin = deviceWindow(evening, "BANCONTACT", "Evenementen", nextMorningUses);
+      const morningWin = deviceWindow(morning, "BANCONTACT", "Evenementen", nextMorningUses);
+      expect(eveningWin.window.end).toEqual(new Date("2026-10-07T23:00:00Z")); // 01:00 in Brussel
+      expect(morningWin.sharedThatDay).toBe(true);
+      expect(morningWin.window.start).toEqual(new Date("2026-10-08T06:00:00Z")); // 08:00 in Brussel
+      expect(eveningWin.window.end <= morningWin.window.start).toBe(true);
     });
   });
 });

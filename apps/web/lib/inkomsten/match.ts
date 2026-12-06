@@ -156,7 +156,9 @@ const KASSA_MARGIN_MS = KASSA_MARGIN_MINUTES * 60_000;
 /**
  * De kassa die binnen de marge het dichtst bij een moment ligt, of null. Twee
  * kassa's op hetzelfde toestel met minder dan twee keer de marge ertussen
- * delen het gat zo in het midden, net als de kassacontrole.
+ * delen het gat zo in het midden, net als de kassacontrole. Bij precies
+ * dezelfde afstand (het midden op de milliseconde af) wint de kassa die erop
+ * volgt, zodat `[start, end)` van `withKassaMargin` hetzelfde kiest.
  */
 function nearestKassa(spans: readonly KassaSpan[], at: Date): KassaSpan | null {
   let best: KassaSpan | null = null;
@@ -164,7 +166,11 @@ function nearestKassa(spans: readonly KassaSpan[], at: Date): KassaSpan | null {
   for (const span of spans) {
     if (span.wholeDay) continue;
     const distance = at < span.start ? span.start.getTime() - at.getTime() : at.getTime() - span.end.getTime();
-    if (distance >= 0 && distance <= KASSA_MARGIN_MS && distance < bestDistance) {
+    if (
+      distance >= 0 &&
+      distance <= KASSA_MARGIN_MS &&
+      (distance < bestDistance || (distance === bestDistance && at < span.start))
+    ) {
       best = span;
       bestDistance = distance;
     }
@@ -187,7 +193,10 @@ function nearestKassa(spans: readonly KassaSpan[], at: Date): KassaSpan | null {
  * binnenkomt, gaat naar Na te kijken.
  */
 export function kassaAt(spans: readonly KassaSpan[], at: Date, postDevice: boolean): KassaSpan | null {
-  const active = spans.find((span) => span.start <= at && at < span.end) ?? nearestKassa(spans, at);
+  const active =
+    spans.find((span) => !span.wholeDay && span.start <= at && at < span.end) ??
+    spans.find((span) => span.wholeDay && span.start <= at && at < span.end) ??
+    nearestKassa(spans, at);
   if (active || postDevice) return active ?? null;
   let latest: KassaSpan | null = null;
   for (const span of spans) {

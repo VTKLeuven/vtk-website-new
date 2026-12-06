@@ -174,8 +174,19 @@ describe("terugbetaling voor wie geen Beheer is", () => {
 
   it("stelt de mededeling voor de overschrijving op", () => {
     expect(
-      reimbursementReference({ payerName: "Tiddo Nees ", activity: " Kantoormateriaal" }),
-    ).toBe("Terugbetaling Tiddo Nees - Kantoormateriaal");
+      reimbursementReference({
+        payerName: "Tiddo Nees ",
+        postLabel: " Beheer ",
+        activity: " Kantoormateriaal",
+      }),
+    ).toBe("Terugbetaling Tiddo Nees - Beheer - Kantoormateriaal");
+    expect(
+      reimbursementReference({
+        payerName: "Jan Peeters",
+        postLabel: "Fakbar",
+        activity: "Doopcantus",
+      }),
+    ).toBe("Terugbetaling Jan Peeters - Fakbar - Doopcantus");
   });
 });
 

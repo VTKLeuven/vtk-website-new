@@ -128,7 +128,9 @@ export function ExpenseForm({
           </p>
         </div>
         <div>
-          <Label htmlFor="groupId">{nl ? "Post" : "Post"}</Label>
+          <Label htmlFor="groupId">
+            {nl ? "Voor welke post was de uitgave?" : "Which post was the expense for?"}
+          </Label>
           <Select id="groupId" name="groupId" required defaultValue={values.groupId}>
             <option value="">{nl ? "Kies een post..." : "Choose a post..."}</option>
             {posts.map((post) => (
@@ -137,6 +139,11 @@ export function ExpenseForm({
               </option>
             ))}
           </Select>
+          <p className="mt-1 text-xs text-[#5c667f]">
+            {nl
+              ? "Kies de post die de kost draagt, ook als dat niet je eigen post is."
+              : "Choose the post covering the cost, even if it is not your own."}
+          </p>
         </div>
       </div>
 
