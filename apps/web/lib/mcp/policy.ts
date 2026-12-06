@@ -172,6 +172,7 @@ export const MCP_PERMISSION_POLICY = {
   "income.manage": { reads: [], creates: [], blocked: ["read, import or match online income"] },
   "audit.view": { reads: ["audit_log"], creates: [], blocked: [] },
   "urenloopApp.manage": { reads: ["urenloop_app"], creates: [], blocked: ["grant download access, issue codes or revoke devices"] },
+  "app.release": { reads: [], creates: [], blocked: ["start app builds or submit them to Apple and Google"] },
 } as const satisfies Record<Permission, McpPermissionPolicy>;
 
 export function parseConfiguredPermissions(raw: string | undefined): {

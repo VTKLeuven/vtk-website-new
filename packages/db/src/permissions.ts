@@ -279,6 +279,9 @@ export const PERMISSIONS = [
   // Adminlogboek (wie deed wat in de admin)
   { code: "audit.view", labelNl: "Adminlogboek bekijken", labelEn: "View the admin audit log", category: "it" },
   { code: "urenloopApp.manage", labelNl: "24UL-app: downloadlijst beheren", labelEn: "24UL app: manage the download list", category: "it" },
+  // Een build van de VTK-app of SchussElo starten op GitHub Actions en indienen bij
+  // Apple en Google (Admin › App › App releases). Zie docs/app-releases.md.
+  { code: "app.release", labelNl: "App releases: builds starten en indienen bij Apple en Google", labelEn: "App releases: start builds and submit to Apple and Google", category: "it" },
 
 ] as const;
 

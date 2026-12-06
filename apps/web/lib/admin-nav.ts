@@ -219,7 +219,8 @@ export function getAdminNav(): NavEntry[] {
       item('partners', '/partners', { perm: 'partners.manage' }),
       item('shortlinks', '/links', { perm: 'shortlinks.manage' }),
       // De links naar de app in de winkels, voor vtk.be/app en de QR-code op de affiches.
-      item('appLinks', '/app', { perm: 'home.edit' }),
+      // Ook voor wie enkel builds start (App releases); die komt op dat tabblad uit.
+      item('appLinks', '/app', { anyPerm: ['home.edit', 'app.release'] }),
       item('forms', '/formulieren', { forms: true }),
       item('shift', '/shiften', {
         anyPerm: ['shift.edit', 'shift.editAll', 'shift.reward', 'shift.ranking', 'shift.templates', 'shift.manual'],

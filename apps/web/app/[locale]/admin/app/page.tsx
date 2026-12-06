@@ -1,5 +1,6 @@
 import Link from "@/components/ui/Link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { hasPermission } from "@vtk/auth";
 import {
   Activity,
   BarChart3,
@@ -18,7 +19,7 @@ import {
 } from "lucide-react";
 import type { Locale } from "@vtk/i18n";
 import { hasLocale } from "@/lib/locale";
-import { requirePermission } from "@/lib/session";
+import { getCurrentSession, requirePermission } from "@/lib/session";
 import { loadAppUsageStats, COHORT_WEEKS, type ChannelStats } from "@/lib/app-usage-stats";
 import { screenLabel, tabLabel } from "@/lib/app-usage-labels";
 import { currentWorkingYear, formatWorkingYear, workingYearStart } from "@/lib/workingYear";
@@ -70,6 +71,12 @@ export default async function AdminApp({
   const { locale: localeParam } = await params;
   if (!hasLocale(localeParam)) notFound();
   const locale: Locale = localeParam;
+  // Wie enkel builds start (`app.release`), komt via de zijbalk hier binnen en
+  // hoort op App releases uit te komen, niet op een FORBIDDEN.
+  const session = await getCurrentSession();
+  if (session && !hasPermission(session, "home.edit") && hasPermission(session, "app.release")) {
+    redirect(`${locale === "nl" ? "" : "/en"}/admin/app/releases`);
+  }
   await requirePermission("home.edit");
   const nl = locale === "nl";
   const base = nl ? "" : "/en";

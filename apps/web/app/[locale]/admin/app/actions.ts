@@ -2,13 +2,27 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@vtk/db";
-import { requirePermission } from "@/lib/session";
+import { requirePermission, requireSession } from "@/lib/session";
 import { logAudit } from "@/lib/audit";
 import { type SaveState, saveError, saveOk } from "@/lib/saveState";
 import { APP_LINKS_SETTING, cleanLink } from "@/lib/appLinks";
 import { APP_GAMES } from "@/lib/app-api/contract";
 import { parseLineup, type SpelLineupConfig } from "@/lib/spel/lineup";
 import { saveSpelLineup } from "@/lib/spel/lineupSetting";
+import { encryptSecret } from "@/lib/secrets";
+import {
+  ANDROID_STATUSES,
+  ANDROID_TRACKS,
+  APP_RELEASES_SETTING,
+  VERSION_PATTERN,
+  addReleaseLog,
+  dispatchRelease,
+  getReleaseToken,
+  releaseApp,
+  type ReleaseLogEntry,
+  type ReleasePlatform,
+  type ReleaseRequest,
+} from "@/lib/app-releases";
 
 /**
  * Bewaart de links naar de app in de winkels (Admin › Website › App). Een leeg
@@ -73,5 +87,114 @@ export async function saveSpelLineupAction(_prev: SaveState, formData: FormData)
   });
 
   revalidatePath("/[locale]/admin/app/spelletjes", "page");
+  return saveOk();
+}
+
+/**
+ * Start een build van een app op GitHub Actions, per gekozen platform een run
+ * (Admin › Website › App › App releases). Met "indienen" gaat de build daarna
+ * naar TestFlight of naar een track in de Play Console. Zie docs/app-releases.md.
+ */
+export async function startAppReleaseAction(_prev: SaveState, formData: FormData): Promise<SaveState> {
+  const session = await requirePermission("app.release");
+
+  const app = releaseApp(String(formData.get("app") ?? ""));
+  if (!app) return saveError("UNKNOWN_APP");
+  const platforms = (["ios", "android"] as const).filter((p) => formData.get(`platform:${p}`) === "on");
+  if (platforms.length === 0) return saveError("NO_PLATFORM");
+  const version = String(formData.get("version") ?? "").trim().replace(/^v/, "");
+  if (!VERSION_PATTERN.test(version)) return saveError("INVALID_VERSION");
+  const track = String(formData.get("track") ?? "internal");
+  const status = String(formData.get("status") ?? "draft");
+  if (!(ANDROID_TRACKS as readonly string[]).includes(track) || !(ANDROID_STATUSES as readonly string[]).includes(status)) {
+    return saveError("INVALID_TRACK");
+  }
+  const submit = formData.get("submit") === "on";
+  const notes = String(formData.get("notes") ?? "").trim();
+
+  const { token } = await getReleaseToken();
+  if (!token) return saveError("NO_TOKEN");
+
+  const started: ReleaseLogEntry[] = [];
+  let failed = 0;
+  for (const platform of platforms) {
+    const request: ReleaseRequest = {
+      platform,
+      version,
+      submit,
+      track: track as ReleaseRequest["track"],
+      status: status as ReleaseRequest["status"],
+      notes,
+    };
+    try {
+      const runId = await dispatchRelease(token, app, request);
+      started.push({
+        app: app.key,
+        platform,
+        runId,
+        version,
+        submit,
+        ...(platform === "android" ? { track, status } : {}),
+        by: session.user.name,
+        at: new Date().toISOString(),
+      });
+    } catch (error) {
+      console.error(`[app-releases] ${app.name} ${platform} niet gestart`, error);
+      failed++;
+    }
+  }
+
+  if (started.length) {
+    await addReleaseLog(started);
+    const label: Record<ReleasePlatform, string> = { ios: "iOS", android: "Android" };
+    await logAudit({
+      action: "create",
+      entity: "appRelease",
+      target: `${app.name} ${version}`,
+      summary: started
+        .map((s) =>
+          s.platform === "ios"
+            ? `${label.ios}${s.submit ? " naar TestFlight" : ""}`
+            : `${label.android}${s.submit ? ` naar ${s.track} (${s.status})` : ""}`,
+        )
+        .join(", "),
+    });
+  }
+  revalidatePath("/[locale]/admin/app/releases", "page");
+  if (failed) return saveError(started.length ? "PARTIAL" : "GITHUB_FAILED");
+  return saveOk();
+}
+
+/**
+ * De GitHub-token waarmee de site de workflows start. Enkel een superadmin: wie
+ * ze heeft, kan in elke repo van die persoon schrijven. Leeg laten houdt de
+ * bestaande; `clear` wist ze (dan geldt `APP_RELEASES_GITHUB_TOKEN` weer).
+ */
+export async function saveAppReleaseTokenAction(_prev: SaveState, formData: FormData): Promise<SaveState> {
+  const session = await requireSession();
+  if (!session.user.isSuperAdmin) throw new Error("FORBIDDEN");
+
+  const token = String(formData.get("token") ?? "").trim();
+  const clear = formData.get("intent") === "clear";
+  if (!clear && !token) return saveError("EMPTY_TOKEN");
+  if (token && !/^(ghp_|github_pat_)[A-Za-z0-9_]+$/.test(token)) return saveError("INVALID_TOKEN");
+
+  if (clear) {
+    await prisma.setting.deleteMany({ where: { key: APP_RELEASES_SETTING } });
+  } else {
+    const value = { tokenEnc: encryptSecret(token) };
+    await prisma.setting.upsert({
+      where: { key: APP_RELEASES_SETTING },
+      create: { key: APP_RELEASES_SETTING, value },
+      update: { value },
+    });
+  }
+  await logAudit({
+    action: "update",
+    entity: "appReleaseSettings",
+    target: "GitHub-token voor app releases",
+    summary: clear ? "gewist" : "vervangen",
+  });
+  revalidatePath("/[locale]/admin/app/releases", "page");
   return saveOk();
 }
