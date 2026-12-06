@@ -337,6 +337,28 @@ export async function inPraesidiumGroup(userId: string): Promise<boolean> {
 }
 
 /**
+ * Wie nu in de praesidiumgroep zit: op een post van dit werkingsjaar en niet
+ * uitgestapt. Spelen telt hen als vrienden van elkaar (`lib/spel/friends.ts`),
+ * dus wie uit de groep stapt, valt ook daar weg.
+ */
+export async function praesidiumGroupMembers(
+  year: number = currentWorkingYear(),
+): Promise<{ id: string; name: string }[]> {
+  const memberships = await prisma.groupMembership.findMany({
+    where: { year, group: { type: "PRAESIDIUM" }, user: { deletedAt: null } },
+    select: { user: { select: { id: true, name: true } } },
+  });
+  const users = new Map(memberships.map((membership) => [membership.user.id, membership.user]));
+  if (users.size === 0) return [];
+  const left = await prisma.studyProfile.findMany({
+    where: { userId: { in: [...users.keys()] }, praesidiumLeftYear: year },
+    select: { userId: true },
+  });
+  for (const profile of left) users.delete(profile.userId);
+  return [...users.values()];
+}
+
+/**
  * Uit de praesidiumgroep stappen. Er is niemand die een ander eruit kan zetten,
  * want er is geen eigenaar. Wie uitstapt, blijft eruit tot hij terugkomt
  * (`rejoinPraesidiumGroup`) of tot het volgende werkingsjaar.

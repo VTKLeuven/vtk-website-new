@@ -778,6 +778,12 @@ server bewaart enkel scores en beslist wat telt.
   de kleinste userId van je groep vrienden). Jij en je vrienden krijgen dus
   dezelfde vragen, een ander groepje andere. `test/spelQuiz.test.ts` bewaakt dat
   geen groep binnen twee jaar een vraag terugziet.
+- **Vrienden** (`lib/spel/friends.ts`) zijn die van de planning, plus, voor wie
+  in de praesidiumgroep van samen blokken zit, de rest van die groep (december
+  2026). Zo ziet het praesidium elkaars scores zonder te scannen; wie uit de
+  groep stapt, valt ook hier weg. Het hele praesidium is daardoor één
+  vriendengroep voor de quiz. Enkel Spelen telt hen mee: de vriendenlijst van de
+  planning blijft wie je scande.
 - Schrijf weetjes en vragen zoals een student ze in het Bakske zou zetten, niet
   als een schoolboek, en zet er niets in waarvan je niet zeker bent dat het klopt.
 
