@@ -1694,6 +1694,8 @@ export const STUDY_AVATARS = [
   { key: "wiskunde", shelf: "burgie", price: 90 },
   { key: "werktuigkunde", shelf: "burgie", price: 90 },
   { key: "dna", shelf: "burgie", price: 120 },
+  // Gevraagd door een student (december 2026): iets om lang voor te sparen.
+  { key: "heftruck", shelf: "burgie", price: 240 },
 ] as const;
 
 /** Thema's voor je eiland: andere bomen, grond en kraan. `gewoon` heeft iedereen. In de volgorde van de winkel: de seizoenen na elkaar. */
