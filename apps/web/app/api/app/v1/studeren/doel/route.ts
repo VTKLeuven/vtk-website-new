@@ -1,5 +1,5 @@
 import { corsPreflight } from "@/lib/cors";
-import { requireSession } from "@/lib/session";
+import { requireStudyMember } from "@/lib/burgieclan/member";
 import { appErrorResponse, appJson, readAppJson } from "@/lib/app-api/respond";
 import { appStudyGoalSchema } from "@/lib/app-api/schemas";
 import { setStudyGoals } from "@/lib/app-api/study";
@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 /** Je dagdoel en je weekdoel. Het dagdoel bepaalt wat de reeks telt en wanneer de dag "gehaald" is. */
 export async function PATCH(request: Request) {
   try {
-    const session = await requireSession();
+    const session = await requireStudyMember(request);
     await setStudyGoals(session.user.id, appStudyGoalSchema.parse(await readAppJson(request)));
     return appJson(request, await studyOverview(request, session.user.id));
   } catch (error) {

@@ -1,5 +1,5 @@
 import { corsPreflight } from "@/lib/cors";
-import { requireSession } from "@/lib/session";
+import { requireStudyMember } from "@/lib/burgieclan/member";
 import { appLocaleFrom } from "@/lib/app-api/contract";
 import { appError, appErrorResponse, appJson, readAppJson } from "@/lib/app-api/respond";
 import { appStudyNudgeSchema } from "@/lib/app-api/schemas";
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 /** Samen pauze voorstellen, iemand aanmoedigen, of vragen of hij niet moet studeren. */
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireSession();
+    const session = await requireStudyMember(request);
     const { id } = await context.params;
     const input = appStudyNudgeSchema.parse(await readAppJson(request));
     const locale = appLocaleFrom(new URL(request.url).searchParams.get("locale"));

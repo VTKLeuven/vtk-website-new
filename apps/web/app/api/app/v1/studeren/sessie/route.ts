@@ -1,5 +1,5 @@
 import { corsPreflight } from "@/lib/cors";
-import { requireSession } from "@/lib/session";
+import { requireStudyMember } from "@/lib/burgieclan/member";
 import type { AppStudyStopResult } from "@/lib/app-api/contract";
 import { appErrorResponse, appJson, readAppJson } from "@/lib/app-api/respond";
 import { appStudyActionSchema, appStudyStartSchema } from "@/lib/app-api/schemas";
@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(request: Request) {
   try {
-    const session = await requireSession();
+    const session = await requireStudyMember(request);
     const input = appStudyStartSchema.parse(await readAppJson(request));
     // Starten stuurt de groep bewust geen bericht meer (december 2026): wie in een
     // grote groep zat, kreeg er elke dag een, en dat zet iedereen uit.
@@ -34,7 +34,7 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const session = await requireSession();
+    const session = await requireStudyMember(request);
     const input = appStudyActionSchema.parse(await readAppJson(request));
     await updateStudySession(session.user.id, input);
     return appJson(request, await studyOverview(request, session.user.id));
@@ -45,7 +45,7 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const session = await requireSession();
+    const session = await requireStudyMember(request);
     const now = new Date();
     const finished = await stopStudySession(session.user.id, now);
     const settled = finished?.settled ?? null;

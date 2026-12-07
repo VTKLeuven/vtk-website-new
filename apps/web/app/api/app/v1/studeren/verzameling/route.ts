@@ -1,5 +1,5 @@
 import { corsPreflight } from "@/lib/cors";
-import { requireSession } from "@/lib/session";
+import { requireStudyMember } from "@/lib/burgieclan/member";
 import { appErrorResponse, appJson } from "@/lib/app-api/respond";
 import { studyCollection } from "@/lib/app-api/studyCity";
 
@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 /** Welke gebouwen je al afwerkte, en hoever je staat met de prestaties. */
 export async function GET(request: Request) {
   try {
-    const session = await requireSession();
+    const session = await requireStudyMember(request);
     return appJson(request, await studyCollection(session.user.id));
   } catch (error) {
     return appErrorResponse(request, error);

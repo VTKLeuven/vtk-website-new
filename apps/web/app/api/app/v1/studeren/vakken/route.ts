@@ -1,5 +1,5 @@
 import { corsPreflight } from "@/lib/cors";
-import { requireSession } from "@/lib/session";
+import { requireStudyMember } from "@/lib/burgieclan/member";
 import { appErrorResponse, appJson, readAppJson } from "@/lib/app-api/respond";
 import { appStudySubjectsSchema } from "@/lib/app-api/schemas";
 import { setStudySubjects } from "@/lib/app-api/study";
@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
  */
 export async function PUT(request: Request) {
   try {
-    const session = await requireSession();
+    const session = await requireStudyMember(request);
     const { subjects } = appStudySubjectsSchema.parse(await readAppJson(request));
     await setStudySubjects(session.user.id, subjects);
     return appJson(request, await studyOverview(request, session.user.id));

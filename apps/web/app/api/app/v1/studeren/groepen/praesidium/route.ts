@@ -1,5 +1,5 @@
 import { corsPreflight } from "@/lib/cors";
-import { requireSession } from "@/lib/session";
+import { requireStudyMember } from "@/lib/burgieclan/member";
 import { appError, appErrorResponse, appJson } from "@/lib/app-api/respond";
 import { StudyGroupError, rejoinPraesidiumGroup, studyOverview } from "@/lib/app-api/studyGroups";
 
@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(request: Request) {
   try {
-    const session = await requireSession();
+    const session = await requireStudyMember(request);
     await rejoinPraesidiumGroup(session.user.id);
     return appJson(request, await studyOverview(request, session.user.id));
   } catch (error) {

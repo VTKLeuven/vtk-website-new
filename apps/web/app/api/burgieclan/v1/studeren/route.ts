@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@vtk/db";
 import { z, ZodError } from "zod";
 
 import { startStudySession, stopStudySession, updateStudySession } from "@/lib/app-api/study";
 import { burgieclanConfig } from "@/lib/burgieclan/client";
-import { verifyBurgieclanRequest, type BurgieclanIdentity } from "@/lib/burgieclan/signature";
+import { findBurgieclanMember } from "@/lib/burgieclan/member";
+import { verifyBurgieclanRequest } from "@/lib/burgieclan/signature";
 import { burgieclanStudy } from "@/lib/burgieclan/study";
 
 export const runtime = "nodejs";
@@ -84,16 +84,8 @@ async function memberFor(request: Request, body: string): Promise<string | Respo
     return json({ error: "UNAUTHENTICATED" }, 401);
   }
 
-  const userId = await findMember(identity);
+  const userId = await findBurgieclanMember(identity);
   return userId ?? json({ error: "UNKNOWN_MEMBER" }, 404);
-}
-
-async function findMember(identity: BurgieclanIdentity): Promise<string | null> {
-  const select = { id: true, deletedAt: true } as const;
-  const user =
-    (await prisma.user.findUnique({ where: { id: identity.sub }, select })) ??
-    (await prisma.user.findFirst({ where: { email: { equals: identity.email, mode: "insensitive" } }, select }));
-  return user && !user.deletedAt ? user.id : null;
 }
 
 function json(body: unknown, status = 200): Response {

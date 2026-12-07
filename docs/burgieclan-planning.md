@@ -193,6 +193,38 @@ Burgieclan gewoon verder. Zelfde richting als de peilingen:
 - Gedeelde vector: `apps/web/test/burgieclanStudy.test.ts` en
   `VtkStudyTest::testSignatureMatchesTheVtkWebsite` bij Burgieclan.
 
+## Blokken
+
+Sinds december 2026 heeft Burgieclan een tab **Blokken** met heel Samen blokken
+van de app: timer, stopwatch en pomodoro, de gebouwen en grote bouwwerken, Mijn
+Leuven, groepen met ranglijst en porren, statistieken (een keer inkorten of
+weggooien), de verzameling en de winkel. Daarvoor kwam er geen tweede API: de
+routes van de app zelf aanvaarden de handtekening van Burgieclan.
+
+```
+  Burgieclan /api/vtk_blokken/{pad} ──▶ vtk.be /api/app/v1/studeren{pad}
+     ondertekend: X-Vtk-User / -Timestamp / -Signature (zelfde geheim),
+     over het pad mét de query (?periode=week&terug=0&locale=nl)
+```
+
+| Kant | Bestand |
+|---|---|
+| Burgieclan tekent | `backend/src/Service/VtkService/VtkBlokken.php`, `backend/src/Controller/Api/VtkBlokkenController.php` |
+| VTK controleert | `apps/web/lib/burgieclan/member.ts` (`requireStudyMember`), in elke route onder `apps/web/app/api/app/v1/studeren/` |
+
+- `requireStudyMember` kijkt eerst of er een `X-Vtk-Signature` is. Zo ja, dan
+  telt enkel die: een slechte handtekening geeft 401 en valt **niet** terug op
+  een cookie. Zonder handtekening is het de gewone sessie van de app.
+- Het lid wordt gevonden zoals bij de studietimer (`findBurgieclanMember`): op
+  `sub`, anders op e-mail.
+- Een browser kan geen apps op slot zetten. Wat enkel telt met het slot
+  (bakstenen, en vanaf `lockRequiredFrom` de ranglijst), verdien je op
+  Burgieclan dus niet; dat beslist de server en Burgieclan zegt het erbij.
+- Burgieclan laat enkel de paden door die in `VtkBlokken::PATH` staan. Komt er
+  hier een route bij onder `studeren/`, zet ze daar dan ook bij, anders geeft
+  Burgieclan 404.
+- Test: `apps/web/test/burgieclanBlokken.test.ts`.
+
 ## Vallen waar we in gelopen zijn
 
 1. **API Platform spreekt enkel JSON-LD.** Een `Content-Type: application/json`

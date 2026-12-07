@@ -1,5 +1,5 @@
 import { corsPreflight } from "@/lib/cors";
-import { requireSession } from "@/lib/session";
+import { requireStudyMember } from "@/lib/burgieclan/member";
 import { appLocaleFrom } from "@/lib/app-api/contract";
 import { appError, appErrorResponse, appJson } from "@/lib/app-api/respond";
 import { appStudyBoardSchema } from "@/lib/app-api/schemas";
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 /** De cijfers van een groepsgenoot: `?periode=dag|week|maand&terug=0`. */
 export async function GET(request: Request, context: { params: Promise<{ id: string; userId: string }> }) {
   try {
-    const session = await requireSession();
+    const session = await requireStudyMember(request);
     const { id, userId } = await context.params;
     const params = new URL(request.url).searchParams;
     const { periode, terug } = appStudyBoardSchema.parse({ periode: "dag", terug: 0, ...Object.fromEntries(params) });

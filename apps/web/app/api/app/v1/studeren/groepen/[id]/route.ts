@@ -1,5 +1,5 @@
 import { corsPreflight } from "@/lib/cors";
-import { requireSession } from "@/lib/session";
+import { requireStudyMember } from "@/lib/burgieclan/member";
 import { appError, appErrorResponse, appJson, readAppJson } from "@/lib/app-api/respond";
 import { appStudyGroupUpdateSchema } from "@/lib/app-api/schemas";
 import {
@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 /** Hernoemen of het groepsdoel zetten. Enkel wie de groep maakte. */
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireSession();
+    const session = await requireStudyMember(request);
     const { id } = await context.params;
     const changes = appStudyGroupUpdateSchema.parse(await readAppJson(request));
     await updateStudyGroup(session.user.id, id, changes);
@@ -38,7 +38,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
  */
 export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
-    const session = await requireSession();
+    const session = await requireStudyMember(request);
     const { id } = await context.params;
     const target = new URL(request.url).searchParams.get("lid");
     await leaveStudyGroup(session.user.id, id, target ?? undefined);
