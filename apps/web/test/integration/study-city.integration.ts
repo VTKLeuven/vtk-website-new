@@ -81,8 +81,8 @@ describe('samen blokken als pixelstad', () => {
     });
     expect(await prisma.studySession.count({ where: { buildId } })).toBe(2);
     expect((await studyShop(lotte)).coins).toBe(7);
-    expect(await newAchievements(lotte, after(50))).toEqual(['first']);
-    expect(await newAchievements(lotte, after(51))).toEqual([]);
+    expect(await newAchievements(lotte, after(50))).toEqual({ achievements: ['first'], tiers: [], earned: [] });
+    expect(await newAchievements(lotte, after(51))).toEqual({ achievements: [], tiers: [], earned: [] });
 
     const city = await studyCity(lotte, 'dag', 0, after(60));
     expect(city).toMatchObject({ seconds: 50 * 60, hasOlder: false, subjects: [{ name: 'Analyse', seconds: 50 * 60 }] });
