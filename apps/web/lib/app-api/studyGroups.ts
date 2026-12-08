@@ -5,6 +5,7 @@ import { pick } from "@vtk/i18n";
 
 import { absoluteMediaUrl } from "@/lib/app-api/media";
 import {
+  STUDY_AVATAR_FIGURE,
   appLocaleFrom,
   currentLandmarkKey,
   stopwatchBuilding,
@@ -37,6 +38,7 @@ import {
 } from "@/lib/app-api/study";
 import { birdsOf, birdsSince } from "@/lib/app-api/studyBirds";
 import { lockedBuildingsFor, lockedBuildingsOf } from "@/lib/app-api/studyLocks";
+import { readStudyLook } from "@/lib/app-api/studyCity";
 import { brusselsWallClockMinutes, brusselsYMD, shiftYMD, ymdKey, type YMD } from "@/lib/brussels";
 import { currentWorkingYear, formatWorkingYear, workingYearStart } from "@/lib/workingYear";
 
@@ -533,6 +535,7 @@ export async function studyOverview(
     coins: profile?.coins ?? 0,
     avatar: profile?.avatar ?? null,
     theme: profile?.theme ?? "gewoon",
+    look: readStudyLook(profile?.look),
     weeklyGoalMinutes: profile?.weeklyGoalMinutes ?? null,
     freeDays: [...freeDays].filter((date) => date >= week[0].date).sort(),
     landmark: landmarks.find((landmark) => landmark.key === currentLandmarkKey(profile?.landmark) && !landmark.completed)?.key ?? null,
@@ -603,9 +606,10 @@ async function groupStates(
       orderBy: { startedAt: "desc" },
       include: { build: { select: { id: true, building: true, mode: true } } },
     }),
+    // De figuur in dezelfde vraag; in het antwoord staat hij enkel bij wie hem draagt.
     prisma.studyProfile.findMany({
       where: { userId: { in: everyone }, avatar: { not: null } },
-      select: { userId: true, avatar: true },
+      select: { userId: true, avatar: true, look: true },
     }),
     // Voor de zwaluw: wie zijn eigen dagdoel als eerste haalde. Zonder profiel geldt de standaard.
     prisma.studyProfile.findMany({
@@ -614,7 +618,7 @@ async function groupStates(
     }),
     lockedBuildingsFor(everyone),
   ]);
-  const avatarOf = new Map(profiles.map((profile) => [profile.userId, profile.avatar]));
+  const profileOf = new Map(profiles.map((profile) => [profile.userId, profile]));
   const goalOf = new Map(everyone.map((id) => [id, 240 * 60]));
   for (const row of goals) goalOf.set(row.userId, row.dailyGoalMinutes * 60);
 
@@ -649,6 +653,7 @@ async function groupStates(
         : undefined;
     const members: AppStudyMemberState[] = group.members.map(({ userId: memberId }) => {
       const person = personById.get(memberId);
+      const profile = profileOf.get(memberId);
       const theirs = byUser.get(memberId) ?? [];
       const open = theirs.find((session) => session.endedAt === null) ?? null;
       const live = open ? isLive(open, now) : false;
@@ -662,7 +667,8 @@ async function groupStates(
         userId: memberId,
         name: person?.name ?? "Onbekend",
         avatarUrl: absoluteMediaUrl(request, person?.avatarKey ?? null),
-        avatar: avatarOf.get(memberId) ?? null,
+        avatar: profile?.avatar ?? null,
+        ...(profile?.avatar === STUDY_AVATAR_FIGURE ? { look: readStudyLook(profile.look) } : {}),
         building: live ? buildingOf(open, theirs, now, (lockedOf.get(memberId) ?? []).map((entry) => entry.key)) : null,
         studying: live && !resting,
         paused: live && resting,

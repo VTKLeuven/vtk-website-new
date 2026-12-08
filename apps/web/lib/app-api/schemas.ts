@@ -2,11 +2,18 @@ import { z } from "zod";
 
 import {
   APP_PUSH_TOKEN_PATTERN,
+  STUDY_LOOK_BODIES,
+  STUDY_LOOK_SCALE,
+  STUDY_LOOK_SLOTS,
+  STUDY_LOOK_SLOT_KEYS,
   STUDY_MAX_TASKS,
   STUDY_POMODOROS,
   STUDY_VISITORS,
+  parseStudyLookKey,
   studyBuildingMinutes,
   studyLandmarkSeconds,
+  type AppStudyLook,
+  type AppStudyLookSlot,
 } from "./contract";
 
 /**
@@ -131,11 +138,65 @@ export const appStudyStartSchema = z.object({
 
 export const appStudyTasksSchema = z.object({ buildId: z.string().max(60), tasks: studyTasksSchema });
 
+const studyShopItemSchema = z.string().max(60);
+
+/**
+ * `AppStudyShopInput`. Of iets bestaat en of je figuur kan, zeggen `buyStudyItem`
+ * (`UNKNOWN_ITEM`) en `saveStudyLook` (`BAD_LOOK`) in `studyCity.ts`: dat zijn codes
+ * die de app kent, en een gewone `INVALID_REQUEST` zegt niet wat er misliep.
+ */
 export const appStudyShopSchema = z.union([
-  z.object({ buy: z.string().max(60) }),
+  z.object({
+    buy: z.union([
+      studyShopItemSchema,
+      // Alles of niets; twee keer hetzelfde in de lijst is één keer.
+      z
+        .array(studyShopItemSchema)
+        .min(1)
+        .max(60)
+        .transform((items) => [...new Set(items)]),
+    ]),
+  }),
   z.object({ avatar: z.string().max(40).nullable() }),
   z.object({ theme: z.string().max(40) }),
+  z.object({ look: z.unknown() }),
 ]);
+
+// ── Je figuur ───────────────────────────────────────────────────────────────
+
+const studyLookScaleSchema = z.number().int().min(0).max(STUDY_LOOK_SCALE);
+
+/**
+ * Per vak de stukken die erin passen, rechtstreeks uit `STUDY_LOOK_SLOTS`. Een vak
+ * dat leeg mag, aanvaardt `null`, en ontbreekt het, dan is het leeg: zo bewaart een
+ * app van voor dat vak (zoals `facepaint` en `neck`) haar figuur nog.
+ */
+type StudyLookPieces = {
+  [Slot in AppStudyLookSlot]: (typeof STUDY_LOOK_SLOTS)[Slot]["optional"] extends true
+    ? z.ZodDefault<z.ZodNullable<z.ZodString>>
+    : z.ZodString;
+};
+
+const studyLookPieces = Object.fromEntries(
+  STUDY_LOOK_SLOT_KEYS.map((slot) => {
+    // `tshirt` aanvaardt `tshirt-01` tot en met het laatste T-shirt, en niets anders.
+    const piece = z.string().refine((key) => parseStudyLookKey(key)?.slot === slot, `Geen stuk voor ${slot}.`);
+    return [slot, STUDY_LOOK_SLOTS[slot].optional ? piece.nullable().default(null) : piece];
+  }),
+) as StudyLookPieces;
+
+/**
+ * Een figuur (`AppStudyLook`): het lichaam en elk vak dat niet leeg mag, moeten
+ * erin staan, een vak is enkel leeg (`null`) waar dat mag, en er komt niets bij. Of
+ * de stukken van jou zijn, zegt `saveStudyLook`.
+ */
+export const appStudyLookSchema = z.strictObject({
+  body: z.enum(STUDY_LOOK_BODIES),
+  height: studyLookScaleSchema,
+  build: studyLookScaleSchema,
+  weight: studyLookScaleSchema,
+  ...studyLookPieces,
+}) satisfies z.ZodType<AppStudyLook>;
 
 export const appStudyLandmarkSchema = z.object({
   landmark: z

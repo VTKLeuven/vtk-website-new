@@ -9509,9 +9509,9 @@ timer af en ben je nog bezig, dan telt de tijd gewoon verder.
 
 **Muntjes zijn geen bonnetjes en niet te koop.** Je krijgt er één per vijf minuten met
 je andere apps op slot, en een extraatje wie zijn timer uitzit of zijn dagdoel haalt
-op een reeks. Je koopt er avatars, thema's en een vrije dag mee, en niets anders. Een
-extraatje per gebouw is er enkel vanaf een halfuur, want anders is twaalf keer een
-park lonender dan één bibliotheek.
+op een reeks. Je koopt er avatars, thema's, stukken voor je figuur en een vrije dag
+mee, en niets anders. Een extraatje per gebouw is er enkel vanaf een halfuur, want
+anders is twaalf keer een park lonender dan één bibliotheek.
 
 **Er staat een rem op.** Boven acht uur op een dag en tussen één en zes uur 's nachts
 verdien je niets. De tijd telt dan wel. Een app die blokken beloont, mag slapen niet
@@ -9523,6 +9523,12 @@ mensen stoppen.
 
 **Je avatar vervangt je profielfoto enkel in een blokgroep.** Nergens anders op de
 site of in de app.
+
+**Jezelf als figuur maken kost niets** (december 2026, `STUDY_LOOK_SLOTS`). In elk vak
+is er genoeg dat gratis is; enkel wat opvalt, kost bakstenen. Wat je kocht, blijft van
+jou, ook wanneer je het niet draagt. Een lijst kopen is alles of niets, zodat niemand
+de helft betaalt van een figuur die hij daarna niet kan bewaren. De server beslist wat
+er bestaat, wat het kost en wat je mag dragen; de site zelf toont nergens een figuur.
 
 **Berichten tussen groepsgenoten zijn begrensd** (`lib/app-api/studyNudges.ts`). Wie
 bezig is, kan de groep vragen om pauze te nemen, één keer per halfuur. In de

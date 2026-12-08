@@ -599,15 +599,32 @@ te zien hoever je staat, en mag `null`.
 ### Het eiland, de winkel en de verzameling
 
 Het rekenwerk staat in `lib/app-api/study.ts` (`settleBuilds`), `studyRewards.ts` en
-`studyCity.ts`; de lijst gebouwen, avatars, thema's en prijzen staat in het contract,
-zodat de app en de server hetzelfde tonen en rekenen.
+`studyCity.ts`; de lijst gebouwen, avatars, thema's, de stukken van je figuur
+(`STUDY_LOOK_SLOTS`) en hun prijzen staat in het contract, zodat de app en de server
+hetzelfde tonen en rekenen.
 
 - `GET /studeren/stad?periode=dag|week|maand|jaar&terug=0`: de gebouwen, de tijd en de
   tijd per vak van een periode (`AppStudyCity`). Een jaar loopt van 1 september.
 - `GET /studeren/verzameling`: welke gebouwen je afwerkte en hoever je staat met de
   prestaties. Wat gehaald is, wordt hier meteen bewaard en nooit teruggenomen.
-- `GET /studeren/winkel`, en `POST` met `{ buy }`, `{ avatar }` (`null` = je profielfoto)
-  of `{ theme }`. Foutcodes: `UNKNOWN_ITEM`, `NOT_ENOUGH_COINS`, `NOT_OWNED`.
+- `GET /studeren/winkel`, en `POST` met één van:
+  - `{ buy }`: een sleutel (`avatar:raket`, `look:tshirt-12`) of een lijst daarvan.
+    Een lijst koopt alles of niets, voor de som; wat gratis is of wat je al hebt,
+    slaat ze over.
+  - `{ avatar }`: `null` = je profielfoto, `figuur` = je figuur (pas wanneer er een
+    bewaard is, anders `NO_LOOK`).
+  - `{ theme }`.
+  - `{ look }`: je figuur bewaren (`AppStudyLook`). Elk stuk erin dat iets kost, moet
+    van jou zijn (`NOT_OWNED`); een stuk dat niet bestaat of in het verkeerde vak
+    staat, geeft `BAD_LOOK`. Een vak dat leeg mag en ontbreekt (een app van voor dat
+    vak, zoals `facepaint` en `neck`), is leeg.
+
+  `owned` bevat de gekochte stukken van je figuur, maar niet de gratis: prijs 0 heeft
+  iedereen. Een bewaarde figuur met een stuk dat intussen niet meer bestaat, komt
+  terug met het stuk van `STUDY_LOOK_DEFAULT` op die plaats, en een vak dat er toen
+  nog niet was, komt terug zoals in `STUDY_LOOK_DEFAULT` (leeg). Je figuur staat ook in
+  het overzicht (`look`), en bij een groepslid enkel wanneer hij hem draagt.
+  Foutcodes: `UNKNOWN_ITEM`, `NOT_ENOUGH_COINS`, `NOT_OWNED`, `BAD_LOOK`, `NO_LOOK`.
 - `POST /studeren/vrije-dag` met `{ date }`, van gisteren tot veertien dagen vooruit.
   Foutcodes: `DAY_NOT_ALLOWED`, `ONE_PER_WEEK`, `NOT_ENOUGH_COINS`.
 - `PUT /studeren/taken` met `{ buildId, tasks }`: hoogstens drie, de hele lijst.

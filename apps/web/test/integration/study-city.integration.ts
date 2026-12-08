@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { prisma } from '@vtk/db';
+import { STUDY_LOOK_DEFAULT } from '@/lib/app-api/contract';
 
 vi.mock('@/lib/app-api/push', () => ({
   sendPushToUsers: vi.fn(async (ids: string[]) => ({ sent: ids.length, removed: 0, failed: 0 })),
@@ -8,9 +9,8 @@ vi.mock('@/lib/app-api/push', () => ({
 
 const { sendPushToUsers } = await import('@/lib/app-api/push');
 const { chooseLandmark, landmarkGain, landmarkStates, setStudyTasks, settleBuilds, startStudySession, stopStudySession, updateStudySession } = await import('@/lib/app-api/study');
-const { StudyShopError, buyFreeDay, buyStudyItem, newAchievements, studyCity, studyShop, wearStudyAvatar } = await import(
-  '@/lib/app-api/studyCity'
-);
+const { StudyShopError, buyFreeDay, buyStudyItem, newAchievements, saveStudyLook, studyCity, studyShop, wearStudyAvatar } =
+  await import('@/lib/app-api/studyCity');
 const { PRAESIDIUM_GROUP_PREFIX, createStudyGroup, inPraesidiumGroup, joinStudyGroup, studyOverview } = await import('@/lib/app-api/studyGroups');
 const { findVisitor, visitorsOn } = await import('@/lib/app-api/studyVisitors');
 const { studyGroupBoard, studyMemberStats, studyStats } = await import('@/lib/app-api/studyStats');
@@ -52,6 +52,7 @@ describe('samen blokken als pixelstad', () => {
     await prisma.studyBuild.deleteMany({ where: { userId: { in: people } } });
     await prisma.studyProfile.deleteMany({ where: { userId: { in: people } } });
     await prisma.studyVisitorFind.deleteMany({ where: { userId: { in: people } } });
+    await prisma.studyItem.deleteMany({ where: { userId: { in: people } } });
   });
 
   afterAll(async () => {
@@ -207,6 +208,91 @@ describe('samen blokken als pixelstad', () => {
     await wearStudyAvatar(lotte, 'uil');
     const overview = await studyOverview(request, people[1], START);
     expect(overview.groups.find((g) => g.id === groupId)!.members.find((m) => m.userId === lotte)?.avatar).toBe('uil');
+  });
+
+  it('koopt een lijst helemaal of niet, en zet de gratis stukken van je figuur niet in owned', async () => {
+    const [lotte] = people;
+    await prisma.studyProfile.create({ data: { userId: lotte, coins: 100 } });
+
+    // 30 en 100 is meer dan 100: er komt niets bij en er gaat niets af.
+    await expect(buyStudyItem(lotte, ['look:tshirt-12', 'look:shoes-40'])).rejects.toThrow(new StudyShopError('NOT_ENOUGH_COINS'));
+    await expect(buyStudyItem(lotte, ['look:tshirt-12', 'look:bestaat-01'])).rejects.toThrow(new StudyShopError('UNKNOWN_ITEM'));
+    expect(await prisma.studyItem.count({ where: { userId: lotte } })).toBe(0);
+    expect((await studyShop(lotte)).coins).toBe(100);
+
+    // Wat gratis is, kost niets en staat niet in owned; twee keer hetzelfde is één keer.
+    await buyStudyItem(lotte, ['look:tshirt-12', 'look:tshirt-01', 'look:tshirt-12']);
+    const shop = await studyShop(lotte);
+    expect(shop.coins).toBe(70);
+    expect(shop.owned.filter((item) => item.startsWith('look:'))).toEqual(['look:tshirt-12']);
+    expect(shop.owned).toEqual(expect.arrayContaining(['avatar:uil', 'theme:gewoon']));
+
+    // Wat je al hebt, slaat een lijst over: enkel de bril wordt betaald.
+    await buyStudyItem(lotte, ['look:tshirt-12', 'look:glasses-09']);
+    expect((await studyShop(lotte)).coins).toBe(40);
+
+    // Dezelfde lijst twee keer tegelijk: één keer gekocht en één keer betaald, en geen fout.
+    const twice = await Promise.allSettled([
+      buyStudyItem(lotte, ['look:nose-13', 'look:lips-13']),
+      buyStudyItem(lotte, ['look:lips-13', 'look:nose-13']),
+    ]);
+    expect(twice.map((result) => result.status)).toEqual(['fulfilled', 'fulfilled']);
+    expect((await studyShop(lotte)).coins).toBe(0);
+    expect(await prisma.studyItem.count({ where: { userId: lotte } })).toBe(4);
+  });
+
+  it('bewaart je figuur enkel met wat van jou is, en doet hem pas aan wanneer er een is', async () => {
+    const [lotte, daan] = people;
+    const lotteIn = async (viewer: string) =>
+      (await studyOverview(request, viewer, START)).groups.find((g) => g.id === groupId)!.members.find((m) => m.userId === lotte)!;
+
+    await expect(wearStudyAvatar(lotte, 'figuur')).rejects.toThrow(new StudyShopError('NO_LOOK'));
+    await prisma.studyProfile.create({ data: { userId: lotte, coins: 100 } });
+    await expect(wearStudyAvatar(lotte, 'figuur')).rejects.toThrow(new StudyShopError('NO_LOOK'));
+    expect((await studyShop(lotte)).look).toBeNull();
+    expect((await studyOverview(request, lotte, START)).look).toBeNull();
+
+    // Het haar en de bril zijn gratis, het T-shirt en de sjaal niet.
+    const look = {
+      ...STUDY_LOOK_DEFAULT,
+      body: 'vrouw' as const,
+      hair: 'hair-30',
+      tshirt: 'tshirt-12',
+      neck: 'neck-07',
+      glasses: 'glasses-02',
+    };
+    await expect(saveStudyLook(lotte, look)).rejects.toThrow(new StudyShopError('NOT_OWNED'));
+    await expect(saveStudyLook(lotte, { ...look, tshirt: 'shoes-01' })).rejects.toThrow(new StudyShopError('BAD_LOOK'));
+    await buyStudyItem(lotte, 'look:tshirt-12');
+    // Eén van de twee is niet genoeg.
+    await expect(saveStudyLook(lotte, look)).rejects.toThrow(new StudyShopError('NOT_OWNED'));
+    await buyStudyItem(lotte, ['look:neck-07']);
+    await saveStudyLook(lotte, look);
+    expect((await studyShop(lotte)).look).toEqual(look);
+
+    // Zolang ze hem niet draagt, ziet enkel zij hem.
+    expect((await studyOverview(request, lotte, START)).look).toEqual(look);
+    expect(await lotteIn(daan)).not.toHaveProperty('look');
+
+    await wearStudyAvatar(lotte, 'figuur');
+    expect((await studyShop(lotte)).avatar).toBe('figuur');
+    expect(await lotteIn(daan)).toMatchObject({ avatar: 'figuur', look });
+
+    // Een vak dat kleiner werd, of een schaal die korter werd: dat stuk wordt het gewone.
+    await prisma.studyProfile.update({ where: { userId: lotte }, data: { look: { ...look, tshirt: 'tshirt-99', height: 12 } } });
+    const repaired = { ...look, tshirt: STUDY_LOOK_DEFAULT.tshirt, height: STUDY_LOOK_DEFAULT.height };
+    expect((await studyShop(lotte)).look).toEqual(repaired);
+    expect((await lotteIn(daan)).look).toEqual(repaired);
+
+    await wearStudyAvatar(lotte, null);
+    expect(await lotteIn(daan)).toMatchObject({ avatar: null });
+    expect(await lotteIn(daan)).not.toHaveProperty('look');
+
+    // Een figuur van voor de schmink en de nek: die vakken zijn leeg, en je kan hem nog aandoen.
+    const older = Object.fromEntries(Object.entries(look).filter(([field]) => field !== 'facepaint' && field !== 'neck'));
+    await prisma.studyProfile.update({ where: { userId: lotte }, data: { look: older } });
+    await wearStudyAvatar(lotte, 'figuur');
+    expect(await lotteIn(daan)).toMatchObject({ avatar: 'figuur', look: { ...look, facepaint: null, neck: null } });
   });
 
   it('verkoopt hoogstens één vrije dag per week', async () => {

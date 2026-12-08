@@ -2,12 +2,19 @@ import { corsPreflight } from "@/lib/cors";
 import { requireStudyMember } from "@/lib/burgieclan/member";
 import { appError, appErrorResponse, appJson, readAppJson } from "@/lib/app-api/respond";
 import { appStudyShopSchema } from "@/lib/app-api/schemas";
-import { StudyShopError, buyStudyItem, studyShop, chooseStudyTheme, wearStudyAvatar } from "@/lib/app-api/studyCity";
+import {
+  StudyShopError,
+  buyStudyItem,
+  chooseStudyTheme,
+  saveStudyLook,
+  studyShop,
+  wearStudyAvatar,
+} from "@/lib/app-api/studyCity";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** Je saldo, wat je al hebt, en welke avatar en welk thema aan staan. */
+/** Je saldo, wat je al hebt, welke avatar en welk thema aan staan, en je figuur. */
 export async function GET(request: Request) {
   try {
     const session = await requireStudyMember(request);
@@ -17,14 +24,19 @@ export async function GET(request: Request) {
   }
 }
 
-/** `{ buy: "avatar:raket" }` kopen, `{ avatar }` aandoen (`null` = je foto), `{ theme }` kiezen. */
+/**
+ * `{ buy: "avatar:raket" }` of `{ buy: ["look:tshirt-12", "look:shoes-30"] }` kopen (een
+ * lijst: alles of niets), `{ avatar }` aandoen (`null` = je foto, `figuur` = je figuur),
+ * `{ theme }` kiezen, `{ look }` je figuur bewaren.
+ */
 export async function POST(request: Request) {
   try {
     const session = await requireStudyMember(request);
     const input = appStudyShopSchema.parse(await readAppJson(request));
     if ("buy" in input) await buyStudyItem(session.user.id, input.buy);
     else if ("avatar" in input) await wearStudyAvatar(session.user.id, input.avatar);
-    else await chooseStudyTheme(session.user.id, input.theme);
+    else if ("theme" in input) await chooseStudyTheme(session.user.id, input.theme);
+    else await saveStudyLook(session.user.id, input.look);
     return appJson(request, await studyShop(session.user.id));
   } catch (error) {
     if (error instanceof StudyShopError) return appError(request, error.code, 400);

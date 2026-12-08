@@ -5,14 +5,18 @@ import { prisma } from "@vtk/db";
 
 import {
   STUDY_AVATARS,
+  STUDY_AVATAR_FIGURE,
   STUDY_BAT_SITTINGS,
   STUDY_BUILDINGS,
   STUDY_EARNED_AVATARS,
   STUDY_FREE_DAY_PRICE,
   STUDY_HEDGEHOG_BEFORE,
+  STUDY_LOOK_DEFAULT,
+  STUDY_LOOK_SLOT_KEYS,
   STUDY_PARADE_HOURS,
   STUDY_THEMES,
   STUDY_TIERS,
+  studyLookPrice,
   type AppStudyAchievementKey,
   type AppStudyEarnedAvatarKey,
   type AppStudyLandmark,
@@ -21,9 +25,11 @@ import {
   type AppStudyCity,
   type AppStudyCityPeriod,
   type AppStudyCollection,
+  type AppStudyLook,
   type AppStudyShop,
   type AppStudyShopErrorCode,
 } from "@/lib/app-api/contract";
+import { appStudyLookSchema } from "@/lib/app-api/schemas";
 import {
   closeAbandonedSessions,
   dayStart,
@@ -49,7 +55,7 @@ import {
 
 /**
  * Het Leuven van een lid: de gebouwen per dag, week, maand en jaar, de winkel met
- * avatars en thema's, de vrije dagen, de verzameling en de prestaties.
+ * avatars, thema's en je figuur, de vrije dagen, de verzameling en de prestaties.
  *
  * Wat je bouwt en wat het oplevert, beslist `lib/app-api/study.ts` bij het
  * afsluiten; hier wordt het enkel getoond en uitgegeven. Zie "Samen blokken als
@@ -207,20 +213,65 @@ const PRICES: ReadonlyMap<string, number> = new Map([
   ...STUDY_AVATARS.map((avatar) => [`avatar:${avatar.key}`, avatar.price] as const),
   ...STUDY_THEMES.map((theme) => [`theme:${theme.key}`, theme.price] as const),
 ]);
+/**
+ * Wat iedereen heeft, zoals het in `owned` staat. De gratis stukken van je figuur
+ * horen er niet bij: dat zijn er meer dan honderd, en prijs 0 zegt het al.
+ */
 const FREE_ITEMS = [...PRICES].filter(([, price]) => price === 0).map(([item]) => item);
 const EARNED_ITEMS: ReadonlySet<string> = new Set(STUDY_EARNED_AVATARS.map((avatar) => `avatar:${avatar.key}`));
 const DEFAULT_THEME = STUDY_THEMES[0].key;
+/** Een stuk van je figuur in de winkel: `look:tshirt-12`. */
+const LOOK_PREFIX = "look:";
 
-/** Wat iets kost: een avatar of thema uit het contract, of een gebouw dat het bestuur vergrendelde. */
+/** Wat iets in de winkel kost, of `null` voor iets dat niet bestaat. */
+export function studyItemPrice(item: string): number | null {
+  if (item.startsWith(LOOK_PREFIX)) return studyLookPrice(item.slice(LOOK_PREFIX.length));
+  return PRICES.get(item) ?? null;
+}
+
+const LOOK_FIELDS = Object.keys(appStudyLookSchema.shape) as (keyof AppStudyLook)[];
+
+/**
+ * Je figuur zoals hij bewaard is, of `null` voor nog geen. Een vak dat er toen nog
+ * niet was en leeg mag (`facepaint`, `neck`), is leeg. Een veld dat niet meer kan
+ * (een vak met minder stukken dan toen), wordt dat van `STUDY_LOOK_DEFAULT`: liever
+ * een gewoon T-shirt dan een winkel of groep die niet laadt.
+ */
+export function readStudyLook(stored: unknown): AppStudyLook | null {
+  if (typeof stored !== "object" || stored === null || Array.isArray(stored)) return null;
+  const fields = stored as Record<string, unknown>;
+  return Object.fromEntries(
+    LOOK_FIELDS.map((field) => {
+      const value = appStudyLookSchema.shape[field].safeParse(fields[field]);
+      return [field, value.success ? value.data : STUDY_LOOK_DEFAULT[field]];
+    }),
+  ) as AppStudyLook;
+}
+
+/** De stukken van een figuur die iets kosten, zoals ze in `StudyItem` staan. */
+function pricedLookItems(look: AppStudyLook): string[] {
+  return STUDY_LOOK_SLOT_KEYS.flatMap((slot) => {
+    const key = look[slot];
+    return key !== null && (studyLookPrice(key) ?? 0) > 0 ? [`${LOOK_PREFIX}${key}`] : [];
+  });
+}
+
+/**
+ * Wat iets kost: een avatar of thema uit het contract, een stuk van je figuur, of een
+ * gebouw dat het bestuur vergrendelde. `undefined`: dat bestaat niet.
+ */
 async function priceOf(item: string): Promise<number | undefined> {
   if (item.startsWith("building:")) return (await getBuildingLocks())[item.slice("building:".length)];
-  return PRICES.get(item);
+  return studyItemPrice(item) ?? undefined;
 }
 
 export async function studyShop(userId: string, now: Date = new Date()): Promise<AppStudyShop> {
   await grantEarnedAvatars(userId, now);
   const [profile, items, locks] = await Promise.all([
-    prisma.studyProfile.findUnique({ where: { userId }, select: { coins: true, avatar: true, theme: true } }),
+    prisma.studyProfile.findUnique({
+      where: { userId },
+      select: { coins: true, avatar: true, theme: true, look: true },
+    }),
     prisma.studyItem.findMany({ where: { userId }, select: { item: true } }),
     getBuildingLocks(),
   ]);
@@ -230,6 +281,7 @@ export async function studyShop(userId: string, now: Date = new Date()): Promise
     buildings: Object.entries(locks).map(([key, price]) => ({ key, price })),
     avatar: profile?.avatar ?? null,
     theme: profile?.theme ?? DEFAULT_THEME,
+    look: readStudyLook(profile?.look),
   };
 }
 
@@ -247,20 +299,28 @@ async function pay(tx: Prisma.TransactionClient, userId: string, price: number):
 
 const isDuplicate = (error: unknown) => (error as { code?: string } | null)?.code === "P2002";
 
-/** Kopen wat je al hebt, kost niets en is geen fout: twee keer tikken mag. */
-export async function buyStudyItem(userId: string, item: string): Promise<void> {
-  // Een verdiende avatar koop je niet; die staat dus niet in de prijzen.
-  const price = await priceOf(item);
-  if (price === undefined) throw new StudyShopError("UNKNOWN_ITEM");
-  if (price === 0) return;
-  try {
-    await prisma.$transaction(async (tx) => {
-      await tx.studyItem.create({ data: { userId, item, price } });
-      await pay(tx, userId, price);
-    });
-  } catch (error) {
-    if (!isDuplicate(error)) throw error;
+/**
+ * Kopen, één ding of een lijst. Een lijst koopt alles of niets, voor de som; wat
+ * niets kost of wat je al hebt, slaat ze over. Kopen wat je al hebt, kost dus niets
+ * en is geen fout: twee keer tikken mag.
+ */
+export async function buyStudyItem(userId: string, items: string | readonly string[]): Promise<void> {
+  const rows: { userId: string; item: string; price: number }[] = [];
+  for (const item of [...new Set(typeof items === "string" ? [items] : items)].sort()) {
+    // Een verdiende avatar koop je niet; die staat dus niet in de prijzen.
+    const price = await priceOf(item);
+    if (price === undefined) throw new StudyShopError("UNKNOWN_ITEM");
+    if (price > 0) rows.push({ userId, item, price });
   }
+  if (rows.length === 0) return;
+  await prisma.$transaction(async (tx) => {
+    // Wat er al staat, ook wat een aankoop tegelijk net kocht, slaat de databank
+    // over, en betaald wordt enkel wat er echt bijkwam. Altijd in dezelfde volgorde,
+    // zodat twee lijsten tegelijk elkaar niet vastzetten.
+    const bought = await tx.studyItem.createManyAndReturn({ data: rows, skipDuplicates: true, select: { price: true } });
+    const total = bought.reduce((sum, row) => sum + row.price, 0);
+    if (total > 0) await pay(tx, userId, total);
+  });
 }
 
 async function requireOwned(userId: string, item: string): Promise<void> {
@@ -270,9 +330,29 @@ async function requireOwned(userId: string, item: string): Promise<void> {
   if (owned === 0) throw new StudyShopError("NOT_OWNED");
 }
 
+/** `null` is je profielfoto; `figuur` je figuur, en die moet er dan al zijn. */
 export async function wearStudyAvatar(userId: string, avatar: string | null): Promise<void> {
+  if (avatar === STUDY_AVATAR_FIGURE) {
+    const profile = await prisma.studyProfile.findUnique({ where: { userId }, select: { look: true } });
+    if (!profile || readStudyLook(profile.look) === null) throw new StudyShopError("NO_LOOK");
+    await prisma.studyProfile.update({ where: { userId }, data: { avatar } });
+    return;
+  }
   if (avatar !== null) await requireOwned(userId, `avatar:${avatar}`);
   await prisma.studyProfile.upsert({ where: { userId }, update: { avatar }, create: { userId, avatar } });
+}
+
+/** Je figuur bewaren. Elk stuk erin dat iets kost, moet je gekocht hebben. */
+export async function saveStudyLook(userId: string, input: unknown): Promise<void> {
+  const parsed = appStudyLookSchema.safeParse(input);
+  if (!parsed.success) throw new StudyShopError("BAD_LOOK");
+  const look = parsed.data;
+  const priced = pricedLookItems(look);
+  if (priced.length > 0) {
+    const owned = await prisma.studyItem.count({ where: { userId, item: { in: priced } } });
+    if (owned < priced.length) throw new StudyShopError("NOT_OWNED");
+  }
+  await prisma.studyProfile.upsert({ where: { userId }, update: { look }, create: { userId, look } });
 }
 
 export async function chooseStudyTheme(userId: string, theme: string): Promise<void> {

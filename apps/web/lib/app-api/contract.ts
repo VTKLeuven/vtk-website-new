@@ -1736,6 +1736,206 @@ export type AppStudyEarnedAvatarKey = (typeof STUDY_EARNED_AVATARS)[number]["key
 export type AppStudyAvatarKey = (typeof STUDY_AVATARS)[number]["key"];
 export type AppStudyThemeKey = (typeof STUDY_THEMES)[number]["key"];
 
+// ── Je figuur: jezelf als blokjesfiguur, in de stijl van de stad ─────────────
+
+/** Wat een kledingstuk kost, per stuk in de volgorde van zijn vak: `[tot en met, prijs]`. */
+const STUDY_LOOK_CLOTHES = [
+  [8, 0],
+  [24, 30],
+  [36, 60],
+  [44, 100],
+  [48, 180],
+  [50, 300],
+] as const;
+/** Wat je om je nek draagt (de VTK-sjaal, een das, een medaille): minder stukken, dus kortere rijen. */
+const STUDY_LOOK_NECK = [
+  [6, 0],
+  [15, 30],
+  [21, 60],
+  [25, 120],
+] as const;
+/** Schmink: strepen in de kleuren van VTK op je wangen, en wat gekker is. */
+const STUDY_LOOK_PAINT = [
+  [6, 0],
+  [15, 20],
+  [21, 50],
+  [25, 100],
+] as const;
+/** Ogen, neus, lippen en oren: de gewone gratis, de vreemde voor een paar bakstenen. */
+const STUDY_LOOK_FACE = [
+  [12, 0],
+  [20, 20],
+  [25, 50],
+] as const;
+
+/**
+ * Je figuur: jezelf als blokjesfiguur. Het lichaam (`body`, `height`, `build`,
+ * `weight`) kies je vrij. Wat erop komt, zit in vakken, en elk vak heeft een vast
+ * aantal stukken met een sleutel `<vak>-<nn>`, vanaf 01 (`tshirt-07`). Hoe een stuk
+ * eruitziet, staat in de app (`src/avatar/`); wat er bestaat en wat het kost, staat
+ * hier. Een stuk dat erbij komt, komt achteraan in zijn vak, zodat geen sleutel
+ * verschuift.
+ *
+ * `prices` gaat per stuk in de volgorde van het vak: `[tot en met, prijs]`. Prijs 0
+ * heeft iedereen. Een huidskleur kost nooit iets. `optional`: het vak mag leeg zijn.
+ */
+export const STUDY_LOOK_SLOTS = {
+  skin: { count: 25, optional: false, prices: [[25, 0]] },
+  eyes: { count: 25, optional: false, prices: STUDY_LOOK_FACE },
+  eyeColor: {
+    count: 10,
+    optional: false,
+    prices: [
+      [7, 0],
+      [10, 40],
+    ],
+  },
+  nose: { count: 25, optional: false, prices: STUDY_LOOK_FACE },
+  lips: { count: 25, optional: false, prices: STUDY_LOOK_FACE },
+  ears: { count: 25, optional: false, prices: STUDY_LOOK_FACE },
+  /** Op de huid van je gezicht, nooit over je ogen, neus of lippen. */
+  facepaint: { count: 25, optional: true, prices: STUDY_LOOK_PAINT },
+  /** 01 tot 25 zijn getekend voor een man, 26 tot 50 voor een vrouw; iedereen mag alles dragen. */
+  hair: {
+    count: 50,
+    optional: false,
+    prices: [
+      [10, 0],
+      [18, 30],
+      [23, 60],
+      [25, 120],
+      [35, 0],
+      [43, 30],
+      [48, 60],
+      [50, 120],
+    ],
+  },
+  hairColor: {
+    count: 16,
+    optional: false,
+    prices: [
+      [10, 0],
+      [16, 50],
+    ],
+  },
+  beard: {
+    count: 15,
+    optional: true,
+    prices: [
+      [5, 0],
+      [12, 30],
+      [15, 60],
+    ],
+  },
+  tshirt: { count: 50, optional: false, prices: STUDY_LOOK_CLOTHES },
+  sweater: { count: 50, optional: true, prices: STUDY_LOOK_CLOTHES },
+  /** Over je trui of t-shirt, onder je baard en je haar. */
+  neck: { count: 25, optional: true, prices: STUDY_LOOK_NECK },
+  trousers: { count: 50, optional: false, prices: STUDY_LOOK_CLOTHES },
+  shoes: { count: 50, optional: false, prices: STUDY_LOOK_CLOTHES },
+  headwear: { count: 50, optional: true, prices: STUDY_LOOK_CLOTHES },
+  glasses: { count: 50, optional: true, prices: STUDY_LOOK_CLOTHES },
+} as const;
+
+export type AppStudyLookSlot = keyof typeof STUDY_LOOK_SLOTS;
+/** De vakken, in de volgorde waarin de app ze toont. */
+export const STUDY_LOOK_SLOT_KEYS = Object.keys(STUDY_LOOK_SLOTS) as AppStudyLookSlot[];
+
+export const STUDY_LOOK_BODIES = ["man", "vrouw"] as const;
+export type AppStudyLookBody = (typeof STUDY_LOOK_BODIES)[number];
+/** Lengte, gespierdheid en gewicht gaan van 0 tot en met dit getal; de helft is het midden. */
+export const STUDY_LOOK_SCALE = 4;
+
+export type AppStudyLook = {
+  body: AppStudyLookBody;
+  /** 0 is klein, 4 is groot. */
+  height: number;
+  /** Hoe gespierd: 0 is tenger, 4 is atletisch. */
+  build: number;
+  /** 0 is mager, 4 is zwaar. */
+  weight: number;
+  skin: string;
+  eyes: string;
+  eyeColor: string;
+  nose: string;
+  lips: string;
+  ears: string;
+  facepaint: string | null;
+  hair: string;
+  hairColor: string;
+  beard: string | null;
+  tshirt: string;
+  sweater: string | null;
+  neck: string | null;
+  trousers: string;
+  shoes: string;
+  headwear: string | null;
+  glasses: string | null;
+};
+
+/** Wie nog geen figuur bewaarde, begint hier. Alles erin is gratis. */
+export const STUDY_LOOK_DEFAULT: AppStudyLook = {
+  body: "man",
+  height: 2,
+  build: 2,
+  weight: 2,
+  skin: "skin-06",
+  eyes: "eyes-01",
+  eyeColor: "eyeColor-01",
+  nose: "nose-01",
+  lips: "lips-01",
+  ears: "ears-01",
+  facepaint: null,
+  hair: "hair-01",
+  hairColor: "hairColor-01",
+  beard: null,
+  tshirt: "tshirt-01",
+  sweater: null,
+  neck: null,
+  trousers: "trousers-01",
+  shoes: "shoes-01",
+  headwear: null,
+  glasses: null,
+};
+
+/**
+ * `avatar` met deze waarde: je figuur in plaats van je profielfoto. Een oudere app
+ * kent hem niet als avatar en toont dan gewoon je foto.
+ */
+export const STUDY_AVATAR_FIGURE = "figuur";
+
+/** `tshirt-07`: het zevende stuk van een vak, vanaf 1. */
+export function studyLookKey(slot: AppStudyLookSlot, index: number): string {
+  return `${slot}-${String(index).padStart(2, "0")}`;
+}
+
+/** Het vak en het nummer van een sleutel, of `null` voor iets dat niet bestaat. */
+export function parseStudyLookKey(key: string): { slot: AppStudyLookSlot; index: number } | null {
+  const match = /^([a-zA-Z]+)-(\d{2})$/.exec(key);
+  if (!match || !Object.prototype.hasOwnProperty.call(STUDY_LOOK_SLOTS, match[1])) return null;
+  const slot = match[1] as AppStudyLookSlot;
+  const index = Number(match[2]);
+  return index >= 1 && index <= STUDY_LOOK_SLOTS[slot].count ? { slot, index } : null;
+}
+
+/** Wat een stuk kost, of `null` wanneer het niet bestaat. */
+export function studyLookPrice(key: string): number | null {
+  const parsed = parseStudyLookKey(key);
+  if (!parsed) return null;
+  for (const [upTo, price] of STUDY_LOOK_SLOTS[parsed.slot].prices) if (parsed.index <= upTo) return price;
+  return null;
+}
+
+/** Elk stuk dat bestaat, met zijn prijs, vak per vak. */
+export function studyLookItems(): { key: string; slot: AppStudyLookSlot; index: number; price: number }[] {
+  return STUDY_LOOK_SLOT_KEYS.flatMap((slot) =>
+    Array.from({ length: STUDY_LOOK_SLOTS[slot].count }, (_, offset) => {
+      const key = studyLookKey(slot, offset + 1);
+      return { key, slot, index: offset + 1, price: studyLookPrice(key) ?? 0 };
+    }),
+  );
+}
+
 export type AppStudyMode = "timer" | "stopwatch" | "pomodoro";
 
 /** De pomodoro's die je kan kiezen, in minuten. */
@@ -2086,7 +2286,9 @@ export type AppStudyShop = {
   coins: number;
   /**
    * `avatar:<sleutel>`, `theme:<sleutel>` en `building:<sleutel>`, met wat iedereen heeft
-   * erbij. Een verdiende avatar staat hier zodra je hem hebt.
+   * erbij, en de gekochte stukken van je figuur (`look:tshirt-12`). Een verdiende avatar
+   * staat hier zodra je hem hebt. Een stuk van je figuur dat 0 kost, heeft iedereen en
+   * staat er niet in.
    */
   owned: string[];
   /**
@@ -2094,13 +2296,38 @@ export type AppStudyShop = {
    * Kopen met `{ buy: "building:<sleutel>" }`. Ontbreekt bij een oudere server.
    */
   buildings?: { key: string; price: number }[];
-  /** `null`: je profielfoto. */
+  /** `null`: je profielfoto. `figuur` (`STUDY_AVATAR_FIGURE`): je figuur. */
   avatar: string | null;
   theme: string;
+  /** Je figuur zoals je hem bewaarde; `null` = nog geen. Ontbreekt bij een oudere server, en dan is er geen figuur. */
+  look?: AppStudyLook | null;
 };
 
-/** `LOCKED`: een timer of pomodoro op een gebouw dat je nog niet ontgrendelde (`POST /studeren/sessie`). */
-export const STUDY_SHOP_ERRORS = ["UNKNOWN_ITEM", "NOT_ENOUGH_COINS", "NOT_OWNED", "DAY_NOT_ALLOWED", "ONE_PER_WEEK", "LOCKED"] as const;
+/**
+ * `POST /studeren/winkel`, één ding per keer. `buy` met een lijst koopt alles of
+ * niets, voor de som. `look` bewaart je figuur: elk stuk erin moet van jou zijn.
+ * `{ avatar: "figuur" }` kan pas wanneer er een figuur bewaard is.
+ */
+export type AppStudyShopInput =
+  | { buy: string | string[] }
+  | { avatar: string | null }
+  | { theme: string }
+  | { look: AppStudyLook };
+
+/**
+ * `LOCKED`: een timer of pomodoro op een gebouw dat je nog niet ontgrendelde (`POST /studeren/sessie`).
+ * `BAD_LOOK`: een figuur met een waarde die niet kan. `NO_LOOK`: je figuur aandoen zonder er een te hebben.
+ */
+export const STUDY_SHOP_ERRORS = [
+  "UNKNOWN_ITEM",
+  "NOT_ENOUGH_COINS",
+  "NOT_OWNED",
+  "DAY_NOT_ALLOWED",
+  "ONE_PER_WEEK",
+  "LOCKED",
+  "BAD_LOOK",
+  "NO_LOOK",
+] as const;
 export type AppStudyShopErrorCode = (typeof STUDY_SHOP_ERRORS)[number];
 
 /**
@@ -2152,6 +2379,8 @@ export type AppStudyMemberState = {
   avatarUrl: string | null;
   /** De gekozen avatar in plaats van de profielfoto; `null` of afwezig is de foto. */
   avatar?: string | null;
+  /** De figuur van dit lid, enkel wanneer `avatar` `figuur` is. */
+  look?: AppStudyLook | null;
   /** Waar dit lid nu aan bouwt, of `null`. */
   building?: string | null;
   /** Nu echt bezig: de app meldde zich net nog en staat niet op pauze. */
@@ -2300,6 +2529,8 @@ export type AppStudyOverview = {
   /** Je avatar in plaats van je profielfoto, en het thema van je eiland. */
   avatar?: string | null;
   theme?: string;
+  /** Je figuur, ook wanneer je hem niet als avatar draagt; `null` = nog geen. */
+  look?: AppStudyLook | null;
   /** Je weekdoel in minuten; `null` = geen. */
   weeklyGoalMinutes?: number | null;
   /** Je vrije dagen vanaf de laatste zeven dagen (`yyyy-mm-dd`). */
