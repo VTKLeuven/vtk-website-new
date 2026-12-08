@@ -25,6 +25,7 @@ import {
   totalsPerDay,
   type StudySessionRow,
 } from "@/lib/app-api/study";
+import { studyNotesFor } from "@/lib/app-api/studyNotes";
 import { foundVisitors, visitorsToday } from "@/lib/app-api/studyVisitors";
 import {
   brusselsMinutesOfDay,
@@ -115,13 +116,14 @@ export async function studyCity(
   period: AppStudyCityPeriod,
   back: number,
   now: Date = new Date(),
+  request?: Request,
 ): Promise<AppStudyCity> {
   await closeAbandonedSessions(userId, now);
   const { from, to } = cityRange(period, back, now);
   const start = brusselsWallClockMinutes(from, 0);
   const end = brusselsWallClockMinutes(shiftYMD(to, 1), 0);
 
-  const [builds, sessions, older, landmarks, visitors] = await Promise.all([
+  const [builds, sessions, older, landmarks, visitors, notes] = await Promise.all([
     prisma.studyBuild.findMany({
       where: { userId, endedAt: { not: null }, startedAt: { gte: start, lt: end } },
       orderBy: { startedAt: "desc" },
@@ -135,6 +137,7 @@ export async function studyCity(
     prisma.studySession.findFirst({ where: { userId, startedAt: { lt: start } }, select: { id: true } }),
     landmarkStates(userId, now, end),
     back === 0 ? visitorsToday(userId, now) : undefined,
+    back === 0 && request ? studyNotesFor(request, userId, now) : undefined,
   ]);
 
   return {
@@ -148,6 +151,7 @@ export async function studyCity(
     hasOlder: older !== null,
     landmarks: landmarks.filter((landmark) => landmark.seconds > 0),
     visitors,
+    notes,
   };
 }
 

@@ -166,6 +166,12 @@ export const appStudyNudgeSchema = z.union([
   z.object({ kind: z.enum(["cheer", "nudge"]), userId: z.string().max(60) }),
 ]);
 
+/** Iets achterlaten op het eiland van een groepsgenoot; de tekst enkel bij een briefje. */
+export const appStudyNoteSchema = z.object({
+  kind: z.enum(["bloem", "tekening", "briefje"]),
+  text: z.string().max(400).optional(),
+});
+
 export const appStudyActionSchema = z.object({
   action: z.enum(["pause", "resume", "heartbeat", "skipBreak"]),
   subject: studySubjectSchema,

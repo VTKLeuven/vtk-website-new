@@ -35,6 +35,7 @@ import {
   weekStart,
   type StudySessionRow,
 } from "@/lib/app-api/study";
+import { birdsOf, birdsSince } from "@/lib/app-api/studyBirds";
 import { brusselsWallClockMinutes, brusselsYMD, shiftYMD, ymdKey, type YMD } from "@/lib/brussels";
 import { currentWorkingYear, formatWorkingYear, workingYearStart } from "@/lib/workingYear";
 
@@ -581,7 +582,8 @@ async function groupStates(
   const lockFrom = studyLockRequiredFrom();
   // De sessies van de week en van de periode in één keer; de periode loopt
   // bijna altijd verder terug dan maandag.
-  const since = periodFrom < weekFrom ? periodFrom : weekFrom;
+  // En de haan en de uil kijken terug tot gisteren, ook op een maandag.
+  const since = [periodFrom, weekFrom, birdsSince(now)].reduce((a, b) => (a < b ? a : b));
 
   // Eén vraag voor alle groepen samen. Per groep vragen zou betekenen dat wie in
   // vijf groepen zit vijf keer dezelfde rijen ophaalt.
@@ -614,6 +616,25 @@ async function groupStates(
   const personById = new Map(people.map((person) => [person.id, person]));
 
   return groups.map((group) => {
+    // De haan en de uil: wie meetelt in de ranglijst, telt ook hier.
+    const birds =
+      group.members.length > 1
+        ? birdsOf(
+            group.members.flatMap(({ userId: memberId }) =>
+              (byUser.get(memberId) ?? [])
+                .filter((session) => countsOnBoard(session, lockFrom))
+                .map((session) => ({
+                  userId: memberId,
+                  buildId: session.buildId,
+                  startedAt: session.startedAt,
+                  // Een vergeten teller die nog niet gesloten is, stopte bij zijn laatste teken.
+                  endedAt: session.endedAt ?? (isLive(session, now) ? null : session.lastSeenAt),
+                  seconds: netSeconds(session, now),
+                })),
+            ),
+            now,
+          )
+        : undefined;
     const members: AppStudyMemberState[] = group.members.map(({ userId: memberId }) => {
       const person = personById.get(memberId);
       const theirs = byUser.get(memberId) ?? [];
@@ -672,6 +693,7 @@ async function groupStates(
       weekSeconds: members.reduce((total, member) => total + member.weekSeconds, 0),
       members,
       ...(group.kind === "praesidium" ? { posts: postCompetition(members, postsOf) } : {}),
+      ...(birds ? { birds } : {}),
     };
   });
 }

@@ -856,6 +856,8 @@ model User {
   studyVisitorFinds       StudyVisitorFind[]          @relation("StudyVisitorFindUser")
   studyNudgesSent         StudyNudge[]                @relation("StudyNudgeFrom")
   studyNudgesReceived     StudyNudge[]                @relation("StudyNudgeTo")
+  studyNotesSent          StudyNote[]                 @relation("StudyNoteFrom")
+  studyNotesReceived      StudyNote[]                 @relation("StudyNoteTo")
   planningFriendLink      PlanningFriendLink?         @relation("PlanningFriendLinkUser")
 
   fakbarEvenings        FakbarEvening[]        @relation("FakbarHoofdtapper")
@@ -9411,6 +9413,35 @@ model StudyNudge {
 
   @@index([fromId])
   @@index([toId, kind, createdAt])
+}
+
+/// Iets dat een groepsgenoot op je eiland achterliet (december 2026): een bloem, een
+/// tekening op een muur of een briefje aan de deur. Eén per dag van dezelfde persoon
+/// (`@@unique` op het paar en de dag); het verdwijnt vanzelf op `expiresAt`, of eerder
+/// wanneer wie het kreeg het weghaalt (`removedAt`).
+model StudyNote {
+  id        String    @id @default(cuid())
+  fromId    String
+  toId      String
+  /// De groep waarlangs het kwam: enkel wie een groep deelt, kan op bezoek.
+  groupId   String
+  /// `bloem`, `tekening` of `briefje`.
+  kind      String
+  /// Enkel bij een briefje, hoogstens `STUDY_NOTE_MAX_TEXT` tekens.
+  text      String?
+  /// Het gebouw waar het bij staat: het nieuwste van wie het kreeg, op het moment zelf.
+  buildId   String?
+  /// `yyyy-mm-dd` in Brusselse tijd, voor de grens van één per dag.
+  date      String
+  expiresAt DateTime  @db.Timestamptz(3)
+  removedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  from User @relation("StudyNoteFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  to   User @relation("StudyNoteTo", fields: [toId], references: [id], onDelete: Cascade)
+
+  @@unique([fromId, toId, date])
+  @@index([toId, expiresAt])
 }
 
 // -----------------------------------------------------------------------------

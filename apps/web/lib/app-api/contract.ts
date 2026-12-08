@@ -1306,6 +1306,8 @@ export const APP_NOTIFICATION_TOPICS = [
   { topic: "study.pause", defaultOn: true },
   { topic: "study.cheer", defaultOn: true },
   { topic: "study.nudge", defaultOn: true },
+  // Iemand liet iets achter op je eiland (`lib/app-api/studyNotes.ts`).
+  { topic: "study.visit", defaultOn: true },
   // Of die drie ook uit de praesidiumgroep mogen komen: daar zit je vanzelf in, met
   // zestig man, dus enkel wie het zelf aanzet. Enkel het praesidium krijgt deze te zien.
   { topic: "study.praesidium", defaultOn: false },
@@ -1785,6 +1787,8 @@ export type AppStudyCity = {
   landmarks?: AppStudyLandmark[];
   /** Wie er vandaag rondloopt; enkel in de lopende periode. `found`: vandaag al gevonden. */
   visitors?: { key: AppStudyVisitorKey; found: boolean }[];
+  /** Wat groepsgenoten nu op je eiland achterlieten; enkel in de lopende periode. */
+  notes?: AppStudyNote[];
 };
 
 /**
@@ -1812,6 +1816,51 @@ export const STUDY_VISITOR_COINS = { first: 5, again: 1 } as const;
 /** `POST /studeren/bezoeker` met `{ key }`. `coins` is 0 wanneer je deze vandaag al vond. */
 export type AppStudyVisitorFind = { key: AppStudyVisitorKey; coins: number; first: boolean; balance: number };
 export type AppStudyVisitorErrorCode = "NOT_HERE";
+
+/**
+ * Op bezoek (december 2026): een groepsgenoot laat iets achter op je eiland. Een bloem
+ * voor een gebouw, een tekening op een muur of een briefje aan de deur. Eén per dag van
+ * dezelfde persoon, en het blijft een paar dagen staan (`STUDY_NOTE_DAYS`). Wie het
+ * kreeg, kan het altijd weghalen.
+ */
+export const STUDY_NOTE_KINDS = ["bloem", "tekening", "briefje"] as const;
+export type AppStudyNoteKind = (typeof STUDY_NOTE_KINDS)[number];
+export const STUDY_NOTE_DAYS: Record<AppStudyNoteKind, number> = { bloem: 3, tekening: 7, briefje: 7 };
+/** Een briefje is één regel. */
+export const STUDY_NOTE_MAX_TEXT = 80;
+
+export type AppStudyNote = {
+  id: string;
+  kind: AppStudyNoteKind;
+  /** Enkel bij een briefje, en enkel voor wie het schreef en wie het kreeg. */
+  text: string | null;
+  from: { userId: string; name: string; avatar: string | null; avatarUrl: string | null };
+  /** Het gebouw waar het bij staat; `null` als dat er niet meer is. De app zet het dan bij het nieuwste. */
+  buildId: string | null;
+  createdAt: string;
+  expiresAt: string;
+  /** Het staat op jouw eiland: je kan het weghalen (`DELETE /studeren/bezoek/:id`). */
+  removable: boolean;
+};
+
+/**
+ * `GET /studeren/groepen/:id/leden/:userId/eiland`: het eiland van een groepsgenoot, zoals
+ * je het op bezoek ziet. Enkel de gebouwen van deze week, zonder vakken of tijden.
+ */
+export type AppStudyMemberIsland = {
+  userId: string;
+  name: string;
+  theme: string;
+  builds: { id: string; building: string; completed: boolean }[];
+  landmarks: AppStudyLandmark[];
+  notes: AppStudyNote[];
+  /** Je liet vandaag al iets achter bij deze persoon. */
+  leftToday: boolean;
+};
+
+/** `POST /studeren/groepen/:id/leden/:userId/bezoek` met `{ kind, text? }`. */
+export const STUDY_NOTE_ERRORS = ["ALREADY_TODAY", "EMPTY_TEXT", "NOT_FOUND", "SELF"] as const;
+export type AppStudyNoteErrorCode = (typeof STUDY_NOTE_ERRORS)[number];
 
 /** `GET /studeren/statistieken?periode=&terug=`: je eigen cijfers, die niemand anders ziet. */
 export type AppStudyStats = {
@@ -2095,7 +2144,26 @@ export type AppStudyGroup = {
   members: AppStudyMemberState[];
   /** Enkel in de praesidiumgroep: de competitie per post, beste eerst deze week. */
   posts?: AppStudyPost[];
+  /**
+   * De haan en de uil (december 2026). Ontbreekt bij een oudere server en in een groep
+   * van één. Zie `AppStudyBirds`.
+   */
+  birds?: AppStudyBirds;
 };
+
+/**
+ * Een studiedag loopt van 4:00 tot 4:00 (`STUDY_BIRD_DAY_START`): wie om 2:00 nog
+ * begint, studeert nog op de avond ervoor, en zijn einde telt daar, ook als dat na
+ * 4:00 valt. `early` is wie vandaag als eerste begon, vanaf 6:00 (`STUDY_BIRD_EARLY_FROM`);
+ * `late` is wie gisteren als laatste stopte. Een keer zitten telt pas vanaf een
+ * kwartier (`STUDY_BIRD_MIN_SECONDS`), zodat een tik op de knop geen haan oplevert.
+ * `at` is het begin bij de haan en het einde bij de uil; `null` = nog niemand.
+ */
+export type AppStudyBird = { userId: string; at: string };
+export type AppStudyBirds = { early: AppStudyBird | null; late: AppStudyBird | null };
+export const STUDY_BIRD_DAY_START = 4 * 60;
+export const STUDY_BIRD_EARLY_FROM = 6 * 60;
+export const STUDY_BIRD_MIN_SECONDS = 15 * 60;
 
 /** Eén dag in het weekstrookje. `date` is `yyyy-mm-dd` in Brusselse tijd. */
 export type AppStudyDay = {
