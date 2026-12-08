@@ -2287,6 +2287,12 @@ model CalendarEvent {
   /// plaatsen dan zelf met de eerstvolgende evenementen. Zie lib/home/heroEvents.ts.
   homeFeaturedAt DateTime? @db.Timestamptz(3)
 
+  /// Wat dit evenement op het eiland van samen blokken zet, op de dag zelf: `jobfair`,
+  /// `urenloop` of `galabal` (lib/app-api/studyFestivity.ts). De app kent enkel de
+  /// tekening; een waarde die ze niet kent, doet daar niets. NULL = niets op het eiland.
+  /// Enkel te zetten door wie alle evenementen beheert, want het staat in ieders stad.
+  islandScene String?
+
   group           Group                        @relation(fields: [groupId], references: [id], onDelete: Cascade)
   createdBy       User?                        @relation("EventCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   /// De ticketverkoop(en) van dit evenement; meestal één, soms meer (zie

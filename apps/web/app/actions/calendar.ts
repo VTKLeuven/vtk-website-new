@@ -25,6 +25,7 @@ import { autoPostEventToDiscord } from "@/lib/discord/posts";
 import { hasUpcomingMoment } from "@/lib/calendar/moments";
 import { parseMomentsField } from "@/lib/calendar/momentForm";
 import { HERO_EVENT_SLOTS } from "@/lib/home/heroEvents";
+import { STUDY_ISLAND_SCENES } from "@/lib/app-api/contract";
 
 const eventSchema = z.object({
   id: z.string().optional(),
@@ -50,6 +51,8 @@ const eventSchema = z.object({
   // andere, geen zin. Leeg = de standaardtekst; zie lib/calendar/eventLink.ts.
   urlLabelNl: z.string().trim().max(EVENT_LINK_LABEL_MAX).optional().nullable(),
   urlLabelEn: z.string().trim().max(EVENT_LINK_LABEL_MAX).optional().nullable(),
+  // Wat het evenement op het eiland van samen blokken zet; leeg = niets.
+  islandScene: z.enum(STUDY_ISLAND_SCENES).or(z.literal("")).optional(),
 });
 
 /** Velden die in het logboek bij naam genoemd worden bij een bewerking. */
@@ -82,6 +85,7 @@ const EVENT_FIELD_LABELS: Record<string, string> = {
   imageRatioApp: "zoom in de app",
   publishedAt: "publicatiestatus",
   moments: "momenten",
+  islandScene: "eiland van samen blokken",
 };
 
 /**
@@ -130,6 +134,7 @@ export async function saveEventAction(_prev: SaveState, formData: FormData): Pro
     url: formData.get("url") || null,
     urlLabelNl: formData.get("urlLabelNl") || null,
     urlLabelEn: formData.get("urlLabelEn") || null,
+    islandScene: formData.get("islandScene") ?? undefined,
   });
   const image = readImageField(formData);
   // Waar de uitsnede rond draait. Geen validatiepad: het veld stuurt altijd een
@@ -210,6 +215,9 @@ export async function saveEventAction(_prev: SaveState, formData: FormData): Pro
     // knop in plaats van een lege knop.
     urlLabelNl: input.urlLabelNl || null,
     urlLabelEn: input.urlLabelEn || null,
+    // Het staat in ieders stad, dus enkel wie alle evenementen beheert, zet het.
+    // Voor de anderen blijft wat er stond (`undefined` laat Prisma ongemoeid).
+    islandScene: superOrAll && input.islandScene !== undefined ? input.islandScene || null : undefined,
     imageFocusX: focus.x,
     imageFocusY: focus.y,
     imageFocusMobileX: mobileCrop?.focus.x ?? null,

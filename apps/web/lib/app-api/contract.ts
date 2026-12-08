@@ -1813,6 +1813,28 @@ export type AppStudyVisitorKey = (typeof STUDY_VISITORS)[number];
 export const STUDY_VISITORS_PER_DAY = 2;
 export const STUDY_VISITOR_COINS = { first: 5, again: 1 } as const;
 
+/**
+ * VTK-dagen op het eiland (december 2026): op de dag van een groot evenement staat het
+ * in ieders stad. Het bestuur duidt het evenement aan in de admin (`CalendarEvent.islandScene`);
+ * de app kent enkel de tekening. Een scène die een oudere app niet kent, slaat ze over.
+ */
+export const STUDY_ISLAND_SCENES = ["jobfair", "urenloop", "galabal"] as const;
+export type AppStudyIslandScene = (typeof STUDY_ISLAND_SCENES)[number];
+/**
+ * `GET /studeren/feest`, zonder login. `from` is middernacht in Brussel op de dag dat het
+ * begint, `until` het einde van het evenement: daartussen staat het op het eiland, en de
+ * app hoeft niet opnieuw te vragen om het weer weg te halen.
+ */
+export type AppStudyFestivity = {
+  scene: AppStudyIslandScene;
+  eventId: string;
+  slug: string;
+  title: string;
+  from: string;
+  until: string;
+};
+export type AppStudyFestivityResponse = { festivity: AppStudyFestivity | null };
+
 /** `POST /studeren/bezoeker` met `{ key }`. `coins` is 0 wanneer je deze vandaag al vond. */
 export type AppStudyVisitorFind = { key: AppStudyVisitorKey; coins: number; first: boolean; balance: number };
 export type AppStudyVisitorErrorCode = "NOT_HERE";

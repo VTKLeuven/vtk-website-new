@@ -4,7 +4,7 @@ import '@/app/design/vtk-ticket-admin.css';
 import { useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import { ArrowLeft, CalendarClock, FileText, ImageIcon, Link2, Settings2, Tags } from 'lucide-react';
 import Link from '@/components/ui/Link';
-import { Card, Input, Label } from '@vtk/ui';
+import { Card, Input, Label, Select } from '@vtk/ui';
 import { saveEventAction } from '@/app/actions/calendar';
 import { DEFAULT_EVENT_LINK_LABEL, EVENT_LINK_LABEL_MAX } from '@/lib/calendar/eventLink';
 import {
@@ -68,6 +68,8 @@ type Event = {
   categoryIds?: string[];
   /** Hangt er al een logistiek-evenement aan? Zie `UitleenEvent.calendarEventId`. */
   hasUitleenEvent?: boolean;
+  /** Wat het op het eiland van samen blokken zet; zie lib/app-api/studyFestivity.ts. */
+  islandScene?: string | null;
 };
 
 type Group = { id: string; nameNl: string; nameEn: string };
@@ -675,6 +677,24 @@ export function EventForm({
             </span>
           </label>
         </div>
+        {/* Het staat in ieders stad in de app, dus enkel wie alle evenementen
+            beheert, kiest het. De action negeert het voor de anderen. */}
+        {canManageCategories ? (
+          <div className="mt-4 md:max-w-sm">
+            <Label htmlFor="event-island">{nl ? 'Op het eiland in de app' : 'On the island in the app'}</Label>
+            <Select id="event-island" name="islandScene" defaultValue={event.islandScene ?? ''}>
+              <option value="">{nl ? 'Niets' : 'Nothing'}</option>
+              <option value="jobfair">{nl ? 'Jobfair: de hal met standen' : 'Jobfair: the hall with stands'}</option>
+              <option value="urenloop">{nl ? '24 urenloop: lopers en de tribune' : '24-hour run: runners and the stand'}</option>
+              <option value="galabal">{nl ? 'Galabal: de zaal met lasers' : 'Gala: the hall with lasers'}</option>
+            </Select>
+            <p className="vtk-ef-hint">
+              {nl
+                ? 'Zolang dit evenement loopt, staat het in de stad van samen blokken, bij iedereen. Enkel voor de grote evenementen van VTK.'
+                : 'While this event runs, it stands in everyone\'s city in the study app. Only for VTK\'s big events.'}
+            </p>
+          </div>
+        ) : null}
       </Section>
       </div>
 
