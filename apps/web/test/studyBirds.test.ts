@@ -69,3 +69,35 @@ describe("birdsOf", () => {
     expect(birds.early?.userId).toBe("noor");
   });
 });
+
+describe("de specht en de zwaluw", () => {
+  const now = at(9, "18:00");
+
+  it("geeft de specht aan wie vandaag het langst aan een stuk zat", () => {
+    const birds = birdsOf(
+      [sit("sien", at(9, "08:00"), at(9, "10:00")), sit("arne", at(9, "13:00"), at(9, "16:30")), sit("arne", at(8, "10:00"), at(8, "18:00"))],
+      now,
+    );
+    expect(birds.long).toEqual({ userId: "arne", at: at(9, "16:30").toISOString(), seconds: 3.5 * 3600 });
+  });
+
+  it("geeft de zwaluw aan wie als eerste zijn eigen dagdoel haalde", () => {
+    const goals = new Map([
+      ["sien", 2 * 3600],
+      ["arne", 1 * 3600],
+    ]);
+    const birds = birdsOf([sit("sien", at(9, "08:00"), at(9, "11:00")), sit("arne", at(9, "09:30"), at(9, "10:45"))], now, goals);
+    // Sien haalt haar twee uur om 10:00, Arne zijn uur om 10:30.
+    expect(birds.goal).toEqual({ userId: "sien", at: at(9, "10:00").toISOString() });
+  });
+
+  it("telt voor het dagdoel ook korte keren mee", () => {
+    const goals = new Map([["noor", 20 * 60]]);
+    const birds = birdsOf([sit("noor", at(9, "08:00"), at(9, "08:10")), sit("noor", at(9, "09:00"), at(9, "09:20"))], now, goals);
+    expect(birds.goal).toEqual({ userId: "noor", at: at(9, "09:10").toISOString() });
+  });
+
+  it("laat de zwaluw weg zonder doelen", () => {
+    expect(birdsOf([sit("noor", at(9, "08:00"), at(9, "12:00"))], now).goal).toBeUndefined();
+  });
+});

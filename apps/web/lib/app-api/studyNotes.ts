@@ -6,6 +6,7 @@ import { absoluteMediaUrl } from "@/lib/app-api/media";
 import {
   STUDY_NOTE_DAYS,
   STUDY_NOTE_MAX_TEXT,
+  currentLandmarkKey,
   type AppLocale,
   type AppStudyMemberIsland,
   type AppStudyNote,
@@ -110,7 +111,7 @@ export async function studyMemberIsland(
   const today = ymdKey(brusselsYMD(now));
   const [person, profile, builds, landmarks, notes, left] = await Promise.all([
     prisma.user.findUniqueOrThrow({ where: { id: memberId }, select: { name: true } }),
-    prisma.studyProfile.findUnique({ where: { userId: memberId }, select: { theme: true } }),
+    prisma.studyProfile.findUnique({ where: { userId: memberId }, select: { theme: true, landmark: true } }),
     prisma.studyBuild.findMany({
       where: { userId: memberId, endedAt: { not: null } },
       orderBy: { startedAt: "desc" },
@@ -121,12 +122,16 @@ export async function studyMemberIsland(
     notesOn(request, memberId, userId, now),
     prisma.studyNote.findFirst({ where: { fromId: userId, toId: memberId, date: today }, select: { id: true } }),
   ]);
+  // Wat die persoon nu bouwt, zolang het niet af is: op bezoek zie je hoever het staat.
+  const chosen = profile?.landmark ? currentLandmarkKey(profile.landmark) : null;
+  const building = chosen ? landmarks.find((landmark) => landmark.key === chosen && !landmark.completed) : undefined;
   return {
     userId: memberId,
     name: firstName(person.name),
     theme: profile?.theme ?? "gewoon",
     builds: builds.reverse(),
-    landmarks: landmarks.filter((landmark) => landmark.seconds > 0),
+    landmarks: landmarks.filter((landmark) => landmark.seconds > 0 || landmark.key === building?.key),
+    landmark: building?.key ?? null,
     notes,
     leftToday: left !== null,
   };

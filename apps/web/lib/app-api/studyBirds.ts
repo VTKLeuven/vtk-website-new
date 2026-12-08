@@ -10,6 +10,8 @@ import { brusselsMinutesOfDay, brusselsWallClockMinutes, brusselsYMD, shiftYMD, 
 /**
  * De haan en de uil van een blokgroep (december 2026): wie vandaag als eerste begon,
  * en wie gisteren als laatste stopte. Ze staan een dag op het dak van die persoon.
+ * Daarbij de specht, voor wie vandaag het langst aan één stuk zat, en de zwaluw, voor
+ * wie vandaag als eerste zijn eigen dagdoel haalde.
  *
  * **Een studiedag loopt van 4:00 tot 4:00.** Wie om 2:00 nog begint, zit nog op de
  * avond ervoor, en het einde van die keer telt daar, ook als dat 4:50 is. Wie om 4:10
@@ -39,7 +41,7 @@ export function studyDayOf(at: Date): YMD {
 
 type Sitting = { userId: string; start: Date; end: Date; seconds: number };
 
-function sittings(sessions: BirdSession[], now: Date): Sitting[] {
+function sittings(sessions: BirdSession[], now: Date, minimum = STUDY_BIRD_MIN_SECONDS): Sitting[] {
   const byKey = new Map<string, Sitting>();
   for (const session of sessions) {
     const key = session.buildId ?? `rij:${session.startedAt.toISOString()}:${session.userId}`;
@@ -53,7 +55,7 @@ function sittings(sessions: BirdSession[], now: Date): Sitting[] {
     if (end > known.end) known.end = end;
     known.seconds += session.seconds;
   }
-  return [...byKey.values()].filter((sitting) => sitting.seconds >= STUDY_BIRD_MIN_SECONDS);
+  return [...byKey.values()].filter((sitting) => sitting.seconds >= minimum);
 }
 
 /** Bij gelijke stand wint wie het eerst in de lijst staat, zodat het niet heen en weer springt. */
@@ -70,17 +72,54 @@ function best(candidates: Sitting[], pickTime: (sitting: Sitting) => Date, later
   return winner ? { userId: winner.userId, at: pickTime(winner).toISOString() } : null;
 }
 
-export function birdsOf(sessions: BirdSession[], now: Date): AppStudyBirds {
+/** De langste keer zitten vandaag; bij gelijke duur wie het eerst in de lijst staat. */
+function longest(candidates: Sitting[]): AppStudyBirds["long"] {
+  let winner: Sitting | null = null;
+  for (const sitting of candidates) if (!winner || sitting.seconds > winner.seconds) winner = sitting;
+  return winner ? { userId: winner.userId, at: winner.end.toISOString(), seconds: winner.seconds } : null;
+}
+
+/**
+ * Wanneer elk zijn dagdoel haalde, en wie het eerst. Binnen de keer waarin het doel
+ * viel, telt de tijd vanaf het begin: een pauze daarin schuift het moment niet op, maar
+ * het valt nooit na het einde van die keer.
+ */
+function firstToGoal(todays: Sitting[], goals: ReadonlyMap<string, number>): AppStudyBird | null {
+  let winner: { userId: string; at: Date } | null = null;
+  const byUser = new Map<string, Sitting[]>();
+  for (const sitting of todays) byUser.set(sitting.userId, [...(byUser.get(sitting.userId) ?? []), sitting]);
+  for (const [userId, list] of byUser) {
+    const goal = goals.get(userId) ?? 0;
+    if (goal <= 0) continue;
+    let total = 0;
+    for (const sitting of [...list].sort((a, b) => a.start.getTime() - b.start.getTime())) {
+      if (total + sitting.seconds >= goal) {
+        const at = new Date(Math.min(sitting.end.getTime(), sitting.start.getTime() + (goal - total) * 1000));
+        if (!winner || at < winner.at) winner = { userId, at };
+        break;
+      }
+      total += sitting.seconds;
+    }
+  }
+  return winner ? { userId: winner.userId, at: winner.at.toISOString() } : null;
+}
+
+/** `goals`: het dagdoel van elk lid in seconden, voor de zwaluw. Zonder valt die weg. */
+export function birdsOf(sessions: BirdSession[], now: Date, goals?: ReadonlyMap<string, number>): AppStudyBirds {
   const today = studyDayOf(now);
   const yesterday = ymdKey(shiftYMD(today, -1));
   const all = sittings(sessions, now);
   const earliest = brusselsWallClockMinutes(today, STUDY_BIRD_EARLY_FROM);
+  const isToday = (sitting: Sitting) => ymdKey(studyDayOf(sitting.start)) === ymdKey(today);
 
-  const early = all.filter((sitting) => ymdKey(studyDayOf(sitting.start)) === ymdKey(today) && sitting.start >= earliest);
+  const early = all.filter((sitting) => isToday(sitting) && sitting.start >= earliest);
   const late = all.filter((sitting) => ymdKey(studyDayOf(sitting.start)) === yesterday);
   return {
     early: best(early, (sitting) => sitting.start, false),
     late: best(late, (sitting) => sitting.end, true),
+    long: longest(all.filter(isToday)),
+    // Voor het dagdoel telt elke minuut, ook een korte keer.
+    ...(goals ? { goal: firstToGoal(sittings(sessions, now, 1).filter(isToday), goals) } : {}),
   };
 }
 

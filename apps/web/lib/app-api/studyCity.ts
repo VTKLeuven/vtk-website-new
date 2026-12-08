@@ -5,10 +5,18 @@ import { prisma } from "@vtk/db";
 
 import {
   STUDY_AVATARS,
+  STUDY_BAT_SITTINGS,
   STUDY_BUILDINGS,
+  STUDY_EARNED_AVATARS,
   STUDY_FREE_DAY_PRICE,
+  STUDY_HEDGEHOG_BEFORE,
+  STUDY_PARADE_HOURS,
   STUDY_THEMES,
+  STUDY_TIERS,
   type AppStudyAchievementKey,
+  type AppStudyEarnedAvatarKey,
+  type AppStudyLandmark,
+  type AppStudyTier,
   type AppStudyBuild,
   type AppStudyCity,
   type AppStudyCityPeriod,
@@ -25,6 +33,7 @@ import {
   totalsPerDay,
   type StudySessionRow,
 } from "@/lib/app-api/study";
+import { getBuildingLocks } from "@/lib/app-api/studyLocks";
 import { studyNotesFor } from "@/lib/app-api/studyNotes";
 import { foundVisitors, visitorsToday } from "@/lib/app-api/studyVisitors";
 import {
@@ -152,6 +161,36 @@ export async function studyCity(
     landmarks: landmarks.filter((landmark) => landmark.seconds > 0),
     visitors,
     notes,
+    parade: back === 0 ? await paradeOf(userId, now) : null,
+  };
+}
+
+/**
+ * De parade: het grote bouwwerk dat het laatst af raakte, als dat minder dan een dag
+ * geleden is. Wanneer het af raakte, zegt de avatar die het opleverde (`grantEarnedAvatars`
+ * bij het afsluiten van die sessie).
+ */
+async function paradeOf(userId: string, now: Date): Promise<AppStudyCity["parade"]> {
+  const since = new Date(now.getTime() - STUDY_PARADE_HOURS * 60 * 60 * 1000);
+  const landmarkItems = STUDY_EARNED_AVATARS.flatMap((avatar) => ("landmark" in avatar ? [`avatar:${avatar.key}`] : []));
+  const latest = await prisma.studyItem.findFirst({
+    where: { userId, item: { in: landmarkItems }, createdAt: { gt: since } },
+    orderBy: { createdAt: "desc" },
+  });
+  const avatar = latest && STUDY_EARNED_AVATARS.find((entry) => `avatar:${entry.key}` === latest.item);
+  if (!latest || !avatar || !("landmark" in avatar)) return null;
+  const [items, found] = await Promise.all([
+    prisma.studyItem.findMany({ where: { userId, item: { startsWith: "avatar:" } }, orderBy: { createdAt: "asc" }, select: { item: true } }),
+    foundVisitors(userId),
+  ]);
+  const avatars = [...FREE_ITEMS, ...items.map((row) => row.item)]
+    .filter((item) => item.startsWith("avatar:"))
+    .map((item) => item.slice("avatar:".length));
+  return {
+    landmark: avatar.landmark,
+    until: new Date(latest.createdAt.getTime() + STUDY_PARADE_HOURS * 60 * 60 * 1000).toISOString(),
+    avatars: [...new Set(avatars)],
+    visitors: (found ?? []).filter((entry) => entry.count > 0).map((entry) => entry.key),
   };
 }
 
@@ -169,16 +208,26 @@ const PRICES: ReadonlyMap<string, number> = new Map([
   ...STUDY_THEMES.map((theme) => [`theme:${theme.key}`, theme.price] as const),
 ]);
 const FREE_ITEMS = [...PRICES].filter(([, price]) => price === 0).map(([item]) => item);
+const EARNED_ITEMS: ReadonlySet<string> = new Set(STUDY_EARNED_AVATARS.map((avatar) => `avatar:${avatar.key}`));
 const DEFAULT_THEME = STUDY_THEMES[0].key;
 
-export async function studyShop(userId: string): Promise<AppStudyShop> {
-  const [profile, items] = await Promise.all([
+/** Wat iets kost: een avatar of thema uit het contract, of een gebouw dat het bestuur vergrendelde. */
+async function priceOf(item: string): Promise<number | undefined> {
+  if (item.startsWith("building:")) return (await getBuildingLocks())[item.slice("building:".length)];
+  return PRICES.get(item);
+}
+
+export async function studyShop(userId: string, now: Date = new Date()): Promise<AppStudyShop> {
+  await grantEarnedAvatars(userId, now);
+  const [profile, items, locks] = await Promise.all([
     prisma.studyProfile.findUnique({ where: { userId }, select: { coins: true, avatar: true, theme: true } }),
     prisma.studyItem.findMany({ where: { userId }, select: { item: true } }),
+    getBuildingLocks(),
   ]);
   return {
     coins: profile?.coins ?? 0,
     owned: [...FREE_ITEMS, ...items.map((row) => row.item)],
+    buildings: Object.entries(locks).map(([key, price]) => ({ key, price })),
     avatar: profile?.avatar ?? null,
     theme: profile?.theme ?? DEFAULT_THEME,
   };
@@ -200,7 +249,8 @@ const isDuplicate = (error: unknown) => (error as { code?: string } | null)?.cod
 
 /** Kopen wat je al hebt, kost niets en is geen fout: twee keer tikken mag. */
 export async function buyStudyItem(userId: string, item: string): Promise<void> {
-  const price = PRICES.get(item);
+  // Een verdiende avatar koop je niet; die staat dus niet in de prijzen.
+  const price = await priceOf(item);
   if (price === undefined) throw new StudyShopError("UNKNOWN_ITEM");
   if (price === 0) return;
   try {
@@ -214,7 +264,7 @@ export async function buyStudyItem(userId: string, item: string): Promise<void> 
 }
 
 async function requireOwned(userId: string, item: string): Promise<void> {
-  if (!PRICES.has(item)) throw new StudyShopError("UNKNOWN_ITEM");
+  if (!PRICES.has(item) && !EARNED_ITEMS.has(item)) throw new StudyShopError("UNKNOWN_ITEM");
   if (FREE_ITEMS.includes(item)) return;
   const owned = await prisma.studyItem.count({ where: { userId, item } });
   if (owned === 0) throw new StudyShopError("NOT_OWNED");
@@ -277,15 +327,22 @@ export function longestStreak(totals: Map<string, number>, goalSeconds: number, 
   return best;
 }
 
+type TierState = { progress: number; target: number };
+
+/** Hoe ver je bent per prestatie, voor brons, zilver en goud. Brons is wat de prestatie altijd was. */
 export function achievementProgress(input: {
   builds: FinishedBuild[];
   totals: Map<string, number>;
   goalSeconds: number;
   freeDays: ReadonlySet<string>;
-}): Record<AppStudyAchievementKey, { progress: number; target: number }> {
+  /** Hoeveel keer je iets achterliet bij een groepsgenoot. */
+  visits?: number;
+}): Record<AppStudyAchievementKey, [TierState, TierState, TierState]> {
   const done = input.builds.filter((build) => build.completed);
   const weeks = new Map<string, number>();
+  let total = 0;
   for (const [date, seconds] of input.totals) {
+    total += seconds;
     const day = parseYMD(date);
     if (!day) continue;
     const week = isoWeekKey(day);
@@ -295,17 +352,79 @@ export function achievementProgress(input: {
     const minutes = brusselsMinutesOfDay(build.startedAt);
     return build.seconds >= 25 * 60 && minutes >= 5 * 60 && minutes < 8 * 60;
   });
+  const times = (key: string) => done.filter((build) => build.building === key).length;
+  const allAtLeast = (count: number) => STUDY_BUILDINGS.filter((entry) => times(entry.key) >= count).length;
+  const same = (progress: number, targets: [number, number, number]) =>
+    targets.map((target) => ({ progress, target })) as [TierState, TierState, TierState];
+  const hour = 60 * 60;
   return {
-    first: { progress: Math.min(1, done.length), target: 1 },
-    cba10: { progress: done.filter((build) => build.building === "cba").length, target: 10 },
-    week25: { progress: Math.max(0, ...weeks.values()), target: 25 * 60 * 60 },
-    early5: { progress: early.length, target: 5 },
-    streak14: { progress: longestStreak(input.totals, input.goalSeconds, input.freeDays), target: 14 },
-    all: {
-      progress: STUDY_BUILDINGS.filter((entry) => done.some((build) => build.building === entry.key)).length,
-      target: STUDY_BUILDINGS.length,
-    },
+    first: same(done.length, [1, 25, 100]),
+    cba10: same(times("cba"), [10, 25, 50]),
+    week25: same(Math.max(0, ...weeks.values()), [25 * hour, 35 * hour, 45 * hour]),
+    early5: same(early.length, [5, 20, 50]),
+    streak14: same(longestStreak(input.totals, input.goalSeconds, input.freeDays), [14, 30, 60]),
+    all: [1, 3, 5].map((count) => ({ progress: allAtLeast(count), target: STUDY_BUILDINGS.length })) as [
+      TierState,
+      TierState,
+      TierState,
+    ],
+    hours: same(total, [25 * hour, 100 * hour, 250 * hour]),
+    visits: same(input.visits ?? 0, [5, 20, 50]),
   };
+}
+
+/** Onder welke sleutel een niveau bewaard wordt: brons onder de prestatie zelf, zoals altijd. */
+const tierKey = (key: AppStudyAchievementKey, tier: AppStudyTier) => (tier === "brons" ? key : `${key}:${tier}`);
+
+/**
+ * Welke verdiende avatars je nu hebt: een per groot bouwwerk dat af is, de vleermuis na
+ * vijf keer beginnen tussen middernacht en vier uur, de egel na een zondag voor half negen.
+ * Telt enkel keren van minstens een kwartier.
+ */
+export function earnedAvatarKeys(input: {
+  landmarks: AppStudyLandmark[];
+  builds: { startedAt: Date; seconds: number }[];
+}): AppStudyEarnedAvatarKey[] {
+  const sittings = input.builds.filter((build) => build.seconds >= 15 * 60);
+  const night = sittings.filter((build) => brusselsMinutesOfDay(build.startedAt) < 4 * 60).length;
+  const sunday = sittings.some((build) => {
+    const day = brusselsYMD(build.startedAt);
+    const minutes = brusselsMinutesOfDay(build.startedAt);
+    return new Date(Date.UTC(day.year, day.month - 1, day.day)).getUTCDay() === 0 && minutes >= 4 * 60 && minutes < STUDY_HEDGEHOG_BEFORE;
+  });
+  return STUDY_EARNED_AVATARS.filter((avatar) => {
+    if ("landmark" in avatar) return input.landmarks.some((landmark) => landmark.key === avatar.landmark && landmark.completed);
+    if (avatar.key === "vleermuis") return night >= STUDY_BAT_SITTINGS;
+    return sunday;
+  }).map((avatar) => avatar.key);
+}
+
+/**
+ * Wat je verdiende, als `StudyItem` zonder prijs: zo hou je het, ook als een sessie later
+ * korter wordt of wegvalt. Geeft terug wat er net bijkwam.
+ */
+export async function grantEarnedAvatars(
+  userId: string,
+  now: Date,
+  known?: { landmarks: AppStudyLandmark[]; builds: { startedAt: Date; seconds: number }[] },
+): Promise<AppStudyEarnedAvatarKey[]> {
+  const [landmarks, builds, owned] = await Promise.all([
+    known?.landmarks ?? landmarkStates(userId, now),
+    known?.builds ??
+      prisma.studyBuild
+        .findMany({ where: { userId, endedAt: { not: null }, seconds: { gte: 15 * 60 } }, select: { startedAt: true, seconds: true } })
+        .then((rows) => rows.map((row) => ({ startedAt: row.startedAt, seconds: row.seconds ?? 0 }))),
+    prisma.studyItem.findMany({ where: { userId, item: { in: [...EARNED_ITEMS] } }, select: { item: true } }),
+  ]);
+  const have = new Set(owned.map((row) => row.item));
+  const fresh = earnedAvatarKeys({ landmarks, builds }).filter((key) => !have.has(`avatar:${key}`));
+  if (fresh.length > 0) {
+    await prisma.studyItem.createMany({
+      data: fresh.map((key) => ({ userId, item: `avatar:${key}`, price: 0, createdAt: now })),
+      skipDuplicates: true,
+    });
+  }
+  return fresh;
 }
 
 /**
@@ -313,7 +432,7 @@ export function achievementProgress(input: {
  * wordt nooit teruggenomen: wie later zijn dagdoel verhoogt, houdt zijn 14 dagen.
  */
 export async function studyCollection(userId: string, now: Date = new Date()): Promise<AppStudyCollection> {
-  const [rows, sessions, profile, freeDays, stored, landmarks, visitors] = await Promise.all([
+  const [rows, sessions, profile, freeDays, stored, landmarks, visitors, visits] = await Promise.all([
     prisma.studyBuild.findMany({
       where: { userId, endedAt: { not: null } },
       orderBy: { startedAt: "asc" },
@@ -325,6 +444,7 @@ export async function studyCollection(userId: string, now: Date = new Date()): P
     prisma.studyAchievement.findMany({ where: { userId } }),
     landmarkStates(userId, now),
     foundVisitors(userId),
+    prisma.studyNote.count({ where: { fromId: userId } }),
   ]);
   const builds = rows.map((row) => ({ ...row, seconds: row.seconds ?? 0 }));
   const progress = achievementProgress({
@@ -332,18 +452,31 @@ export async function studyCollection(userId: string, now: Date = new Date()): P
     totals: totalsPerDay(sessions, now),
     goalSeconds: (profile?.dailyGoalMinutes ?? 240) * 60,
     freeDays,
+    visits,
   });
 
   const achievedAt = new Map(stored.map((row) => [row.key, row.achievedAt]));
-  const entries = Object.entries(progress) as [AppStudyAchievementKey, { progress: number; target: number }][];
-  const fresh = entries.filter(([key, state]) => state.progress >= state.target && !achievedAt.has(key));
+  const entries = Object.entries(progress) as [AppStudyAchievementKey, [TierState, TierState, TierState]][];
+  const fresh = entries.flatMap(([key, tiers]) =>
+    tiers.flatMap((state, index) => {
+      const stored = tierKey(key, STUDY_TIERS[index]);
+      return state.progress >= state.target && !achievedAt.has(stored) ? [stored] : [];
+    }),
+  );
   if (fresh.length > 0) {
     await prisma.studyAchievement.createMany({
-      data: fresh.map(([key]) => ({ userId, key, achievedAt: now })),
+      data: fresh.map((key) => ({ userId, key, achievedAt: now })),
       skipDuplicates: true,
     });
-    for (const [key] of fresh) achievedAt.set(key, now);
+    for (const key of fresh) achievedAt.set(key, now);
   }
+
+  await grantEarnedAvatars(userId, now, { landmarks, builds: builds.filter((build) => build.seconds >= 15 * 60) });
+  const earnedItems = await prisma.studyItem.findMany({
+    where: { userId, item: { in: [...EARNED_ITEMS] } },
+    select: { item: true, createdAt: true },
+  });
+  const earnedAt = new Map(earnedItems.map((row) => [row.item.slice("avatar:".length), row.createdAt]));
 
   return {
     buildings: STUDY_BUILDINGS.map(({ key }) => {
@@ -352,19 +485,47 @@ export async function studyCollection(userId: string, now: Date = new Date()): P
     }),
     landmarks,
     visitors,
-    achievements: entries.map(([key, state]) => ({
+    achievements: entries.map(([key, tiers]) => ({
       key,
-      ...state,
+      ...tiers[0],
       achievedAt: achievedAt.get(key)?.toISOString() ?? null,
+      tiers: tiers.map((state, index) => ({
+        tier: STUDY_TIERS[index],
+        ...state,
+        achievedAt: achievedAt.get(tierKey(key, STUDY_TIERS[index]))?.toISOString() ?? null,
+      })),
+    })),
+    // Een verborgen avatar staat er pas als je hem hebt.
+    earned: STUDY_EARNED_AVATARS.filter((avatar) => !("hidden" in avatar) || earnedAt.has(avatar.key)).map((avatar) => ({
+      key: avatar.key,
+      achievedAt: earnedAt.get(avatar.key)?.toISOString() ?? null,
     })),
   };
 }
 
-/** Welke prestaties er net bijkwamen, voor het scherm na een sessie. */
-export async function newAchievements(userId: string, now: Date): Promise<AppStudyAchievementKey[]> {
-  const before = new Set(
-    (await prisma.studyAchievement.findMany({ where: { userId }, select: { key: true } })).map((row) => row.key),
-  );
-  const { achievements } = await studyCollection(userId, now);
-  return achievements.filter((entry) => entry.achievedAt && !before.has(entry.key)).map((entry) => entry.key);
+/** Wat er net bijkwam, voor het scherm na een sessie: brons, zilver of goud, en verdiende avatars. */
+export async function newAchievements(
+  userId: string,
+  now: Date,
+): Promise<{
+  achievements: AppStudyAchievementKey[];
+  tiers: { key: AppStudyAchievementKey; tier: AppStudyTier; target: number }[];
+  earned: AppStudyEarnedAvatarKey[];
+}> {
+  const [before, earnedBefore] = await Promise.all([
+    prisma.studyAchievement.findMany({ where: { userId }, select: { key: true } }).then((rows) => new Set(rows.map((row) => row.key))),
+    prisma.studyItem.findMany({ where: { userId, item: { in: [...EARNED_ITEMS] } }, select: { item: true } }).then((rows) => new Set(rows.map((row) => row.item))),
+  ]);
+  const collection = await studyCollection(userId, now);
+  const achievements: AppStudyAchievementKey[] = [];
+  const tiers: { key: AppStudyAchievementKey; tier: AppStudyTier; target: number }[] = [];
+  for (const entry of collection.achievements) {
+    for (const state of entry.tiers ?? []) {
+      if (!state.achievedAt || before.has(tierKey(entry.key, state.tier))) continue;
+      if (state.tier === "brons") achievements.push(entry.key);
+      else tiers.push({ key: entry.key, tier: state.tier, target: state.target });
+    }
+  }
+  const earned = (collection.earned ?? []).filter((entry) => entry.achievedAt && !earnedBefore.has(`avatar:${entry.key}`)).map((entry) => entry.key);
+  return { achievements, tiers, earned };
 }

@@ -15,6 +15,7 @@ import {
   type AppStudyStopResult,
   type AppStudyTask,
 } from "@/lib/app-api/contract";
+import { lockedBuildingsOf, StudyBuildingLockedError } from "@/lib/app-api/studyLocks";
 import { buildReward, earnableSeconds } from "@/lib/app-api/studyRewards";
 import { brusselsYMD, brusselsWallClockMinutes, shiftYMD, ymdKey, type YMD } from "@/lib/brussels";
 
@@ -248,10 +249,11 @@ export async function settleBuilds(userId: string, now: Date): Promise<SettledBu
   if (builds.length === 0) return [];
 
   const since = new Date(dayStart(now).getTime() - STREAK_DAYS * 24 * 60 * 60 * 1000);
-  const [all, profile, freeDays] = await Promise.all([
+  const [all, profile, freeDays, locked] = await Promise.all([
     prisma.studySession.findMany({ where: { userId, startedAt: { gte: since } } }),
     prisma.studyProfile.findUnique({ where: { userId }, select: { dailyGoalMinutes: true } }),
     freeDaysOf(userId),
+    lockedBuildingsOf(userId).then((list) => list.map((entry) => entry.key)),
   ]);
   const goal = (profile?.dailyGoalMinutes ?? 240) * 60;
   const totals = totalsPerDay(all, now);
@@ -265,7 +267,7 @@ export async function settleBuilds(userId: string, now: Date): Promise<SettledBu
       continue;
     }
 
-    const building = build.mode === "stopwatch" ? stopwatchBuilding(seconds, build.id) : build.building;
+    const building = build.mode === "stopwatch" ? stopwatchBuilding(seconds, build.id, locked) : build.building;
     const minutes = studyBuildingMinutes(building) ?? 0;
     const completed = seconds + FINISH_MARGIN_SECONDS >= minutes * 60;
 
@@ -529,10 +531,11 @@ export async function activeBuild(session: StudySessionRow, now: Date) {
   const seconds = build.sessions.reduce((total, row) => total + netSeconds(row, now), 0);
   const mode = build.mode as AppStudyMode;
   const position = pomodoroPosition(session, now);
+  const locked = mode === "stopwatch" ? (await lockedBuildingsOf(session.userId)).map((entry) => entry.key) : [];
   return {
     id: build.id,
     mode,
-    building: mode === "stopwatch" ? stopwatchBuilding(seconds, build.id) : build.building,
+    building: mode === "stopwatch" ? stopwatchBuilding(seconds, build.id, locked) : build.building,
     startedAt: build.startedAt.toISOString(),
     seconds,
     targetSeconds: mode === "stopwatch" ? null : (studyBuildingMinutes(build.building) ?? 0) * 60,
@@ -588,6 +591,10 @@ export async function startStudySession(
   if (subject) await rememberSubject(userId, subject);
   // Zonder gekozen gebouw is het een stopwatch: zo werkt een oudere app, en Burgieclan.
   const mode: AppStudyMode = input.building ? (input.mode ?? "stopwatch") : "stopwatch";
+  // Een gebouw dat het bestuur vergrendelde, bouw je pas na het ontgrendelen.
+  if (mode !== "stopwatch" && (await lockedBuildingsOf(userId)).some((entry) => entry.key === input.building)) {
+    throw new StudyBuildingLockedError();
+  }
   const pomodoro = mode === "pomodoro" ? STUDY_POMODOROS[input.pomodoro ?? 0] : undefined;
   const build = await prisma.studyBuild.create({
     data: {

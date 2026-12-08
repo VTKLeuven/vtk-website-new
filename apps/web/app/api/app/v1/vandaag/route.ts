@@ -329,7 +329,7 @@ async function tasksFor(
       },
       select: {
         id: true,
-        event: { select: { titleNl: true, titleEn: true, startsAt: true, location: true } },
+        event: { select: { id: true, titleNl: true, titleEn: true, startsAt: true, location: true } },
       },
     }),
     prisma.shiftParticipant.findMany({
@@ -457,13 +457,21 @@ async function tasksFor(
     });
   }
 
+  // Eén kaart per evenement, ook wie er meerdere tickets voor heeft (december 2026):
+  // ze openen allemaal hetzelfde scherm, en daar veeg je door de tickets van de bestelling.
+  const ticketCount = new Map<string, number>();
+  for (const ticket of tickets) ticketCount.set(ticket.event.id, (ticketCount.get(ticket.event.id) ?? 0) + 1);
   for (const ticket of tickets) {
+    const count = ticketCount.get(ticket.event.id);
+    if (count === undefined) continue;
+    ticketCount.delete(ticket.event.id);
+    const when = ticket.event.location
+      ? `${timeFormat.format(ticket.event.startsAt)}, ${ticket.event.location}`
+      : timeFormat.format(ticket.event.startsAt);
     tasks.push({
       kind: "ticket",
       title: (en && ticket.event.titleEn) || ticket.event.titleNl,
-      detail: ticket.event.location
-        ? `${timeFormat.format(ticket.event.startsAt)}, ${ticket.event.location}`
-        : timeFormat.format(ticket.event.startsAt),
+      detail: count > 1 ? `${when}, ${L(`${count} tickets`, `${count} tickets`)}` : when,
       path: "/tickets?tab=mijne",
       actionLabel: L("Toon ticket", "Show ticket"),
       highlight: false,

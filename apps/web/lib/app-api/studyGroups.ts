@@ -36,6 +36,7 @@ import {
   type StudySessionRow,
 } from "@/lib/app-api/study";
 import { birdsOf, birdsSince } from "@/lib/app-api/studyBirds";
+import { lockedBuildingsFor, lockedBuildingsOf } from "@/lib/app-api/studyLocks";
 import { brusselsWallClockMinutes, brusselsYMD, shiftYMD, ymdKey, type YMD } from "@/lib/brussels";
 import { currentWorkingYear, formatWorkingYear, workingYearStart } from "@/lib/workingYear";
 
@@ -254,7 +255,7 @@ export async function updateStudyGroup(
             weeklyGoalMinutes:
               changes.weeklyGoalMinutes === null
                 ? null
-                : Math.max(60, Math.min(100_000, Math.round(changes.weeklyGoalMinutes))),
+                : Math.max(60, Math.min(1_000_000, Math.round(changes.weeklyGoalMinutes))),
           }),
     },
   });
@@ -447,7 +448,7 @@ export async function studyOverview(
   await closeAbandonedSessions(userId, now);
 
   const since = new Date(dayStart(now).getTime() - HISTORY_DAYS * 24 * 60 * 60 * 1000);
-  const [mine, memberships, profile, freeDays, landmarks] = await Promise.all([
+  const [mine, memberships, profile, freeDays, landmarks, lockedBuildings] = await Promise.all([
     prisma.studySession.findMany({
       where: { userId, OR: [{ startedAt: { gte: since } }, { endedAt: null }] },
       orderBy: { startedAt: "desc" },
@@ -471,6 +472,7 @@ export async function studyOverview(
     prisma.studyProfile.findUnique({ where: { userId } }),
     freeDaysOf(userId),
     landmarkStates(userId, now),
+    lockedBuildingsOf(userId),
   ]);
 
   const dailyGoalMinutes = profile?.dailyGoalMinutes ?? 240;
@@ -535,6 +537,7 @@ export async function studyOverview(
     freeDays: [...freeDays].filter((date) => date >= week[0].date).sort(),
     landmark: landmarks.find((landmark) => landmark.key === currentLandmarkKey(profile?.landmark) && !landmark.completed)?.key ?? null,
     landmarks,
+    lockedBuildings,
   };
 }
 
@@ -587,7 +590,7 @@ async function groupStates(
 
   // Eén vraag voor alle groepen samen. Per groep vragen zou betekenen dat wie in
   // vijf groepen zit vijf keer dezelfde rijen ophaalt.
-  const [people, sessions, profiles] = await Promise.all([
+  const [people, sessions, profiles, goals, lockedOf] = await Promise.all([
     prisma.user.findMany({
       where: { id: { in: everyone } },
       select: { id: true, name: true, avatarKey: true },
@@ -604,8 +607,16 @@ async function groupStates(
       where: { userId: { in: everyone }, avatar: { not: null } },
       select: { userId: true, avatar: true },
     }),
+    // Voor de zwaluw: wie zijn eigen dagdoel als eerste haalde. Zonder profiel geldt de standaard.
+    prisma.studyProfile.findMany({
+      where: { userId: { in: everyone } },
+      select: { userId: true, dailyGoalMinutes: true },
+    }),
+    lockedBuildingsFor(everyone),
   ]);
   const avatarOf = new Map(profiles.map((profile) => [profile.userId, profile.avatar]));
+  const goalOf = new Map(everyone.map((id) => [id, 240 * 60]));
+  for (const row of goals) goalOf.set(row.userId, row.dailyGoalMinutes * 60);
 
   const byUser = new Map<string, typeof sessions>();
   for (const session of sessions) {
@@ -633,6 +644,7 @@ async function groupStates(
                 })),
             ),
             now,
+            goalOf,
           )
         : undefined;
     const members: AppStudyMemberState[] = group.members.map(({ userId: memberId }) => {
@@ -651,7 +663,7 @@ async function groupStates(
         name: person?.name ?? "Onbekend",
         avatarUrl: absoluteMediaUrl(request, person?.avatarKey ?? null),
         avatar: avatarOf.get(memberId) ?? null,
-        building: live ? buildingOf(open, theirs, now) : null,
+        building: live ? buildingOf(open, theirs, now, (lockedOf.get(memberId) ?? []).map((entry) => entry.key)) : null,
         studying: live && !resting,
         paused: live && resting,
         // Wie zijn vak verbergt, verbergt het voor iedereen behalve zichzelf.
@@ -701,13 +713,13 @@ async function groupStates(
 type SessionWithBuild = StudySessionRow & { build: { id: string; building: string; mode: string } | null };
 
 /** Waar iemand nu aan bouwt. Bij een stopwatch hangt dat af van hoelang hij al bezig is. */
-function buildingOf(open: SessionWithBuild | null, theirs: SessionWithBuild[], now: Date): string | null {
+function buildingOf(open: SessionWithBuild | null, theirs: SessionWithBuild[], now: Date, locked: string[]): string | null {
   if (!open?.build) return null;
   if (open.build.mode !== "stopwatch") return open.build.building;
   const seconds = theirs
     .filter((session) => session.buildId === open.buildId)
     .reduce((total, session) => total + netSeconds(session, now), 0);
-  return stopwatchBuilding(seconds, open.build.id);
+  return stopwatchBuilding(seconds, open.build.id, locked);
 }
 
 /** Wie er in een groep zit waar dit lid zelf in zit; anders bestaat ze niet voor hem. */

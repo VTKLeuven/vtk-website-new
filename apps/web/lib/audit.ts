@@ -79,6 +79,7 @@ export const AUDIT_ENTITIES = {
   shortLink: { nl: "Verkorte link", en: "Short link", group: "shortlinks" },
   appLinks: { nl: "Links naar de app", en: "App links", group: "home" },
   spelLineup: { nl: "Spelletjes in de app", en: "Games in the app", group: "home" },
+  studyBuildingLocks: { nl: "Vergrendelde gebouwen in Blokken", en: "Locked buildings in Blokken", group: "home" },
   appRelease: { nl: "App-release", en: "App release", group: "home" },
   appReleaseSettings: { nl: "Instelling app releases", en: "App release setting", group: "home" },
   media: { nl: "Mediapagina", en: "Media page", group: "media" },

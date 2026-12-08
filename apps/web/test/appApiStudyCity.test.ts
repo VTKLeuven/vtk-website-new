@@ -17,7 +17,8 @@ import {
   studyLandmarkSeconds,
 } from "@/lib/app-api/contract";
 import { netSeconds, pomodoroPosition, streakFrom, type StudySessionRow } from "@/lib/app-api/study";
-import { achievementProgress, cityRange, freeDayAllowed, longestStreak, secondsPerSubject } from "@/lib/app-api/studyCity";
+import { achievementProgress, cityRange, earnedAvatarKeys, freeDayAllowed, longestStreak, secondsPerSubject } from "@/lib/app-api/studyCity";
+import { parseBuildingLocks } from "@/lib/app-api/studyLockRules";
 import { buildReward, earnableSeconds, nightSeconds } from "@/lib/app-api/studyRewards";
 import { lengthsOf, rhythmOf, sittingsOf } from "@/lib/app-api/studyStats";
 import { ymdKey } from "@/lib/brussels";
@@ -236,11 +237,62 @@ describe("prestaties", () => {
       goalSeconds: 3600,
       freeDays: new Set(),
     });
-    expect(progress.first.progress).toBe(1);
-    expect(progress.cba10.progress).toBe(1);
-    expect(progress.early5.progress).toBe(1);
-    expect(progress.week25).toEqual({ progress: 90_000, target: 90_000 });
-    expect(progress.all.progress).toBe(2);
+    expect(progress.first[0]).toEqual({ progress: 3, target: 1 });
+    expect(progress.cba10[0].progress).toBe(1);
+    expect(progress.early5[0].progress).toBe(1);
+    expect(progress.week25[0]).toEqual({ progress: 90_000, target: 90_000 });
+    expect(progress.all[0].progress).toBe(2);
+  });
+
+  it("geeft elke prestatie drie niveaus, en brons is wat ze altijd was", () => {
+    const done = (building: string) => ({ building, startedAt: new Date("2026-12-01T10:00:00Z"), seconds: 3600, completed: true });
+    const progress = achievementProgress({
+      builds: [...Array(3)].flatMap(() => [done("bos"), done("cba")]),
+      totals: new Map([["2026-12-01", 30 * 3600]]),
+      goalSeconds: 3600,
+      freeDays: new Set(),
+      visits: 7,
+    });
+    expect(progress.first.map((tier) => tier.target)).toEqual([1, 25, 100]);
+    expect(progress.all.map((tier) => tier.progress)).toEqual([2, 2, 0]);
+    expect(progress.hours[0]).toEqual({ progress: 30 * 3600, target: 25 * 3600 });
+    expect(progress.visits.map((tier) => tier.progress >= tier.target)).toEqual([true, false, false]);
+  });
+});
+
+describe("verdiende avatars", () => {
+  const sit = (iso: string, seconds = 1800) => ({ startedAt: new Date(iso), seconds });
+  const landmark = (key: "bib" | "imec", completed: boolean) => ({ key, seconds: 0, completed });
+
+  it("geeft een avatar per groot bouwwerk dat af is", () => {
+    expect(earnedAvatarKeys({ landmarks: [landmark("bib", true), landmark("imec", false)], builds: [] })).toEqual(["bibliothecaris"]);
+  });
+
+  it("geeft de vleermuis na vijf keer na middernacht, elk minstens een kwartier", () => {
+    // December: Brussel is UTC+1, dus 00:30 UTC is 01:30 in Brussel.
+    const nights = [1, 2, 3, 4].map((day) => sit(`2026-12-0${day}T00:30:00Z`));
+    expect(earnedAvatarKeys({ landmarks: [], builds: nights })).toEqual([]);
+    expect(earnedAvatarKeys({ landmarks: [], builds: [...nights, sit("2026-12-05T00:30:00Z", 600)] })).toEqual([]);
+    expect(earnedAvatarKeys({ landmarks: [], builds: [...nights, sit("2026-12-05T00:30:00Z")] })).toEqual(["vleermuis"]);
+  });
+
+  it("geeft de egel op een zondag voor half negen, niet in de nacht ervoor", () => {
+    // 6 december 2026 is een zondag.
+    expect(earnedAvatarKeys({ landmarks: [], builds: [sit("2026-12-06T07:00:00Z")] })).toEqual(["egel"]);
+    expect(earnedAvatarKeys({ landmarks: [], builds: [sit("2026-12-06T07:45:00Z")] })).toEqual([]);
+    expect(earnedAvatarKeys({ landmarks: [], builds: [sit("2026-12-06T01:00:00Z")] })).toEqual([]);
+  });
+});
+
+describe("vergrendelde gebouwen", () => {
+  it("houdt enkel bestaande gebouwen met een prijs over", () => {
+    expect(parseBuildingLocks({ kbc: 300, bos: 0, onbestaand: 50, cba: "120", kot: -4 })).toEqual({ cba: 120, kbc: 300 });
+    expect(parseBuildingLocks(null)).toEqual({});
+  });
+
+  it("laat een stopwatch een gebouw dat dicht is overslaan", () => {
+    expect(stopwatchBuilding(270 * 60, "x")).toBe("kbc");
+    expect(stopwatchBuilding(270 * 60, "x", ["kbc"])).not.toBe("kbc");
   });
 });
 

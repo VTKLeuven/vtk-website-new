@@ -15,6 +15,7 @@ import {
   STUDY_MIN_BUILD_SECONDS,
   type StudySessionRow,
 } from "@/lib/app-api/study";
+import { lockedBuildingsOf } from "@/lib/app-api/studyLocks";
 import { buildReward, earnableSeconds } from "@/lib/app-api/studyRewards";
 import { brusselsWallClockMinutes, brusselsYMD } from "@/lib/brussels";
 
@@ -132,7 +133,8 @@ export async function shortenStudySitting(
       lost = build.coins;
       buildWrite = (tx) => tx.studyBuild.delete({ where: { id: build.id } });
     } else {
-      const building = build.mode === "stopwatch" ? stopwatchBuilding(target, build.id) : build.building;
+      const locked = build.mode === "stopwatch" ? (await lockedBuildingsOf(userId)).map((entry) => entry.key) : [];
+      const building = build.mode === "stopwatch" ? stopwatchBuilding(target, build.id, locked) : build.building;
       const minutes = studyBuildingMinutes(building) ?? 0;
       const completed = target + FINISH_MARGIN_SECONDS >= minutes * 60;
       const after = await earned(userId, build, kept, minutes, completed);

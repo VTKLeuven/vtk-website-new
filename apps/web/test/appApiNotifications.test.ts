@@ -83,7 +83,8 @@ describe("je broodje ligt klaar", () => {
     const where = mocks.findMany.mock.calls[0][0].where;
     expect(where.status).toBe("RESERVED");
     expect(where.pickupPushedAt).toBeNull();
-    expect(where.session.pickupStart.lte).toEqual(NOW);
+    // Een kwartier na het begin van de afhaal: om 12:00 ligt nog niet alles klaar.
+    expect(where.session.pickupStart.lte).toEqual(new Date(NOW.getTime() - 15 * 60 * 1000));
     expect(where.session.pickupStart.gte).toEqual(new Date(NOW.getTime() - 6 * 60 * 60 * 1000));
     expect(where.session.pickupEnd.gte).toEqual(NOW);
   });

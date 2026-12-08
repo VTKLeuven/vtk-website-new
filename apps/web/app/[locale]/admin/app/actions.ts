@@ -9,6 +9,9 @@ import { APP_LINKS_SETTING, cleanLink } from "@/lib/appLinks";
 import { APP_GAMES } from "@/lib/app-api/contract";
 import { parseLineup, type SpelLineupConfig } from "@/lib/spel/lineup";
 import { saveSpelLineup } from "@/lib/spel/lineupSetting";
+import { saveBuildingLocks } from "@/lib/app-api/studyLocks";
+import { parseBuildingLocks } from "@/lib/app-api/studyLockRules";
+import { STUDY_BUILDINGS } from "@/lib/app-api/contract";
 import { encryptSecret } from "@/lib/secrets";
 import {
   ANDROID_STATUSES,
@@ -89,6 +92,34 @@ export async function saveSpelLineupAction(_prev: SaveState, formData: FormData)
   });
 
   revalidatePath("/[locale]/admin/app/spelletjes", "page");
+  return saveOk();
+}
+
+/**
+ * Welke gebouwen in Blokken je eerst ontgrendelt, en voor hoeveel bakstenen (Admin ›
+ * Website › App › Gebouwen). Leeg of 0 is open. Wie al betaalde, houdt het gebouw.
+ */
+export async function saveBuildingLocksAction(_prev: SaveState, formData: FormData): Promise<SaveState> {
+  await requirePermission("home.edit");
+
+  const raw: Record<string, string> = {};
+  for (const { key } of STUDY_BUILDINGS) {
+    const value = String(formData.get(`price:${key}`) ?? "").trim();
+    if (value && !/^\d+$/.test(value)) return saveError("INVALID_PRICE");
+    raw[key] = value;
+  }
+  const locks = parseBuildingLocks(raw);
+  await saveBuildingLocks(locks);
+
+  const count = Object.keys(locks).length;
+  await logAudit({
+    action: "update",
+    entity: "studyBuildingLocks",
+    target: "Vergrendelde gebouwen in Blokken",
+    summary: count === 0 ? "alles open" : Object.entries(locks).map(([key, price]) => `${key}: ${price}`).join(", "),
+  });
+
+  revalidatePath("/[locale]/admin/app/gebouwen", "page");
   return saveOk();
 }
 

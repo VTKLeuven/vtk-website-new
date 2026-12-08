@@ -43,7 +43,14 @@ export type NotificationRun = {
  * stilgelegen heeft. Zonder die grens zou de eerste run daarna alsnog berichten
  * sturen voor broodjes van gisteren.
  */
+/**
+ * Zo lang na het begin van de afhaal komt "Je broodje ligt klaar" (december 2026): om
+ * 12:00 ligt nog niet alles klaar, om 12:15 wel.
+ */
+export const PICKUP_PUSH_DELAY_MS = 15 * 60 * 1000;
+
 export async function sendTheokotPickupPush(now: Date = new Date()): Promise<NotificationRun> {
+  const ready = new Date(now.getTime() - PICKUP_PUSH_DELAY_MS);
   const orders = await prisma.theokotOrder.findMany({
     where: {
       status: "RESERVED",
@@ -53,7 +60,7 @@ export async function sendTheokotPickupPush(now: Date = new Date()): Promise<Not
       // Helemaal vrijgegeven na de deadline: er ligt niets meer op je naam.
       lines: { some: {} },
       session: {
-        pickupStart: { lte: now, gte: new Date(now.getTime() - 6 * 60 * 60 * 1000) },
+        pickupStart: { lte: ready, gte: new Date(now.getTime() - 6 * 60 * 60 * 1000) },
         pickupEnd: { gte: now },
       },
     },

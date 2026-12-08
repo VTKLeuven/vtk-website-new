@@ -1627,8 +1627,12 @@ export function studyLandmarkSeconds(key: string): number | null {
  * volstaat. Zijn er meer van dezelfde grootte, dan kiest `seed` (het id van het
  * gebouw) er altijd dezelfde uit, zodat de app en de server hetzelfde tekenen.
  */
-export function stopwatchBuilding(seconds: number, seed: string): AppStudyBuildingKey {
-  const reached = STUDY_BUILDINGS.filter((entry) => entry.minutes * 60 <= seconds);
+/**
+ * Het gebouw van een stopwatch na zoveel seconden: het grootste dat je haalde. Wat in
+ * `locked` staat, is voor jou nog dicht (`lockedBuildings`) en slaat de stopwatch over.
+ */
+export function stopwatchBuilding(seconds: number, seed: string, locked: readonly string[] = []): AppStudyBuildingKey {
+  const reached = STUDY_BUILDINGS.filter((entry) => entry.minutes * 60 <= seconds && !locked.includes(entry.key));
   if (reached.length === 0) return STUDY_BUILDINGS[0].key;
   const largest = reached[reached.length - 1].minutes;
   const same = reached.filter((entry) => entry.minutes === largest);
@@ -1707,6 +1711,27 @@ export const STUDY_THEMES = [
   { key: "winter", price: 150 },
   { key: "lente", price: 250 },
 ] as const;
+
+/**
+ * Avatars die je niet koopt maar verdient (december 2026). Elk groot bouwwerk dat je
+ * afwerkt, geeft er een; de vleermuis en de egel zijn verborgen en komen door hoe je
+ * studeert. Eens verdiend, blijf je ze houden.
+ */
+export const STUDY_EARNED_AVATARS = [
+  { key: "bibliothecaris", landmark: "bib" },
+  { key: "chipingenieur", landmark: "imec" },
+  { key: "arts", landmark: "gasthuis" },
+  { key: "cafebaas", landmark: "oudemarkt" },
+  { key: "kasteelheer", landmark: "kasteel" },
+  { key: "burgemeester", landmark: "stadhuis" },
+  /** Zoveel keer begonnen tussen middernacht en vier uur, telkens minstens een kwartier. */
+  { key: "vleermuis", hidden: true },
+  /** Op een zondag begonnen tussen vier uur en half negen, minstens een kwartier. */
+  { key: "egel", hidden: true },
+] as const;
+export const STUDY_BAT_SITTINGS = 5;
+export const STUDY_HEDGEHOG_BEFORE = 8 * 60 + 30;
+export type AppStudyEarnedAvatarKey = (typeof STUDY_EARNED_AVATARS)[number]["key"];
 
 export type AppStudyAvatarKey = (typeof STUDY_AVATARS)[number]["key"];
 export type AppStudyThemeKey = (typeof STUDY_THEMES)[number]["key"];
@@ -1789,7 +1814,16 @@ export type AppStudyCity = {
   visitors?: { key: AppStudyVisitorKey; found: boolean }[];
   /** Wat groepsgenoten nu op je eiland achterlieten; enkel in de lopende periode. */
   notes?: AppStudyNote[];
+  /**
+   * De parade (december 2026): een groot bouwwerk dat de laatste 24 uur af raakte, met je
+   * avatars en de bezoekers die je ooit vond, die tot `until` rond dat plein lopen. Enkel in
+   * de lopende periode; `null` of afwezig is geen parade.
+   */
+  parade?: { landmark: AppStudyLandmarkKey; until: string; avatars: string[]; visitors: AppStudyVisitorKey[] } | null;
 };
+
+/** Zolang loopt de parade na het afwerken van een groot bouwwerk. */
+export const STUDY_PARADE_HOURS = 24;
 
 /**
  * Wie er af en toe over je eiland wandelt. Elke dag lopen er een paar rond; wie je
@@ -1875,6 +1909,12 @@ export type AppStudyMemberIsland = {
   theme: string;
   builds: { id: string; building: string; completed: boolean }[];
   landmarks: AppStudyLandmark[];
+  /**
+   * Het grote bouwwerk waar die persoon nu naartoe studeert (december 2026), zodat je op
+   * bezoek ziet hoever het staat. `null` = geen gekozen, of het is af. Ontbreekt bij een
+   * oudere server.
+   */
+  landmark?: AppStudyLandmarkKey | null;
   notes: AppStudyNote[];
   /** Je liet vandaag al iets achter bij deze persoon. */
   leftToday: boolean;
@@ -2010,8 +2050,16 @@ export type AppStudyGroupBoard = {
   posts: { slug: string; averageSeconds: number }[];
 };
 
-export const STUDY_ACHIEVEMENTS = ["first", "cba10", "week25", "early5", "streak14", "all"] as const;
+export const STUDY_ACHIEVEMENTS = ["first", "cba10", "week25", "early5", "streak14", "all", "hours", "visits"] as const;
 export type AppStudyAchievementKey = (typeof STUDY_ACHIEVEMENTS)[number];
+
+/**
+ * Elke prestatie in drie niveaus (december 2026). Brons is wat de prestatie altijd was;
+ * zilver en goud vragen meer van hetzelfde. `all` telt bij zilver en goud de gebouwen die
+ * je drie en vijf keer afwerkte.
+ */
+export const STUDY_TIERS = ["brons", "zilver", "goud"] as const;
+export type AppStudyTier = (typeof STUDY_TIERS)[number];
 
 /** `GET /studeren/verzameling`: welke gebouwen je al maakte, en je prestaties. */
 export type AppStudyCollection = {
@@ -2022,24 +2070,37 @@ export type AppStudyCollection = {
   visitors?: { key: AppStudyVisitorKey; count: number; firstAt: string | null }[];
   achievements: {
     key: AppStudyAchievementKey;
-    /** In de eenheid van het doel: aantallen, dagen of seconden (`week25`). */
+    /** In de eenheid van het doel: aantallen, dagen of seconden (`week25`, `hours`). Dit is brons. */
     progress: number;
     target: number;
     achievedAt: string | null;
+    /** Brons, zilver en goud, in die volgorde. Ontbreekt bij een oudere server. */
+    tiers?: { tier: AppStudyTier; progress: number; target: number; achievedAt: string | null }[];
   }[];
+  /** De avatars die je kan verdienen; een verborgen die je nog niet hebt, staat er niet in. */
+  earned?: { key: AppStudyEarnedAvatarKey; achievedAt: string | null }[];
 };
 
 /** `GET` en `POST /studeren/winkel`. */
 export type AppStudyShop = {
   coins: number;
-  /** `avatar:<sleutel>` en `theme:<sleutel>`, met wat iedereen heeft erbij. */
+  /**
+   * `avatar:<sleutel>`, `theme:<sleutel>` en `building:<sleutel>`, met wat iedereen heeft
+   * erbij. Een verdiende avatar staat hier zodra je hem hebt.
+   */
   owned: string[];
+  /**
+   * Gebouwen die je eerst ontgrendelt (Admin › Website › App › Gebouwen), met hun prijs.
+   * Kopen met `{ buy: "building:<sleutel>" }`. Ontbreekt bij een oudere server.
+   */
+  buildings?: { key: string; price: number }[];
   /** `null`: je profielfoto. */
   avatar: string | null;
   theme: string;
 };
 
-export const STUDY_SHOP_ERRORS = ["UNKNOWN_ITEM", "NOT_ENOUGH_COINS", "NOT_OWNED", "DAY_NOT_ALLOWED", "ONE_PER_WEEK"] as const;
+/** `LOCKED`: een timer of pomodoro op een gebouw dat je nog niet ontgrendelde (`POST /studeren/sessie`). */
+export const STUDY_SHOP_ERRORS = ["UNKNOWN_ITEM", "NOT_ENOUGH_COINS", "NOT_OWNED", "DAY_NOT_ALLOWED", "ONE_PER_WEEK", "LOCKED"] as const;
 export type AppStudyShopErrorCode = (typeof STUDY_SHOP_ERRORS)[number];
 
 /**
@@ -2182,7 +2243,17 @@ export type AppStudyGroup = {
  * `at` is het begin bij de haan en het einde bij de uil; `null` = nog niemand.
  */
 export type AppStudyBird = { userId: string; at: string };
-export type AppStudyBirds = { early: AppStudyBird | null; late: AppStudyBird | null };
+export type AppStudyBirds = {
+  early: AppStudyBird | null;
+  late: AppStudyBird | null;
+  /**
+   * De specht (december 2026): wie vandaag het langst aan één stuk zat, met hoelang.
+   * `at` is het einde, of nu als die keer nog loopt. Ontbreekt bij een oudere server.
+   */
+  long?: (AppStudyBird & { seconds: number }) | null;
+  /** De zwaluw: wie vandaag als eerste zijn eigen dagdoel haalde. `at` is wanneer. */
+  goal?: AppStudyBird | null;
+};
 export const STUDY_BIRD_DAY_START = 4 * 60;
 export const STUDY_BIRD_EARLY_FROM = 6 * 60;
 export const STUDY_BIRD_MIN_SECONDS = 15 * 60;
@@ -2240,6 +2311,11 @@ export type AppStudyOverview = {
    */
   landmark?: AppStudyLandmarkKey | null;
   landmarks?: AppStudyLandmark[];
+  /**
+   * De gebouwen die voor jou nog dicht zijn, met wat ontgrendelen kost (december 2026).
+   * Leeg of afwezig: alles is open.
+   */
+  lockedBuildings?: { key: string; price: number }[];
 };
 
 /** Wat het stoppen van een sessie oplevert: de uitkomst plus het verse overzicht. */
@@ -2255,6 +2331,10 @@ export type AppStudyStopResult = {
   achievements?: AppStudyAchievementKey[];
   /** Het grote bouwwerk waar deze sessie voor telde, met wat ze eraan toevoegde. */
   landmark?: (AppStudyLandmark & { added: number }) | null;
+  /** Zilver of goud dat er net bijkwam, met het doel van dat niveau; brons staat in `achievements`. */
+  tiers?: { key: AppStudyAchievementKey; tier: AppStudyTier; target: number }[];
+  /** Avatars die je net verdiende. */
+  earned?: AppStudyEarnedAvatarKey[];
 };
 
 /**

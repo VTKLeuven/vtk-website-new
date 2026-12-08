@@ -188,7 +188,7 @@ export const appStudyGroupJoinSchema = z.object({ code: z.string().trim().min(4)
 export const appStudyGroupUpdateSchema = z.object({
   name: z.string().trim().min(2).max(40).optional(),
   /** `null` haalt het groepsdoel weg. */
-  weeklyGoalMinutes: z.number().int().min(60).max(100_000).nullable().optional(),
+  weeklyGoalMinutes: z.number().int().min(60).max(1_000_000).nullable().optional(),
 });
 
 export const appStudyGoalSchema = z.object({

@@ -1,9 +1,10 @@
 import { corsPreflight } from "@/lib/cors";
 import { requireStudyMember } from "@/lib/burgieclan/member";
 import type { AppStudyStopResult } from "@/lib/app-api/contract";
-import { appErrorResponse, appJson, readAppJson } from "@/lib/app-api/respond";
+import { appError, appErrorResponse, appJson, readAppJson } from "@/lib/app-api/respond";
 import { appStudyActionSchema, appStudyStartSchema } from "@/lib/app-api/schemas";
 import { landmarkGain, startStudySession, stopStudySession, updateStudySession } from "@/lib/app-api/study";
+import { StudyBuildingLockedError } from "@/lib/app-api/studyLocks";
 import { newAchievements, studyBuild } from "@/lib/app-api/studyCity";
 import { studyOverview } from "@/lib/app-api/studyGroups";
 
@@ -28,6 +29,7 @@ export async function POST(request: Request) {
 
     return appJson(request, await studyOverview(request, session.user.id));
   } catch (error) {
+    if (error instanceof StudyBuildingLockedError) return appError(request, "LOCKED", 400);
     return appErrorResponse(request, error);
   }
 }
@@ -50,13 +52,16 @@ export async function DELETE(request: Request) {
     const finished = await stopStudySession(session.user.id, now);
     const settled = finished?.settled ?? null;
     const build = settled ? await studyBuild(session.user.id, settled.id) : null;
+    const fresh = build ? await newAchievements(session.user.id, now) : null;
     const result: AppStudyStopResult = {
       finishedSeconds: finished?.seconds ?? 0,
       subject: finished?.subject ?? null,
       build,
       tasks: settled?.tasks ?? [],
       reward: settled?.reward ?? null,
-      achievements: build ? await newAchievements(session.user.id, now) : [],
+      achievements: fresh?.achievements ?? [],
+      tiers: fresh?.tiers ?? [],
+      earned: fresh?.earned ?? [],
       landmark: settled ? await landmarkGain(session.user.id, settled.id, now) : null,
       overview: await studyOverview(request, session.user.id),
     };
