@@ -25,8 +25,9 @@ import { brusselsYMD, ymdKey } from "@/lib/brussels";
  *
  * Wat een ander op jouw scherm zet, moet begrensd zijn:
  *
- * - enkel wie een gewone groep met je deelt; de praesidiumgroep telt niet, daar zit
- *   je vanzelf in met zestig man;
+ * - enkel wie een groep met je deelt, ook de praesidiumgroep (sinds december 2026); daar
+ *   zit je vanzelf in met zestig man, dus een melding komt er enkel voor wie
+ *   `study.praesidium` aanzette;
  * - één per dag van dezelfde persoon (de unieke sleutel op het paar en de dag);
  * - een briefje is één regel, en enkel wie het schreef en wie het kreeg, lezen het;
  * - het verdwijnt vanzelf na een paar dagen (`STUDY_NOTE_DAYS`), en wie het kreeg,
@@ -93,9 +94,13 @@ export function studyNotesFor(request: Request, userId: string, now: Date = new 
 }
 
 /** Beide zitten in deze gewone groep; anders bestaat de ander hier niet. */
-async function requireFriend(userId: string, groupId: string, memberId: string, locale: AppLocale): Promise<void> {
+/** Een gewone groep of de praesidiumgroep (sinds december 2026), waar jullie allebei in zitten. */
+async function requireFriend(userId: string, groupId: string, memberId: string, locale: AppLocale): Promise<{ praesidium: boolean }> {
   const group = await groupMemberIds(userId, groupId, locale);
-  if (group.kind !== "friends" || !group.members.includes(memberId)) throw new StudyNoteError("NOT_FOUND");
+  if ((group.kind !== "friends" && group.kind !== "praesidium") || !group.members.includes(memberId)) {
+    throw new StudyNoteError("NOT_FOUND");
+  }
+  return { praesidium: group.kind === "praesidium" };
 }
 
 export async function studyMemberIsland(
@@ -158,7 +163,7 @@ export async function leaveStudyNote(
   now: Date = new Date(),
 ): Promise<{ id: string }> {
   if (memberId === userId) throw new StudyNoteError("SELF");
-  await requireFriend(userId, groupId, memberId, locale);
+  const { praesidium } = await requireFriend(userId, groupId, memberId, locale);
   const text = input.kind === "briefje" ? cleanNoteText(input.text) : null;
   if (input.kind === "briefje" && !text) throw new StudyNoteError("EMPTY_TEXT");
 
@@ -191,7 +196,9 @@ export async function leaveStudyNote(
     throw error;
   }
 
-  const wanting = await usersWantingTopic([memberId], "study.visit");
+  // Uit de praesidiumgroep enkel een melding voor wie dat zelf aanzette, zoals bij porren (`studyNudges.ts`).
+  const asked = praesidium ? await usersWantingTopic([memberId], "study.praesidium") : [memberId];
+  const wanting = await usersWantingTopic(asked, "study.visit");
   await sendPushToUsers(wanting, visitMessage(input.kind, firstName(sender?.name ?? ""), text));
   return { id };
 }

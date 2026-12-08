@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@vtk/db";
 
 import {
+  STUDY_BUILDINGS,
   stopwatchBuilding,
   studyBuildingMinutes,
   type AppStudySittingChange,
@@ -134,7 +135,9 @@ export async function shortenStudySitting(
       buildWrite = (tx) => tx.studyBuild.delete({ where: { id: build.id } });
     } else {
       const locked = build.mode === "stopwatch" ? (await lockedBuildingsOf(userId)).map((entry) => entry.key) : [];
-      const building = build.mode === "stopwatch" ? stopwatchBuilding(target, build.id, locked) : build.building;
+      // Een stopwatch krijgt het gebouw dat de kortere tijd waard is, tenzij het gekozen gebouw nog past.
+      const fits = (studyBuildingMinutes(build.building) ?? Infinity) * 60 <= target && !locked.includes(build.building);
+      const building = build.mode === "stopwatch" && !fits ? stopwatchBuilding(target, build.id, locked) : build.building;
       const minutes = studyBuildingMinutes(building) ?? 0;
       const completed = target + FINISH_MARGIN_SECONDS >= minutes * 60;
       const after = await earned(userId, build, kept, minutes, completed);
@@ -169,4 +172,24 @@ export async function deleteStudySitting(userId: string, id: string, now: Date =
     if (build) await tx.studyBuild.delete({ where: { id: build.id } });
   });
   return { seconds: 0, coinsLost: lost, coins };
+}
+
+/**
+ * Na een stopwatch zelf kiezen welk gebouw je tijd werd, uit alles wat niet langer duurt
+ * dan je zat. De muntjes veranderen niet: een stopwatch krijgt er geen voor het uitzitten.
+ */
+export async function chooseStopwatchBuilding(userId: string, id: string, building: string): Promise<AppStudySittingChange> {
+  const build = await prisma.studyBuild.findFirst({ where: { id, userId } });
+  if (!build) throw new StudySittingError("NOT_FOUND");
+  if (!build.endedAt) throw new StudySittingError("RUNNING");
+  if (build.mode !== "stopwatch") throw new StudySittingError("NOT_STOPWATCH");
+  // Enkel wat vandaag te bouwen valt, niet een gebouw dat ooit verdween (`FORMER_BUILDINGS`).
+  const minutes = STUDY_BUILDINGS.find((entry) => entry.key === building)?.minutes;
+  const locked = (await lockedBuildingsOf(userId)).map((entry) => entry.key);
+  if (minutes === undefined || minutes * 60 > (build.seconds ?? 0) + FINISH_MARGIN_SECONDS || locked.includes(building)) {
+    throw new StudySittingError("NOT_REACHED");
+  }
+  await prisma.studyBuild.update({ where: { id: build.id }, data: { building, completed: true } });
+  const profile = await prisma.studyProfile.findUnique({ where: { userId }, select: { coins: true } });
+  return { seconds: build.seconds ?? 0, coinsLost: 0, coins: profile?.coins ?? 0, building };
 }

@@ -220,7 +220,10 @@ export const appStudyBoardSchema = z.object({
 });
 
 /** Een keer gaan zitten inkorten: de nieuwe netto duur, minstens een minuut. */
-export const appStudySittingSchema = z.object({ seconds: z.number().int().min(60) });
+export const appStudySittingSchema = z.union([
+  z.object({ seconds: z.number().int().min(60) }),
+  z.object({ building: z.string().min(1).max(40) }),
+]);
 
 export const appStudyNudgeSchema = z.union([
   z.object({ kind: z.literal("pause") }),

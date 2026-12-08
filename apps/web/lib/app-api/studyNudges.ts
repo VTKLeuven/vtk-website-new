@@ -91,7 +91,7 @@ export async function sendStudyNudge(
       const received = await prisma.studyNudge.count({
         where: { toId, kind: "nudge", slot: { endsWith: `:${day}` } },
       });
-      if (received >= NUDGES_PER_DAY) throw new StudyNudgeError("TOO_SOON");
+      if (received >= NUDGES_PER_DAY) throw new StudyNudgeError("ENOUGH_TODAY");
     }
     receivers = [toId];
     slot = `${input.kind}:${userId}:${toId}:${day}`;

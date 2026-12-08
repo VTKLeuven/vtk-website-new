@@ -1702,6 +1702,12 @@ export const STUDY_AVATARS = [
   { key: "dna", shelf: "burgie", price: 120 },
   // Gevraagd door een student (december 2026): iets om lang voor te sparen.
   { key: "heftruck", shelf: "burgie", price: 240 },
+  // Meer dieren (december 2026): een echte wilde eend naast de badeend, als woerd en als vrouwtje.
+  { key: "bij", shelf: "dieren", price: 60 },
+  { key: "schildpad", shelf: "dieren", price: 90 },
+  { key: "woerd", shelf: "dieren", price: 120 },
+  { key: "eendvrouw", shelf: "dieren", price: 120 },
+  { key: "panda", shelf: "dieren", price: 150 },
 ] as const;
 
 /** Thema's voor je eiland: andere bomen, grond en kraan. `gewoon` heeft iedereen. In de volgorde van de winkel: de seizoenen na elkaar. */
@@ -2198,9 +2204,14 @@ export type AppStudySitting = {
 /**
  * `PATCH /studeren/sessies/:id` met `{ seconds }` kort een afgesloten keer in, `DELETE`
  * gooit ze weg. Langer maken kan niet. De muntjes die de tijd opleverde, gaan mee.
+ *
+ * Met `{ building }` kies je na een stopwatch zelf welk gebouw je tijd werd (december
+ * 2026): elk gebouw dat niet langer duurt dan je zat en dat niet dicht is (`NOT_REACHED`).
+ * Een stopwatch krijgt geen muntjes voor het uitzitten, dus de muntjes blijven gelijk.
+ * Bij een timer of pomodoro lag het gebouw vast (`NOT_STOPWATCH`).
  */
-export type AppStudySittingChange = { seconds: number; coinsLost: number; coins: number };
-export const STUDY_SITTING_ERRORS = ["NOT_FOUND", "RUNNING", "TOO_LONG"] as const;
+export type AppStudySittingChange = { seconds: number; coinsLost: number; coins: number; building?: string };
+export const STUDY_SITTING_ERRORS = ["NOT_FOUND", "RUNNING", "TOO_LONG", "NOT_STOPWATCH", "NOT_REACHED"] as const;
 export type AppStudySittingErrorCode = (typeof STUDY_SITTING_ERRORS)[number];
 
 /**
@@ -2336,7 +2347,7 @@ export type AppStudyShopErrorCode = (typeof STUDY_SHOP_ERRORS)[number];
  * dat niet is.
  */
 export type AppStudyNudgeKind = "pause" | "cheer" | "nudge";
-export const STUDY_NUDGE_ERRORS = ["TOO_SOON", "NOT_STUDYING", "IS_STUDYING", "QUIET_HOURS", "NOT_FOUND"] as const;
+export const STUDY_NUDGE_ERRORS = ["TOO_SOON", "NOT_STUDYING", "IS_STUDYING", "QUIET_HOURS", "NOT_FOUND", "ENOUGH_TODAY"] as const;
 export type AppStudyNudgeErrorCode = (typeof STUDY_NUDGE_ERRORS)[number];
 /** `sent` is naar hoeveel mensen; `0` als niemand zulke berichten wil of de app heeft. */
 export type AppStudyNudgeResult = { sent: number };
