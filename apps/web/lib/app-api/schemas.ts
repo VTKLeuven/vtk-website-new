@@ -3,17 +3,15 @@ import { z } from "zod";
 import {
   APP_PUSH_TOKEN_PATTERN,
   STUDY_LOOK_BODIES,
-  STUDY_LOOK_SCALE,
-  STUDY_LOOK_SLOTS,
-  STUDY_LOOK_SLOT_KEYS,
+  STUDY_LOOK_ITEMS,
+  STUDY_LOOK_MAX_EXTRAS,
   STUDY_MAX_TASKS,
   STUDY_POMODOROS,
   STUDY_VISITORS,
-  parseStudyLookKey,
   studyBuildingMinutes,
   studyLandmarkSeconds,
   type AppStudyLook,
-  type AppStudyLookSlot,
+  type AppStudyLookPart,
 } from "./contract";
 
 /**
@@ -164,38 +162,41 @@ export const appStudyShopSchema = z.union([
 
 // ── Je figuur ───────────────────────────────────────────────────────────────
 
-const studyLookScaleSchema = z.number().int().min(0).max(STUDY_LOOK_SCALE);
+const studyLookStep = (max: number) => z.number().int().min(0).max(max);
+
+/** Een naam uit `STUDY_LOOK_ITEMS` voor dit deel, en niets anders. */
+const studyLookName = (part: AppStudyLookPart) =>
+  z.string().refine((name) => Object.prototype.hasOwnProperty.call(STUDY_LOOK_ITEMS[part], name), `Geen ${part}.`);
 
 /**
- * Per vak de stukken die erin passen, rechtstreeks uit `STUDY_LOOK_SLOTS`. Een vak
- * dat leeg mag, aanvaardt `null`, en ontbreekt het, dan is het leeg: zo bewaart een
- * app van voor dat vak (zoals `facepaint` en `neck`) haar figuur nog.
- */
-type StudyLookPieces = {
-  [Slot in AppStudyLookSlot]: (typeof STUDY_LOOK_SLOTS)[Slot]["optional"] extends true
-    ? z.ZodDefault<z.ZodNullable<z.ZodString>>
-    : z.ZodString;
-};
-
-const studyLookPieces = Object.fromEntries(
-  STUDY_LOOK_SLOT_KEYS.map((slot) => {
-    // `tshirt` aanvaardt `tshirt-01` tot en met het laatste T-shirt, en niets anders.
-    const piece = z.string().refine((key) => parseStudyLookKey(key)?.slot === slot, `Geen stuk voor ${slot}.`);
-    return [slot, STUDY_LOOK_SLOTS[slot].optional ? piece.nullable().default(null) : piece];
-  }),
-) as StudyLookPieces;
-
-/**
- * Een figuur (`AppStudyLook`): het lichaam en elk vak dat niet leeg mag, moeten
- * erin staan, een vak is enkel leeg (`null`) waar dat mag, en er komt niets bij. Of
- * de stukken van jou zijn, zegt `saveStudyLook`.
+ * Een figuur (`AppStudyLook`): alles moet erin staan, een deel is enkel leeg
+ * (`null`) waar dat mag, en er komt niets bij. Of de stukken van jou zijn, zegt
+ * `saveStudyLook`.
  */
 export const appStudyLookSchema = z.strictObject({
   body: z.enum(STUDY_LOOK_BODIES),
-  height: studyLookScaleSchema,
-  build: studyLookScaleSchema,
-  weight: studyLookScaleSchema,
-  ...studyLookPieces,
+  height: studyLookStep(3),
+  build: studyLookStep(3),
+  muscles: studyLookStep(2),
+  skin: studyLookStep(9),
+  brows: studyLookStep(2),
+  nose: studyLookStep(2),
+  mouth: studyLookStep(2),
+  jaw: studyLookStep(2),
+  freckles: studyLookStep(2),
+  eyes: studyLookName("eyes"),
+  hair: studyLookName("hair"),
+  hairColor: studyLookName("hairColor"),
+  beard: studyLookName("beard").nullable(),
+  glasses: studyLookName("glasses").nullable(),
+  top: studyLookName("top"),
+  bottom: studyLookName("bottom"),
+  shoes: studyLookName("shoes"),
+  head: studyLookName("head").nullable(),
+  extras: z
+    .array(studyLookName("extras"))
+    .max(STUDY_LOOK_MAX_EXTRAS)
+    .refine((extras) => new Set(extras).size === extras.length, "Twee keer hetzelfde."),
 }) satisfies z.ZodType<AppStudyLook>;
 
 export const appStudyLandmarkSchema = z.object({

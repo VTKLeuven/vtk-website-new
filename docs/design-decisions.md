@@ -9524,8 +9524,12 @@ mensen stoppen.
 **Je avatar vervangt je profielfoto enkel in een blokgroep.** Nergens anders op de
 site of in de app.
 
-**Jezelf als figuur maken kost niets** (december 2026, `STUDY_LOOK_SLOTS`). In elk vak
-is er genoeg dat gratis is; enkel wat opvalt, kost bakstenen. Wat je kocht, blijft van
+**Jezelf als figuur maken kost niets** (december 2026, `STUDY_LOOK_ITEMS`). Lichaam en
+gezicht zijn altijd gratis, en in elk deel is er genoeg dat gratis is; enkel wat opvalt,
+kost bakstenen. Het lint, de praesidiumtrui en het praesidiumshirt zijn niet te koop:
+die zijn van wie op een post staat of stond, ook na zijn jaar, zoals een echt lint.
+De stukken hebben een naam en geen nummer (`top.labojas`), zodat een stuk erbij
+nooit een ander verschuift. Wat je kocht, blijft van
 jou, ook wanneer je het niet draagt. Een lijst kopen is alles of niets, zodat niemand
 de helft betaalt van een figuur die hij daarna niet kan bewaren. De server beslist wat
 er bestaat, wat het kost en wat je mag dragen; de site zelf toont nergens een figuur.

@@ -1744,164 +1744,212 @@ export type AppStudyThemeKey = (typeof STUDY_THEMES)[number]["key"];
 
 // ── Je figuur: jezelf als blokjesfiguur, in de stijl van de stad ─────────────
 
-/** Wat een kledingstuk kost, per stuk in de volgorde van zijn vak: `[tot en met, prijs]`. */
-const STUDY_LOOK_CLOTHES = [
-  [8, 0],
-  [24, 30],
-  [36, 60],
-  [44, 100],
-  [48, 180],
-  [50, 300],
-] as const;
-/** Wat je om je nek draagt (de VTK-sjaal, een das, een medaille): minder stukken, dus kortere rijen. */
-const STUDY_LOOK_NECK = [
-  [6, 0],
-  [15, 30],
-  [21, 60],
-  [25, 120],
-] as const;
-/** Schmink: strepen in de kleuren van VTK op je wangen, en wat gekker is. */
-const STUDY_LOOK_PAINT = [
-  [6, 0],
-  [15, 20],
-  [21, 50],
-  [25, 100],
-] as const;
-/** Ogen, neus, lippen en oren: de gewone gratis, de vreemde voor een paar bakstenen. */
-const STUDY_LOOK_FACE = [
-  [12, 0],
-  [20, 20],
-  [25, 50],
-] as const;
-
 /**
- * Je figuur: jezelf als blokjesfiguur. Het lichaam (`body`, `height`, `build`,
- * `weight`) kies je vrij. Wat erop komt, zit in vakken, en elk vak heeft een vast
- * aantal stukken met een sleutel `<vak>-<nn>`, vanaf 01 (`tshirt-07`). Hoe een stuk
- * eruitziet, staat in de app (`src/avatar/`); wat er bestaat en wat het kost, staat
- * hier. Een stuk dat erbij komt, komt achteraan in zijn vak, zodat geen sleutel
- * verschuift.
- *
- * `prices` gaat per stuk in de volgorde van het vak: `[tot en met, prijs]`. Prijs 0
- * heeft iedereen. Een huidskleur kost nooit iets. `optional`: het vak mag leeg zijn.
+ * Je figuur: jezelf als blokjesfiguur. Het lichaam en het gezicht kies je vrij en
+ * kosten nooit iets. Wat je draagt, staat hier per deel met zijn prijs: 0 heeft
+ * iedereen, een getal koop je met bakstenen (`look:<deel>.<naam>`, zoals
+ * `look:top.labojas`), en `"praesidium"` is van wie op een post van het praesidium
+ * staat of stond, en is niet te koop. Hoe een stuk eruitziet, staat in de app
+ * (`src/avatar/`); wat er bestaat en wat het kost, staat hier. Een naam verandert
+ * nooit, want hij staat in bewaarde figuren.
  */
-export const STUDY_LOOK_SLOTS = {
-  skin: { count: 25, optional: false, prices: [[25, 0]] },
-  eyes: { count: 25, optional: false, prices: STUDY_LOOK_FACE },
-  eyeColor: {
-    count: 10,
-    optional: false,
-    prices: [
-      [7, 0],
-      [10, 40],
-    ],
-  },
-  nose: { count: 25, optional: false, prices: STUDY_LOOK_FACE },
-  lips: { count: 25, optional: false, prices: STUDY_LOOK_FACE },
-  ears: { count: 25, optional: false, prices: STUDY_LOOK_FACE },
-  /** Op de huid van je gezicht, nooit over je ogen, neus of lippen. */
-  facepaint: { count: 25, optional: true, prices: STUDY_LOOK_PAINT },
-  /** 01 tot 25 zijn getekend voor een man, 26 tot 50 voor een vrouw; iedereen mag alles dragen. */
+export const STUDY_LOOK_ITEMS = {
   hair: {
-    count: 50,
-    optional: false,
-    prices: [
-      [10, 0],
-      [18, 30],
-      [23, 60],
-      [25, 120],
-      [35, 0],
-      [43, 30],
-      [48, 60],
-      [50, 120],
-    ],
+    kort: 0,
+    buzz: 0,
+    fade: 0,
+    scheiding: 0,
+    midden: 0,
+    kuif: 0,
+    krullen: 0,
+    krullenlang: 0,
+    lang: 0,
+    pony: 0,
+    halflang: 0,
+    golvend: 0,
+    bob: 0,
+    pixie: 0,
+    staart: 0,
+    knot: 0,
+    afro: 0,
+    lokken: 0,
+    vlechten: 0,
+    kaal: 0,
+    matje: 90,
+    hanenkam: 120,
   },
   hairColor: {
-    count: 16,
-    optional: false,
-    prices: [
-      [10, 0],
-      [16, 50],
-    ],
+    zwart: 0,
+    donkerbruin: 0,
+    bruin: 0,
+    lichtbruin: 0,
+    kastanje: 0,
+    ros: 0,
+    rossig: 0,
+    blond: 0,
+    lichtblond: 0,
+    asblond: 0,
+    grijs: 0,
+    wit: 0,
+    vtkgeel: 60,
+    vtkblauw: 60,
+    roze: 60,
+    groen: 60,
+    paars: 60,
   },
-  beard: {
-    count: 15,
-    optional: true,
-    prices: [
-      [5, 0],
-      [12, 30],
-      [15, 60],
-    ],
+  eyes: { bruin: 0, donker: 0, hazel: 0, groen: 0, blauw: 0, grijs: 0 },
+  beard: { stoppels: 0, snor: 0, sik: 0, kort: 0, vol: 0 },
+  glasses: { rond: 0, recht: 0, dik: 0, veiligheid: 40, zon: 60, hartjes: 60, vr: 150 },
+  top: {
+    tshirt_wit: 0,
+    tshirt_navy: 0,
+    tshirt_grijs: 0,
+    tshirt_zwart: 0,
+    hemd_wit: 0,
+    hemd_blauw: 0,
+    blouse: 0,
+    tshirt_vtk: 60,
+    hoodie: 60,
+    hoodie_navy: 60,
+    hoodie_geel: 90,
+    fleece_groen: 90,
+    flanel: 90,
+    ruches: 90,
+    coltrui: 90,
+    hacker: 90,
+    hesje: 90,
+    loopshirt: 90,
+    tapshirt: 90,
+    overall: 120,
+    labojas: 120,
+    kersttrui: 120,
+    blazer: 150,
+    kostuum: 200,
+    pak: 240,
+    praesidiumshirt: "praesidium",
+    praesidiumtrui: "praesidium",
   },
-  tshirt: { count: 50, optional: false, prices: STUDY_LOOK_CLOTHES },
-  sweater: { count: 50, optional: true, prices: STUDY_LOOK_CLOTHES },
-  /** Over je trui of t-shirt, onder je baard en je haar. */
-  neck: { count: 25, optional: true, prices: STUDY_LOOK_NECK },
-  trousers: { count: 50, optional: false, prices: STUDY_LOOK_CLOTHES },
-  shoes: { count: 50, optional: false, prices: STUDY_LOOK_CLOTHES },
-  headwear: { count: 50, optional: true, prices: STUDY_LOOK_CLOTHES },
-  glasses: { count: 50, optional: true, prices: STUDY_LOOK_CLOTHES },
-} as const;
+  bottom: {
+    jeans: 0,
+    lichtejeans: 0,
+    zwart: 0,
+    navy: 0,
+    chino: 0,
+    beige: 0,
+    wijdlicht: 40,
+    wijddonker: 40,
+    wijdbeige: 40,
+    groen: 40,
+    wit: 40,
+    short: 40,
+    rok: 40,
+    jogging: 60,
+  },
+  shoes: { wit: 0, zwart: 0, bruin: 0, groen: 40, rood: 40, geel: 40, canvas: 40, streep: 60, botten: 60 },
+  head: {
+    pet: 60,
+    petachter: 60,
+    muts: 60,
+    zonnebrilop: 40,
+    koptelefoon: 90,
+    kerstmuts: 80,
+    helm: 120,
+    lashelm: 150,
+    studentenpet: 150,
+    haai: 200,
+    afstudeerhoed: 300,
+    kroon: 500,
+  },
+  extras: {
+    koffie: 40,
+    geodriehoek: 40,
+    pakje: 40,
+    plattegrond: 40,
+    oorringen: 40,
+    das: 40,
+    cursus: 60,
+    erlenmeyer: 60,
+    soldeerbout: 60,
+    dnamodel: 60,
+    windmolen: 60,
+    champagne: 60,
+    slinger: 60,
+    rugzak: 60,
+    rekenmachine: 90,
+    laptop: 90,
+    wafer: 90,
+    koker: 90,
+    sjaal: 90,
+    stethoscoop: 90,
+    robotje: 150,
+    panda: 150,
+    lint: "praesidium",
+  },
+} as const satisfies Record<string, Record<string, number | "praesidium">>;
 
-export type AppStudyLookSlot = keyof typeof STUDY_LOOK_SLOTS;
-/** De vakken, in de volgorde waarin de app ze toont. */
-export const STUDY_LOOK_SLOT_KEYS = Object.keys(STUDY_LOOK_SLOTS) as AppStudyLookSlot[];
+export type AppStudyLookPart = keyof typeof STUDY_LOOK_ITEMS;
+export const STUDY_LOOK_PARTS = Object.keys(STUDY_LOOK_ITEMS) as AppStudyLookPart[];
+/**
+ * Wie het ene heeft, heeft ook het andere: dezelfde pet, achterstevoren. Zo betaal je
+ * niet twee keer voor wat je enkel anders opzet.
+ */
+export const STUDY_LOOK_SAME: Partial<Record<string, string>> = { "head.petachter": "head.pet" };
 
-export const STUDY_LOOK_BODIES = ["man", "vrouw"] as const;
+export const STUDY_LOOK_BODIES = ["man", "vrouw", "neutraal"] as const;
 export type AppStudyLookBody = (typeof STUDY_LOOK_BODIES)[number];
-/** Lengte, gespierdheid en gewicht gaan van 0 tot en met dit getal; de helft is het midden. */
-export const STUDY_LOOK_SCALE = 4;
+/** Hoeveel extra's je tegelijk draagt; welke samen kunnen (één per hand), zegt de app. */
+export const STUDY_LOOK_MAX_EXTRAS = 8;
 
 export type AppStudyLook = {
   body: AppStudyLookBody;
-  /** 0 is klein, 4 is groot. */
+  /** 0 is klein, 3 is groot. */
   height: number;
-  /** Hoe gespierd: 0 is tenger, 4 is atletisch. */
+  /** Je postuur: 0 is tenger, 3 is fors. */
   build: number;
-  /** 0 is mager, 4 is zwaar. */
-  weight: number;
-  skin: string;
+  /** 0 is gewoon, 2 is gespierd. */
+  muscles: number;
+  /** Een van de tien huidskleuren, van licht (0) tot donker (9). */
+  skin: number;
+  /** Wenkbrauwen, neus, mond en kaak: 0 tot 2. Sproeten: 0 (geen) tot 2 (veel). */
+  brows: number;
+  nose: number;
+  mouth: number;
+  jaw: number;
+  freckles: number;
   eyes: string;
-  eyeColor: string;
-  nose: string;
-  lips: string;
-  ears: string;
-  facepaint: string | null;
   hair: string;
   hairColor: string;
   beard: string | null;
-  tshirt: string;
-  sweater: string | null;
-  neck: string | null;
-  trousers: string;
-  shoes: string;
-  headwear: string | null;
   glasses: string | null;
+  top: string;
+  bottom: string;
+  shoes: string;
+  head: string | null;
+  extras: string[];
 };
 
 /** Wie nog geen figuur bewaarde, begint hier. Alles erin is gratis. */
 export const STUDY_LOOK_DEFAULT: AppStudyLook = {
   body: "man",
-  height: 2,
-  build: 2,
-  weight: 2,
-  skin: "skin-06",
-  eyes: "eyes-01",
-  eyeColor: "eyeColor-01",
-  nose: "nose-01",
-  lips: "lips-01",
-  ears: "ears-01",
-  facepaint: null,
-  hair: "hair-01",
-  hairColor: "hairColor-01",
+  height: 1,
+  build: 1,
+  muscles: 0,
+  skin: 1,
+  brows: 1,
+  nose: 1,
+  mouth: 1,
+  jaw: 1,
+  freckles: 0,
+  eyes: "bruin",
+  hair: "kort",
+  hairColor: "bruin",
   beard: null,
-  tshirt: "tshirt-01",
-  sweater: null,
-  neck: null,
-  trousers: "trousers-01",
-  shoes: "shoes-01",
-  headwear: null,
   glasses: null,
+  top: "tshirt_wit",
+  bottom: "jeans",
+  shoes: "wit",
+  head: null,
+  extras: [],
 };
 
 /**
@@ -1910,36 +1958,44 @@ export const STUDY_LOOK_DEFAULT: AppStudyLook = {
  */
 export const STUDY_AVATAR_FIGURE = "figuur";
 
-/** `tshirt-07`: het zevende stuk van een vak, vanaf 1. */
-export function studyLookKey(slot: AppStudyLookSlot, index: number): string {
-  return `${slot}-${String(index).padStart(2, "0")}`;
+/** `top.labojas`: het deel en de naam, zoals het in de winkel staat (met `look:` ervoor). */
+export function studyLookKey(part: AppStudyLookPart, name: string): string {
+  return `${part}.${name}`;
 }
 
-/** Het vak en het nummer van een sleutel, of `null` voor iets dat niet bestaat. */
-export function parseStudyLookKey(key: string): { slot: AppStudyLookSlot; index: number } | null {
-  const match = /^([a-zA-Z]+)-(\d{2})$/.exec(key);
-  if (!match || !Object.prototype.hasOwnProperty.call(STUDY_LOOK_SLOTS, match[1])) return null;
-  const slot = match[1] as AppStudyLookSlot;
-  const index = Number(match[2]);
-  return index >= 1 && index <= STUDY_LOOK_SLOTS[slot].count ? { slot, index } : null;
+/** Het deel en de naam van een sleutel, of `null` voor iets dat niet bestaat. */
+export function parseStudyLookKey(key: string): { part: AppStudyLookPart; name: string } | null {
+  const dot = key.indexOf(".");
+  if (dot < 0) return null;
+  const part = key.slice(0, dot);
+  const name = key.slice(dot + 1);
+  if (!Object.prototype.hasOwnProperty.call(STUDY_LOOK_ITEMS, part)) return null;
+  const items = STUDY_LOOK_ITEMS[part as AppStudyLookPart] as Record<string, number | "praesidium">;
+  return Object.prototype.hasOwnProperty.call(items, name) ? { part: part as AppStudyLookPart, name } : null;
 }
 
-/** Wat een stuk kost, of `null` wanneer het niet bestaat. */
-export function studyLookPrice(key: string): number | null {
+/** Wat een stuk kost, `"praesidium"` als het niet te koop is, of `null` wanneer het niet bestaat. */
+export function studyLookPrice(key: string): number | "praesidium" | null {
   const parsed = parseStudyLookKey(key);
   if (!parsed) return null;
-  for (const [upTo, price] of STUDY_LOOK_SLOTS[parsed.slot].prices) if (parsed.index <= upTo) return price;
-  return null;
+  return (STUDY_LOOK_ITEMS[parsed.part] as Record<string, number | "praesidium">)[parsed.name];
 }
 
-/** Elk stuk dat bestaat, met zijn prijs, vak per vak. */
-export function studyLookItems(): { key: string; slot: AppStudyLookSlot; index: number; price: number }[] {
-  return STUDY_LOOK_SLOT_KEYS.flatMap((slot) =>
-    Array.from({ length: STUDY_LOOK_SLOTS[slot].count }, (_, offset) => {
-      const key = studyLookKey(slot, offset + 1);
-      return { key, slot, index: offset + 1, price: studyLookPrice(key) ?? 0 };
-    }),
-  );
+/** De stukken van een figuur die iets kosten of exclusief zijn, als sleutel (`top.labojas`). */
+export function studyLookPaidKeys(look: AppStudyLook): string[] {
+  const keys = [
+    studyLookKey("hair", look.hair),
+    studyLookKey("hairColor", look.hairColor),
+    studyLookKey("eyes", look.eyes),
+    studyLookKey("top", look.top),
+    studyLookKey("bottom", look.bottom),
+    studyLookKey("shoes", look.shoes),
+    ...(look.beard ? [studyLookKey("beard", look.beard)] : []),
+    ...(look.glasses ? [studyLookKey("glasses", look.glasses)] : []),
+    ...(look.head ? [studyLookKey("head", look.head)] : []),
+    ...look.extras.map((extra) => studyLookKey("extras", extra)),
+  ];
+  return keys.filter((key) => studyLookPrice(key) !== 0);
 }
 
 export type AppStudyMode = "timer" | "stopwatch" | "pomodoro";
@@ -2297,9 +2353,9 @@ export type AppStudyShop = {
   coins: number;
   /**
    * `avatar:<sleutel>`, `theme:<sleutel>` en `building:<sleutel>`, met wat iedereen heeft
-   * erbij, en de gekochte stukken van je figuur (`look:tshirt-12`). Een verdiende avatar
+   * erbij, en de gekochte stukken van je figuur (`look:top.labojas`). Een verdiende avatar
    * staat hier zodra je hem hebt. Een stuk van je figuur dat 0 kost, heeft iedereen en
-   * staat er niet in.
+   * staat er niet in; een stuk voor het praesidium ook niet (zie `praesidium`).
    */
   owned: string[];
   /**
@@ -2312,6 +2368,8 @@ export type AppStudyShop = {
   theme: string;
   /** Je figuur zoals je hem bewaarde; `null` = nog geen. Ontbreekt bij een oudere server, en dan is er geen figuur. */
   look?: AppStudyLook | null;
+  /** Je staat of stond op een post van het praesidium: de stukken met `"praesidium"` zijn van jou. */
+  praesidium?: boolean;
 };
 
 /**
@@ -2390,7 +2448,10 @@ export type AppStudyMemberState = {
   avatarUrl: string | null;
   /** De gekozen avatar in plaats van de profielfoto; `null` of afwezig is de foto. */
   avatar?: string | null;
-  /** De figuur van dit lid, enkel wanneer `avatar` `figuur` is. */
+  /**
+   * De figuur van dit lid, zodra die er een bewaarde, ook wanneer hij als avatar zijn
+   * foto draagt: de groepsfoto toont iedereen die een figuur heeft.
+   */
   look?: AppStudyLook | null;
   /** Waar dit lid nu aan bouwt, of `null`. */
   building?: string | null;

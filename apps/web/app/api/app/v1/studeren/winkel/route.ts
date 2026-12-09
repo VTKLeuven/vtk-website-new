@@ -25,7 +25,7 @@ export async function GET(request: Request) {
 }
 
 /**
- * `{ buy: "avatar:raket" }` of `{ buy: ["look:tshirt-12", "look:shoes-30"] }` kopen (een
+ * `{ buy: "avatar:raket" }` of `{ buy: ["look:top.labojas", "look:shoes.geel"] }` kopen (een
  * lijst: alles of niets), `{ avatar }` aandoen (`null` = je foto, `figuur` = je figuur),
  * `{ theme }` kiezen, `{ look }` je figuur bewaren.
  */

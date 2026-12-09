@@ -5,7 +5,6 @@ import { pick } from "@vtk/i18n";
 
 import { absoluteMediaUrl } from "@/lib/app-api/media";
 import {
-  STUDY_AVATAR_FIGURE,
   appLocaleFrom,
   currentLandmarkKey,
   stopwatchBuilding,
@@ -606,9 +605,9 @@ async function groupStates(
       orderBy: { startedAt: "desc" },
       include: { build: { select: { id: true, building: true, mode: true } } },
     }),
-    // De figuur in dezelfde vraag; in het antwoord staat hij enkel bij wie hem draagt.
+    // De figuur in dezelfde vraag: wie er een heeft, staat op de groepsfoto, ook met zijn foto als avatar.
     prisma.studyProfile.findMany({
-      where: { userId: { in: everyone }, avatar: { not: null } },
+      where: { userId: { in: everyone } },
       select: { userId: true, avatar: true, look: true },
     }),
     // Voor de zwaluw: wie zijn eigen dagdoel als eerste haalde. Zonder profiel geldt de standaard.
@@ -668,7 +667,7 @@ async function groupStates(
         name: person?.name ?? "Onbekend",
         avatarUrl: absoluteMediaUrl(request, person?.avatarKey ?? null),
         avatar: profile?.avatar ?? null,
-        ...(profile?.avatar === STUDY_AVATAR_FIGURE ? { look: readStudyLook(profile.look) } : {}),
+        ...(profile?.look ? { look: readStudyLook(profile.look) } : {}),
         building: live ? buildingOf(open, theirs, now, (lockedOf.get(memberId) ?? []).map((entry) => entry.key)) : null,
         studying: live && !resting,
         paused: live && resting,
