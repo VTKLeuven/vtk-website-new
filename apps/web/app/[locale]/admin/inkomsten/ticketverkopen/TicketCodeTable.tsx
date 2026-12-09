@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { Label } from "@vtk/ui";
 import Link from "@/components/ui/Link";
 import { AccountingCodePicker } from "@/components/admin/AccountingCodePicker";
@@ -71,7 +70,6 @@ export function TicketCodeTable({
   errorMessages: Record<string, string>;
 }) {
   const nl = locale === "nl";
-  const router = useRouter();
   const showToast = useToast();
   const [pending, startTransition] = useTransition();
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -117,7 +115,6 @@ export function TicketCodeTable({
         return;
       }
       if (result.status === "success") showToast({ message: result.detail ?? fallback, variant: "success" });
-      router.refresh();
     });
   }
 
@@ -304,7 +301,6 @@ export function TicketCodeTable({
             errorMessages={errorMessages}
             onDone={() => {
               setOpenId(null);
-              router.refresh();
             }}
           />
         </Modal>
@@ -321,7 +317,6 @@ export function TicketCodeTable({
             fallbackErrorMessage={nl ? "Goedkeuren mislukt." : "Could not approve."}
             onSuccess={() => {
               setSelected(new Set());
-              router.refresh();
             }}
             className="flex flex-wrap items-center justify-between gap-3"
           >

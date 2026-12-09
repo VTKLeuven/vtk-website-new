@@ -58,19 +58,29 @@ function emptyLine(): OverviewLine {
   return { bySource: emptyAmounts(), total: 0, count: 0 };
 }
 
-function add(line: OverviewLine, source: IncomeSourceCode, cents: number): void {
+function add(line: OverviewLine, source: IncomeSourceCode, cents: number, count = 1): void {
   line.bySource[source] += cents;
   line.total += cents;
-  line.count += 1;
+  line.count += count;
 }
 
+export type OverviewGroup = {
+  source: IncomeSourceCode;
+  kind: IncomeKindCode;
+  accountingCode: string | null;
+  accountingCodeName: string | null;
+  excluded: boolean;
+  amountCents: number;
+  count: number;
+};
+
 /**
- * @param codeOrder de plaats van elke code in het register (`codeKey` -> index),
- *   zodat de rijen in de volgorde van de penning staan, zoals overal.
- * @param rules wat Beheer in Instellingen bepaalde over wat meetelt.
+ * Hetzelfde overzicht als `computeIncomeOverview`, maar vertrekkend van door de
+ * database gegroepeerde sommen en rekeningtotalen.
  */
-export function computeIncomeOverview(
-  transactions: readonly OverviewTransaction[],
+export function computeIncomeOverviewFromGroups(
+  groups: readonly OverviewGroup[],
+  accounts: ReadonlyMap<string | null, number>,
   codeOrder: ReadonlyMap<string, number>,
   rules: LineRules,
 ): IncomeOverview {
@@ -81,28 +91,26 @@ export function computeIncomeOverview(
   const totals = emptyLine();
   const excluded = emptyLine();
   const separateFees = emptyLine();
-  const accounts = new Map<string | null, number>();
 
-  for (const tx of transactions) {
-    const line = quarterLineKey(tx, rules);
+  for (const group of groups) {
+    const line = quarterLineKey(group, rules);
     if (line === null) {
-      add(tx.excluded ? excluded : separateFees, tx.source, tx.amountCents);
+      add(group.excluded ? excluded : separateFees, group.source, group.amountCents, group.count);
       continue;
     }
-    add(totals, tx.source, tx.amountCents);
-    accounts.set(tx.bankAccount, (accounts.get(tx.bankAccount) ?? 0) + tx.amountCents);
+    add(totals, group.source, group.amountCents, group.count);
 
-    if (line === "Kosten") add(fees, tx.source, tx.amountCents);
-    else if (line === "Reserve") add(reserve, tx.source, tx.amountCents);
-    else if (line === "Na te kijken") add(unassigned, tx.source, tx.amountCents);
+    if (line === "Kosten") add(fees, group.source, group.amountCents, group.count);
+    else if (line === "Reserve") add(reserve, group.source, group.amountCents, group.count);
+    else if (line === "Na te kijken") add(unassigned, group.source, group.amountCents, group.count);
     else {
       // De regel is hier de code zelf.
       let row = codes.get(line);
       if (!row) {
-        row = { ...emptyLine(), code: line, name: tx.accountingCodeName ?? "" };
+        row = { ...emptyLine(), code: line, name: group.accountingCodeName ?? "" };
         codes.set(line, row);
       }
-      add(row, tx.source, tx.amountCents);
+      add(row, group.source, group.amountCents, group.count);
     }
   }
 
@@ -120,6 +128,35 @@ export function computeIncomeOverview(
       // Niet ingesteld onderaan: dat is werk, geen rekening.
       .sort((a, b) => (a.bankAccount === null ? 1 : 0) - (b.bankAccount === null ? 1 : 0) || (a.bankAccount ?? "").localeCompare(b.bankAccount ?? "")),
   };
+}
+
+/**
+ * @param codeOrder de plaats van elke code in het register (`codeKey` -> index),
+ *   zodat de rijen in de volgorde van de penning staan, zoals overal.
+ * @param rules wat Beheer in Instellingen bepaalde over wat meetelt.
+ */
+export function computeIncomeOverview(
+  transactions: readonly OverviewTransaction[],
+  codeOrder: ReadonlyMap<string, number>,
+  rules: LineRules,
+): IncomeOverview {
+  const accounts = new Map<string | null, number>();
+  const groups: OverviewGroup[] = [];
+  for (const tx of transactions) {
+    if (quarterLineKey(tx, rules) !== null) {
+      accounts.set(tx.bankAccount, (accounts.get(tx.bankAccount) ?? 0) + tx.amountCents);
+    }
+    groups.push({
+      source: tx.source,
+      kind: tx.kind,
+      accountingCode: tx.accountingCode,
+      accountingCodeName: tx.accountingCodeName,
+      excluded: tx.excluded,
+      amountCents: tx.amountCents,
+      count: 1,
+    });
+  }
+  return computeIncomeOverviewFromGroups(groups, accounts, codeOrder, rules);
 }
 
 /**

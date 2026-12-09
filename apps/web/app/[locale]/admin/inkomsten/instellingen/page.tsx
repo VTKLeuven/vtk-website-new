@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import type { Locale } from "@vtk/i18n";
+import Link from "@/components/ui/Link";
 import { ConfirmIconButton, DeleteIconButton } from "@/components/ui/DeleteIconButton";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { AdminDisclosure } from "@/components/admin/AdminDisclosure";
@@ -28,7 +29,7 @@ import {
   saveIncomeSettingsAction,
 } from "@/app/actions/inkomsten";
 import { incomeErrorMessages } from "../messages";
-import { SOURCE_LABELS, periodLabel } from "../shared";
+import { periodLabel, sourceLabel } from "../shared";
 import { ChannelAccountForm, ChannelBasicsForm, ChannelCodeForm, FeeCodeForm } from "./SettingsForms";
 
 /**
@@ -42,7 +43,9 @@ export default async function IncomeSettingsPage({ params }: { params: Promise<{
   if (!hasLocale(localeParam)) notFound();
   const locale: Locale = localeParam;
   const nl = locale === "nl";
-  await requirePermission("income.manage");
+  const base = nl ? "" : "/en";
+  const session = await requirePermission("income.manage");
+  const canManageCodes = session.user.isSuperAdmin || session.permissions.includes("accounting.manage");
 
   const [config, codes, channels, rules, periods, cashConfig] = await Promise.all([
     getIncomeConfig(),
@@ -85,8 +88,18 @@ export default async function IncomeSettingsPage({ params }: { params: Promise<{
         <div className="mt-1 mb-3 flex max-w-3xl items-start gap-1">
           <p className="text-sm text-vtk-muted">
             {nl
-              ? "De boekhoudcode voor de kosten: wat Mollie inhoudt (\"Withheld fees\"), de transactiekosten van SumUp en de commissie van Europabank. Samen vormen ze de regel met de kosten in het kwartaalblad. Staat de code nog niet in de lijst, voeg ze dan eerst toe bij Boekhoudcodes."
-              : "The accounting code for the fees: what Mollie withholds (\"Withheld fees\"), the SumUp transaction fees and the Europabank commission. Together they are the line with the fees in the quarter sheet. If the code is not in the list yet, add it under Accounting codes first."}
+              ? "De boekhoudcode voor de kosten: wat Mollie inhoudt (\"Withheld fees\"), de transactiekosten van SumUp en de commissie van Europabank. Samen vormen ze de regel met de kosten in het kwartaalblad. Staat de code nog niet in de lijst, voeg ze dan eerst toe bij "
+              : "The accounting code for the fees: what Mollie withholds (\"Withheld fees\"), the SumUp transaction fees and the Europabank commission. Together they are the line with the fees in the quarter sheet. If the code is not in the list yet, add it under "}
+            {canManageCodes ? (
+              <Link href={`${base}/admin/boekhoudcodes`} className="underline">
+                {nl ? "Boekhoudcodes" : "Accounting codes"}
+              </Link>
+            ) : nl ? (
+              "Boekhoudcodes"
+            ) : (
+              "Accounting codes"
+            )}
+            {nl ? "." : " first."}
           </p>
           <InfoTip label={nl ? "Wat \"kosten met een aparte factuur\" doet" : "What \"fees on a separate invoice\" does"}>
             <p>
@@ -132,8 +145,8 @@ export default async function IncomeSettingsPage({ params }: { params: Promise<{
             </p>
             <p>
               {nl
-                ? "Met een standaardcode krijgt wat erop binnenkomt en geen andere regel koppelt die code, in plaats van bij Na te kijken te staan. Gebruikt een andere post het toestel een tijd, voeg dan vanaf die dag een regel zonder code toe, en vanaf de dag erna weer de code. Voor één dag kan het ook bij Na te kijken."
-                : "With a default code, what comes in on it and no other rule matches gets that code instead of waiting under To review. If another post uses the device for a while, add a row without a code from that day, and the code again from the day after. For a single day, use To review."}
+                ? "Met een standaardcode krijgt wat erop binnenkomt en geen andere regel koppelt die code, in plaats van bij Na te kijken te staan. Gebruikt een andere post het toestel tijdelijk voor één of meer dagen, registreer dat dan onder Uitleningen bij Na te kijken; een blijvende wissel stel je hier in met een startdatum."
+                : "With a default code, what comes in on it and no other rule matches gets that code instead of waiting under To review. If another post uses the device temporarily for one or more days, record that under Lendings in To review; for a permanent change, add a start date here."}
             </p>
           </InfoTip>
         </div>
@@ -163,8 +176,15 @@ export default async function IncomeSettingsPage({ params }: { params: Promise<{
                       <>
                         <span className="font-medium">{channel.label || channel.identifier}</span>
                         <span className="text-sm text-vtk-muted">
-                          {channel.label ? ` (${channel.identifier})` : ""} · {SOURCE_LABELS[channel.source]} · {channel._count.transactions}{" "}
-                          {nl ? "transacties" : "transactions"}
+                          {channel.label ? ` (${channel.identifier})` : ""} · {sourceLabel(channel.source, nl)} ·{" "}
+                          {channel._count.transactions.toLocaleString(nl ? "nl-BE" : "en-GB")}{" "}
+                          {channel._count.transactions === 1
+                            ? nl
+                              ? "transactie"
+                              : "transaction"
+                            : nl
+                              ? "transacties"
+                              : "transactions"}
                         </span>
                         <span className="block text-sm text-vtk-muted">
                           {account ? (
@@ -184,10 +204,13 @@ export default async function IncomeSettingsPage({ params }: { params: Promise<{
                   >
                     <div className="space-y-4">
                       <ChannelBasicsForm
+                        key={`${channel.label ?? ""}|${channel.accounts.length}|${channel.accounts[0]?.bankAccount ?? ""}|${channel.codes.length}|${channel.codes[0]?.accountingCode?.id ?? ""}|${channel.cashMethod ?? ""}|${channel.cashTerminal ?? ""}`}
                         {...common}
                         action={saveIncomeChannelAction}
                         channelId={channel.id}
                         isMollie={channel.source === "MOLLIE"}
+                        editAccount={channel.accounts.length <= 1}
+                        editCode={channel.source !== "MOLLIE" && channel.codes.length <= 1}
                         label={channel.label}
                         identifier={channel.identifier}
                         bankAccount={channel.accounts[0]?.bankAccount ?? null}
@@ -323,39 +346,50 @@ export default async function IncomeSettingsPage({ params }: { params: Promise<{
         {rules.length === 0 ? (
           <p className="mt-3 text-sm text-vtk-muted">{nl ? "Nog niets onthouden." : "Nothing remembered yet."}</p>
         ) : (
-          <table className="mt-3 w-full text-sm">
-            <tbody>
-              {rules.map((rule) => (
-                <tr key={rule.id} className="border-b border-vtk-blue/8 last:border-0">
-                  <td className="py-2 pr-4">
-                    {rule.text}
-                    <span className="block text-xs text-vtk-muted">{SOURCE_LABELS[rule.source]}</span>
-                  </td>
-                  <td className="py-2 pr-4">
-                    <span className="tabular-nums">{rule.accountingCode.code}</span> {rule.accountingCode.name}
-                  </td>
-                  <td className="py-2 text-right">
-                    <DeleteIconButton
-                      action={deleteIncomeNameRuleAction}
-                      fields={{ id: rule.id }}
-                      label={nl ? "Vergeten" : "Forget"}
-                      srLabel={nl ? `Vergeten: ${rule.text}` : `Forget: ${rule.text}`}
-                      title={nl ? "Deze tekst vergeten?" : "Forget this text?"}
-                      description={
-                        nl
-                          ? `Transacties met "${rule.text}" die hun code van deze regel kregen, staan daarna weer bij Na te kijken, behalve in een afgesloten periode. Wat met de hand toegewezen werd, blijft.`
-                          : `Transactions with "${rule.text}" that got their code from this rule go back to To review, except in a closed period. Manual assignments stay.`
-                      }
-                      confirmLabel={nl ? "Vergeten" : "Forget"}
-                      cancelLabel={nl ? "Annuleren" : "Cancel"}
-                      successMessage={nl ? "Tekst vergeten." : "Text forgotten."}
-                      errorMessages={errorMessages}
-                    />
-                  </td>
+          <div className="relative mt-3 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-vtk-blue/12 text-left text-xs uppercase tracking-wide text-vtk-muted">
+                  <th className="py-2 pr-4">{nl ? "Tekst" : "Text"}</th>
+                  <th className="py-2 pr-4">{nl ? "Code" : "Code"}</th>
+                  <th className="py-2 text-right">
+                    <span className="sr-only">{nl ? "Acties" : "Actions"}</span>
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {rules.map((rule) => (
+                  <tr key={rule.id} className="border-b border-vtk-blue/8 last:border-0">
+                    <td className="py-2 pr-4">
+                      {rule.text}
+                      <span className="block text-xs text-vtk-muted">{sourceLabel(rule.source, nl)}</span>
+                    </td>
+                    <td className="py-2 pr-4">
+                      <span className="tabular-nums">{rule.accountingCode.code}</span> {rule.accountingCode.name}
+                    </td>
+                    <td className="py-2 text-right">
+                      <DeleteIconButton
+                        action={deleteIncomeNameRuleAction}
+                        fields={{ id: rule.id }}
+                        label={nl ? "Vergeten" : "Forget"}
+                        srLabel={nl ? `Vergeten: ${rule.text}` : `Forget: ${rule.text}`}
+                        title={nl ? "Deze tekst vergeten?" : "Forget this text?"}
+                        description={
+                          nl
+                            ? `Transacties met "${rule.text}" die hun code van deze regel kregen, staan daarna weer bij Na te kijken, behalve in een afgesloten periode. Wat met de hand toegewezen werd, blijft.`
+                            : `Transactions with "${rule.text}" that got their code from this rule go back to To review, except in a closed period. Manual assignments stay.`
+                        }
+                        confirmLabel={nl ? "Vergeten" : "Forget"}
+                        cancelLabel={nl ? "Annuleren" : "Cancel"}
+                        successMessage={nl ? "Tekst vergeten." : "Text forgotten."}
+                        errorMessages={errorMessages}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
 
@@ -373,7 +407,7 @@ export default async function IncomeSettingsPage({ params }: { params: Promise<{
                   {periodLabel(period.from, period.to, nl)}
                   <span className="text-vtk-muted">
                     {" "}
-                    · {period.closedAt.toLocaleDateString(nl ? "nl-BE" : "en-GB")}
+                    · {period.closedAt.toLocaleDateString(nl ? "nl-BE" : "en-GB", { timeZone: "Europe/Brussels" })}
                     {period.closedByName ? ` · ${period.closedByName}` : ""}
                   </span>
                 </span>

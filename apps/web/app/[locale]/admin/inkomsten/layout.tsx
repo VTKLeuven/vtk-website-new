@@ -30,18 +30,20 @@ export default async function AdminIncomeLayout({
 
   const tabs: ModuleTab[] = [
     { href: base, label: nl ? "Overzicht" : "Overview", icon: <LayoutList {...ICON} />, segments: [null] },
-    { href: `${base}/opladen`, label: nl ? "Uploaden" : "Upload", icon: <Upload {...ICON} />, segments: ["opladen"] },
+    { href: `${base}/opladen`, label: nl ? "Uploaden" : "Upload", icon: <Upload {...ICON} />, segments: ["opladen"], isolated: true },
     {
       href: `${base}/na-te-kijken`,
       label: `${nl ? "Na te kijken" : "To review"}${openCount > 0 ? ` (${openCount})` : ""}`,
       icon: <ClipboardList {...ICON} />,
       segments: ["na-te-kijken"],
+      isolated: true,
     },
     {
       href: `${base}/ticketverkopen`,
       label: `${nl ? "Ticketverkopen" : "Ticket sales"}${ticketCodeCount > 0 ? ` (${ticketCodeCount})` : ""}`,
       icon: <Ticket {...ICON} />,
       segments: ["ticketverkopen"],
+      isolated: true,
     },
     { href: `${base}/transacties`, label: nl ? "Transacties" : "Transactions", icon: <ListOrdered {...ICON} />, segments: ["transacties"] },
     {
@@ -50,11 +52,16 @@ export default async function AdminIncomeLayout({
       icon: <ArrowRightLeft {...ICON} />,
       segments: ["overschrijvingen"],
     },
-    { href: `${base}/instellingen`, label: nl ? "Instellingen" : "Settings", icon: <Settings2 {...ICON} />, segments: ["instellingen"] },
+    { href: `${base}/instellingen`, label: nl ? "Instellingen" : "Settings", icon: <Settings2 {...ICON} />, segments: ["instellingen"], isolated: true },
   ];
 
   return (
-    <ModuleAdminShell title={nl ? "Online inkomsten" : "Online income"} navLabel={nl ? "Online inkomsten" : "Online income"} tabs={tabs}>
+    <ModuleAdminShell
+      title={nl ? "Online inkomsten" : "Online income"}
+      navLabel={nl ? "Online inkomsten" : "Online income"}
+      tabs={tabs}
+      preserveParams={["van", "tot"]}
+    >
       {children}
     </ModuleAdminShell>
   );

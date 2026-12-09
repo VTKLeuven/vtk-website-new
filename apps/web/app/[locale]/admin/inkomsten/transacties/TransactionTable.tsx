@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
 import Link from "@/components/ui/Link";
 import { AccountingCodePicker } from "@/components/admin/AccountingCodePicker";
 import { SaveForm } from "@/components/ui/SaveForm";
@@ -33,6 +32,8 @@ export type TransactionRow = {
   codeName: string | null;
   rule: IncomeRuleCode | null;
   excluded: boolean;
+  /** Kosten van een bron op aparte factuur: niet in het overzicht, wel in de uitbetalingen. */
+  separateFee: boolean;
   assignedBy: string | null;
   assignedAt: string | null;
   ticketHref: string | null;
@@ -44,7 +45,7 @@ export type TransactionRow = {
   transferHref: string | null;
 };
 
-const assignable = (row: TransactionRow) => (row.kind === "PAYMENT" || row.kind === "REFUND") && !row.locked;
+const assignable = (row: TransactionRow) => (row.kind === "PAYMENT" || row.kind === "REFUND") && !row.locked && !row.transferHref;
 
 /** Klikken op een link, knop of vinkje in een rij opent het detail niet. */
 function ownsClick(event: MouseEvent): boolean {
@@ -80,7 +81,6 @@ export function TransactionTable({
   errorMessages: Record<string, string>;
 }) {
   const nl = locale === "nl";
-  const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [allMatching, setAllMatching] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -201,6 +201,8 @@ export function TransactionTable({
                   <td className="px-3 py-2">
                     {row.excluded ? (
                       <span className="text-vtk-muted">{nl ? "telt niet mee" : "does not count"}</span>
+                    ) : row.separateFee ? (
+                      <span className="text-vtk-muted">{nl ? "aparte factuur" : "separate invoice"}</span>
                     ) : row.code ? (
                       <>
                         <span className="tabular-nums">{row.code}</span>
@@ -261,7 +263,6 @@ export function TransactionTable({
             errorMessages={errorMessages}
             onDone={() => {
               clear();
-              router.refresh();
             }}
           />
         </div>
@@ -278,7 +279,6 @@ export function TransactionTable({
           onClose={() => setOpenId(null)}
           onDone={() => {
             setOpenId(null);
-            router.refresh();
           }}
         />
       ) : null}
@@ -438,7 +438,21 @@ function TransactionDetail({
         {fact(nl ? "Referentie" : "Reference", row.reference)}
         {fact(
           nl ? "Code" : "Code",
-          row.excluded ? (nl ? "telt niet mee" : "does not count") : row.code ? `${row.code} ${row.codeName ?? ""}` : row.kind === "PAYMENT" || row.kind === "REFUND" ? (nl ? "na te kijken" : "to review") : "",
+          row.excluded
+            ? nl
+              ? "telt niet mee"
+              : "does not count"
+            : row.separateFee
+              ? nl
+                ? "aparte factuur"
+                : "separate invoice"
+              : row.code
+                ? `${row.code} ${row.codeName ?? ""}`
+                : row.kind === "PAYMENT" || row.kind === "REFUND"
+                  ? nl
+                    ? "na te kijken"
+                    : "to review"
+                  : "",
         )}
         {fact(
           nl ? "Waarom" : "Why",
@@ -479,6 +493,16 @@ function TransactionDetail({
               : "A transfer entered by hand has no matching rule. Change its day, amount, account or code under "}
             <Link href={row.transferHref} className="underline">
               {nl ? "Overschrijvingen" : "Transfers"}
+            </Link>
+            .
+          </p>
+        ) : row.separateFee ? (
+          <p className="text-sm text-vtk-muted">
+            {nl
+              ? "Deze kosten komen op een aparte factuur en staan niet in het overzicht; in de uitbetalingen tellen ze wel mee. Aanpassen kan bij "
+              : "These fees come on a separate invoice and are not in the overview; they still count in the payouts. You can change this under "}
+            <Link href={`${base}/admin/inkomsten/instellingen`} className="underline">
+              {nl ? "Instellingen" : "Settings"}
             </Link>
             .
           </p>

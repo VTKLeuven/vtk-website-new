@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { IconButton } from "@/components/ui/IconButton";
 import { CheckIcon, UndoIcon } from "@/components/ui/icons";
@@ -16,18 +15,19 @@ import type { SaveState } from "@/lib/saveState";
 export function PayoutCheckButton({
   reference,
   checked,
+  locked = false,
   action,
   locale,
   errorMessages,
 }: {
   reference: string;
   checked: boolean;
+  locked?: boolean;
   action: (formData: FormData) => Promise<SaveState>;
   locale: "nl" | "en";
   errorMessages: Record<string, string>;
 }) {
   const nl = locale === "nl";
-  const router = useRouter();
   const showToast = useToast();
   const [pending, startTransition] = useTransition();
 
@@ -57,25 +57,24 @@ export function PayoutCheckButton({
             : "Checked against the bank statement.",
         variant: "success",
       });
-      router.refresh();
     });
   }
 
   return checked ? (
     <IconButton
-      label={nl ? "Vinkje weghalen" : "Remove check"}
-      srLabel={nl ? `Vinkje weghalen: ${reference}` : `Remove check: ${reference}`}
+      label={locked ? (nl ? "Afgesloten periode" : "Closed period") : nl ? "Vinkje weghalen" : "Remove check"}
+      srLabel={locked ? (nl ? `Afgesloten periode: ${reference}` : `Closed period: ${reference}`) : nl ? `Vinkje weghalen: ${reference}` : `Remove check: ${reference}`}
       onClick={toggle}
-      disabled={pending}
+      disabled={pending || locked}
     >
       <UndoIcon />
     </IconButton>
   ) : (
     <IconButton
-      label={nl ? "Afvinken: staat zo op het uittreksel" : "Check: matches the bank statement"}
-      srLabel={nl ? `Afvinken: ${reference}` : `Check: ${reference}`}
+      label={locked ? (nl ? "Afgesloten periode" : "Closed period") : nl ? "Afvinken: staat zo op het uittreksel" : "Check: matches the bank statement"}
+      srLabel={locked ? (nl ? `Afgesloten periode: ${reference}` : `Closed period: ${reference}`) : nl ? `Afvinken: ${reference}` : `Check: ${reference}`}
       onClick={toggle}
-      disabled={pending}
+      disabled={pending || locked}
     >
       <CheckIcon />
     </IconButton>

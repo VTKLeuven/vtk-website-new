@@ -12,6 +12,34 @@
 
 const BRUSSELS_TZ = 'Europe/Brussels';
 
+// Eén instantie per formaat: `new Intl.DateTimeFormat(...)` kost per aanroep
+// tientallen microseconden, wat bij tienduizenden transacties tot seconden
+// oploopt.
+const OFFSET_DTF = new Intl.DateTimeFormat('en-US', {
+  timeZone: BRUSSELS_TZ,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: false,
+});
+
+const YMD_DTF = new Intl.DateTimeFormat('en-CA', {
+  timeZone: BRUSSELS_TZ,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+const HM_DTF = new Intl.DateTimeFormat('en-GB', {
+  timeZone: BRUSSELS_TZ,
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
 export type YMD = { year: number; month: number; day: number };
 
 /**
@@ -19,48 +47,42 @@ export type YMD = { year: number; month: number; day: number };
  * gegeven instant. Afgeleid via Intl zodat DST automatisch klopt.
  */
 function brusselsOffsetMinutes(instant: Date): number {
-  const dtf = new Intl.DateTimeFormat('en-US', {
-    timeZone: BRUSSELS_TZ,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  });
-  const parts = dtf.formatToParts(instant);
-  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value);
-  let hour = get('hour');
+  const parts = OFFSET_DTF.formatToParts(instant);
+  let year = 0;
+  let month = 0;
+  let day = 0;
+  let hour = 0;
+  let minute = 0;
+  let second = 0;
+  for (const p of parts) {
+    if (p.type === 'year') year = Number(p.value);
+    else if (p.type === 'month') month = Number(p.value);
+    else if (p.type === 'day') day = Number(p.value);
+    else if (p.type === 'hour') hour = Number(p.value);
+    else if (p.type === 'minute') minute = Number(p.value);
+    else if (p.type === 'second') second = Number(p.value);
+  }
   if (hour === 24) hour = 0; // sommige runtimes geven 24 voor middernacht
-  const asUtc = Date.UTC(get('year'), get('month') - 1, get('day'), hour, get('minute'), get('second'));
+  const asUtc = Date.UTC(year, month - 1, day, hour, minute, second);
   return Math.round((asUtc - instant.getTime()) / 60000);
 }
 
 /** De Brussel-kalenderdatum (jaar/maand/dag) van een instant. */
 export function brusselsYMD(date: Date): YMD {
-  const dtf = new Intl.DateTimeFormat('en-CA', {
-    timeZone: BRUSSELS_TZ,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  });
-  const [year, month, day] = dtf.format(date).split('-').map(Number);
-  return { year, month, day };
+  const s = YMD_DTF.format(date);
+  return {
+    year: Number(s.slice(0, 4)),
+    month: Number(s.slice(5, 7)),
+    day: Number(s.slice(8, 10)),
+  };
 }
 
 /** Minuten sinds middernacht op de Brusselse klok, 0 t/m 1439. */
 export function brusselsMinutesOfDay(date: Date): number {
-  const dtf = new Intl.DateTimeFormat('en-GB', {
-    timeZone: BRUSSELS_TZ,
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
-  const parts = dtf.formatToParts(date);
-  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value);
-  const hour = get('hour');
-  return (hour === 24 ? 0 : hour) * 60 + get('minute');
+  const s = HM_DTF.format(date);
+  const hour = Number(s.slice(0, 2));
+  const minute = Number(s.slice(3, 5));
+  return (hour === 24 ? 0 : hour) * 60 + minute;
 }
 
 /**

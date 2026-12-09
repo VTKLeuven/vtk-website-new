@@ -127,6 +127,24 @@ export default async function TicketCodesPage({
     { view: "open", label: `${nl ? "Na te kijken" : "To review"} (${list.counts.open})` },
     { view: "approved", label: `${nl ? "Goedgekeurd" : "Approved"} (${list.counts.approved})` },
   ];
+  const pagination =
+    list.pages > 1 ? (
+      <nav className="flex items-center gap-3 text-sm" aria-label={nl ? "Pagina's" : "Pages"}>
+        <span className="text-vtk-muted tabular-nums">
+          {nl ? `${first} tot ${last} van ${total}` : `${first} to ${last} of ${total}`}
+        </span>
+        {list.page > 1 ? (
+          <Link href={viewHref(view, list.page - 1)} className="text-vtk-navy underline">
+            {nl ? "Vorige" : "Previous"}
+          </Link>
+        ) : null}
+        {list.page < list.pages ? (
+          <Link href={viewHref(view, list.page + 1)} className="text-vtk-navy underline">
+            {nl ? "Volgende" : "Next"}
+          </Link>
+        ) : null}
+      </nav>
+    ) : null;
 
   return (
     <div className="space-y-5">
@@ -146,7 +164,7 @@ export default async function TicketCodesPage({
           </p>
           <p>
             {nl
-              ? "Onder Online betaald staat wat langs Mollie of Bancontact betaald is; gratis tickets en tickets met de hand gingen niet langs een provider. In het oranje: betalingen die in Transacties nog onder een andere code staan dan de verkoop nu heeft. Dat valt weg zodra je ze daar verbetert, of met de hand een code kiest. Een betaling in een afgesloten periode telt niet meer mee, en een export die nog niet opgeladen is, ook nog niet."
+              ? "Onder Online betaald staat wat langs Mollie of Bancontact betaald is; gratis tickets en tickets met de hand gingen niet langs een provider. In het oranje: betalingen die in Transacties nog onder een andere code staan dan de verkoop nu heeft. Dat valt weg zodra je ze daar verbetert, of met de hand een code kiest. Een betaling in een afgesloten periode telt niet meer mee, en een export die nog niet geüpload is, ook nog niet."
               : "Paid online shows what was paid through Mollie or Bancontact; free tickets and tickets added by hand did not go through a provider. In orange: payments that are still under another code in Transactions than the sale has now. That goes away once you correct them there, or choose a code by hand. A payment in a closed period no longer counts, and neither does an export that has not been uploaded yet."}
           </p>
           <p>
@@ -205,23 +223,7 @@ export default async function TicketCodesPage({
                     ? "Laatst goedgekeurd eerst."
                     : "Most recently approved first."}
               </p>
-              {list.pages > 1 ? (
-                <nav className="flex items-center gap-3" aria-label={nl ? "Pagina's" : "Pages"}>
-                  <span className="text-vtk-muted tabular-nums">
-                    {nl ? `${first} tot ${last} van ${total}` : `${first} to ${last} of ${total}`}
-                  </span>
-                  {list.page > 1 ? (
-                    <Link href={viewHref(view, list.page - 1)} className="text-vtk-navy underline">
-                      {nl ? "Vorige" : "Previous"}
-                    </Link>
-                  ) : null}
-                  {list.page < list.pages ? (
-                    <Link href={viewHref(view, list.page + 1)} className="text-vtk-navy underline">
-                      {nl ? "Volgende" : "Next"}
-                    </Link>
-                  ) : null}
-                </nav>
-              ) : null}
+              {pagination}
             </div>
             <TicketCodeTable
               key={`${view}|${list.page}`}
@@ -234,6 +236,7 @@ export default async function TicketCodesPage({
               withdrawAction={withdrawTicketCodeApprovalAction}
               errorMessages={errorMessages}
             />
+            {pagination ? <div className="mt-3 flex justify-end">{pagination}</div> : null}
           </>
         )}
       </section>

@@ -8,14 +8,16 @@ import { listAccountingCodes } from "@/lib/accounting/server";
 import { brusselsYMD } from "@/lib/brussels";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { dateToMonth } from "@/lib/inkomsten/parse";
+import { lineRulesOf } from "@/lib/inkomsten/config";
+import { isSeparateFee } from "@/lib/inkomsten/lines";
 import { INCOME_SOURCES, REVIEW_DAY_START_HOUR } from "@/lib/inkomsten/overview";
-import { listIncomeChannels, listIncomeTransactions, TRANSACTION_PAGE } from "@/lib/inkomsten/server";
+import { getIncomeConfig, listIncomeChannelOptions, listIncomeTransactions, TRANSACTION_PAGE } from "@/lib/inkomsten/server";
 import { describeChannelLending } from "@/lib/inkomsten/lendingServer";
 import { describeTicketEvent } from "@/lib/inkomsten/ticketCodesServer";
 import { KIND_PARAMS, paramGetter, parseTransactionFilter, STATE_PARAMS } from "@/lib/inkomsten/transactionFilter";
 import { changeIncomeTransactionsAction } from "@/app/actions/inkomsten";
 import { incomeErrorMessages } from "../messages";
-import { KIND_LABELS, monthLabel, quarterOptions, RULE_LABELS, SOURCE_LABELS } from "../shared";
+import { KIND_LABELS, monthLabel, quarterOptions, RULE_LABELS, sourceLabel } from "../shared";
 import { TransactionTable, type TransactionRow } from "./TransactionTable";
 
 /** De parameters die de filter vormen; `pagina` hoort er niet bij. */
@@ -53,13 +55,15 @@ export default async function IncomeTransactionsPage({
     return `${base}/admin/inkomsten/transacties${search ? `?${search}` : ""}`;
   };
 
-  const [{ rows, total, totalCents, assignable }, codes, channels, lending, ticketEvent] = await Promise.all([
+  const [{ rows, total, totalCents, assignable }, codes, channels, config, lending, ticketEvent] = await Promise.all([
     listIncomeTransactions(filter, page),
     listAccountingCodes(),
-    listIncomeChannels({ transfers: true }),
+    listIncomeChannelOptions({ transfers: true }),
+    getIncomeConfig(),
     filter.lendingId ? describeChannelLending(filter.lendingId) : null,
     filter.ticketEventId ? describeTicketEvent(filter.ticketEventId) : null,
   ]);
+  const lineRules = lineRulesOf(config);
 
   // Een filter zonder een van zijn parameters: om de dag of de uitlening te wissen.
   const withoutHref = (...keys: string[]) => {
@@ -112,7 +116,7 @@ export default async function IncomeTransactionsPage({
     kind: row.kind,
     when: dateTime(row.occurredAt),
     month: row.periodMonth ? monthLabel(dateToMonth(row.periodMonth), nl) : null,
-    source: SOURCE_LABELS[row.source],
+    source: sourceLabel(row.source, nl),
     // Bij Mollie is het kanaal het ene account; dat zegt niets.
     channel: row.source !== "MOLLIE" && row.channel ? row.channel.label || row.channel.identifier : null,
     description: row.description,
@@ -126,6 +130,7 @@ export default async function IncomeTransactionsPage({
     codeName: row.accountingCodeName,
     rule: row.rule,
     excluded: row.excluded,
+    separateFee: isSeparateFee(row, lineRules),
     assignedBy: row.assignedBy?.name ?? null,
     assignedAt: row.assignedAt ? dateTime(row.assignedAt) : null,
     ticketHref: row.ticketPayment ? `${base}/admin/tickets/${row.ticketPayment.order.eventId}` : null,
@@ -142,6 +147,26 @@ export default async function IncomeTransactionsPage({
 
   const field = "rounded-lg border border-vtk-blue/15 px-2 py-1.5";
   const ruleParams = Object.entries(STATE_PARAMS).filter(([, state]) => state.type === "rule");
+  const pagination =
+    pages > 1 ? (
+      <nav className="flex items-center gap-3 text-sm" aria-label={nl ? "Pagina's" : "Pages"}>
+        <span className="text-vtk-muted tabular-nums">
+          {nl
+            ? `${number((page - 1) * TRANSACTION_PAGE + 1)} tot ${number(Math.min(page * TRANSACTION_PAGE, total))}`
+            : `${number((page - 1) * TRANSACTION_PAGE + 1)} to ${number(Math.min(page * TRANSACTION_PAGE, total))}`}
+        </span>
+        {page > 1 ? (
+          <Link href={pageHref(page - 1)} className="text-vtk-navy underline">
+            {nl ? "Vorige" : "Previous"}
+          </Link>
+        ) : null}
+        {page < pages ? (
+          <Link href={pageHref(page + 1)} className="text-vtk-navy underline">
+            {nl ? "Volgende" : "Next"}
+          </Link>
+        ) : null}
+      </nav>
+    ) : null;
 
   return (
     <div className="space-y-5">
@@ -154,14 +179,14 @@ export default async function IncomeTransactionsPage({
         </p>
       </header>
 
-      <form className="flex flex-wrap items-end gap-3 text-sm" action={`${base}/admin/inkomsten/transacties`}>
+      <form key={filterQuery} className="flex flex-wrap items-end gap-3 text-sm" action={`${base}/admin/inkomsten/transacties`}>
         <label>
           <span className="block text-xs text-vtk-muted">{nl ? "Bron" : "Source"}</span>
           <select name="bron" defaultValue={filter.source?.toLowerCase() ?? ""} className={field}>
             <option value="">{nl ? "Alle" : "All"}</option>
             {INCOME_SOURCES.map((source) => (
               <option key={source} value={source.toLowerCase()}>
-                {SOURCE_LABELS[source]}
+                {sourceLabel(source, nl)}
               </option>
             ))}
           </select>
@@ -173,7 +198,7 @@ export default async function IncomeTransactionsPage({
             {INCOME_SOURCES.map((source) => {
               const own = channels.filter((channel) => channel.source === source);
               return own.length > 0 ? (
-                <optgroup key={source} label={SOURCE_LABELS[source]}>
+                <optgroup key={source} label={sourceLabel(source, nl)}>
                   {own.map((channel) => (
                     <option key={channel.id} value={channel.id}>
                       {channel.label || channel.identifier}
@@ -215,21 +240,21 @@ export default async function IncomeTransactionsPage({
         </label>
         <label>
           <span className="block text-xs text-vtk-muted">{nl ? "Telt in maand van" : "Counts in month from"}</span>
-          <input type="month" name="van" defaultValue={filter.from ?? ""} className="rounded-lg border border-vtk-blue/15 px-2 py-1" />
+          <input type="month" name="van" defaultValue={filter.from ?? ""} className={field} />
         </label>
         <label>
           <span className="block text-xs text-vtk-muted">{nl ? "tot en met" : "up to"}</span>
-          <input type="month" name="tot" defaultValue={filter.to ?? ""} className="rounded-lg border border-vtk-blue/15 px-2 py-1" />
+          <input type="month" name="tot" defaultValue={filter.to ?? ""} className={field} />
         </label>
         <label>
           <span className="block text-xs text-vtk-muted">{nl ? "Betaald van" : "Paid from"}</span>
-          <input type="date" name="van-dag" defaultValue={filter.dayFrom ?? ""} className="rounded-lg border border-vtk-blue/15 px-2 py-1" />
+          <input type="date" name="van-dag" defaultValue={filter.dayFrom ?? ""} className={field} />
         </label>
         <label>
           <span className="block text-xs text-vtk-muted">{nl ? "tot en met" : "up to"}</span>
-          <input type="date" name="tot-dag" defaultValue={filter.dayTo ?? ""} className="rounded-lg border border-vtk-blue/15 px-2 py-1" />
+          <input type="date" name="tot-dag" defaultValue={filter.dayTo ?? ""} className={field} />
         </label>
-        <span className="self-center">
+        <span className="pb-1.5">
           <InfoTip label={nl ? "Telt in maand of betaald op een dag" : "Counts in month, or paid on a day"}>
             <p>
               {nl
@@ -254,11 +279,11 @@ export default async function IncomeTransactionsPage({
         {filter.ticketEventId ? <input type="hidden" name="ticketverkoop" value={filter.ticketEventId} /> : null}
         <label>
           <span className="block text-xs text-vtk-muted">{nl ? "Code" : "Code"}</span>
-          <input name="code" defaultValue={filter.code ?? ""} placeholder={nl ? "nummer of naam" : "number or name"} className="w-40 rounded-lg border border-vtk-blue/15 px-2 py-1" />
+          <input name="code" defaultValue={filter.code ?? ""} placeholder={nl ? "nummer of naam" : "number or name"} className={`w-40 ${field}`} />
         </label>
         <label>
           <span className="block text-xs text-vtk-muted">{nl ? "Zoeken" : "Search"}</span>
-          <input name="q" defaultValue={filter.query ?? ""} placeholder={nl ? "omschrijving of ID" : "description or ID"} className="w-48 rounded-lg border border-vtk-blue/15 px-2 py-1" />
+          <input name="q" defaultValue={filter.query ?? ""} placeholder={nl ? "omschrijving of ID" : "description or ID"} className={`w-48 ${field}`} />
         </label>
         <button type="submit" className="rounded-full border border-vtk-blue/15 px-3 py-1.5 hover:bg-vtk-blue-soft/60">
           {nl ? "Filteren" : "Filter"}
@@ -300,8 +325,8 @@ export default async function IncomeTransactionsPage({
             <p>
               {lending
                 ? nl
-                  ? `Enkel wat de uitlening van ${SOURCE_LABELS[lending.source]} · ${lending.channel} koppelt, ${dayName(lending.days.from)} tot en met ${dayName(lending.days.to)}.`
-                  : `Only what the lending of ${SOURCE_LABELS[lending.source]} · ${lending.channel} matches, ${dayName(lending.days.from)} to ${dayName(lending.days.to)}.`
+                  ? `Enkel wat de uitlening van ${sourceLabel(lending.source, nl)} · ${lending.channel} koppelt, ${dayName(lending.days.from)} tot en met ${dayName(lending.days.to)}.`
+                  : `Only what the lending of ${sourceLabel(lending.source, nl)} · ${lending.channel} matches, ${dayName(lending.days.from)} to ${dayName(lending.days.to)}.`
                 : nl
                   ? "Enkel wat een uitlening koppelde die niet meer bestaat."
                   : "Only what a lending matched that no longer exists."}{" "}
@@ -335,38 +360,23 @@ export default async function IncomeTransactionsPage({
               ? `${number(total)} ${total === 1 ? "transactie" : "transacties"}, samen ${formatEuro(totalCents, locale)}.`
               : `${number(total)} ${total === 1 ? "transaction" : "transactions"}, together ${formatEuro(totalCents, locale)}.`}
           </p>
-          {pages > 1 ? (
-            <nav className="flex items-center gap-3" aria-label={nl ? "Pagina's" : "Pages"}>
-              <span className="text-vtk-muted tabular-nums">
-                {nl
-                  ? `${number((page - 1) * TRANSACTION_PAGE + 1)} tot ${number(Math.min(page * TRANSACTION_PAGE, total))}`
-                  : `${number((page - 1) * TRANSACTION_PAGE + 1)} to ${number(Math.min(page * TRANSACTION_PAGE, total))}`}
-              </span>
-              {page > 1 ? (
-                <Link href={pageHref(page - 1)} className="text-vtk-navy underline">
-                  {nl ? "Vorige" : "Previous"}
-                </Link>
-              ) : null}
-              {page < pages ? (
-                <Link href={pageHref(page + 1)} className="text-vtk-navy underline">
-                  {nl ? "Volgende" : "Next"}
-                </Link>
-              ) : null}
-            </nav>
-          ) : null}
+          {pagination}
         </div>
         {tableRows.length > 0 ? (
-          <TransactionTable
-            key={`${filterQuery}|${page}`}
-            rows={tableRows}
-            codes={codes}
-            locale={locale}
-            base={base}
-            filterQuery={filterQuery}
-            matching={assignable}
-            action={changeIncomeTransactionsAction}
-            errorMessages={errorMessages}
-          />
+          <>
+            <TransactionTable
+              key={`${filterQuery}|${page}`}
+              rows={tableRows}
+              codes={codes}
+              locale={locale}
+              base={base}
+              filterQuery={filterQuery}
+              matching={assignable}
+              action={changeIncomeTransactionsAction}
+              errorMessages={errorMessages}
+            />
+            {pagination ? <div className="mt-3 flex justify-end">{pagination}</div> : null}
+          </>
         ) : page > 1 && total > 0 ? (
           <p className="mt-3 text-sm">
             <Link href={pageHref(1)} className="text-vtk-navy underline">

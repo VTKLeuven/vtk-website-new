@@ -18,7 +18,7 @@ import { approveTicketCode, approveTicketCodes, withdrawTicketCodeApproval } fro
 export type TicketCodeErrorCode = "CODE_CHANGED";
 
 function revalidate(eventIds: string[]): void {
-  revalidatePath("/admin/inkomsten", "layout");
+  revalidatePath("/[locale]/admin/inkomsten", "layout");
   // De instellingen van de verkoop tonen of Beheer de code goedkeurde.
   for (const prefix of ["", "/en"]) {
     for (const id of eventIds) {

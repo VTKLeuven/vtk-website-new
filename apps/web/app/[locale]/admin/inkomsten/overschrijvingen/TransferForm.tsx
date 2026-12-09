@@ -1,7 +1,6 @@
 "use client";
 
 import { useId, useState } from "react";
-import { useRouter } from "next/navigation";
 import { Input, Label, Select } from "@vtk/ui";
 import { AccountingCodePicker } from "@/components/admin/AccountingCodePicker";
 import { SaveForm } from "@/components/ui/SaveForm";
@@ -37,7 +36,6 @@ export function TransferForm({
   onSaved?: () => void;
 }) {
   const nl = locale === "nl";
-  const router = useRouter();
   const uid = useId();
   // Na een nieuwe overschrijving een vers formulier, ook de codekiezer (die
   // houdt zijn waarde in eigen state). De rekening blijft niet staan: een
@@ -58,7 +56,6 @@ export function TransferForm({
       resetOnSuccess={false}
       onSuccess={() => {
         if (!transfer) setRound((current) => current + 1);
-        router.refresh();
         onSaved?.();
       }}
       className="flex flex-wrap items-end gap-3"
@@ -75,7 +72,7 @@ export function TransferForm({
           name="amount"
           inputMode="decimal"
           required
-          placeholder="12,50"
+          placeholder={nl ? "12,50" : "12.50"}
           defaultValue={transfer?.amount ?? ""}
           aria-describedby={`${uid}-amount-hint`}
           className="tabular-nums"

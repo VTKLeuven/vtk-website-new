@@ -14,6 +14,12 @@ export const SOURCE_LABELS: Record<IncomeSourceCode, string> = {
   TRANSFER: "Overschrijvingen",
 };
 
+/** De naam van een bron in de gekozen taal (enkel Overschrijvingen verschilt). */
+export function sourceLabel(source: IncomeSourceCode, nl: boolean): string {
+  if (!nl && source === "TRANSFER") return "Transfers";
+  return SOURCE_LABELS[source];
+}
+
 export { monthLabel, periodLabel } from "@/lib/inkomsten/labels";
 
 /** Waarom een transactie haar code heeft: de koppelregel, in de lijst en in het detail. */
@@ -79,7 +85,7 @@ export function checkText(
             text:
               (nl ? "Geen enkele regel van " : "No rows from ") +
               check.missing
-                .map((gap) => `${gap.channel ? `${SOURCE_LABELS[gap.source]} ${gap.channel}` : SOURCE_LABELS[gap.source]} in ${monthLabel(gap.month, nl)}`)
+                .map((gap) => `${gap.channel ? `${sourceLabel(gap.source, nl)} ${gap.channel}` : sourceLabel(gap.source, nl)} in ${monthLabel(gap.month, nl)}`)
                 .join(", ") +
               (nl ? ": nog niet geüpload, of toen niet gebruikt?" : ": not uploaded yet, or not used then?"),
             href: `${base}/admin/inkomsten/opladen`,
@@ -119,7 +125,7 @@ export function checkText(
               (nl
                 ? `${check.total === 1 ? "De uitbetaling klopt" : `Alle ${check.total} uitbetalingen kloppen`} met het uittreksel of met de overschrijving van Mollie`
                 : `All ${check.total} payouts match the bank statement or the Mollie transfer`) +
-              (check.bank ? (nl ? ` (${check.bank} gevonden op een opgeladen afschrift)` : ` (${check.bank} found on an uploaded statement)`) : "") +
+              (check.bank ? (nl ? ` (${check.bank} gevonden op een geüpload afschrift)` : ` (${check.bank} found on an uploaded statement)`) : "") +
               (check.differs
                 ? nl
                   ? `; bij ${check.differs} wijkt de som van de betalingen af van wat Mollie overschreef, en dat verschil zit in de reserve.`

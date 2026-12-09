@@ -6,7 +6,7 @@ import { formatEuro } from "@/lib/rekeningen/expenses";
 import { displayAccount } from "@/lib/inkomsten/labels";
 import type { ReconPart, UnmatchedReason } from "@/lib/inkomsten/bank";
 import type { BankOverview } from "@/lib/inkomsten/bankServer";
-import { SOURCE_LABELS } from "./shared";
+import { sourceLabel } from "./shared";
 
 const REASONS: Record<UnmatchedReason, { nl: string; en: string }> = {
   NO_REFERENCE: { nl: "Geen referentie in de mededeling", en: "No reference in the message" },
@@ -161,7 +161,10 @@ export function BankSection({
           summary={
             <>
               <span className="font-medium">{nl ? "Regels van providers zonder uitbetaling op de site" : "Provider lines without a payout on the site"}</span>
-              <span className="text-sm text-vtk-muted"> · {bank.unmatched.length}</span>
+              <span className={bank.unmatched.length > 0 ? "text-sm font-medium text-vtk-warn" : "text-sm text-vtk-muted"}>
+                {" · "}
+                {bank.unmatched.length}
+              </span>
             </>
           }
         >
@@ -185,7 +188,7 @@ export function BankSection({
                     <tr key={`${line.account}-${line.bookedOn}-${index}`} className="border-b border-vtk-blue/8 align-top last:border-0">
                       <td className="px-3 py-2 whitespace-nowrap tabular-nums">{ymd(line.bookedOn)}</td>
                       <td className="px-3 py-2 whitespace-nowrap tabular-nums">{displayAccount(line.account)}</td>
-                      <td className="px-3 py-2">{SOURCE_LABELS[line.provider]}</td>
+                      <td className="px-3 py-2">{sourceLabel(line.provider, nl)}</td>
                       <td className="px-3 py-2 break-all">{line.reference ?? ""}</td>
                       <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">{euro(line.amountCents)}</td>
                       <td className="px-3 py-2 text-vtk-muted">{nl ? REASONS[line.reason].nl : REASONS[line.reason].en}</td>

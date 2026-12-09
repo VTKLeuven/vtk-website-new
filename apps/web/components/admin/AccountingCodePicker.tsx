@@ -15,8 +15,32 @@ import {
   filterAccountingCodeGroups,
   groupAccountingCodes,
   subSuffix,
+  type AccountingCodeGroup,
   type AccountingCodeOption,
 } from "@/lib/accounting/codes";
+
+// Gedeelde cache per codes-referentie: pagina's met tientallen of honderden
+// kiezers (zoals Na te kijken) bouwen de boom zo maar één keer.
+const GROUP_CACHE = new WeakMap<readonly AccountingCodeOption[], AccountingCodeGroup[]>();
+
+function cachedGroups(codes: readonly AccountingCodeOption[]): AccountingCodeGroup[] {
+  let groups = GROUP_CACHE.get(codes);
+  if (!groups) {
+    groups = groupAccountingCodes(codes);
+    GROUP_CACHE.set(codes, groups);
+  }
+  return groups;
+}
+
+function buildRows(visible: readonly AccountingCodeGroup[], noneLabel: string | undefined, query: string): Row[] {
+  const list: Row[] = [];
+  if (noneLabel && !query.trim()) list.push({ key: "none", value: "" });
+  for (const group of visible) {
+    list.push({ key: group.main.id, value: group.main.id });
+    for (const child of group.children) list.push({ key: child.id, value: child.id });
+  }
+  return list;
+}
 
 /**
  * Scrol enkel de lijst, niet de pagina: `scrollIntoView` schuift ook elke
@@ -104,24 +128,18 @@ export function AccountingCodePicker({
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
-  const groups = useMemo(() => groupAccountingCodes(codes), [codes]);
-  const visible = useMemo(() => filterAccountingCodeGroups(groups, query), [groups, query]);
-  const selected = codes.find((code) => code.id === value) ?? null;
+  const groups = useMemo(() => (open ? cachedGroups(codes) : []), [open, codes]);
+  const visible = useMemo(() => (open ? filterAccountingCodeGroups(groups, query) : []), [open, groups, query]);
+  const selected = value ? (codes.find((code) => code.id === value) ?? null) : null;
   const selectedParent = selected?.parentId
     ? (codes.find((code) => code.id === selected.parentId) ?? null)
     : null;
 
-  // De kiesbare rijen in schermvolgorde: daarop lopen de pijltjestoetsen.
-  const rows: Row[] = useMemo(() => {
-    const list: Row[] = [];
-    if (noneLabel && !query.trim()) list.push({ key: "none", value: "" });
-    for (const group of visible) {
-      list.push({ key: group.main.id, value: group.main.id });
-      for (const child of group.children) list.push({ key: child.id, value: child.id });
-    }
-    return list;
-  }, [visible, noneLabel, query]);
-  const rowIndex = new Map(rows.map((row, index) => [row.key, index]));
+  // De kiesbare rijen in schermvolgorde: daarop lopen de pijltjestoetsen. Enkel
+  // opbouwen wanneer de lijst openstaat, anders kost een pagina met veel
+  // kiezers (Na te kijken) onnodig werk bij het laden.
+  const rows: Row[] = useMemo(() => (open ? buildRows(visible, noneLabel, query) : []), [open, visible, noneLabel, query]);
+  const rowIndex = useMemo(() => new Map(rows.map((row, index) => [row.key, index])), [rows]);
 
   useEffect(() => {
     if (!open) return;
@@ -147,7 +165,8 @@ export function AccountingCodePicker({
 
   function openList() {
     setQuery("");
-    const current = rows.findIndex((row) => row.value === value);
+    const initialRows = buildRows(cachedGroups(codes), noneLabel, "");
+    const current = initialRows.findIndex((row) => row.value === value);
     setHighlighted(current >= 0 ? current : 0);
     if (rootRef.current) setLayout(pickerPlacement(rootRef.current));
     setOpen(true);
