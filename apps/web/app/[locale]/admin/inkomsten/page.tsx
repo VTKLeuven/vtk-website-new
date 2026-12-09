@@ -13,7 +13,9 @@ import { closeIncomePeriodAction, setPayoutCheckAction } from "@/app/actions/ink
 import { CheckIcon, InfoIcon } from "@/components/ui/icons";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { AdminDisclosure } from "@/components/admin/AdminDisclosure";
+import { hasSubcodes } from "@/lib/inkomsten/codeGroups";
 import { PayoutCheckButton } from "./PayoutCheckButton";
+import { CodeGroupRows } from "./CodeGroupRows";
 import { BankSection } from "./BankSection";
 import { displayAccount } from "@/lib/inkomsten/labels";
 import { incomeErrorMessages } from "./messages";
@@ -91,8 +93,8 @@ export default async function IncomeOverviewPage({
       <header>
         <p className="mt-1 max-w-3xl text-sm text-vtk-muted">
           {nl
-            ? "Wat er via Payconiq, Mollie, SumUp en Europabank binnenkwam, per boekhoudcode, in de maand van de betaling. Bij Mollie maakt de wijziging van de dynamische reserve de kolom gelijk aan wat Mollie overschreef."
-            : "What came in through Payconiq, Mollie, SumUp and Europabank, per accounting code, in the month of the payment. For Mollie the change in the rolling reserve makes the column equal to what Mollie transferred."}
+            ? "Wat er via Payconiq, Mollie, SumUp en Europabank binnenkwam, per hoofdrekening, in de maand van de betaling. Klik een hoofdrekening open voor haar codes; het blad voor de boekhouder heeft een regel per code. Bij Mollie maakt de wijziging van de dynamische reserve de kolom gelijk aan wat Mollie overschreef."
+            : "What came in through Payconiq, Mollie, SumUp and Europabank, per main account, in the month of the payment. Open a main account for its codes; the sheet for the accountant has a line per code. For Mollie the change in the rolling reserve makes the column equal to what Mollie transferred."}
         </p>
       </header>
 
@@ -192,7 +194,8 @@ export default async function IncomeOverviewPage({
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-vtk-blue/12 text-left text-xs uppercase tracking-wide text-vtk-muted">
-                  <th className="px-3 py-2">{nl ? "Code" : "Code"}</th>
+                  {/* Op één lijn met de codes na het pijltje van een groep (vtk-admin.css). */}
+                  <th className="vtk-income-code-col px-3 py-2">{nl ? "Code" : "Code"}</th>
                   <th className="px-3 py-2">Post</th>
                   {data.sources.map((source) => (
                     <th key={source} className="px-3 py-2 text-right">
@@ -202,18 +205,54 @@ export default async function IncomeOverviewPage({
                   <th className="px-3 py-2 text-right">{nl ? "Totaal" : "Total"}</th>
                 </tr>
               </thead>
+              {/* Per hoofdrekening (codeGroups.ts); de bestanden houden een regel per code. */}
+              {data.codeGroups.map((group) => {
+                if (!hasSubcodes(group)) {
+                  return (
+                    <tbody key={group.code}>
+                      <tr className="border-b border-vtk-blue/8">
+                        <td className="vtk-income-code-col px-3 py-2 whitespace-nowrap tabular-nums">
+                          <Link href={transactionsHref({ code: group.code })} className="hover:underline">
+                            {group.code}
+                          </Link>
+                        </td>
+                        <td className="px-3 py-2">{group.name}</td>
+                        {lineCells(group, { code: group.code })}
+                      </tr>
+                    </tbody>
+                  );
+                }
+                const single = group.rows.length === 1;
+                // Hetzelfde woord in beide talen.
+                const codes = single ? "code" : `${group.rows.length} codes`;
+                return (
+                  <CodeGroupRows
+                    // Met de periode erin: een ander kwartaal begint weer met elke groep dicht.
+                    key={`${from}:${to}:${group.code}`}
+                    code={group.code}
+                    name={group.name}
+                    srDetail={`${group.name}, ${single ? "1 code" : codes}`}
+                    openTitle={nl ? `Toon de ${codes} onder ${group.code}` : `Show the ${codes} under ${group.code}`}
+                    closeTitle={nl ? `Verberg de ${codes} onder ${group.code}` : `Hide the ${codes} under ${group.code}`}
+                    // De som van de groep linkt niet: in Transacties is een volledige
+                    // code die code en niets anders, dus het totaal daar zou verschillen.
+                    cells={lineCells(group)}
+                  >
+                    {group.rows.map((row) => (
+                      <tr key={row.code} className="vtk-income-sub border-b border-vtk-blue/8">
+                        <td className="vtk-income-code px-3 py-2 whitespace-nowrap tabular-nums">
+                          <Link href={transactionsHref({ code: row.code })} className="hover:underline">
+                            {row.code}
+                          </Link>
+                        </td>
+                        <td className="vtk-income-name px-3 py-2">{row.name}</td>
+                        {lineCells(row, { code: row.code })}
+                      </tr>
+                    ))}
+                  </CodeGroupRows>
+                );
+              })}
               <tbody>
-                {overview.codes.map((row) => (
-                  <tr key={row.code} className="border-b border-vtk-blue/8">
-                    <td className="px-3 py-2 whitespace-nowrap tabular-nums">
-                      <Link href={transactionsHref({ code: row.code })} className="hover:underline">
-                        {row.code}
-                      </Link>
-                    </td>
-                    <td className="px-3 py-2">{row.name}</td>
-                    {lineCells(row, { code: row.code })}
-                  </tr>
-                ))}
                 {overview.unassigned.count > 0 ? (
                   <tr className="border-b border-vtk-blue/8 bg-vtk-warn-soft/40">
                     <td className="px-3 py-2" />
@@ -227,7 +266,7 @@ export default async function IncomeOverviewPage({
                 ) : null}
                 {overview.fees.count > 0 ? (
                   <tr className="border-b border-vtk-blue/8">
-                    <td className="px-3 py-2 tabular-nums">{data.feeCode?.code ?? ""}</td>
+                    <td className="vtk-income-code-col px-3 py-2 whitespace-nowrap tabular-nums">{data.feeCode?.code ?? ""}</td>
                     <td className="px-3 py-2">
                       {data.feeCode
                         ? `${data.feeCode.name} (${nl ? "kosten" : "fees"})`

@@ -2847,6 +2847,47 @@ a.vtk-shortcut-tile:hover {
   padding-left: 22px;
 }
 
+/* Het overzicht van /admin/inkomsten per hoofdrekening (`CodeGroupRows.tsx`):
+   dezelfde inspringing als hierboven. Elke code in de kolom (de kop, een
+   hoofdrekening zonder subcodes, de kosten) schuift op tot onder de code na het
+   pijltje van een groep (16px plus 4px tussenruimte), zodat de kolom op één
+   lijn begint; de regels onder een open groep schuiven verder op, met een lijn
+   onder het pijltje die de groep bijeenhoudt, op de papiergrond. */
+.vtk-admin-main tbody tr.vtk-income-group {
+  cursor: pointer;
+}
+
+.vtk-admin-main :is(th, td).vtk-income-code-col {
+  padding-left: calc(var(--admin-cell-x, 14px) + 20px);
+}
+
+.vtk-admin-main tbody tr.vtk-income-sub {
+  background: var(--paper);
+}
+
+.vtk-admin-main tbody tr.vtk-income-sub:hover {
+  background: color-mix(in srgb, var(--yellow) 10%, var(--paper));
+}
+
+.vtk-admin-main tbody tr.vtk-income-sub td.vtk-income-code {
+  position: relative;
+  padding-left: calc(var(--admin-cell-x, 14px) + 36px);
+  color: var(--body);
+}
+
+.vtk-income-sub td.vtk-income-code::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--admin-cell-x, 14px) + 8px);
+  border-left: 1px solid var(--line-2);
+}
+
+.vtk-admin-main tbody tr.vtk-income-sub td.vtk-income-name {
+  padding-left: calc(var(--admin-cell-x, 14px) + 16px);
+}
+
 .vtk-codes-name {
   min-width: 0;
 }

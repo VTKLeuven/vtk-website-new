@@ -37,6 +37,7 @@ per rij of voor veel rijen tegelijk.
 | `lib/inkomsten/reserve.ts` | De berekende wijziging van de dynamische reserve van Mollie (`computeMollieReserve`). Puur. |
 | `lib/inkomsten/config.ts` | De instellingen (`income.config`) en wat meetelt (`lineRulesOf`). Puur. |
 | `lib/inkomsten/overview.ts` | Het overzicht als pure som, de rekening op een dag, de dag in Na te kijken (`reviewDay`), per uitbetaling (`groupPayouts`, `payoutState`), de controlelijst (`computeIncomeChecks`). |
+| `lib/inkomsten/codeGroups.ts` | De coderijen van het overzicht per hoofdrekening, voor het scherm (`groupOverviewCodes`); open- en dichtklappen in `CodeGroupRows.tsx`. Puur, getest in `test/inkomstenCodeGroups.test.ts`. |
 | `lib/inkomsten/workbook.ts` | Het kwartaalblad en het controlebestand als bladen voor `write-excel-file`. Puur. |
 | `lib/inkomsten/server.ts` | Database: opladen (met voorvertoning), opnieuw koppelen (`rematchOpenTransactions`, met `matchContextsFor` en `matchUpdateOf` die de uitleningen ook gebruiken), Na te kijken, codes met de hand (`changeTransactions`), overzicht, uitbetalingen afvinken, het model voor de xlsx, lijsten. |
 | `lib/inkomsten/transactionFilter.ts` | De filter van Transacties uit de URL (`parseTransactionFilter`) en als Prisma-where (`transactionWhere`). Puur; de lijst en "alles wat aan de filter voldoet" gebruiken dezelfde. |
@@ -772,8 +773,10 @@ Het overzicht heeft twee downloads, beide xlsx met `write-excel-file`:
 De kolom Post noemt de hoofdrekening, ook bij een regel met een analytische
 code: "Activiteiten opbrengsten", niet "Cantussen" (`postName` in
 `lib/inkomsten/labels.ts`). De analytische code staat ernaast in haar eigen
-kolom. Het overzicht op het scherm gebruikt dezelfde functie, zodat de lijnen
-daar heten zoals in het bestand. Waar je één transactie ziet of een code kiest
+kolom. Het overzicht op het scherm gebruikt dezelfde functie voor de rij van
+een hoofdrekening, zodat die heet zoals in het bestand; de regels die je
+eronder openklapt, dragen elk de eigen naam van hun code (zie "Het overzicht
+per hoofdrekening"). Waar je één transactie ziet of een code kiest
 (Transacties, Na te kijken, de codekiezer, de tabbladen per transactie in het
 controlebestand), blijft de eigen naam van de code staan: daaraan herken je de
 subcode.
@@ -800,6 +803,45 @@ De regel "Wijziging dynamische reserve" heeft geen boekhoudcode meer (het
 rekenblad zette er "x"). In het controlebestand krijgt het tabblad van Mollie
 twee regels extra: wat Mollie overschreef, en "kwartaalblad min overgeschreven,
 plus wat niet meetelt", wat nul hoort te zijn.
+
+## Het overzicht per hoofdrekening
+
+Op het scherm staat een rij per hoofdrekening, niet per code. Beheer vroeg het
+in december 2026: "Activiteiten opbrengsten" is één rij met de som van al haar
+subcodes, en een klik op die rij klapt de regels eronder open, elk met de eigen
+naam van haar code ("Cantussen") en haar links naar Transacties. Een
+hoofdrekening zonder subcode in de periode blijft een gewone rij. Na te kijken,
+de kosten, de reserve en het totaal veranderen niet.
+
+- `groupOverviewCodes` (`lib/inkomsten/codeGroups.ts`) groepeert de coderijen
+  van `computeIncomeOverview` op hun hoofdrekening (`mainCodeOf`: het deel voor
+  de spatie, zoals `postName` en de kolom Boekhoudcode van het kwartaalblad).
+  Het telt geen transacties opnieuw: een groep is de som van haar regels, en die
+  rekenen met `quarterLineKey`. Het voorvoegsel en niet `AccountingCode.parentId`,
+  omdat een transactie de code als tekst bewaart, ook van een code die niet meer
+  in het register staat; het register houdt de twee gelijk (een subcode is
+  `subCode(hoofdrekening, achtervoegsel)`, en hernummer je een hoofdrekening, dan
+  schuiven haar subcodes mee). `test/inkomstenCodeGroups.test.ts` telt de
+  groepen na met die sleutel en kijkt na dat het totaal gelijk blijft.
+- De volgorde is die van het register: een groep staat waar haar hoofdrekening
+  staat, haar regels in de volgorde van de subcodes. Heeft de hoofdrekening zelf
+  ook betalingen, dan is ze de eerste regel van haar groep. De plaats hangt aan
+  de hoofdrekening en niet aan de eerste regel: staan de subcodes niet meer in
+  het register, dan blijft de groep toch op haar plaats. Staat ook de
+  hoofdrekening er niet (meer) in, dan staat de groep waar haar nummer haar
+  zet, net voor de eerstvolgende hoofdrekening die er wel in staat.
+- De naam van een groep is `postName`; die van een regel is de naam van haar
+  code in het register, of anders de naam op de transactie.
+- De som van een groep linkt niet naar Transacties: daar is een volledige code
+  die code en niet haar subcodes (`codeWhere`), dus het totaal bovenaan zou
+  verschillen. De regels eronder linken zoals vroeger.
+- Enkel het scherm. Het blad voor de boekhouder, het controlebestand en
+  Transacties houden een regel per code; waarom staat in
+  `docs/design-decisions.md`.
+- Open of dicht zit in `CodeGroupRows` (een clientcomponent: per groep twee
+  `<tbody>`s, de regels in de tweede, met `hidden`) en wordt niet onthouden:
+  bij het laden staat elke groep dicht, ook na een klik op een ander kwartaal
+  (de `key` bevat de periode; anders hield React de groep open).
 
 ## De controlelijst
 

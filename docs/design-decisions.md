@@ -14781,6 +14781,16 @@ had.
   staat er in een eigen kolom bij. "Overal" lezen we als het kwartaalblad en het
   overzicht op het scherm; waar je één transactie ziet of een code kiest, blijft
   de eigen naam van de code, want daar herken je er de subcode aan.
+- **Het scherm telt per hoofdrekening, de bestanden per code.** Beheer vroeg in
+  december 2026 om op het overzicht alle codes van dezelfde hoofdrekening samen
+  te nemen, "bv. alle activiteiten opbrengsten": wie snel wil zien wat er
+  binnenkwam, telde anders zelf twintig rijen met dezelfde Post op. De subcodes
+  staan er dichtgeklapt onder, want wie een bedrag wil nakijken, zoekt het nog
+  altijd per code. Het blad voor de boekhouder en het controlebestand groeperen
+  niet: de boekhouder boekt op hoofdrekening én analytische code, en de
+  formules van het controlebestand tellen per regel van het blad. Het scherm
+  telt dezelfde regels op (`quarterLineKey`), dus een groep is altijd exact de
+  som van haar regels in het blad.
 - **De boekhouder krijgt het kwartaalblad, met zijn kleuren.** Hij wil het zoals
   de Excel: kolommen per bron en per rekening, het totaalblok per rekening, de
   kleuren en de euronotatie van het tabblad "4e Kwartaal". Dezelfde redenering

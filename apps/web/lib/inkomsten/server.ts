@@ -37,6 +37,7 @@ import {
   type PayoutState,
 } from "./overview";
 import { periodLabel, postName } from "./labels";
+import { groupOverviewCodes, type OverviewCodeGroup } from "./codeGroups";
 import {
   deviceKey,
   deviceWindow,
@@ -1065,6 +1066,11 @@ function reserveOverviewRows(reserve: MollieReserve): OverviewTransaction[] {
 
 export type IncomeOverviewData = {
   overview: IncomeOverview;
+  /**
+   * De coderijen van `overview` per hoofdrekening, voor het scherm
+   * (`codeGroups.ts`). De bestanden houden een regel per code.
+   */
+  codeGroups: OverviewCodeGroup[];
   /** De bronnen waarvan ooit iets opgeladen werd, in de volgorde van de kolommen. */
   sources: IncomeSourceCode[];
   /** De berekende wijziging van de dynamische reserve van Mollie (`reserve.ts`). */
@@ -1175,6 +1181,11 @@ export async function loadIncomeOverview(from: string, to: string): Promise<Inco
       name: postName(row.code, row.name, (main) => codes.get(codeKey(main))?.name),
     })),
   };
+  // Op het scherm per hoofdrekening, met de regels eronder onder hun eigen naam.
+  const codeGroups = groupOverviewCodes(computed.codes, {
+    nameOf: (code) => codes.get(codeKey(code))?.name,
+    rankOf: (code) => order.get(codeKey(code)),
+  });
 
   // Elke uitbetaling met een regel in de periode, met al haar regels: een
   // SumUp-verkoop telt in haar eigen maand, dus een uitbetaling kan over de
@@ -1321,6 +1332,7 @@ export async function loadIncomeOverview(from: string, to: string): Promise<Inco
 
   return {
     overview,
+    codeGroups,
     sources: INCOME_SOURCES.filter((source) => inUse.has(source)),
     mollieReserve,
     lineRules: rules,
