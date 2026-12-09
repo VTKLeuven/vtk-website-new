@@ -455,6 +455,20 @@ week (voor "morgen 08:30" op zondag) een uur. De open/dicht-regel is die van
 de Alma's (`almaStatus`). Lukt het niet, dan krijgt elke bib `unavailable` en
 toont de app de gewone kaart naar KURT.
 
+### `GET /api/app/v1/bus/haltes` en `GET /api/app/v1/bus/ritten`
+
+De bus naar en van het station bij "Naar huis" (december 2026). Zonder login.
+`haltes?q=` zoekt haltes van De Lijn op naam en voegt de perrons van een halte
+samen onder één naam. `ritten?van=&naar=&datum=` geeft de bussen van een halte
+naar een station of omgekeerd; een kant is ofwel sleutels van De Lijn
+(`3_303227,3_303228`), ofwel `station:<lat>,<lon>`, en dan zoekt de server zelf
+de haltes aan dat station. De bron is de open data van De Lijn (Kern en Zoek, één
+sleutel in `DELIJN_API_KEY`); zonder sleutel geeft `ritten` `unavailable` en
+toont de app enkel de treinen. Hoe een rit gevonden wordt, hoe de realtime erbij
+komt en wat hoelang in de cache zit, staat bovenaan `lib/delijn/index.ts`. Welke
+bus bij welke trein hoort, beslist de app: dat is een voorkeur van de gebruiker
+(de overstaptijd) en geen regel van de site.
+
 ## Pushberichten versturen
 
 `lib/app-api/push.ts`, over Expo's push-dienst en niet rechtstreeks over APNs en

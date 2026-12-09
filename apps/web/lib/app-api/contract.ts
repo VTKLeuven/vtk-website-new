@@ -3490,6 +3490,56 @@ export type AppLibraries = {
 };
 
 // -----------------------------------------------------------------------------
+// Bus (De Lijn), bij "Naar huis"
+// -----------------------------------------------------------------------------
+
+/**
+ * Een halte van De Lijn zoals je ze kiest: één naam, met de sleutels van al haar
+ * perrons (`3_303227`, entiteit en haltenummer). Welk perron in de goede richting
+ * rijdt, zoekt de server zelf uit (`GET /api/app/v1/bus/haltes?q=`).
+ */
+export type AppBusStop = {
+  /** De eerste sleutel, als vaste id in een lijst. */
+  id: string;
+  name: string;
+  keys: string[];
+};
+
+export type AppBusStops = { stops: AppBusStop[] };
+
+/**
+ * Eén bus van een halte naar een andere (`GET /api/app/v1/bus/ritten`). De tijden
+ * zijn ISO-instants; `departs` en `arrives` zijn wat De Lijn nu verwacht
+ * (realtime, ongeveer twee uur vooruit), de `Planned` wat in de dienstregeling
+ * staat. Zie `lib/delijn` op de site.
+ */
+export type AppBusRide = {
+  /** Vast per rit en per dag, om een keuze te onthouden. */
+  id: string;
+  /** Het lijnnummer zoals op de bus: "2". */
+  line: string;
+  /** Waar de bus naartoe rijdt: "Leuven Engels Plein". */
+  headsign: string;
+  /** De halte waar je instapt: "Heverlee Kantineplein". */
+  from: string;
+  /** De halte waar je uitstapt: "Leuven Station perron 9". */
+  to: string;
+  departs: string;
+  departsPlanned: string;
+  arrives: string;
+  arrivesPlanned: string;
+  /** Of `departs` van een bus komt die nu rijdt, en niet uit de dienstregeling. */
+  realtime: boolean;
+  cancelled: boolean;
+};
+
+/**
+ * `unavailable`: De Lijn kon niet gelezen worden, of de site heeft geen sleutel.
+ * Toon dan de treinen zonder bus, en geen "geen bussen".
+ */
+export type AppBusRides = { rides: AppBusRide[]; unavailable: boolean };
+
+// -----------------------------------------------------------------------------
 // Gebruik: hoe de app gebruikt wordt, voor Admin › Website › App
 // -----------------------------------------------------------------------------
 
