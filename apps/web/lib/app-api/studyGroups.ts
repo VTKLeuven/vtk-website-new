@@ -5,6 +5,7 @@ import { pick } from "@vtk/i18n";
 
 import { absoluteMediaUrl } from "@/lib/app-api/media";
 import {
+  STUDY_AVATAR_DRAWN,
   appLocaleFrom,
   currentLandmarkKey,
   stopwatchBuilding,
@@ -37,7 +38,7 @@ import {
 } from "@/lib/app-api/study";
 import { birdsOf, birdsSince } from "@/lib/app-api/studyBirds";
 import { lockedBuildingsFor, lockedBuildingsOf } from "@/lib/app-api/studyLocks";
-import { readStudyLook } from "@/lib/app-api/studyCity";
+import { readStudyLook, wornStudyDrawing } from "@/lib/app-api/studyCity";
 import { brusselsWallClockMinutes, brusselsYMD, shiftYMD, ymdKey, type YMD } from "@/lib/brussels";
 import { currentWorkingYear, formatWorkingYear, workingYearStart } from "@/lib/workingYear";
 
@@ -608,7 +609,7 @@ async function groupStates(
     // De figuur in dezelfde vraag: wie er een heeft, staat op de groepsfoto, ook met zijn foto als avatar.
     prisma.studyProfile.findMany({
       where: { userId: { in: everyone } },
-      select: { userId: true, avatar: true, look: true },
+      select: { userId: true, avatar: true, look: true, drawings: true, drawingSlot: true },
     }),
     // Voor de zwaluw: wie zijn eigen dagdoel als eerste haalde. Zonder profiel geldt de standaard.
     prisma.studyProfile.findMany({
@@ -668,6 +669,7 @@ async function groupStates(
         avatarUrl: absoluteMediaUrl(request, person?.avatarKey ?? null),
         avatar: profile?.avatar ?? null,
         ...(profile?.look ? { look: readStudyLook(profile.look) } : {}),
+        ...(profile?.avatar === STUDY_AVATAR_DRAWN ? { drawing: wornStudyDrawing(profile) } : {}),
         building: live ? buildingOf(open, theirs, now, (lockedOf.get(memberId) ?? []).map((entry) => entry.key)) : null,
         studying: live && !resting,
         paused: live && resting,

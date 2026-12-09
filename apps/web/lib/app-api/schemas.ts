@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import {
   APP_PUSH_TOKEN_PATTERN,
+  STUDY_DRAWING_SLOTS,
   STUDY_LOOK_BODIES,
   STUDY_LOOK_ITEMS,
   STUDY_LOOK_MAX_EXTRAS,
@@ -155,8 +156,18 @@ export const appStudyShopSchema = z.union([
         .transform((items) => [...new Set(items)]),
     ]),
   }),
-  z.object({ avatar: z.string().max(40).nullable() }),
+  z.object({
+    avatar: z.string().max(40).nullable(),
+    /** Welke tekening, bij `avatar: "tekening"`. */
+    slot: z.number().int().min(0).max(STUDY_DRAWING_SLOTS - 1).optional(),
+  }),
   z.object({ theme: z.string().max(40) }),
+  // Voor `look`, want `z.unknown()` aanvaardt ook een ontbrekende `look`. Of de tekening
+  // kan, zegt `saveStudyDrawing` (`BAD_DRAWING`).
+  z.object({
+    drawing: z.string().max(1000).nullable(),
+    slot: z.number().int().min(0).max(STUDY_DRAWING_SLOTS - 1),
+  }),
   z.object({ look: z.unknown() }),
 ]);
 

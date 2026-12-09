@@ -645,13 +645,22 @@ hetzelfde tonen en rekenen.
     Een lijst koopt alles of niets, voor de som; wat gratis is of wat je al hebt,
     slaat ze over.
   - `{ avatar }`: `null` = je profielfoto, `figuur` = je figuur (pas wanneer er een
-    bewaard is, anders `NO_LOOK`).
+    bewaard is, anders `NO_LOOK`), `tekening` met `slot` = een van je tekeningen (het
+    tekenblad gekocht en op die plaats een tekening, anders `NOT_OWNED` of `NO_DRAWING`).
   - `{ theme }`.
   - `{ look }`: je figuur bewaren (`AppStudyLook`). Elk stuk erin dat iets kost, moet
     van jou zijn (`NOT_OWNED`); een stuk dat niet bestaat of in het verkeerde deel
     staat, geeft `BAD_LOOK`. Een stuk met prijs `"praesidium"` (het lint, de trui en
     het shirt) is niet te koop en van wie op een post staat of stond (`praesidium` in
     de winkel); de pet achterstevoren is dezelfde pet (`STUDY_LOOK_SAME`).
+  - `{ drawing, slot }`: een tekening bewaren op plaats `slot` (0 tot
+    `STUDY_DRAWING_SLOTS`, drie), of met `drawing: null` die plaats leegmaken; wie de
+    tekening wist die hij draagt, krijgt zijn foto terug. Een tekening is 20 bij 20 pixels als 400 tekens, elk de plaats
+    van zijn kleur in `STUDY_DRAWING_PALETTE` in base 36 (`isStudyDrawing`, anders
+    `BAD_DRAWING`). Bewaren kan altijd, ook zonder tekenblad, zodat je al tekent terwijl
+    je spaart; dragen kan pas na `{ buy: "avatar:tekening" }` (`STUDY_DRAWING_PRICE`,
+    500). De winkel geeft ze terug als `drawings` (altijd drie, `null` voor een lege) met
+    `drawingSlot`, en een groepslid dat er een draagt heeft die als `drawing`.
 
   `owned` bevat de gekochte stukken van je figuur, maar niet de gratis: prijs 0 heeft
   iedereen. Een bewaarde figuur met een stuk dat intussen niet meer bestaat, komt
@@ -659,7 +668,8 @@ hetzelfde tonen en rekenen.
   bestaat, valt weg. Je figuur staat ook in het overzicht (`look`), en bij elk groepslid
   dat er een bewaarde, ook wanneer hij zijn foto draagt: de groepsfoto in de app toont
   iedereen met een figuur.
-  Foutcodes: `UNKNOWN_ITEM`, `NOT_ENOUGH_COINS`, `NOT_OWNED`, `BAD_LOOK`, `NO_LOOK`.
+  Foutcodes: `UNKNOWN_ITEM`, `NOT_ENOUGH_COINS`, `NOT_OWNED`, `BAD_LOOK`, `NO_LOOK`,
+  `BAD_DRAWING`, `NO_DRAWING`.
 - `POST /studeren/vrije-dag` met `{ date }`, van gisteren tot veertien dagen vooruit.
   Foutcodes: `DAY_NOT_ALLOWED`, `ONE_PER_WEEK`, `NOT_ENOUGH_COINS`.
 - `PUT /studeren/taken` met `{ buildId, tasks }`: hoogstens drie, de hele lijst.

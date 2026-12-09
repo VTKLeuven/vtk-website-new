@@ -9308,12 +9308,18 @@ model StudyProfile {
   /// `StudyFreeDay` staat.
   coins              Int       @default(0)
   /// De avatar in plaats van de profielfoto in een groep; null = de profielfoto,
-  /// `figuur` = de figuur hieronder.
+  /// `figuur` = de figuur hieronder, `tekening` = een tekening hieronder.
   avatar             String?
   /// Je figuur (`AppStudyLook` in het app-contract): het lichaam en een stuk per vak.
   /// null = nog geen. Wat erin iets kost, staat ook in `StudyItem` (`look:<sleutel>`);
   /// `lib/app-api/studyCity.ts` leest hem en vult wat niet meer bestaat aan.
   look               Json?
+  /// Je eigen tekeningen als avatar (december 2026), een per plaats: 400 tekens, elk
+  /// een kleur uit `STUDY_DRAWING_PALETTE` in het app-contract, of "" voor een lege
+  /// plaats. Het tekenblad zelf staat in `StudyItem` (`avatar:tekening`).
+  drawings           String[]  @default([])
+  /// Welke van die tekeningen je draagt wanneer `avatar` `tekening` is.
+  drawingSlot        Int       @default(0)
   /// Het thema van het eiland; null = het gewone.
   theme              String?
   /// Het grote bouwwerk waar dit lid naartoe studeert; null = geen.

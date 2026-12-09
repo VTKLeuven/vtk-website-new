@@ -1958,6 +1958,62 @@ export const STUDY_LOOK_DEFAULT: AppStudyLook = {
  */
 export const STUDY_AVATAR_FIGURE = "figuur";
 
+/**
+ * `avatar` met deze waarde: een van je eigen tekeningen (december 2026). Je hebt er
+ * `STUDY_DRAWING_SLOTS` plaatsen voor. Tekenen en bewaren kan altijd, ook terwijl je
+ * spaart; een ervan als avatar dragen kan pas met het tekenblad, dat je één keer koopt
+ * (`avatar:tekening`, `STUDY_DRAWING_PRICE`). Een oudere app kent hem niet als avatar en
+ * toont dan gewoon je foto.
+ */
+export const STUDY_AVATAR_DRAWN = "tekening";
+/** Zoveel tekeningen bewaar je naast elkaar. */
+export const STUDY_DRAWING_SLOTS = 3;
+export const STUDY_DRAWING_PRICE = 500;
+/** Even groot als de andere avatars: 20 bij 20 pixels. */
+export const STUDY_DRAWING_SIZE = 20;
+/**
+ * De kleuren van het tekenblad, uit de avatars zelf: navy, grijzen, de pastelvlakken
+ * erachter, VTK-geel, de felle kleuren en drie huidtinten. Een tekening is een string van
+ * `STUDY_DRAWING_SIZE`² tekens, rij per rij van boven naar onder, elk teken de plaats van
+ * zijn kleur in deze lijst als cijfer in base 36 (`0` = navy, `a` = VTK-geel).
+ */
+export const STUDY_DRAWING_PALETTE = [
+  "#0E1A36",
+  "#2B3B62",
+  "#4A5468",
+  "#AEB7C6",
+  "#FFFFFF",
+  "#C9D8F5",
+  "#CBEBD3",
+  "#FFE9A8",
+  "#E7DAF6",
+  "#F5CFC9",
+  "#FFD23F",
+  "#F08A2C",
+  "#D5453A",
+  "#46A86B",
+  "#4D8FCB",
+  "#8CC6F0",
+  "#6246A3",
+  "#E58FB0",
+  "#FFD9C2",
+  "#E9C9A0",
+  "#A86B43",
+  "#5C3A21",
+] as const;
+/** Een leeg blad: het lichtblauwe vlak achter de meeste avatars. */
+export const STUDY_DRAWING_EMPTY = "5".repeat(STUDY_DRAWING_SIZE * STUDY_DRAWING_SIZE);
+
+/** Of een tekening kan: precies `STUDY_DRAWING_SIZE`² tekens, elk een kleur van het blad. */
+export function isStudyDrawing(value: unknown): value is string {
+  if (typeof value !== "string" || value.length !== STUDY_DRAWING_SIZE * STUDY_DRAWING_SIZE) return false;
+  for (let index = 0; index < value.length; index += 1) {
+    const color = parseInt(value[index], 36);
+    if (!(color >= 0 && color < STUDY_DRAWING_PALETTE.length) || value[index] !== color.toString(36)) return false;
+  }
+  return true;
+}
+
 /** `top.labojas`: het deel en de naam, zoals het in de winkel staat (met `look:` ervoor). */
 export function studyLookKey(part: AppStudyLookPart, name: string): string {
   return `${part}.${name}`;
@@ -2370,6 +2426,14 @@ export type AppStudyShop = {
   look?: AppStudyLook | null;
   /** Je staat of stond op een post van het praesidium: de stukken met `"praesidium"` zijn van jou. */
   praesidium?: boolean;
+  /**
+   * Je tekeningen (`STUDY_DRAWING_PALETTE`), altijd `STUDY_DRAWING_SLOTS` lang; `null` =
+   * een lege plaats. Bewaren kan altijd; dragen pas wanneer `avatar:tekening` in `owned`
+   * staat. Ontbreekt bij een oudere server.
+   */
+  drawings?: (string | null)[];
+  /** Welke tekening je draagt wanneer `avatar` `tekening` is. */
+  drawingSlot?: number;
 };
 
 /**
@@ -2379,13 +2443,15 @@ export type AppStudyShop = {
  */
 export type AppStudyShopInput =
   | { buy: string | string[] }
-  | { avatar: string | null }
+  | { avatar: string | null; slot?: number }
   | { theme: string }
-  | { look: AppStudyLook };
+  | { look: AppStudyLook }
+  | { drawing: string | null; slot: number };
 
 /**
  * `LOCKED`: een timer of pomodoro op een gebouw dat je nog niet ontgrendelde (`POST /studeren/sessie`).
  * `BAD_LOOK`: een figuur met een waarde die niet kan. `NO_LOOK`: je figuur aandoen zonder er een te hebben.
+ * `BAD_DRAWING` en `NO_DRAWING`: hetzelfde voor je tekening.
  */
 export const STUDY_SHOP_ERRORS = [
   "UNKNOWN_ITEM",
@@ -2396,6 +2462,8 @@ export const STUDY_SHOP_ERRORS = [
   "LOCKED",
   "BAD_LOOK",
   "NO_LOOK",
+  "BAD_DRAWING",
+  "NO_DRAWING",
 ] as const;
 export type AppStudyShopErrorCode = (typeof STUDY_SHOP_ERRORS)[number];
 
@@ -2453,6 +2521,8 @@ export type AppStudyMemberState = {
    * foto draagt: de groepsfoto toont iedereen die een figuur heeft.
    */
   look?: AppStudyLook | null;
+  /** Zijn tekening, enkel wanneer hij die als avatar draagt (`avatar: "tekening"`). */
+  drawing?: string | null;
   /** Waar dit lid nu aan bouwt, of `null`. */
   building?: string | null;
   /** Nu echt bezig: de app meldde zich net nog en staat niet op pauze. */

@@ -9534,6 +9534,15 @@ jou, ook wanneer je het niet draagt. Een lijst kopen is alles of niets, zodat ni
 de helft betaalt van een figuur die hij daarna niet kan bewaren. De server beslist wat
 er bestaat, wat het kost en wat je mag dragen; de site zelf toont nergens een figuur.
 
+**Je eigen avatar dragen kost 500 bakstenen, één keer** (december 2026,
+`STUDY_DRAWING_PRICE`). Tekenen en bewaren is gratis, zodat je al tekent terwijl je
+spaart; pas om ze in de plaats van je foto te zetten, koop je het tekenblad. Je hebt
+drie plaatsen, zodat je kan wisselen zonder een tekening kwijt te zijn. Het blad is even groot als de andere avatars, 20 bij 20, en de
+kleuren zijn een vaste lijst uit die avatars (`STUDY_DRAWING_PALETTE`), zodat een
+tekening naast de rest past. De server bewaart enkel kleurnummers en geen beeld: er
+valt niets anders in te stoppen dan pixels. Wat iemand tekent, zien enkel zijn
+groepsgenoten, net als zijn foto.
+
 **Berichten tussen groepsgenoten zijn begrensd** (`lib/app-api/studyNudges.ts`). Wie
 bezig is, kan de groep vragen om pauze te nemen, één keer per halfuur. In de
 praesidiumgroep gaat dat enkel naar wie nu zelf bezig is. Iemand aanmoedigen, of vragen

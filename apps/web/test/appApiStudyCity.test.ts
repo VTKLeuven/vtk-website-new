@@ -10,12 +10,16 @@ vi.mock("@vtk/db", () => ({ prisma: {} }));
 
 import {
   STUDY_BUILDINGS,
+  STUDY_DRAWING_EMPTY,
+  STUDY_DRAWING_PALETTE,
+  STUDY_DRAWING_PRICE,
   STUDY_LANDMARKS,
   STUDY_LOOK_DEFAULT,
   STUDY_LOOK_ITEMS,
   STUDY_LOOK_MAX_EXTRAS,
   STUDY_LOOK_PARTS,
   currentLandmarkKey,
+  isStudyDrawing,
   parseStudyLookKey,
   stopwatchBuilding,
   studyBuildingMinutes,
@@ -34,6 +38,7 @@ import {
   earnedAvatarKeys,
   freeDayAllowed,
   longestStreak,
+  readStudyDrawings,
   readStudyLook,
   saveStudyLook,
   secondsPerSubject,
@@ -434,6 +439,23 @@ describe("je figuur", () => {
     expect(valid(look({ extras: Object.keys(STUDY_LOOK_ITEMS.extras).slice(0, STUDY_LOOK_MAX_EXTRAS + 1) }))).toBe(
       false,
     );
+  });
+
+  it("aanvaardt enkel een tekening van 20 bij 20 in de kleuren van het blad", () => {
+    expect(isStudyDrawing(STUDY_DRAWING_EMPTY)).toBe(true);
+    const last = (STUDY_DRAWING_PALETTE.length - 1).toString(36);
+    expect(isStudyDrawing(`${last}a0`.padEnd(400, "4"))).toBe(true);
+    expect(isStudyDrawing(STUDY_DRAWING_EMPTY.slice(1))).toBe(false);
+    expect(isStudyDrawing(`${STUDY_DRAWING_PALETTE.length.toString(36)}`.padEnd(400, "4"))).toBe(false);
+    expect(isStudyDrawing("A".padEnd(400, "4"))).toBe(false);
+    expect(isStudyDrawing(null)).toBe(false);
+    expect(studyItemPrice("avatar:tekening")).toBe(STUDY_DRAWING_PRICE);
+    expect(appStudyShopSchema.parse({ drawing: STUDY_DRAWING_EMPTY, slot: 2 })).toEqual({ drawing: STUDY_DRAWING_EMPTY, slot: 2 });
+    expect(appStudyShopSchema.parse({ drawing: null, slot: 0 })).toEqual({ drawing: null, slot: 0 });
+    expect(appStudyShopSchema.safeParse({ drawing: STUDY_DRAWING_EMPTY, slot: 3 }).success).toBe(false);
+    expect(appStudyShopSchema.parse({ avatar: "tekening", slot: 1 })).toEqual({ avatar: "tekening", slot: 1 });
+    expect(readStudyDrawings(["", STUDY_DRAWING_EMPTY, "kapot", "te veel"])).toEqual([null, STUDY_DRAWING_EMPTY, null]);
+    expect(readStudyDrawings(undefined)).toEqual([null, null, null]);
   });
 
   it("koopt een sleutel of een lijst zonder dubbele, en aanvaardt je figuur als avatar", () => {

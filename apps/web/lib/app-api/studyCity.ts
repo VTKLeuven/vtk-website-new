@@ -5,7 +5,10 @@ import { prisma } from "@vtk/db";
 
 import {
   STUDY_AVATARS,
+  STUDY_AVATAR_DRAWN,
   STUDY_AVATAR_FIGURE,
+  STUDY_DRAWING_PRICE,
+  STUDY_DRAWING_SLOTS,
   STUDY_BAT_SITTINGS,
   STUDY_BUILDINGS,
   STUDY_EARNED_AVATARS,
@@ -16,6 +19,7 @@ import {
   STUDY_PARADE_HOURS,
   STUDY_THEMES,
   STUDY_TIERS,
+  isStudyDrawing,
   studyLookPaidKeys,
   studyLookPrice,
   type AppStudyAchievementKey,
@@ -212,6 +216,7 @@ export class StudyShopError extends Error {
 
 const PRICES: ReadonlyMap<string, number> = new Map([
   ...STUDY_AVATARS.map((avatar) => [`avatar:${avatar.key}`, avatar.price] as const),
+  [`avatar:${STUDY_AVATAR_DRAWN}`, STUDY_DRAWING_PRICE] as const,
   ...STUDY_THEMES.map((theme) => [`theme:${theme.key}`, theme.price] as const),
 ]);
 /**
@@ -299,7 +304,7 @@ export async function studyShop(userId: string, now: Date = new Date()): Promise
   const [profile, items, locks, praesidium] = await Promise.all([
     prisma.studyProfile.findUnique({
       where: { userId },
-      select: { coins: true, avatar: true, theme: true, look: true },
+      select: { coins: true, avatar: true, theme: true, look: true, drawings: true, drawingSlot: true },
     }),
     prisma.studyItem.findMany({ where: { userId }, select: { item: true } }),
     getBuildingLocks(),
@@ -313,6 +318,8 @@ export async function studyShop(userId: string, now: Date = new Date()): Promise
     theme: profile?.theme ?? DEFAULT_THEME,
     look: readStudyLook(profile?.look),
     praesidium,
+    drawings: readStudyDrawings(profile?.drawings),
+    drawingSlot: profile?.drawingSlot ?? 0,
   };
 }
 
@@ -361,12 +368,22 @@ async function requireOwned(userId: string, item: string): Promise<void> {
   if (owned === 0) throw new StudyShopError("NOT_OWNED");
 }
 
-/** `null` is je profielfoto; `figuur` je figuur, en die moet er dan al zijn. */
-export async function wearStudyAvatar(userId: string, avatar: string | null): Promise<void> {
+/**
+ * `null` is je profielfoto; `figuur` je figuur, en die moet er dan al zijn; `tekening`
+ * de tekening op plaats `slot`, met het tekenblad gekocht.
+ */
+export async function wearStudyAvatar(userId: string, avatar: string | null, slot = 0): Promise<void> {
   if (avatar === STUDY_AVATAR_FIGURE) {
     const profile = await prisma.studyProfile.findUnique({ where: { userId }, select: { look: true } });
     if (!profile || readStudyLook(profile.look) === null) throw new StudyShopError("NO_LOOK");
     await prisma.studyProfile.update({ where: { userId }, data: { avatar } });
+    return;
+  }
+  if (avatar === STUDY_AVATAR_DRAWN) {
+    await requireOwned(userId, `avatar:${STUDY_AVATAR_DRAWN}`);
+    const profile = await prisma.studyProfile.findUnique({ where: { userId }, select: { drawings: true } });
+    if (readStudyDrawings(profile?.drawings)[slot] == null) throw new StudyShopError("NO_DRAWING");
+    await prisma.studyProfile.update({ where: { userId }, data: { avatar, drawingSlot: slot } });
     return;
   }
   if (avatar !== null) await requireOwned(userId, `avatar:${avatar}`);
@@ -389,6 +406,42 @@ export async function saveStudyLook(userId: string, input: unknown): Promise<voi
     if (!bought.every((options) => options.some((item) => owned.has(item)))) throw new StudyShopError("NOT_OWNED");
   }
   await prisma.studyProfile.upsert({ where: { userId }, update: { look }, create: { userId, look } });
+}
+
+/** Je tekeningen, altijd `STUDY_DRAWING_SLOTS` plaatsen; `null` voor een lege of een die niet (meer) kan. */
+export function readStudyDrawings(stored: readonly string[] | null | undefined): (string | null)[] {
+  return Array.from({ length: STUDY_DRAWING_SLOTS }, (_, slot) => {
+    const drawing = stored?.[slot];
+    return isStudyDrawing(drawing) ? drawing : null;
+  });
+}
+
+/** De tekening die een lid draagt, of `null`. */
+export function wornStudyDrawing(profile: { avatar: string | null; drawings: string[]; drawingSlot: number }): string | null {
+  return profile.avatar === STUDY_AVATAR_DRAWN ? (readStudyDrawings(profile.drawings)[profile.drawingSlot] ?? null) : null;
+}
+
+/**
+ * Een tekening bewaren op plaats `slot`, of met `null` die plaats leegmaken. Bewaren mag
+ * ook zonder het tekenblad: zo teken je al terwijl je ervoor spaart. Enkel dragen als
+ * avatar vraagt het blad (`wearStudyAvatar`). Wie de tekening wist die hij draagt,
+ * krijgt zijn foto terug.
+ */
+export async function saveStudyDrawing(userId: string, drawing: string | null, slot: number): Promise<void> {
+  if (drawing !== null && !isStudyDrawing(drawing)) throw new StudyShopError("BAD_DRAWING");
+  await prisma.$transaction(async (tx) => {
+    const profile = await tx.studyProfile.findUnique({
+      where: { userId },
+      select: { drawings: true, avatar: true, drawingSlot: true },
+    });
+    const drawings = readStudyDrawings(profile?.drawings).map((current, index) => (index === slot ? drawing : current) ?? "");
+    const unworn = drawing === null && profile?.avatar === STUDY_AVATAR_DRAWN && profile.drawingSlot === slot;
+    await tx.studyProfile.upsert({
+      where: { userId },
+      update: { drawings, ...(unworn ? { avatar: null } : {}) },
+      create: { userId, drawings },
+    });
+  });
 }
 
 export async function chooseStudyTheme(userId: string, theme: string): Promise<void> {
