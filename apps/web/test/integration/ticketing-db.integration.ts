@@ -238,6 +238,34 @@ describe("ticketing database invariants", () => {
     });
   });
 
+  it("does not cap pending reservations per IP fingerprint", async () => {
+    // Achter Cloudflare delen veel kopers hetzelfde adres; enkel het
+    // e-mailadres telt nog.
+    const attempts = await Promise.allSettled(
+      Array.from({ length: 5 }, (_, index) =>
+        createTicketCheckout(
+          {
+            eventId: ids.rateEvent,
+            buyerName: `Shared IP Buyer ${index}`,
+            buyerEmail: `shared-ip-${index}@example.test`,
+            locale: "nl",
+            termsAccepted: true,
+            items: [
+              {
+                ticketTypeId: ids.rateType,
+                attendeeName: `Shared IP Attendee ${index}`,
+                attendeeEmail: "",
+                answers: {},
+              },
+            ],
+          },
+          "shared-edge-fingerprint"
+        )
+      )
+    );
+    expect(attempts.filter((attempt) => attempt.status === "fulfilled")).toHaveLength(5);
+  });
+
   it("starts the selected provider directly when multiple payment methods are enabled", async () => {
     const previous = process.env.TICKETING_PAYMENT_METHODS;
     vi.stubEnv("TICKETING_PAYMENT_METHODS", "mollie,mock");

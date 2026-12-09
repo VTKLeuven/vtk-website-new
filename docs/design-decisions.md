@@ -15659,3 +15659,43 @@ het account met het r-nummer dat je intikt (`lib/ticketing/transfer.ts`).
   niet, en de deur controleert het ticket, niet wie het kocht.
 - **Bestaande tickets** blijven bij hun koper: `Ticket.holderUserId` is leeg tot
   er een overdracht gebeurt, en leeg betekent "de koper".
+
+## Geen grens op reservaties per IP
+
+Een bestelling die nog op betaling wacht, houdt haar tickets 31 minuten vast. Om
+te vermijden dat iemand zo een hele verkoop leeg reserveert, gold er een grens
+van drie open reservaties per event, per e-mailadres én per IP-adres. Die
+laatste is in december 2026 weggehaald (`createTicketCheckout` in
+`lib/ticketing/orders.ts`).
+
+- **Waarom.** Sinds vtk.be achter Cloudflare staat, zag de site het adres van
+  een Cloudflare-server in Brussel in plaats van dat van de koper. Heel België
+  deelde zo een handvol adressen, en bij de verkoop van Existenz kreeg ongeveer
+  80% van de kopers "Er staan al meerdere reservaties open". Ook met het juiste
+  adres zitten een aula, een kot of eduroam achter één IP.
+- **De afweging.** We zijn een studentenvereniging: dat iemand tickets
+  reserveert om ze niet te betalen, is tot nu toe niet gebeurd. Gebeurt het
+  toch, dan lossen we het dan op, en niet vooraf ten koste van wie wel koopt.
+- **Wat blijft.** Drie open reservaties per e-mailadres per event, en de
+  grenzen per account (`maxTicketsPerAccount`, gratis tickets, erelid).
+
+## Grenzen op inloggen en registreren
+
+De drempels in `apps/web/lib/authThrottle.ts` staan sinds december 2026 ruim per
+IP-adres. Achter Cloudflare zag de site het adres van een Cloudflare-server in
+plaats van dat van de bezoeker, en ook met het juiste adres delen eduroam, een
+aula of een kot één IP. Wat een aanval echt tegenhoudt, is de grens per account
+of per mailadres, en die blijft streng.
+
+- **Per IP:** 1000 mislukte logins per kwartier en 1000 herstel- of
+  bevestigingsmails per uur.
+- **Per account en per mailadres:** 10 mislukte logins per kwartier op één
+  account, 10 mails per uur naar één adres.
+- **Registreren: 100 per uur per IP, en 1000 van 19 tot en met 30 september**
+  (`registerPerIpMax`). Dan beginnen de nieuwe studenten aan de KU Leuven, en
+  komen er op een paar uur honderden registraties binnen. De rest van het jaar
+  blijft het lager, omdat elke registratie een bevestigingsmail naar een vrij
+  gekozen adres stuurt, met de ingetikte naam erin: met een ruime grens kan een
+  script het formulier gebruiken om spam te versturen vanaf vtk.be, en dan
+  belanden ook de tickets en bevestigingen in spamfilters.
+

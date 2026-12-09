@@ -443,10 +443,6 @@ export async function createTicketCheckout(
   const buyerRNumber = await buyerRNumberForCheckout(event.id, event.cardCheckIn, session?.user.id);
 
   const pendingSince = new Date(now.getTime() - 60 * 60 * 1000);
-  const abuseFilters: Prisma.TicketOrderWhereInput[] = [
-    { buyerEmail: input.buyerEmail },
-    ...(requestFingerprint ? [{ requestFingerprint }] : []),
-  ];
   const orderId = randomUUID();
   const accessExpiresAt = orderAccessExpiry(event.endsAt, now);
   const access = createOrderAccessToken(orderId, accessExpiresAt);
@@ -461,11 +457,11 @@ export async function createTicketCheckout(
   try {
     await withReservationTransaction(
       async (tx) => {
+        // Bewust geen grens per IP: achter Cloudflare deelde heel België een
+        // handvol adressen, en ook met het echte adres zit een aula, een kot
+        // of eduroam achter één IP. Zie docs/design-decisions.md.
         const lockKeys = [
           `ticket-checkout:email:${event.id}:${input.buyerEmail}`,
-          ...(requestFingerprint
-            ? [`ticket-checkout:fingerprint:${event.id}:${requestFingerprint}`]
-            : []),
           ...(session
             ? [`ticket-checkout:user:${event.id}:${session.user.id}`]
             : []),
@@ -484,7 +480,7 @@ export async function createTicketCheckout(
             createdAt: { gte: pendingSince },
             status: "PENDING_PAYMENT",
             reservationExpiresAt: { gt: now },
-            OR: abuseFilters,
+            buyerEmail: input.buyerEmail,
           },
         });
         if (recentPending >= 3) {
