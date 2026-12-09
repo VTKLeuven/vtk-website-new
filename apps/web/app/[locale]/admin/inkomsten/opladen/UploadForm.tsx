@@ -34,7 +34,8 @@ export function UploadForm({
   const [preview, setPreview] = useState<ImportPreviewState>({ status: "idle" });
   const [pending, startTransition] = useTransition();
   const number = (value: number) => value.toLocaleString(nl ? "nl-BE" : "en-GB");
-  const day = (value: Date | null) => (value ? new Date(value).toLocaleDateString(nl ? "nl-BE" : "en-GB") : "");
+  const day = (value: Date | null) =>
+    value ? new Date(value).toLocaleDateString(nl ? "nl-BE" : "en-GB", { timeZone: "Europe/Brussels" }) : "";
   const closestText = (closest: NonNullable<Extract<ImportFilePreview, { ok: false }>["closest"]>) =>
     nl
       ? ` Het lijkt op ${formatTitle(closest.format, nl)}, maar mist ${closest.missing.join(", ")}.`

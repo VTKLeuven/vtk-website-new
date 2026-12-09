@@ -1,11 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "@vtk/db";
+import { paramGetter, parseTransactionFilter } from "@/lib/inkomsten/transactionFilter";
 import {
   assignUnassignedGroup,
   countUnassigned,
   getIncomeConfig,
   listIncomeChannelOptions,
+  listIncomeImports,
+  listIncomeTransactions,
   listUnassignedGroups,
   loadIncomeOverview,
   rematchOpenTransactions,
@@ -244,6 +247,7 @@ describe("online inkomsten database-aggregaties", () => {
   afterAll(async () => {
     if (previousConfig) await saveIncomeConfig(previousConfig);
     await prisma.incomePayoutCheck.deleteMany({ where: { payoutReference: payoutRef } });
+    await prisma.incomePayout.deleteMany({ where: { reference: { in: [payoutRef, mollieTransferRef] } } });
     await prisma.incomeNameRule.deleteMany({ where: { accountingCodeId: ids.codeId } });
     await prisma.incomeImport.deleteMany({ where: { id: ids.importId } });
     await prisma.incomeChannel.deleteMany({ where: { id: { in: [ids.chPayconiq, ids.chMollie, ids.chSumup] } } });
@@ -285,9 +289,21 @@ describe("online inkomsten database-aggregaties", () => {
     const acctCheck = data.checks.find((c) => c.key === "accounts");
     expect(acctCheck).toMatchObject({ key: "accounts", ok: false, count: 1, cents: 3000 });
 
-    // Uitbetaling over maandgrens: jan 2000 + feb 3000 - 50 fee = 4950
+    // Uitbetaling over maandgrens: jan 2000 + feb 3000 - 50 fee = 4950, open (niet in afgesloten maand)
     const payout = data.payouts.find((p) => p.reference === payoutRef);
-    expect(payout).toMatchObject({ payments: 5000, fees: -50, total: 4950, count: 3, state: "open" });
+    expect(payout).toMatchObject({ payments: 5000, fees: -50, total: 4950, count: 3, state: "open", locked: false });
+
+    // Export met transactie in afgesloten maand 2038-12 staat als afgesloten gemarkeerd
+    const imports = await listIncomeImports();
+    expect(imports.find((imp) => imp.id === ids.importId)?.locked).toBe(true);
+
+    // Transacties-telling: 4 Payconiq-rijen (1 in afgesloten 2038-12), dus assignable = 3
+    const txList = await listIncomeTransactions(
+      parseTransactionFilter(paramGetter(new URLSearchParams({ kanaal: ids.chPayconiq }))),
+      1,
+    );
+    expect(txList.total).toBe(4);
+    expect(txList.assignable).toBe(3);
 
     // Mollie-volledigheid en fees in orde
     expect(data.checks.find((c) => c.key === "mollieFees")?.ok).toBe(true);

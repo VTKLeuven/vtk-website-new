@@ -27,7 +27,8 @@ export default async function IncomeUploadPage({ params }: { params: Promise<{ l
   const [imports, statements] = await Promise.all([listIncomeImports(), listBankStatements()]);
   const ymd = (value: string) => new Date(`${value}T12:00:00Z`).toLocaleDateString(nl ? "nl-BE" : "en-GB", { timeZone: "UTC" });
   const errorMessages = incomeErrorMessages(locale);
-  const date = (value: Date | null) => (value ? value.toLocaleDateString(nl ? "nl-BE" : "en-GB") : "");
+  const date = (value: Date | null) =>
+    value ? value.toLocaleDateString(nl ? "nl-BE" : "en-GB", { timeZone: "Europe/Brussels" }) : "";
 
   return (
     <div className="space-y-5">
@@ -85,22 +86,26 @@ export default async function IncomeUploadPage({ params }: { params: Promise<{ l
                       {row.importedBy?.name ? <span className="text-vtk-muted"> · {row.importedBy.name}</span> : null}
                     </td>
                     <td className="px-3 py-2 text-right">
-                      <DeleteIconButton
-                        action={deleteIncomeImportAction}
-                        fields={{ id: row.id }}
-                        label={nl ? "Verwijderen" : "Delete"}
-                        srLabel={nl ? `Verwijderen: ${row.fileName}` : `Delete: ${row.fileName}`}
-                        title={nl ? "Deze export verwijderen?" : "Delete this export?"}
-                        description={
-                          nl
-                            ? `De ${row.createdCount} transacties die deze export aanmaakte, verdwijnen${row.manualCount ? `, ook de ${row.manualCount} die met de hand een code kregen` : ""}. Onthouden teksten en de instellingen van de kanalen blijven. Upload je dezelfde export later opnieuw, dan komen de transacties terug, zonder de toewijzingen met de hand.`
-                            : `The ${row.createdCount} transactions this export created disappear${row.manualCount ? `, including the ${row.manualCount} that were assigned by hand` : ""}. Remembered texts and channel settings stay. Upload the same export again later and the transactions come back, without the manual assignments.`
-                        }
-                        confirmLabel={nl ? "Verwijderen" : "Delete"}
-                        cancelLabel={nl ? "Annuleren" : "Cancel"}
-                        successMessage={nl ? "Export verwijderd." : "Export deleted."}
-                        errorMessages={errorMessages}
-                      />
+                      {row.locked ? (
+                        <span className="text-xs text-vtk-muted">{nl ? "Afgesloten" : "Closed"}</span>
+                      ) : (
+                        <DeleteIconButton
+                          action={deleteIncomeImportAction}
+                          fields={{ id: row.id }}
+                          label={nl ? "Verwijderen" : "Delete"}
+                          srLabel={nl ? `Verwijderen: ${row.fileName}` : `Delete: ${row.fileName}`}
+                          title={nl ? "Deze export verwijderen?" : "Delete this export?"}
+                          description={
+                            nl
+                              ? `De ${row.createdCount} transacties die deze export aanmaakte, verdwijnen${row.manualCount ? `, ook de ${row.manualCount} die met de hand een code kregen` : ""}. Onthouden teksten en de instellingen van de kanalen blijven. Upload je dezelfde export later opnieuw, dan komen de transacties terug, zonder de toewijzingen met de hand.`
+                              : `The ${row.createdCount} transactions this export created disappear${row.manualCount ? `, including the ${row.manualCount} that were assigned by hand` : ""}. Remembered texts and channel settings stay. Upload the same export again later and the transactions come back, without the manual assignments.`
+                          }
+                          confirmLabel={nl ? "Verwijderen" : "Delete"}
+                          cancelLabel={nl ? "Annuleren" : "Cancel"}
+                          successMessage={nl ? "Export verwijderd." : "Export deleted."}
+                          errorMessages={errorMessages}
+                        />
+                      )}
                     </td>
                   </tr>
                 ))}

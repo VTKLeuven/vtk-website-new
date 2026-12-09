@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useState } from "react";
 import { Input, Select } from "@vtk/ui";
 import { AccountingCodePicker } from "@/components/admin/AccountingCodePicker";
 import { SaveForm } from "@/components/ui/SaveForm";
@@ -242,6 +242,7 @@ export function ChannelCodeForm({
   const nl = locale === "nl";
   const t = texts(nl);
   const pickerId = useId();
+  const [round, setRound] = useState(0);
   return (
     <SaveForm
       action={action}
@@ -252,6 +253,7 @@ export function ChannelCodeForm({
       savedMessage={nl ? "Code toegevoegd." : "Code added."}
       errorMessages={errorMessages}
       fallbackErrorMessage={t.failed}
+      onSuccess={() => setRound((n) => n + 1)}
       className="flex flex-wrap items-end gap-2"
     >
       <input type="hidden" name="channelId" value={channelId} />
@@ -261,6 +263,7 @@ export function ChannelCodeForm({
           {nl ? "Standaardcode" : "Default code"}
         </label>
         <AccountingCodePicker
+          key={round}
           id={pickerId}
           codes={codes}
           name="accountingCodeId"

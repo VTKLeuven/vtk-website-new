@@ -184,6 +184,7 @@ export default async function IncomeSettingsPage({ params }: { params: Promise<{
                   >
                     <div className="space-y-4">
                       <ChannelBasicsForm
+                        key={`${channel.label ?? ""}|${channel.accounts[0]?.bankAccount ?? ""}|${channel.codes[0]?.accountingCode?.id ?? ""}|${channel.cashMethod ?? ""}|${channel.cashTerminal ?? ""}`}
                         {...common}
                         action={saveIncomeChannelAction}
                         channelId={channel.id}
@@ -373,7 +374,7 @@ export default async function IncomeSettingsPage({ params }: { params: Promise<{
                   {periodLabel(period.from, period.to, nl)}
                   <span className="text-vtk-muted">
                     {" "}
-                    · {period.closedAt.toLocaleDateString(nl ? "nl-BE" : "en-GB")}
+                    · {period.closedAt.toLocaleDateString(nl ? "nl-BE" : "en-GB", { timeZone: "Europe/Brussels" })}
                     {period.closedByName ? ` · ${period.closedByName}` : ""}
                   </span>
                 </span>

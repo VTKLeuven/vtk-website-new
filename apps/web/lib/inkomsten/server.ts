@@ -1278,6 +1278,8 @@ export type PayoutWithCheck = PayoutGroup & {
   account: string | null;
   /** Of een afschrift van die rekening de dag dekt waarop ze verwacht wordt, zonder dat ze erop staat. */
   missingOnStatement: boolean;
+  /** Minstens één transactie van deze uitbetaling valt in een afgesloten maand. */
+  locked: boolean;
   state: PayoutState;
 };
 
@@ -1414,6 +1416,7 @@ type PayoutGroupSqlRow = {
   fees: bigint;
   reserve: bigint;
   total: bigint;
+  months: string[];
 };
 
 export async function loadIncomeOverview(from: string, to: string): Promise<IncomeOverviewData> {
@@ -1497,7 +1500,11 @@ export async function loadIncomeOverview(from: string, to: string): Promise<Inco
         COALESCE(SUM(CASE WHEN t."kind" = 'REFUND' THEN t."amountCents" ELSE 0 END), 0)::bigint AS refunds,
         COALESCE(SUM(CASE WHEN t."kind" = 'FEE' THEN t."amountCents" ELSE 0 END), 0)::bigint AS fees,
         COALESCE(SUM(CASE WHEN t."kind" = 'RESERVE' THEN t."amountCents" ELSE 0 END), 0)::bigint AS reserve,
-        COALESCE(SUM(t."amountCents"), 0)::bigint AS total
+        COALESCE(SUM(t."amountCents"), 0)::bigint AS total,
+        COALESCE(
+          ARRAY_AGG(DISTINCT to_char(t."periodMonth", 'YYYY-MM')) FILTER (WHERE t."periodMonth" IS NOT NULL),
+          ARRAY[]::text[]
+        ) AS months
       FROM "IncomeTransaction" t
       INNER JOIN refs r ON r."source" = t."source" AND r."payoutReference" = t."payoutReference"
       GROUP BY t."source", t."payoutReference"
@@ -1655,6 +1662,7 @@ export async function loadIncomeOverview(from: string, to: string): Promise<Inco
     [...accountsByChannel].map(([id, entries]) => [id, entries.map((entry) => ({ from: entry.from, bankAccount: normaliseAccount(entry.bankAccount) }))]),
   );
   const mollieNormalisedAccounts = mollieAccounts.map((entry) => ({ from: entry.from, bankAccount: normaliseAccount(entry.bankAccount) }));
+  const isLockedMonth = lockedMonthTest(closedPeriods);
   const payoutsWithCheck: PayoutWithCheck[] = payoutAggRows.map((row) => {
     const total = Number(row.total);
     const check = checksByReference.get(row.reference);
@@ -1685,6 +1693,7 @@ export async function loadIncomeOverview(from: string, to: string): Promise<Inco
       bank: onBank,
       account,
       missingOnStatement: !onBank && coveredOn(coverage, account, expected.day),
+      locked: row.months.some((month) => isLockedMonth(month)),
       state: payoutState(total, check?.amountCents ?? null, providerAmount, onBank?.amountCents ?? null),
     };
   });
@@ -1839,7 +1848,12 @@ export async function listIncomeTransactions(filter: TransactionFilter, page: nu
         assignedBy: { select: { name: true } },
       },
     }),
-    prisma.incomeTransaction.groupBy({ by: ["kind"], where, _count: { _all: true }, _sum: { amountCents: true } }),
+    prisma.incomeTransaction.groupBy({
+      by: ["kind", "source", "periodMonth"],
+      where,
+      _count: { _all: true },
+      _sum: { amountCents: true },
+    }),
     listClosedPeriods(),
   ]);
   const isLocked = lockedMonthTest(closed);
@@ -1849,7 +1863,13 @@ export async function listIncomeTransactions(filter: TransactionFilter, page: nu
   for (const group of byKind) {
     total += group._count._all;
     totalCents += group._sum.amountCents ?? 0;
-    if (ASSIGNABLE_KINDS.includes(group.kind)) assignable += group._count._all;
+    if (
+      ASSIGNABLE_KINDS.includes(group.kind) &&
+      group.source !== "TRANSFER" &&
+      !isLocked(group.periodMonth ? dateToMonth(group.periodMonth) : null)
+    ) {
+      assignable += group._count._all;
+    }
   }
   return {
     rows: rows.map((row) => ({ ...row, locked: isLocked(row.periodMonth ? dateToMonth(row.periodMonth) : null) })),
@@ -1896,10 +1916,17 @@ export async function changeTransactions(
   userId: string | null,
 ): Promise<ChangeOutcome> {
   if ("ids" in selection && selection.ids.length === 0) return { ok: false, error: "NOTHING_SELECTED" };
-  const where =
+  const closed = await listClosedPeriods();
+  const where: Prisma.IncomeTransactionWhereInput =
     "ids" in selection
       ? { id: { in: selection.ids }, kind: { in: [...ASSIGNABLE_KINDS] } }
-      : { AND: [transactionWhere(selection.filter), { kind: { in: [...ASSIGNABLE_KINDS] } }] };
+      : {
+          AND: [
+            transactionWhere(selection.filter),
+            { kind: { in: [...ASSIGNABLE_KINDS] }, source: { not: "TRANSFER" } },
+            unlockedPeriodWhere(closed),
+          ],
+        };
   const rows = await prisma.incomeTransaction.findMany({
     where,
     select: {
@@ -1919,7 +1946,7 @@ export async function changeTransactions(
   if ("filter" in selection && rows.length !== selection.expected) return { ok: false, error: "FILTER_CHANGED" };
   if (rows.length === 0) return { ok: false, error: "NOT_FOUND" };
 
-  const isLocked = lockedMonthTest(await listClosedPeriods());
+  const isLocked = lockedMonthTest(closed);
   const open = rows.filter((row) => !isLocked(row.periodMonth ? dateToMonth(row.periodMonth) : null));
   const locked = rows.length - open.length;
   if (open.length === 0) return { ok: false, error: "LOCKED" };
@@ -1944,11 +1971,12 @@ export async function changeTransactions(
     code = await prisma.accountingCode.findUnique({ where: { id: choice.accountingCodeId }, select: { code: true, name: true } });
     if (!code) return { ok: false, error: "CODE_NOT_FOUND" };
   }
-  const unlinked = open.filter(
+  const editable = open.filter((row) => row.source !== "TRANSFER");
+  const unlinked = editable.filter(
     (row) => row.ticketPaymentId || row.membershipPaymentId || row.uitleenPaymentId || row.cashRegisterId,
   ).length;
   const now = new Date();
-  for (const batch of chunks(open.map((row) => row.id))) {
+  for (const batch of chunks(editable.map((row) => row.id))) {
     await prisma.incomeTransaction.updateMany({
       where: { id: { in: batch } },
       data: {
@@ -1966,7 +1994,7 @@ export async function changeTransactions(
       },
     });
   }
-  return { ok: true, count: open.length, locked, unlinked, notManual: 0, code };
+  return { ok: true, count: editable.length, locked, unlinked, notManual: 0, code };
 }
 
 // -----------------------------------------------------------------------------
@@ -1995,13 +2023,27 @@ export async function listIncomeImports() {
     },
   });
   if (imports.length === 0) return [];
-  const manual = await prisma.incomeTransaction.groupBy({
-    by: ["importId"],
-    where: { importId: { in: imports.map((row) => row.id) }, rule: "MANUAL" },
-    _count: true,
-  });
+  const importIds = imports.map((row) => row.id);
+  const [manual, monthRows, closed] = await Promise.all([
+    prisma.incomeTransaction.groupBy({
+      by: ["importId"],
+      where: { importId: { in: importIds }, rule: "MANUAL" },
+      _count: true,
+    }),
+    prisma.incomeTransaction.findMany({
+      where: { importId: { in: importIds }, periodMonth: { not: null } },
+      distinct: ["importId", "periodMonth"],
+      select: { importId: true, periodMonth: true },
+    }),
+    listClosedPeriods(),
+  ]);
   const manualById = new Map(manual.map((row) => [row.importId, row._count]));
-  return imports.map((row) => ({ ...row, manualCount: manualById.get(row.id) ?? 0 }));
+  const isLocked = lockedMonthTest(closed);
+  const lockedIds = new Set<string>();
+  for (const row of monthRows) {
+    if (row.periodMonth && isLocked(dateToMonth(row.periodMonth))) lockedIds.add(row.importId);
+  }
+  return imports.map((row) => ({ ...row, manualCount: manualById.get(row.id) ?? 0, locked: lockedIds.has(row.id) }));
 }
 
 /** Per toestel van de kassa's de kanalen die het zijn: "BANCONTACT|Evenementen" naar kanaal-ID's. */

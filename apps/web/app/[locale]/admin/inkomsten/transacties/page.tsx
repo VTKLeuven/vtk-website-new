@@ -8,8 +8,10 @@ import { listAccountingCodes } from "@/lib/accounting/server";
 import { brusselsYMD } from "@/lib/brussels";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { dateToMonth } from "@/lib/inkomsten/parse";
+import { lineRulesOf } from "@/lib/inkomsten/config";
+import { isSeparateFee } from "@/lib/inkomsten/lines";
 import { INCOME_SOURCES, REVIEW_DAY_START_HOUR } from "@/lib/inkomsten/overview";
-import { listIncomeChannelOptions, listIncomeTransactions, TRANSACTION_PAGE } from "@/lib/inkomsten/server";
+import { getIncomeConfig, listIncomeChannelOptions, listIncomeTransactions, TRANSACTION_PAGE } from "@/lib/inkomsten/server";
 import { describeChannelLending } from "@/lib/inkomsten/lendingServer";
 import { describeTicketEvent } from "@/lib/inkomsten/ticketCodesServer";
 import { KIND_PARAMS, paramGetter, parseTransactionFilter, STATE_PARAMS } from "@/lib/inkomsten/transactionFilter";
@@ -53,13 +55,15 @@ export default async function IncomeTransactionsPage({
     return `${base}/admin/inkomsten/transacties${search ? `?${search}` : ""}`;
   };
 
-  const [{ rows, total, totalCents, assignable }, codes, channels, lending, ticketEvent] = await Promise.all([
+  const [{ rows, total, totalCents, assignable }, codes, channels, config, lending, ticketEvent] = await Promise.all([
     listIncomeTransactions(filter, page),
     listAccountingCodes(),
     listIncomeChannelOptions({ transfers: true }),
+    getIncomeConfig(),
     filter.lendingId ? describeChannelLending(filter.lendingId) : null,
     filter.ticketEventId ? describeTicketEvent(filter.ticketEventId) : null,
   ]);
+  const lineRules = lineRulesOf(config);
 
   // Een filter zonder een van zijn parameters: om de dag of de uitlening te wissen.
   const withoutHref = (...keys: string[]) => {
@@ -126,6 +130,7 @@ export default async function IncomeTransactionsPage({
     codeName: row.accountingCodeName,
     rule: row.rule,
     excluded: row.excluded,
+    separateFee: isSeparateFee(row, lineRules),
     assignedBy: row.assignedBy?.name ?? null,
     assignedAt: row.assignedAt ? dateTime(row.assignedAt) : null,
     ticketHref: row.ticketPayment ? `${base}/admin/tickets/${row.ticketPayment.order.eventId}` : null,
@@ -154,7 +159,7 @@ export default async function IncomeTransactionsPage({
         </p>
       </header>
 
-      <form className="flex flex-wrap items-end gap-3 text-sm" action={`${base}/admin/inkomsten/transacties`}>
+      <form key={filterQuery} className="flex flex-wrap items-end gap-3 text-sm" action={`${base}/admin/inkomsten/transacties`}>
         <label>
           <span className="block text-xs text-vtk-muted">{nl ? "Bron" : "Source"}</span>
           <select name="bron" defaultValue={filter.source?.toLowerCase() ?? ""} className={field}>

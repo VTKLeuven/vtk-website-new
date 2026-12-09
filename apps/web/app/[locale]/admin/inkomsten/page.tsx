@@ -116,7 +116,7 @@ export default async function IncomeOverviewPage({
             );
           })}
         </nav>
-        <form className="flex flex-wrap items-end gap-2" action={`${base}/admin/inkomsten`}>
+        <form key={`${from}|${to}`} className="flex flex-wrap items-end gap-2" action={`${base}/admin/inkomsten`}>
           <label className="text-sm">
             <span className="block text-xs text-vtk-muted">{nl ? "Van" : "From"}</span>
             <input type="month" name="van" defaultValue={from} className="rounded-lg border border-vtk-blue/15 px-2 py-1" />
@@ -151,8 +151,14 @@ export default async function IncomeOverviewPage({
             </a>
             {closedHere ? (
               <span className="text-vtk-muted">
-                {nl ? "Afgesloten" : "Closed"} {closedHere.closedAt.toLocaleDateString(nl ? "nl-BE" : "en-GB")}
+                {nl ? "Afgesloten" : "Closed"} {closedHere.closedAt.toLocaleDateString(nl ? "nl-BE" : "en-GB", { timeZone: "Europe/Brussels" })}
                 {closedHere.closedByName ? ` · ${closedHere.closedByName}` : ""}
+              </span>
+            ) : data.closed.length > 0 ? (
+              <span className="text-vtk-muted">
+                {nl
+                  ? `Deels afgesloten (${data.closed.map((period) => periodLabel(period.from, period.to, nl)).join(", ")})`
+                  : `Partially closed (${data.closed.map((period) => periodLabel(period.from, period.to, nl)).join(", ")})`}
               </span>
             ) : (
               <ConfirmTextButton
@@ -504,6 +510,7 @@ export default async function IncomeOverviewPage({
                                   <PayoutCheckButton
                                     reference={payout.reference}
                                     checked={payout.check !== null}
+                                    locked={payout.locked}
                                     action={setPayoutCheckAction}
                                     locale={locale}
                                     errorMessages={errorMessages}
