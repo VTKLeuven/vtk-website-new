@@ -170,25 +170,27 @@ export function AcceptForm({
         </div>
       )}
 
-      {(bancontact || payconiq) && (
-        <div className="max-w-md">
-          <Label htmlFor={`${uid}-code`}>{nl ? "Boekhoudcode" : "Accounting code"}</Label>
-          <AccountingCodePicker
-            id={`${uid}-code`}
-            codes={codes}
-            name="accountingCodeId"
-            defaultValue={suggestion?.id ?? null}
-            locale={locale}
-            noneLabel={nl ? "Nog geen code" : "No code yet"}
-          />
-          <p className="mt-1 text-xs text-vtk-muted">
-            {nl
-              ? "Wat er tijdens deze kassa op haar bakje of rekening binnenkomt, krijgt deze code in de online inkomsten."
-              : "What comes in on its terminal or account during this register gets this code in the online income."}
-          </p>
-          {suggestion ? <p className="mt-1 text-xs text-vtk-muted">{suggestion.note}</p> : null}
-        </div>
-      )}
+      <div className="max-w-md">
+        <Label htmlFor={`${uid}-code`}>{nl ? "Boekhoudcode" : "Accounting code"}</Label>
+        <AccountingCodePicker
+          id={`${uid}-code`}
+          codes={codes}
+          name="accountingCodeId"
+          defaultValue={suggestion?.id ?? null}
+          locale={locale}
+          noneLabel={nl ? "Nog geen code" : "No code yet"}
+        />
+        <p className="mt-1 text-xs text-vtk-muted">
+          {bancontact || payconiq
+            ? nl
+              ? "Wat er tijdens deze kassa op haar bakje of rekening binnenkomt, krijgt deze code in de online inkomsten; het cash krijgt ze in het kasboek."
+              : "What comes in on its terminal or account during this register gets this code in the online income; the cash gets it in the cash book."
+            : nl
+              ? "Het cash van deze kassa komt met deze code in het kasboek, zodra ze geteld is."
+              : "This register's cash goes into the cash book with this code once it is counted."}
+        </p>
+        {suggestion ? <p className="mt-1 text-xs text-vtk-muted">{suggestion.note}</p> : null}
+      </div>
     </SaveForm>
   );
 }

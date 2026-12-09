@@ -2641,6 +2641,8 @@ model AccountingCode {
   incomeChannelLendings IncomeChannelLending[]
   /// De kassa's die deze code kregen, voor de online inkomsten.
   cashRegisters         CashRegister[]
+  /// De regels van het kasboek van Beheer met deze code (CODERING).
+  cashBookEntries       CashBookEntry[]
 
   @@index([parentId])
 }
@@ -9899,9 +9901,20 @@ enum CashBookKind {
   RECEIPT
 }
 
+/// Het laatste stuknummer (STUK) dat het kasboek per werkingsjaar uitgaf. Een
+/// teller die enkel stijgt, in dezelfde transactie als de regel die het nummer
+/// krijgt (`lib/kassas/cashBookEntries.ts`): een regel verwijderen geeft haar
+/// nummer niet terug, want dat nummer kan al op een kwartaal bij de
+/// boekhouders staan. Zie docs/design-decisions.md, "Kassa's in het kasboek".
+model CashBookPieceCounter {
+  workingYear Int @id
+  lastPiece   Int
+}
+
 /// Eén regel in het kasboek van Beheer: een storting, een afhaling, een
 /// aankoop met cash of een ontvangst van cash (`/admin/kassas/kasboek`). Zie docs/design-decisions.md,
-/// "Het kasboek van Beheer".
+/// "Het kasboek van Beheer". Wat de kassa's opbrachten, staat hier niet: dat
+/// leest het kasboek telkens uit de tellingen zelf (`lib/kassas/cashBookServer.ts`).
 model CashBookEntry {
   id          String       @id @default(cuid())
   kind        CashBookKind
@@ -9913,6 +9926,21 @@ model CashBookEntry {
   amountCents Int
   description String
   note        String?
+
+  /// Het stuknummer (STUK in het kasboek van Beheer): het volgnummer van de
+  /// regel in haar werkingsjaar, toegekend bij het opslaan en daarna vast. Een
+  /// regel die later ingegeven wordt met een vroegere datum, krijgt het
+  /// volgende nummer; er schuift niets op, want het nummer staat ook op het
+  /// papier. Het volgende nummer komt uit `CashBookPieceCounter`, niet uit het
+  /// hoogste nummer dat er nog staat: een verwijderde regel geeft haar nummer
+  /// niet terug. Verandert de regel van werkingsjaar, dan krijgt ze het
+  /// volgende nummer van dat jaar. De bestaande regels kregen het hunne in de
+  /// migratie van december 2026, per jaar op datum.
+  pieceNumber      Int
+  /// De boekhoudcode (CODERING in het kasboek). NULL = nog geen: een regel van
+  /// voor december 2026, of Beheer koos er (nog) geen. `SetNull`: een
+  /// verwijderde code laat de regel staan.
+  accountingCodeId String?
 
   /// De factuur, verplicht bij een aankoop; bij een ontvangst het bewijs, ook
   /// verplicht. Onder `bonnetjes/` en enkel te lezen via de afgeschermde
@@ -9926,10 +9954,13 @@ model CashBookEntry {
   createdAt   DateTime @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime @updatedAt @db.Timestamptz(3)
 
-  createdBy User? @relation("CashBookEntryCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdBy      User?           @relation("CashBookEntryCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  accountingCode AccountingCode? @relation(fields: [accountingCodeId], references: [id], onDelete: SetNull)
 
+  @@unique([workingYear, pieceNumber])
   @@index([workingYear, date])
   @@index([createdById])
+  @@index([accountingCodeId])
 }
 
 // -----------------------------------------------------------------------------

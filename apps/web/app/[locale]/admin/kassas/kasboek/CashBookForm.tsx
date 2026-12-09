@@ -3,7 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { Button, Input, Label, Textarea } from "@vtk/ui";
+import { AccountingCodePicker } from "@/components/admin/AccountingCodePicker";
 import { SaveForm } from "@/components/ui/SaveForm";
+import type { AccountingCodeOption } from "@/lib/accounting/codes";
 import type { SaveAction } from "@/lib/saveState";
 import { CASH_BOOK_KINDS, cashBookKindLabel, needsInvoice, type CashBookKind } from "@/lib/kassas/cashBook";
 import { ReceiptField } from "../../rekeningen/ReceiptField";
@@ -18,6 +20,8 @@ export type CashBookFormValues = {
   amount: string;
   description: string;
   note: string;
+  /** De boekhoudcode (CODERING); leeg = nog geen. */
+  accountingCodeId: string | null;
   /** De factuur die er nu aan hangt, bij aanpassen. */
   invoice?: { key: string; name: string; mime: string; size: number; previewUrl: string };
 };
@@ -26,12 +30,13 @@ export type CashBookFormValues = {
  * Eén regel in het kasboek van Beheer. De soort kies je met de knop die het
  * formulier opende (nieuw) of in het formulier zelf (aanpassen). Bij een
  * aankoop is de factuur verplicht en bij een ontvangst het bewijs, en dat zegt
- * het veld ook.
+ * het veld ook. De boekhoudcode is de CODERING in de Excel voor de boekhouders.
  */
 export function CashBookForm({
   locale,
   action,
   values,
+  codes,
   maxDate,
   errorMessages,
   kindEditable = false,
@@ -41,6 +46,7 @@ export function CashBookForm({
   locale: "nl" | "en";
   action: SaveAction;
   values: CashBookFormValues;
+  codes: AccountingCodeOption[];
   maxDate: string;
   errorMessages: Record<string, string>;
   /** Mag de soort hier nog veranderen? Bij aanpassen wel. */
@@ -166,6 +172,23 @@ export function CashBookForm({
           }
         />
       )}
+
+      <div className="max-w-md">
+        <Label htmlFor={`${uid}-code`}>{nl ? "Boekhoudcode" : "Accounting code"}</Label>
+        <AccountingCodePicker
+          id={`${uid}-code`}
+          codes={codes}
+          name="accountingCodeId"
+          defaultValue={values.accountingCodeId}
+          locale={locale}
+          noneLabel={nl ? "Nog geen code" : "No code yet"}
+        />
+        <p className="mt-1 text-xs text-vtk-muted">
+          {nl
+            ? "De CODERING in het kasboek voor de boekhouders, bv. de code voor interne overboekingen bij een storting."
+            : "The CODERING in the cash book for the accountants, e.g. the code for internal transfers on a deposit."}
+        </p>
+      </div>
 
       <div>
         <Label htmlFor={`${uid}-note`}>{nl ? "Opmerking (optioneel)" : "Note (optional)"}</Label>

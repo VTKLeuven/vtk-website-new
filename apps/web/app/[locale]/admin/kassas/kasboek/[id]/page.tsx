@@ -8,7 +8,9 @@ import { formatWorkingYear } from "@/lib/workingYear";
 import { formatEuro, formatSpentOn, formatSubmittedOn, toDateInputValue } from "@/lib/rekeningen/expenses";
 import { amountInputValue } from "@/lib/kassas/kassa";
 import { brusselsToday, cashRegisterAccess } from "@/lib/kassas/server";
-import { cashBookKindLabel } from "@/lib/kassas/cashBook";
+import { listAccountingCodes } from "@/lib/accounting/server";
+import { cashBookKindLabel, cashBookStart, cashEffectCents, countsFrom } from "@/lib/kassas/cashBook";
+import { getCashBookConfig } from "@/lib/kassas/cashBookServer";
 import { deleteCashBookEntryAction, saveCashBookEntryAction } from "@/app/actions/cashBook";
 import { CashBookForm } from "../CashBookForm";
 import { cashBookErrorMessages } from "../messages";
@@ -23,10 +25,14 @@ export default async function KasboekRegel({ params }: { params: Promise<{ local
 
   const access = await cashRegisterAccess(`${base}/inloggen?next=${base}/admin/kassas/kasboek/${id}`);
   if (!access.canManage) notFound();
-  const entry = await prisma.cashBookEntry.findUnique({
-    where: { id },
-    include: { createdBy: { select: { name: true } } },
-  });
+  const [entry, codes, config] = await Promise.all([
+    prisma.cashBookEntry.findUnique({
+      where: { id },
+      include: { createdBy: { select: { name: true } } },
+    }),
+    listAccountingCodes(),
+    getCashBookConfig(),
+  ]);
   if (!entry) notFound();
 
   const listHref = `${base}/admin/kassas/kasboek?jaar=${entry.workingYear}`;
@@ -35,6 +41,27 @@ export default async function KasboekRegel({ params }: { params: Promise<{ local
   // Bij een ontvangst hangt er een bewijs aan, geen factuur: zelfde kolommen.
   const proof = entry.kind === "RECEIPT";
   const fileWord = proof ? (nl ? "bewijs" : "proof") : nl ? "factuur" : "invoice";
+  // Wat verwijderen met het saldo doet: elke latere regel verschuift, ook in
+  // een maand die al naar de boekhouders ging. Een regel van voor de startdag
+  // telt nergens mee.
+  const amount = formatEuro(entry.amountCents, locale);
+  const inBalance = countsFrom(entry, cashBookStart(config));
+  const lower = cashEffectCents(entry) > 0;
+  const deleteText = nl
+    ? [
+        `${kind} van ${amount} op ${formatSpentOn(entry.date, locale)} ("${entry.description}"), stuk ${entry.pieceNumber}, verdwijnt uit het kasboek${entry.invoiceKey ? `, samen met ${proof ? "het bewijs" : "de factuur"}` : ""}.`,
+        inBalance
+          ? `Het saldo (Totaal Kas) van elke latere regel wordt ${amount} ${lower ? "lager" : "hoger"}, ook in een maand die al naar de boekhouders ging; een Excel die al vertrok, toont nog het oude saldo.`
+          : "Ze ligt voor de startdag van het kasboek en telt in geen enkel saldo mee.",
+        `Stuk ${entry.pieceNumber} wordt niet opnieuw gebruikt; de andere regels houden hun nummer.`,
+      ].join(" ")
+    : [
+        `${kind} of ${amount} on ${formatSpentOn(entry.date, locale)} ("${entry.description}"), piece ${entry.pieceNumber}, disappears from the cash book${entry.invoiceKey ? `, together with the ${fileWord}` : ""}.`,
+        inBalance
+          ? `The balance (Totaal Kas) of every later line becomes ${amount} ${lower ? "lower" : "higher"}, also in a month already sent to the accountants; an Excel that was already sent still shows the old balance.`
+          : "It lies before the cash book's start date and counts in no balance.",
+        `Piece ${entry.pieceNumber} is not used again; the other lines keep their number.`,
+      ].join(" ");
 
   return (
     <div className="space-y-5">
@@ -46,7 +73,8 @@ export default async function KasboekRegel({ params }: { params: Promise<{ local
           {kind}: {entry.description}
         </h2>
         <p className="text-sm text-vtk-muted">
-          {formatEuro(entry.amountCents, locale)} · {formatSpentOn(entry.date, locale)} ·{" "}
+          {nl ? "Stuk" : "Piece"} {entry.pieceNumber} · {formatEuro(entry.amountCents, locale)} ·{" "}
+          {formatSpentOn(entry.date, locale)} ·{" "}
           {nl ? "ingegeven" : "entered"} {formatSubmittedOn(entry.createdAt, locale)}
           {entry.createdBy ? ` ${nl ? "door" : "by"} ${entry.createdBy.name}` : ""}
         </p>
@@ -64,6 +92,7 @@ export default async function KasboekRegel({ params }: { params: Promise<{ local
         <CashBookForm
           locale={locale}
           action={saveCashBookEntryAction}
+          codes={codes}
           maxDate={toDateInputValue(brusselsToday())}
           errorMessages={cashBookErrorMessages(locale)}
           kindEditable
@@ -74,6 +103,7 @@ export default async function KasboekRegel({ params }: { params: Promise<{ local
             amount: amountInputValue(entry.amountCents),
             description: entry.description,
             note: entry.note ?? "",
+            accountingCodeId: entry.accountingCodeId,
             invoice: entry.invoiceKey
               ? {
                   key: entry.invoiceKey,
@@ -92,11 +122,7 @@ export default async function KasboekRegel({ params }: { params: Promise<{ local
           action={deleteCashBookEntryAction}
           fields={{ id: entry.id, locale }}
           title={nl ? "Regel uit het kasboek verwijderen?" : "Delete this cash book line?"}
-          description={
-            nl
-              ? `${kind} van ${formatEuro(entry.amountCents, locale)} op ${formatSpentOn(entry.date, locale)} ("${entry.description}") verdwijnt uit het kasboek${entry.invoiceKey ? `, samen met ${proof ? "het bewijs" : "de factuur"}` : ""}. De andere regels en de totalen van de andere jaren blijven staan.`
-              : `${kind} of ${formatEuro(entry.amountCents, locale)} on ${formatSpentOn(entry.date, locale)} ("${entry.description}") disappears from the cash book${entry.invoiceKey ? `, together with the ${fileWord}` : ""}. The other lines and other years' totals stay.`
-          }
+          description={deleteText}
           confirmLabel={nl ? "Verwijderen" : "Delete"}
           cancelLabel={nl ? "Annuleren" : "Cancel"}
           errorMessages={cashBookErrorMessages(locale)}

@@ -167,8 +167,8 @@ export default async function VasteKassaRegel({ params }: { params: Promise<{ lo
               title={nl ? "Regel verwijderen?" : "Delete this line?"}
               description={
                 nl
-                  ? `${title} (${euro(valueOf(entry))}) verdwijnt uit het kasboek van ${postName}. De winst van het kwartaal en die van de telling erna worden opnieuw gerekend zonder deze regel. De andere regels blijven staan, net als het adminlogboek.`
-                  : `${title} (${euro(valueOf(entry))}) disappears from the ${postName} ledger. The quarter's profit and that of the next count are worked out again without this line. The other lines stay, as does the admin log.`
+                  ? `${title} (${euro(valueOf(entry))}) verdwijnt uit het kasboek van ${postName}. De winst van het kwartaal en die van de telling erna worden opnieuw gerekend zonder deze regel, en daarmee ook de regel van de vaste kassa in het kasboek van Beheer en het saldo van de latere regels daar. De andere regels blijven staan, net als het adminlogboek.`
+                  : `${title} (${euro(valueOf(entry))}) disappears from the ${postName} ledger. The quarter's profit and that of the next count are worked out again without this line, and with them the permanent register's line in Administration's cash book and the balance of the later lines there. The other lines stay, as does the admin log.`
               }
               confirmLabel={nl ? "Verwijderen" : "Delete"}
               cancelLabel={nl ? "Annuleren" : "Cancel"}

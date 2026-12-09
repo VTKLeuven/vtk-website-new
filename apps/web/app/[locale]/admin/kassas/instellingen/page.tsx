@@ -1,10 +1,20 @@
 import { notFound } from "next/navigation";
-import type { Locale } from "@vtk/i18n";
 import { hasLocale } from "@/lib/locale";
-import { cashRegisterAccess, getCashRegisterConfig } from "@/lib/kassas/server";
+import { pick, type Locale } from "@vtk/i18n";
+import { listAccountingCodes } from "@/lib/accounting/server";
+import { brusselsToday, cashRegisterAccess, getCashRegisterConfig, permanentPostsFor } from "@/lib/kassas/server";
+import { toDateInputValue, workingYearOf } from "@/lib/rekeningen/expenses";
+import { formatWorkingYear } from "@/lib/workingYear";
+import { getCashBookConfig } from "@/lib/kassas/cashBookServer";
+import { cashBookStart, permanentBookValueAt } from "@/lib/kassas/cashBook";
+import { nextPieceNumber } from "@/lib/kassas/cashBookEntries";
+import { prisma } from "@vtk/db";
 import { saveCashRegisterConfigAction } from "@/app/actions/kassas";
+import { saveCashBookSettingsAction } from "@/app/actions/cashBook";
 import { SettingsForm } from "../SettingsForm";
 import { kassaErrorMessages } from "../messages";
+import { CashBookSettingsForm } from "../kasboek/CashBookSettingsForm";
+import { cashBookErrorMessages } from "../kasboek/messages";
 
 export default async function KassaInstellingen({ params }: { params: Promise<{ locale: string }> }) {
   const { locale: localeParam } = await params;
@@ -24,7 +34,32 @@ export default async function KassaInstellingen({ params }: { params: Promise<{ 
     );
   }
 
-  const config = await getCashRegisterConfig();
+  const [config, cashBook, posts, codes] = await Promise.all([
+    getCashRegisterConfig(),
+    getCashBookConfig(),
+    permanentPostsFor(access),
+    listAccountingCodes(),
+  ]);
+  // Wat elke vaste kassa op de ochtend van de startdag volgens haar tellingen
+  // bevat: dat hoort in het beginsaldo, niet wat er die ochtend echt in zat.
+  const startDate = cashBookStart(cashBook).date;
+  const permanentEntries = startDate
+    ? await prisma.permanentCashEntry.findMany({
+        where: { groupId: { in: posts.map((post) => post.id) }, date: { lt: startDate } },
+      })
+    : [];
+  const bookValues = startDate
+    ? posts.map((post) => ({
+        name: pick(post.nameNl, post.nameEn, locale),
+        cents: permanentBookValueAt(
+          permanentEntries.filter((entry) => entry.groupId === post.id),
+          startDate,
+        ),
+      }))
+    : [];
+  const startYear = startDate ? workingYearOf(startDate) : null;
+  const nextPiece =
+    startYear !== null ? { yearLabel: formatWorkingYear(startYear), number: await nextPieceNumber(startYear) } : null;
 
   return (
     <div className="space-y-5">
@@ -45,6 +80,32 @@ export default async function KassaInstellingen({ params }: { params: Promise<{ 
           errorMessages={kassaErrorMessages(locale)}
         />
       </div>
+
+      <section id="kasboek" aria-labelledby="kasboek-instellingen" className="scroll-mt-24 space-y-3">
+        <header>
+          <h2 id="kasboek-instellingen" className="text-lg font-semibold">
+            {nl ? "Kasboek" : "Cash book"}
+          </h2>
+          <p className="mt-1 max-w-5xl text-sm text-vtk-muted">
+            {nl
+              ? "Waar het saldo in het kasboek begint, en met welke code de vaste kassa's erin komen."
+              : "Where the balance in the cash book starts, and with which code the permanent registers go in."}
+          </p>
+        </header>
+        <div className="rounded-2xl border border-vtk-blue/12 bg-white p-5">
+          <CashBookSettingsForm
+            locale={locale}
+            action={saveCashBookSettingsAction}
+            config={cashBook}
+            posts={posts.map((post) => ({ id: post.id, name: pick(post.nameNl, post.nameEn, locale) }))}
+            codes={codes}
+            bookValues={bookValues}
+            nextPiece={nextPiece}
+            today={toDateInputValue(brusselsToday())}
+            errorMessages={cashBookErrorMessages(locale)}
+          />
+        </div>
+      </section>
     </div>
   );
 }

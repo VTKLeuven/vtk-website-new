@@ -61,6 +61,7 @@ import {
 } from "@/lib/kassas/kassa";
 import { cashRegisterAcceptedMail, cashRegisterCountedMail } from "@/lib/kassas/mail";
 import { rematchOpenTransactions } from "@/lib/inkomsten/server";
+import { readAccountingCodeField } from "@/lib/accounting/server";
 
 const ADMIN_PATHS = ["/admin/kassas", "/en/admin/kassas"];
 
@@ -75,20 +76,16 @@ async function rematchIncome(): Promise<number> {
   return changed;
 }
 
-/** Een boekhoudcode die bestaat, of `null` voor geen; "missing" als ze niet (meer) bestaat. */
-async function readAccountingCode(formData: FormData): Promise<{ id: string; label: string } | null | "missing"> {
-  const id = text(formData, "accountingCodeId", 60);
-  if (!id) return null;
-  const code = await prisma.accountingCode.findUnique({ where: { id }, select: { id: true, code: true, name: true } });
-  return code ? { id: code.id, label: `${code.code} ${code.name}` } : "missing";
-}
-
-/** Beide talen en elk tabblad: het overzicht, mijn aanvragen en het detail. */
+/**
+ * Beide talen en elk tabblad: het overzicht, mijn aanvragen en het detail, en
+ * het kasboek, dat wat een kassa opbracht uit haar telling leest.
+ */
 function revalidateCashRegisters(id?: string) {
   for (const path of ADMIN_PATHS) {
     revalidatePath(path);
     revalidatePath(`${path}/mijn`);
     revalidatePath(`${path}/instellingen`);
+    revalidatePath(`${path}/kasboek`);
     if (id) revalidatePath(`${path}/${id}`);
   }
 }
@@ -409,7 +406,7 @@ export async function acceptCashRegisterAction(
   const conflict = await terminalConflict(id, registerInterval(current), chosen);
   if (conflict) return saveError("TERMINAL_BUSY", `Niet aanvaard: ${conflict}.`);
   // De code voor de online inkomsten: Beheer kiest ze hier, de post niet.
-  const code = await readAccountingCode(formData);
+  const code = await readAccountingCodeField(formData);
   if (code === "missing") return saveError("CODE_NOT_FOUND");
 
   // Voorwaardelijk op de status: twee beheerders die tegelijk klikken, sturen
@@ -525,7 +522,7 @@ export async function setCashRegisterCodeAction(_prev: SaveState, formData: Form
   });
   if (!register) return saveError("NOT_FOUND");
   if (register.status === "REQUESTED") return saveError("NOT_ACCEPTED");
-  const code = await readAccountingCode(formData);
+  const code = await readAccountingCodeField(formData);
   if (code === "missing") return saveError("CODE_NOT_FOUND");
 
   await prisma.cashRegister.update({ where: { id }, data: { accountingCodeId: code?.id ?? null } });
@@ -897,6 +894,8 @@ const KIND_LABELS: Record<PermanentEntryKind, string> = {
 function revalidatePermanent(id?: string) {
   for (const path of ADMIN_PATHS) {
     revalidatePath(`${path}/vast`);
+    // Elke telling van een vaste kassa staat ook in het kasboek.
+    revalidatePath(`${path}/kasboek`);
     if (id) revalidatePath(`${path}/vast/${id}`);
   }
 }

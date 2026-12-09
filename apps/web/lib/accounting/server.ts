@@ -7,6 +7,21 @@ import {
   type AccountingCodeOption,
 } from "./codes";
 
+/**
+ * De boekhoudcode die een formulier koos (een `AccountingCodePicker`): `null`
+ * voor geen code, `"missing"` voor een id die niet (meer) bestaat.
+ */
+export async function readAccountingCodeField(
+  formData: FormData,
+  name = "accountingCodeId",
+): Promise<{ id: string; label: string } | null | "missing"> {
+  const raw = formData.get(name);
+  const id = typeof raw === "string" ? raw.trim().slice(0, 60) : "";
+  if (!id) return null;
+  const code = await prisma.accountingCode.findUnique({ where: { id }, select: { id: true, code: true, name: true } });
+  return code ? { id: code.id, label: `${code.code} ${code.name}` } : "missing";
+}
+
 /** Alle codes, in de volgorde van het rekeningstelsel. */
 export async function listAccountingCodes(): Promise<AccountingCodeOption[]> {
   const rows = await prisma.accountingCode.findMany({

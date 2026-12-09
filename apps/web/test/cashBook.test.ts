@@ -21,7 +21,7 @@ describe('kasboek van Beheer', () => {
         { kind: 'PURCHASE', amountCents: 750 },
         { kind: 'RECEIPT', amountCents: 1_500 },
       ]),
-    ).toEqual({ WITHDRAWAL: 50_000, DEPOSIT: 20_000, PURCHASE: 2_000, RECEIPT: 1_500, netCents: 29_500 });
+    ).toEqual({ WITHDRAWAL: 50_000, DEPOSIT: 20_000, PURCHASE: 2_000, RECEIPT: 1_500, REGISTERS: 0, netCents: 29_500 });
   });
 
   it('vraagt een factuur bij een aankoop en een bewijs bij een ontvangst', () => {

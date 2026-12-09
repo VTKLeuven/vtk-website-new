@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@vtk/ui";
+import type { AccountingCodeOption } from "@/lib/accounting/codes";
 import type { SaveAction } from "@/lib/saveState";
 import type { CashBookKind } from "@/lib/kassas/cashBook";
 import { CashBookForm } from "./CashBookForm";
@@ -15,12 +16,17 @@ export function CashBookActions({
   locale,
   action,
   today,
+  codes,
+  lastCodes,
   errorMessages,
 }: {
   locale: "nl" | "en";
   action: SaveAction;
   /** "YYYY-MM-DD": de standaarddatum en de laatste die je kan kiezen. */
   today: string;
+  codes: AccountingCodeOption[];
+  /** Per soort de code van de laatste regel met een code: een storting heeft bijna altijd dezelfde. */
+  lastCodes: Partial<Record<CashBookKind, string>>;
   errorMessages: Record<string, string>;
 }) {
   const nl = locale === "nl";
@@ -76,11 +82,19 @@ export function CashBookActions({
             key={open}
             locale={locale}
             action={action}
+            codes={codes}
             maxDate={today}
             errorMessages={errorMessages}
             onCancel={() => setOpen(null)}
             onSaved={() => setOpen(null)}
-            values={{ kind: open, date: today, amount: "", description: "", note: "" }}
+            values={{
+              kind: open,
+              date: today,
+              amount: "",
+              description: "",
+              note: "",
+              accountingCodeId: lastCodes[open] ?? null,
+            }}
           />
         </section>
       )}

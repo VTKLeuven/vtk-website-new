@@ -10018,9 +10018,10 @@ wie de kassa's beheert.
   zonder, ook bij aanpassen. De factuur volgt de weg van een bonnetje:
   `bonnetjes/`, foto's hercodeerd zonder EXIF, en enkel te lezen via een
   afgeschermde route.
-- **Geen kassastand.** Het kasboek toont wat er in en uit ging, geen saldo: het
-  wisselgeld dat met de kassa's meegaat en terugkomt, staat er niet in, dus een
-  saldo zou verkeerd zijn zonder dat iemand het ziet.
+- **Geen kassastand, tot december 2026.** Het kasboek toonde wat er in en uit
+  ging, geen saldo: wat de kassa's opbrachten, stond er niet in, dus een saldo
+  zou verkeerd zijn zonder dat iemand het ziet. Sinds de kassa's erin staan,
+  toont het wel een saldo; zie "Kassa's in het kasboek" hieronder.
 - **Een aankoop is geen rekening.** Ze staat los van de rekeningen en gaat niet
   mee op het blad naar de boekhouder; zo koos Beheer het. De factuur zit bij de
   regel.
@@ -10032,6 +10033,110 @@ wie de kassa's beheert.
   leeggoedautomaat, een ontvangstbewijs): zonder kan niemand later nagaan waar
   het cash vandaan kwam. Het bewijs gebruikt dezelfde kolommen en dezelfde
   afgeschermde route als de factuur van een aankoop; enkel het woord verschilt.
+
+## Kassa's in het kasboek (december 2026)
+
+Beheer vroeg drie dingen (Dopl WEBSITE-98): wat terugkomt van een uitgeleende
+kassa hoort in het kasboek, de vaste kassa's ook, bij elke telling, en het
+kasboek moet als Excel per maand naar de boekhouders kunnen. Het voorbeeld was
+het rekenblad "Kasboek 25-26" dat de penning tot dan zelf bijhield.
+
+- **Afgeleid, niet bewaard.** Een kassa of een telling van een vaste kassa is
+  geen `CashBookEntry`: het kasboek leest ze uit de telling (`registerLine` en
+  `permanentLines` in `lib/kassas/cashBook.ts`, geladen in
+  `lib/kassas/cashBookServer.ts`). Wie een telling verbetert, verbetert het
+  kasboek mee, en niets staat er twee keer in. Een klik op zo'n regel opent de
+  kassa of de telling; in het kasboek zelf valt er niets aan te passen.
+- **Enkel cash.** Een kassa zet haar eindkassa min haar startkassa in het
+  kasboek. Bancontact, Payconiq, tickets en bonnen zijn geen cash: die staan in
+  de online inkomsten of nergens. Een verlies is een uitgave, en een kassa
+  zonder verschil zet niets in het kasboek.
+- **Op de dag van de activiteit, zodra ze geteld is.** Zo stond het in het
+  rekenblad, met dezelfde omschrijving: "Inkomsten", de post en de activiteit,
+  en bij een vaste kassa "Inkomsten" en de post, sinds de vorige telling. Een
+  kassa die nog niet geteld is, staat er niet in: een lege kassa en een niet
+  getelde kassa zijn niet hetzelfde.
+- **Een vaste kassa bij elke telling, ook als het geld bij de post blijft.** Per
+  telling, en bij het teruggeven van de volledige kassa, de winst sinds de
+  vorige: dezelfde winst als op de pagina van de vaste kassa
+  (`resultsPerCheckpoint`). Dat Beheer het geld pas later ophaalt (uit de
+  fakkluis bijvoorbeeld), verandert daar niets aan: vanaf de telling is het
+  cash van VTK dat geteld is. Meegeven en teruggeven zijn zelf geen regel; dat
+  geld verhuist enkel.
+- **Het saldo (Totaal Kas) is al het cash van VTK**: de kluis, wat in de vaste
+  kassa's zit en wisselgeld dat uitgeleend is. Daarom is meegegeven wisselgeld
+  geen uitgave, en daarom kan het kasboek nu wel een saldo tonen.
+- **Een startdag en een beginsaldo**, in Kassa's › Instellingen
+  (`cashBook.config`; apart van `cashRegisters.config`, omdat dat formulier zijn
+  hele waarde in één keer schrijft). Wat ervoor ligt, ook een kassa, telt niet
+  mee en gaat niet mee in de Excel: tot die dag hield Beheer het rekenblad bij,
+  en het saldo daaruit is het beginsaldo. Zonder startdag telt alles, vanaf
+  € 0. Voor een vaste kassa hoort in het beginsaldo wat er volgens haar
+  tellingen in zit (de laatste telling voor de startdag, plus wat sindsdien
+  meeging en min wat terugkwam), niet wat er die ochtend echt in zit: de eerste
+  telling na de startdag zet de winst sinds die laatste telling zelf in het
+  kasboek. De instellingen tonen dat bedrag per vaste kassa
+  (`permanentBookValueAt`).
+- **CODERING.** Een eigen regel krijgt een boekhoudcode; regels van voor
+  december 2026 hebben er geen, en het formulier stelt de laatste code van
+  dezelfde soort voor. Een kassa krijgt haar code bij het aanvaarden of op haar
+  pagina, nu ook een kassa zonder toestellen; heeft ze toestellen, dan is het
+  dezelfde code als in de online inkomsten. Regel 4 daar leest enkel de
+  betalingen, dus een code op een kassa met enkel cash verandert er niets. Elke
+  vaste kassa krijgt één code, in de instellingen.
+- **STUK** is een vast nummer per werkingsjaar voor elke eigen regel (een
+  afhaling en een storting ook, niet enkel wat een factuur heeft, zoals in het
+  rekenblad), het volgende bij het opslaan. Het schuift nooit op: wat al naar
+  de boekhouders ging, houdt zijn nummer, ook als er later een regel met een
+  vroegere datum bijkomt. Het komt uit een teller per werkingsjaar die nooit
+  daalt (`CashBookPieceCounter`, in dezelfde transactie als de regel), niet uit
+  het hoogste nummer dat er nog staat: wie de laatste regel verwijdert, krijgt
+  haar nummer niet terug, want dat kan al op een kwartaal bij de boekhouders
+  staan. Een regel die naar een ander werkingsjaar verhuist, krijgt daar een
+  nieuw nummer, en haar oude komt ook niet terug. De migratie nummerde de
+  bestaande regels per werkingsjaar op datum. Kassa's hebben geen stuk, zoals
+  in het rekenblad.
+- **Een eerste stuknummer, voor een start midden in het jaar.** Begint het
+  kasboek van de site midden in een werkingsjaar, dan gaf het oude rekenblad
+  dat jaar al nummers uit aan de boekhouders. In de instellingen staat daarom
+  naast de startdag een optioneel eerste stuknummer voor het werkingsjaar van
+  de startdag (gevraagd en gekozen in december 2026). Het is een eenmalige
+  opdracht aan de teller, geen instelling: het wordt niet bewaard en het veld
+  is na het opslaan leeg. Bleef het staan, dan zette een latere startdag in
+  een ander werkingsjaar dat jaar ongemerkt op hetzelfde nummer, en omdat de
+  teller nooit daalt, kan dat niet meer terug. Het zet de teller enkel hoger:
+  een nummer dat al uitgegeven is, weigert het opslaan met een rode melding,
+  en een regel die al een nummer heeft, houdt het. De startdag zelf ligt nooit
+  in de toekomst, zoals een regel.
+- **De Excel volgt "Kasboek 25-26"** (`lib/kassas/cashBookWorkbook.ts`): een
+  tabblad per maand, dezelfde kolommen op dezelfde plaats, en Totaal Kas en het
+  blok onderaan als formules. Onder de laatste regel staan tien lege regels
+  met de formule van Totaal Kas al ingevuld, zodat een regel die Beheer of de
+  boekhouder in Excel bijzet, meerekent. Het voorgaand saldo van een maand
+  verwijst naar het saldo van het tabblad ervoor, en naast het saldo staat de
+  controle uit het rekenblad (WAAR zolang het saldo gelijk is aan Totaal Kas op
+  de laatste regel). Die controle rondt beide af op de cent: het saldo is een
+  SUM en Totaal Kas telt regel per regel op, en met kommagetallen verschillen
+  die een paar bits, wat zonder afronding ONWAAR gaf bij een kloppend kasboek. Te downloaden per kalenderkwartaal, want zo gaat ze naar
+  de boekhouders, en voor een heel jaar. Heel het jaar staat er ook wanneer er
+  geen kwartaal is: met een startdag van 1 tot 14 juli horen die julidagen bij
+  het werkingsjaar, maar bij geen enkel kwartaal ervan.
+- **Een heel jaar loopt van augustus tot juli**, zoals het rekenblad ("Augustus"
+  tot "Juli"), ook voor de maanden die nog komen, en heet zoals het rekenblad
+  ("Kasboek 26-27"). Het scherm en STUK volgen het werkingsjaar (15 juli tot 14
+  juli); een regel van de tweede helft van juli staat dus op het scherm al bij
+  het nieuwe jaar en in de Excel nog op het tabblad Juli van het vorige, met een
+  stuknummer van het nieuwe jaar. Een Excel van een heel jaar kan dus op het
+  tabblad Juli een stuknummer tonen dat ook vooraan staat. STUK per augustus
+  tot juli tellen, zoals de Excel, is in december 2026 voorgelegd; gekozen werd
+  om het werkingsjaar te houden, voor STUK en voor het scherm, en die overlap
+  van twee weken voor lief te nemen.
+- **Geen soort Kasverschil.** Wat Beheer in de kluis telt en wat het kasboek
+  zegt, kan verschillen. Het rekenblad had er geen regel voor, en de site ook
+  niet: zo'n verschil is meestal een telling die verkeerd ingegeven is, en die
+  verbeteren verbetert het kasboek mee. Wat dan nog overblijft, zet Beheer met
+  de hand recht. Vragen de boekhouders er een eigen regel en code voor, dan
+  komt er een vijfde soort bij, zonder factuur of bewijs.
 
 ## Admin-navigatie: domeinen, losse modules en vastgepinde tabs
 

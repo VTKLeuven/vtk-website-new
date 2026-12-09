@@ -6,19 +6,32 @@ import { LinkedRow } from "@/components/ui/LinkedRow";
 import { IconLink } from "@/components/ui/IconButton";
 import { DownloadIcon } from "@/components/ui/icons";
 import { hasLocale } from "@/lib/locale";
-import { currentWorkingYear, formatWorkingYear, workingYearTabs } from "@/lib/workingYear";
-import { formatEuro, formatSpentOn, toDateInputValue } from "@/lib/rekeningen/expenses";
+import { formatWorkingYear, parseWorkingYear, workingYearTabs } from "@/lib/workingYear";
+import { formatEuro, formatSpentOn, toDateInputValue, workingYearOf } from "@/lib/rekeningen/expenses";
+import { listAccountingCodes } from "@/lib/accounting/server";
+import { accountingCodeLabel } from "@/lib/accounting/codes";
 import { brusselsToday, cashRegisterAccess } from "@/lib/kassas/server";
-import { cashBookKindLabel, cashBookTotals, cashEffectCents } from "@/lib/kassas/cashBook";
+import { loadCashBook } from "@/lib/kassas/cashBookServer";
+import {
+  balanceBefore,
+  cashBookKindLabel,
+  cashBookTotals,
+  ledger,
+  type BalancedLine,
+  type CashBookKind,
+} from "@/lib/kassas/cashBook";
+import { cashBookDownloads, type CashBookDownload } from "@/lib/kassas/cashBookWorkbook";
 import { saveCashBookEntryAction } from "@/app/actions/cashBook";
 import { CashBookActions } from "./CashBookActions";
 import { cashBookErrorMessages } from "./messages";
 
 /**
- * Het kasboek van Beheer: cash dat naar of van de bank ging, wat er met cash
- * betaald werd (met de factuur erbij) en cash dat binnenkwam buiten een kassa
- * om (met het bewijs erbij). Per werkingsjaar, zoals de rekeningen.
- * Zie docs/design-decisions.md, "Het kasboek van Beheer".
+ * Het kasboek van Beheer: wat Beheer zelf ingeeft (cash van of naar de bank,
+ * aankopen met cash, ontvangsten), en wat de kassa's opbrachten, gelezen uit
+ * hun tellingen. Per werkingsjaar, met het saldo na elke regel ("Totaal Kas")
+ * vanaf de startdag in de instellingen, en per kwartaal als Excel voor de
+ * boekhouders. Zie docs/design-decisions.md, "Het kasboek van Beheer" en
+ * "Kassa's in het kasboek".
  */
 export default async function Kasboek({
   params,
@@ -43,50 +56,135 @@ export default async function Kasboek({
   }
 
   const { jaar } = await searchParams;
-  const parsedYear = Number(jaar);
-  const year = Number.isInteger(parsedYear) && parsedYear > 2000 ? parsedYear : currentWorkingYear();
+  const year = parseWorkingYear(jaar);
+  // Het werkingsjaar loopt van 15 juli tot 14 juli, zoals `workingYearOf`.
+  const yearStart = new Date(Date.UTC(year, 6, 15));
+  const yearEnd = new Date(Date.UTC(year + 1, 6, 14));
+  const todayDate = brusselsToday();
 
-  const [entries, years] = await Promise.all([
-    prisma.cashBookEntry.findMany({
-      where: { workingYear: year },
-      orderBy: [{ date: "desc" }, { createdAt: "desc" }],
-      include: { createdBy: { select: { name: true } } },
-    }),
+  const [book, years, codes, lastCodeRows] = await Promise.all([
+    loadCashBook({ until: yearEnd, locale }),
     prisma.cashBookEntry.findMany({ distinct: ["workingYear"], select: { workingYear: true } }),
+    listAccountingCodes(),
+    // Een storting heeft bijna altijd dezelfde code: het formulier stelt de laatste voor.
+    prisma.cashBookEntry.findMany({
+      where: { accountingCodeId: { not: null } },
+      orderBy: [{ date: "desc" }, { createdAt: "desc" }],
+      distinct: ["kind"],
+      select: { kind: true, accountingCodeId: true },
+    }),
   ]);
+  const { lines, start } = book;
 
   const euro = (cents: number) => formatEuro(cents, locale);
   const signed = (cents: number) => (cents > 0 ? `+${euro(cents)}` : cents < 0 ? `−${euro(-cents)}` : euro(0));
-  const totals = cashBookTotals(entries);
+  // Een saldo onder nul (zonder startdag, of een vergeten regel) in hetzelfde teken als de kolom ernaast.
+  const balance = (cents: number) => (cents < 0 ? `−${euro(-cents)}` : euro(cents));
+  const yearLines = ledger(lines, start).filter((line) => workingYearOf(line.date) === year);
+  const beforeStart = start.date !== null && start.date.getTime() > yearEnd.getTime();
+  // Begint het kasboek in de loop van dit jaar, dan is het saldo bij het begin
+  // van het jaar niet gekend: enkel dat op de startdag.
+  const startsInYear = start.date !== null && start.date.getTime() > yearStart.getTime();
+  const openingOfYear = balanceBefore(lines, start, yearStart);
+  const closingOfYear = yearLines.at(-1)?.balanceCents ?? openingOfYear;
+  const totals = cashBookTotals(yearLines);
   const tabs = workingYearTabs(years.map((row) => row.workingYear));
-  const today = toDateInputValue(brusselsToday());
+  const today = toDateInputValue(todayDate);
+  const lastCodes: Partial<Record<CashBookKind, string>> = Object.fromEntries(
+    lastCodeRows.flatMap((row) => (row.accountingCodeId ? [[row.kind, row.accountingCodeId]] : [])),
+  );
 
   const stats = [
+    {
+      label: nl ? "Kassa's" : "Registers",
+      value: signed(totals.REGISTERS),
+      note: nl ? "cash uit de tellingen, vaste kassa's inbegrepen" : "cash from the counts, permanent registers included",
+    },
     { label: nl ? "Afgehaald" : "Withdrawn", value: euro(totals.WITHDRAWAL) },
     { label: nl ? "Gestort" : "Deposited", value: euro(totals.DEPOSIT) },
     { label: nl ? "Aankopen" : "Purchases", value: euro(totals.PURCHASE) },
     { label: nl ? "Ontvangen" : "Received", value: euro(totals.RECEIPT) },
     {
-      label: nl ? "Netto in de kas" : "Net into the cash",
-      value: signed(totals.netCents),
-      note: nl
-        ? "afgehaald en ontvangen min gestort en aankopen"
-        : "withdrawn and received minus deposits and purchases",
+      label: nl ? "Saldo" : "Balance",
+      value: beforeStart ? "-" : balance(closingOfYear),
+      note: beforeStart
+        ? nl
+          ? "dit jaar ligt voor de start van het kasboek"
+          : "this year lies before the cash book starts"
+        : nl
+          ? `Totaal Kas na de laatste regel; ${startsInYear ? `begin van het kasboek op ${formatSpentOn(start.date!, locale)}` : "begin van het jaar"} ${balance(openingOfYear)}`
+          : `Total cash after the last line; ${startsInYear ? `start of the cash book on ${formatSpentOn(start.date!, locale)}` : "start of the year"} ${balance(openingOfYear)}`,
     },
   ];
+
+  const downloads = cashBookDownloads(year, start.date, todayDate);
+  const exportHref = (download: CashBookDownload) =>
+    `/api/admin/kassas/kasboek/export?${new URLSearchParams({ van: download.from, tot: download.to }).toString()}`;
+
+  const startText = start.date
+    ? nl
+      ? `Het kasboek begint op ${formatSpentOn(start.date, locale)} met een saldo van ${euro(start.openingCents)}.`
+      : `The cash book starts on ${formatSpentOn(start.date, locale)} with a balance of ${euro(start.openingCents)}.`
+    : nl
+      ? "Het kasboek heeft nog geen startdag en beginsaldo: het saldo begint bij € 0,00 op de eerste regel."
+      : "The cash book has no start date and opening balance yet: the balance starts at € 0.00 on the first line.";
+  const hiddenText =
+    book.entriesBeforeStart > 0
+      ? nl
+        ? ` ${book.entriesBeforeStart === 1 ? "Eén eigen regel ligt" : `${book.entriesBeforeStart} eigen regels liggen`} voor die dag en ${book.entriesBeforeStart === 1 ? "telt" : "tellen"} niet mee.`
+        : ` ${book.entriesBeforeStart === 1 ? "One line of your own lies" : `${book.entriesBeforeStart} lines of your own lie`} before that day and ${book.entriesBeforeStart === 1 ? "does" : "do"} not count.`
+      : "";
+
+  const kindLabel = (line: BalancedLine) =>
+    line.source === "ENTRY"
+      ? cashBookKindLabel(line.kind, nl)
+      : line.source === "REGISTER"
+        ? nl
+          ? "Kassa"
+          : "Register"
+        : nl
+          ? "Vaste kassa"
+          : "Permanent register";
+  const hrefOf = (line: BalancedLine) =>
+    line.source === "ENTRY"
+      ? `${base}/admin/kassas/kasboek/${line.id}`
+      : line.source === "REGISTER"
+        ? `${base}/admin/kassas/${line.id}`
+        : `${base}/admin/kassas/vast/${line.id}`;
+  const detailOf = (line: BalancedLine): string => {
+    const code = line.code
+      ? accountingCodeLabel(line.code)
+      : line.source === "ENTRY"
+        ? nl
+          ? "Geen code"
+          : "No code"
+        : line.source === "REGISTER"
+          ? nl
+            ? "Geen code: kies ze op de kassa"
+            : "No code: choose it on the register"
+          : nl
+            ? "Geen code: kies ze bij Instellingen"
+            : "No code: choose it under Settings";
+    if (line.source !== "ENTRY") return code;
+    return [code, line.createdByName ? `${nl ? "door" : "by"} ${line.createdByName}` : null, line.note]
+      .filter(Boolean)
+      .join(" · ");
+  };
 
   return (
     <div className="space-y-5">
       <section className="space-y-4 rounded-2xl border border-vtk-blue/12 bg-white p-5">
         <p className="max-w-3xl text-sm text-vtk-body">
           {nl
-            ? "Wat Beheer met het cash van VTK doet buiten de kassa's om: geld van de bank afhalen, cash op de bank storten, iets met cash betalen, of cash ontvangen (bv. statiegeld voor leeggoed). Bij een aankoop hoort altijd de factuur, bij een ontvangst het bewijs."
-            : "What Administration does with VTK's cash outside the registers: withdrawing from the bank, depositing cash, paying for something in cash, or receiving cash (e.g. the deposit on empties). A purchase always comes with its invoice, a receipt with its proof."}
+            ? "Wat Beheer met het cash van VTK doet: geld van de bank afhalen, cash op de bank storten, iets met cash betalen, of cash ontvangen (bv. statiegeld voor leeggoed). Bij een aankoop hoort altijd de factuur, bij een ontvangst het bewijs. Wat de kassa's opbrachten, komt er vanzelf bij uit hun telling: een kassa voor een activiteit zodra ze geteld is, een vaste kassa bij elke telling."
+            : "What Administration does with VTK's cash: withdrawing from the bank, depositing cash, paying for something in cash, or receiving cash (e.g. the deposit on empties). A purchase always comes with its invoice, a receipt with its proof. What the registers brought in is added from their counts: a register for an activity once it is counted, a permanent register at every count."}
         </p>
         <CashBookActions
           locale={locale}
           action={saveCashBookEntryAction}
           today={today}
+          codes={codes}
+          lastCodes={lastCodes}
           errorMessages={cashBookErrorMessages(locale)}
         />
       </section>
@@ -111,7 +209,21 @@ export default async function Kasboek({
         ))}
       </nav>
 
-      <dl className="grid gap-3 sm:grid-cols-3 xl:grid-cols-5">
+      <p className="max-w-3xl text-sm text-vtk-muted">
+        {startText}
+        {hiddenText}{" "}
+        <Link href={`${base}/admin/kassas/instellingen#kasboek`} className="vtk-link">
+          {start.date
+            ? nl
+              ? "Aanpassen bij Instellingen"
+              : "Change under Settings"
+            : nl
+              ? "Instellen bij Instellingen"
+              : "Set it under Settings"}
+        </Link>
+      </p>
+
+      <dl className="grid gap-3 sm:grid-cols-3">
         {stats.map((stat) => (
           <div key={stat.label} className="rounded-2xl border border-vtk-blue/12 bg-white p-4">
             <dt className="text-[11px] font-semibold uppercase tracking-[0.08em] text-vtk-muted">{stat.label}</dt>
@@ -121,75 +233,122 @@ export default async function Kasboek({
         ))}
       </dl>
 
+      {(downloads.quarters.length > 0 || downloads.wholeYear) && (
+        <section
+          aria-labelledby="kasboek-excel"
+          className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-vtk-blue/12 bg-white px-5 py-4"
+        >
+          <h2 id="kasboek-excel" className="text-sm font-semibold text-vtk-ink">
+            {nl ? "Excel voor de boekhouders" : "Excel for the accountants"}
+          </h2>
+          <span className="text-xs text-vtk-muted">{nl ? "een tabblad per maand" : "one tab per month"}</span>
+          <div className="flex flex-wrap gap-2 sm:ml-auto">
+            {downloads.quarters.map((quarter) => (
+              <a
+                key={quarter.label}
+                href={exportHref(quarter)}
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-vtk-blue/15 px-3 py-1 text-sm tabular-nums text-vtk-ink hover:bg-vtk-blue-soft/60"
+              >
+                <DownloadIcon />
+                {quarter.label}
+              </a>
+            ))}
+            {downloads.wholeYear && (
+              <a
+                href={exportHref(downloads.wholeYear)}
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-vtk-blue/15 px-3 py-1 text-sm text-vtk-ink hover:bg-vtk-blue-soft/60"
+              >
+                <DownloadIcon />
+                {nl ? `Heel ${formatWorkingYear(year)}` : `All of ${formatWorkingYear(year)}`}
+              </a>
+            )}
+          </div>
+        </section>
+      )}
+
       <section
         aria-label={nl ? `Kasboek ${formatWorkingYear(year)}` : `Cash book ${formatWorkingYear(year)}`}
         className="overflow-hidden rounded-2xl border border-vtk-blue/12 bg-white"
       >
-        {entries.length === 0 ? (
+        {yearLines.length === 0 ? (
           <p className="p-6 text-sm text-vtk-muted">
             {nl
-              ? `Nog niets in het kasboek van ${formatWorkingYear(year)}. Kies hierboven Afhaling, Storting, Aankoop of Ontvangst.`
-              : `Nothing in the ${formatWorkingYear(year)} cash book yet. Choose Withdrawal, Deposit, Purchase or Receipt above.`}
+              ? `Nog niets in het kasboek van ${formatWorkingYear(year)}. Kies hierboven Afhaling, Storting, Aankoop of Ontvangst; getelde kassa's komen er vanzelf bij.`
+              : `Nothing in the ${formatWorkingYear(year)} cash book yet. Choose Withdrawal, Deposit, Purchase or Receipt above; counted registers are added by themselves.`}
           </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="vtk-kassa-table w-full text-sm">
               <thead>
                 <tr className="border-b border-vtk-blue/10 text-left text-xs font-semibold text-vtk-muted">
-                  <th scope="col" className="w-[110px] px-4 py-3">{nl ? "Datum" : "Date"}</th>
-                  <th scope="col" className="w-[110px] px-4 py-3">{nl ? "Soort" : "Kind"}</th>
+                  <th scope="col" className="w-[104px] px-4 py-3">{nl ? "Datum" : "Date"}</th>
+                  <th scope="col" className="w-[60px] px-2 py-3 text-right!">{nl ? "Stuk" : "Piece"}</th>
+                  <th scope="col" className="w-[104px] px-4 py-3">{nl ? "Soort" : "Kind"}</th>
                   <th scope="col" className="px-4 py-3">{nl ? "Omschrijving" : "Description"}</th>
-                  <th scope="col" className="w-[124px] px-4 py-3 text-right!">{nl ? "In de kas" : "Cash"}</th>
-                  <th scope="col" className="w-[64px] px-4 py-3">
+                  <th scope="col" className="w-[116px] px-4 py-3 text-right!">{nl ? "In de kas" : "Cash"}</th>
+                  <th scope="col" className="w-[116px] px-4 py-3 text-right!">{nl ? "Saldo" : "Balance"}</th>
+                  <th scope="col" className="w-[56px] px-2 py-3">
                     <span className="sr-only">{nl ? "Factuur of bewijs" : "Invoice or proof"}</span>
                   </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-vtk-blue/5">
-                {entries.map((entry) => {
-                  const href = `${base}/admin/kassas/kasboek/${entry.id}`;
-                  const effect = cashEffectCents(entry);
-                  const proof = entry.kind === "RECEIPT";
+                {[...yearLines].reverse().map((line) => {
+                  const href = hrefOf(line);
+                  const proof = line.source === "ENTRY" && line.kind === "RECEIPT";
                   const fileLabel = proof ? (nl ? "Bewijs openen" : "Open proof") : nl ? "Factuur openen" : "Open invoice";
+                  const hasFile = line.source === "ENTRY" && line.hasInvoice;
                   return (
-                    <LinkedRow key={entry.id} href={href} className="cursor-pointer transition-colors hover:bg-vtk-blue-soft/30">
+                    <LinkedRow key={line.key} href={href} className="cursor-pointer transition-colors hover:bg-vtk-blue-soft/30">
                       <td data-label={nl ? "Datum" : "Date"} className="whitespace-nowrap px-4 py-3 tabular-nums text-vtk-body">
-                        {formatSpentOn(entry.date, locale)}
+                        {formatSpentOn(line.date, locale)}
+                      </td>
+                      <td
+                        data-label={nl ? "Stuk" : "Piece"}
+                        data-empty={line.piece === null ? "" : undefined}
+                        className="whitespace-nowrap px-2 py-3 text-right tabular-nums text-vtk-body"
+                      >
+                        {line.piece ?? ""}
                       </td>
                       <td data-label={nl ? "Soort" : "Kind"} className="whitespace-nowrap px-4 py-3 text-vtk-body">
-                        {cashBookKindLabel(entry.kind, nl)}
+                        {kindLabel(line)}
                       </td>
                       <td data-wide className="px-4 py-3">
                         <Link href={href} className="font-medium text-vtk-ink hover:underline">
-                          {entry.description}
+                          {line.description}
                         </Link>
-                        <span className="block text-xs text-vtk-muted">
-                          {[entry.createdBy ? `${nl ? "door" : "by"} ${entry.createdBy.name}` : null, entry.note]
-                            .filter(Boolean)
-                            .join(" · ")}
+                        <span className={`block text-xs ${line.code ? "text-vtk-muted" : "text-vtk-body"}`}>
+                          {detailOf(line)}
                         </span>
                       </td>
                       <td
                         data-label={nl ? "In de kas" : "Cash"}
                         className={`whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums ${
-                          effect > 0 ? "text-vtk-ink" : "text-vtk-body"
+                          line.cents > 0 ? "text-vtk-ink" : "text-vtk-body"
                         }`}
                       >
-                        {signed(effect)}
+                        {signed(line.cents)}
+                      </td>
+                      <td
+                        data-label={nl ? "Saldo" : "Balance"}
+                        className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-vtk-body"
+                      >
+                        {balance(line.balanceCents)}
                       </td>
                       <td
                         data-row-action
+                        data-empty={hasFile ? undefined : ""}
                         data-label={proof ? (nl ? "Bewijs" : "Proof") : nl ? "Factuur" : "Invoice"}
-                        className="px-4 py-2"
+                        className="px-2 py-2"
                       >
-                        {entry.invoiceKey && (
+                        {hasFile && (
                           <IconLink
-                            href={`/api/admin/kassas/kasboek/${entry.id}/factuur`}
+                            href={`/api/admin/kassas/kasboek/${line.id}/factuur`}
                             prefetch={false}
                             target="_blank"
                             rel="noopener"
                             label={fileLabel}
-                            srLabel={`${fileLabel}: ${entry.description}`}
+                            srLabel={`${fileLabel}: ${line.description}`}
                           >
                             <DownloadIcon />
                           </IconLink>
