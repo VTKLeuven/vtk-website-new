@@ -15,18 +15,22 @@
  * rekenblad: WAAR zolang het saldo onderaan gelijk is aan Totaal Kas op de
  * laatste regel.
  *
- * De randen zijn die van het rekenblad (Dopl WEBSITE-101: zonder leek het een
- * kaal lijstje): dunne zwarte lijnen rond elke kop, een verticale lijn tussen
- * de kolommen van elke regel (de omschrijving, D tot H, is één vak), een lijn
- * onder de laatste regel, en een kader rond de bedragen onderaan. De labels
- * onderaan hebben, zoals daar, enkel hun grijze vulling.
+ * De randen en opmaak zijn die van het rekenblad (Dopl WEBSITE-101: zonder leek
+ * het een kaal lijstje): Arial 11pt (het rekenblad had aanhalingstekens rond
+ * "Times New Roman", waardoor Excel, Sheets en Numbers terugvielen op Arial),
+ * dunne zwarte lijnen rond elke kop (zonder tussenlijnen in de samengevoegde
+ * omschrijving), een verticale lijn tussen de kolommen van elke regel, een lijn
+ * onder de laatste regel, een dubbele lijn onder het totaal van Inkomsten en
+ * Uitgaven, een kader rond de bedragen onderaan en een groen/rood controlevak
+ * naast het saldo. De labels onderaan hebben, zoals daar, enkel hun grijze
+ * vulling.
  *
  * Een formule staat hier zonder `=` vooraan: `write-excel-file` schrijft de
- * waarde letterlijk in `<f>` (zie `lib/inkomsten/workbook.ts`).
+ * waarde letterlijk in `<f>` en `<formula>` (zie `lib/inkomsten/workbook.ts`).
  *
  * Altijd in het Nederlands: het is een stuk voor de boekhouders.
  */
-import type { CellObject, Row, SheetData } from "write-excel-file/node";
+import type { CellObject, Row, SheetData, SheetOptions } from "write-excel-file/node";
 import { monthKeyText, type BalancedLine, type CashBookMonth } from "./cashBook";
 import {
   BOOK_YEAR_FIRST_MONTH,
@@ -46,31 +50,45 @@ export const CASH_BOOK_SHEET_STYLE = {
   headFill: "#666666",
   headText: "#FFFFFF",
   saldoFill: "#D9D9D9",
+  checkOkFill: "#B7E1CD",
+  checkErrorFill: "#E06666",
   euro: '_(€* #,##0.00_);_(€* -#,##0.00;_(€* "-"??_);_(@_)',
   date: "d-m-yyyy",
-  fontFamily: "Times New Roman",
+  fontFamily: "Arial",
   fontSize: 11,
   border: "#000000",
 } as const;
 
-type Sides = { left?: boolean; right?: boolean; top?: boolean; bottom?: boolean };
+type SideStyle = boolean | "thin" | "double";
+type Sides = { left?: SideStyle; right?: SideStyle; top?: SideStyle; bottom?: SideStyle };
+
+function sideBorder(side: SideStyle | undefined): "thin" | "double" | undefined {
+  if (!side) return undefined;
+  return side === true ? "thin" : side;
+}
 
 /**
- * Dunne zwarte randen aan de gegeven kanten. Op een samengevoegd vak (de
- * omschrijving) neemt `write-excel-file` de stijl over op de verborgen cellen
- * erachter, zodat een lijn boven of onder over het hele vak loopt.
+ * Zwarte randen aan de gegeven kanten (standaard dun, of dubbel zoals onder
+ * het totaal). Op een samengevoegd vak (de omschrijving) neemt
+ * `write-excel-file` de stijl over op de verborgen cellen erachter, dus daar
+ * vragen we enkel boven of onder en nooit links of rechts.
  */
 export function borders(sides: Sides): CellObject {
   const color = CASH_BOOK_SHEET_STYLE.border;
   const style: CellObject = {};
-  if (sides.left) Object.assign(style, { leftBorderStyle: "thin", leftBorderColor: color });
-  if (sides.right) Object.assign(style, { rightBorderStyle: "thin", rightBorderColor: color });
-  if (sides.top) Object.assign(style, { topBorderStyle: "thin", topBorderColor: color });
-  if (sides.bottom) Object.assign(style, { bottomBorderStyle: "thin", bottomBorderColor: color });
+  const left = sideBorder(sides.left);
+  const right = sideBorder(sides.right);
+  const top = sideBorder(sides.top);
+  const bottom = sideBorder(sides.bottom);
+  if (left) Object.assign(style, { leftBorderStyle: left, leftBorderColor: color });
+  if (right) Object.assign(style, { rightBorderStyle: right, rightBorderColor: color });
+  if (top) Object.assign(style, { topBorderStyle: top, topBorderColor: color });
+  if (bottom) Object.assign(style, { bottomBorderStyle: bottom, bottomBorderColor: color });
   return style;
 }
 
 const BOX = borders({ left: true, right: true, top: true, bottom: true });
+const TOTAL_BOX = borders({ left: true, right: true, top: true, bottom: "double" });
 
 const MONTHS_NL = [
   "Januari",
@@ -97,6 +115,7 @@ export type CashBookSheet = {
   sheet: string;
   data: SheetData;
   columns: Array<{ width: number }>;
+  conditionalFormatting: NonNullable<SheetOptions<never>["conditionalFormatting"]>;
 };
 
 /** Een tabbladnaam tussen enkele aanhalingstekens, voor een verwijzing in een formule. */
@@ -105,11 +124,11 @@ function sheetRef(name: string): string {
 }
 
 function euro(cents: number, style: CellObject = {}): CellObject {
-  return { value: cents / 100, type: Number, format: CASH_BOOK_SHEET_STYLE.euro, ...style };
+  return { value: cents / 100, type: Number, format: CASH_BOOK_SHEET_STYLE.euro, align: "right", ...style };
 }
 
 function formula(value: string, style: CellObject = {}): CellObject {
-  return { value, type: "Formula", format: CASH_BOOK_SHEET_STYLE.euro, ...style };
+  return { value, type: "Formula", format: CASH_BOOK_SHEET_STYLE.euro, align: "right", ...style };
 }
 
 const HEAD: CellObject = {
@@ -160,14 +179,18 @@ function spareRow(row: number, openingRow: number): Row {
   return [null, null, null, { columnSpan: 5 }, null, null, null, null, null, null, runningBalance(row, openingRow)];
 }
 
-/** De kop van de tabel: elk vak omkaderd, ook de samengevoegde omschrijving. */
+/**
+ * De kop van de tabel: elk vak omkaderd. De samengevoegde omschrijving (D tot
+ * H) krijgt enkel boven en onder, anders tekent `write-excel-file` verticale
+ * lijnen op de verborgen cellen E tot H; links en rechts komen van C en I.
+ */
 function headRow(): Row {
   const head = (value: string, extra: CellObject = {}): CellObject => ({ ...HEAD, ...BOX, value, type: String, ...extra });
   return [
     head("DATUM"),
-    head("STUK"),
-    head("CODERING"),
-    head("OMSCHRIJVING", { columnSpan: 5 }),
+    head("STUK", { align: "center" }),
+    head("CODERING", { align: "center" }),
+    { ...HEAD, ...borders({ top: true, bottom: true }), value: "OMSCHRIJVING", type: String, columnSpan: 5 },
     null,
     null,
     null,
@@ -196,8 +219,8 @@ function lineRow(line: BalancedLine, row: number, openingRow: number): Row {
 
 /**
  * Een label onderaan in kolom G en H, zoals "Totaal". De bedragen in kolom I
- * staan samen in één kader, zoals in het rekenblad: `position` zegt of dit de
- * eerste of de laatste rij ervan is.
+ * staan samen in één kader met een dubbele lijn onder het totaal, zoals in het
+ * rekenblad: `position` zegt of dit de eerste of de laatste rij ervan is.
  */
 function footRow(
   label: string,
@@ -205,6 +228,10 @@ function footRow(
   extra: CellObject | null = null,
   position: "first" | "middle" | "last" = "middle",
 ): Row {
+  const valueBorders =
+    position === "first"
+      ? TOTAL_BOX
+      : borders({ left: true, right: true, bottom: position === "last" });
   return [
     null,
     null,
@@ -214,7 +241,7 @@ function footRow(
     null,
     { ...HEAD, value: label, type: String, align: "right", columnSpan: 2 },
     null,
-    { ...value, ...borders({ left: true, right: true, top: position === "first", bottom: position === "last" }) },
+    { ...value, ...valueBorders },
     extra,
   ];
 }
@@ -264,13 +291,13 @@ export function cashBookWorkbook(months: readonly CashBookMonth[]): CashBookShee
         { value: "PERIODE:", type: String },
         null,
         { value: MONTHS_NL[month.month - 1].toUpperCase(), type: String, fontWeight: "bold", align: "right" },
-        { value: month.year, type: Number, fontWeight: "bold", align: "left" },
+        { value: month.year, type: Number, fontWeight: "bold", align: "center" },
       ],
       [],
       headRow(),
       ...lineRows,
-      // Het totaal van de uitgaven (J) heeft zijn eigen kader, naast dat van I.
-      footRow("Totaal", sum("I"), { ...sum("J"), ...BOX }, "first"),
+      // Het totaal van de uitgaven (J) krijgt net als I een dubbele onderlijn.
+      footRow("Totaal", sum("I"), { ...sum("J"), ...TOTAL_BOX }, "first"),
       footRow("Voorgaand saldo", opening),
       footRow("Subtotaal", formula(`SUM(I${totalRow}:I${openingRow})`)),
       footRow("Af te trekken uitgaven", formula(`-J${totalRow}`)),
@@ -283,27 +310,48 @@ export function cashBookWorkbook(months: readonly CashBookMonth[]): CashBookShee
         // De controle uit het rekenblad: WAAR zolang beide saldo's kloppen. Op de
         // cent afgerond: een SUM en een kolom die regel per regel optelt, geven
         // met kommagetallen een verschil van een paar bits, en `=` in Excel kent
-        // geen marge (zoals `lib/inkomsten/workbook.ts`).
+        // geen marge (zoals `lib/inkomsten/workbook.ts`). De voorwaardelijke
+        // opmaak kleurt het vak groen bij WAAR en rood bij ONWAAR, met tekst in
+        // dezelfde kleur zodat het zoals in het rekenblad een kleurblokje is.
         { value: `ROUND(I${saldoRow},2)=ROUND(K${lastLineRow},2)`, type: "Formula", align: "center" },
         "last",
       ),
     ];
 
+    const checkCell = { row: saldoRow, column: 10 };
     return {
       sheet: names[index],
       data,
       columns: [
-        { width: 11 },
-        { width: 7 },
         { width: 12 },
+        { width: 8 },
+        { width: 14 },
         { width: 16 },
         { width: 8 },
-        { width: 12 },
-        { width: 12 },
-        { width: 12 },
+        { width: 13 },
+        { width: 13 },
+        { width: 13 },
         { width: 14 },
         { width: 14 },
         { width: 14 },
+      ],
+      conditionalFormatting: [
+        {
+          cellRange: { from: checkCell, to: checkCell },
+          condition: { formula: `J${saldoRow}=TRUE` },
+          style: {
+            backgroundColor: CASH_BOOK_SHEET_STYLE.checkOkFill,
+            textColor: CASH_BOOK_SHEET_STYLE.checkOkFill,
+          },
+        },
+        {
+          cellRange: { from: checkCell, to: checkCell },
+          condition: { formula: `J${saldoRow}=FALSE` },
+          style: {
+            backgroundColor: CASH_BOOK_SHEET_STYLE.checkErrorFill,
+            textColor: CASH_BOOK_SHEET_STYLE.checkErrorFill,
+          },
+        },
       ],
     };
   });

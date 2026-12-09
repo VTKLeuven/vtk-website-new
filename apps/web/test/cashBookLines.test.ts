@@ -510,46 +510,75 @@ describe('de Excel voor de boekhouders', () => {
     expect(october).toContain('<f>ROUND(I19,2)=ROUND(K14,2)</f>');
   });
 
-  it('tekent de randen van het rekenblad van Beheer', () => {
-    const thin = { style: 'thin', color: '#000000' };
+  it('tekent de randen en opmaak van het rekenblad van Beheer', () => {
+    const color = CASH_BOOK_SHEET_STYLE.border;
+    const styleOf = (sideStyle: string | undefined, sideColor: string | undefined) =>
+      sideColor === color ? (sideStyle ?? null) : null;
     const sides = (target: CellObject | null) => ({
-      left: target?.leftBorderStyle === thin.style && target?.leftBorderColor === thin.color,
-      right: target?.rightBorderStyle === thin.style && target?.rightBorderColor === thin.color,
-      top: target?.topBorderStyle === thin.style && target?.topBorderColor === thin.color,
-      bottom: target?.bottomBorderStyle === thin.style && target?.bottomBorderColor === thin.color,
+      left: styleOf(target?.leftBorderStyle, target?.leftBorderColor),
+      right: styleOf(target?.rightBorderStyle, target?.rightBorderColor),
+      top: styleOf(target?.topBorderStyle, target?.topBorderColor),
+      bottom: styleOf(target?.bottomBorderStyle, target?.bottomBorderColor),
     });
-    const box = { left: true, right: true, top: true, bottom: true };
-    const none = { left: false, right: false, top: false, bottom: false };
-    // De kop: elk vak omkaderd, ook de samengevoegde omschrijving.
-    for (const column of [0, 1, 2, 3, 8, 9, 10]) expect(sides(cell(0, 3, column))).toEqual(box);
+    const box = { left: 'thin', right: 'thin', top: 'thin', bottom: 'thin' };
+    const totalBox = { left: 'thin', right: 'thin', top: 'thin', bottom: 'double' };
+    const none = { left: null, right: null, top: null, bottom: null };
+    // Periode en kopuitlijning: jaar, STUK en CODERING gecentreerd.
+    expect(CASH_BOOK_SHEET_STYLE.fontFamily).toBe('Arial');
+    expect(cell(0, 1, 6)?.align).toBe('center');
+    expect(cell(0, 3, 1)?.align).toBe('center');
+    expect(cell(0, 3, 2)?.align).toBe('center');
+    // De kop: elk vak omkaderd; de samengevoegde omschrijving enkel boven en onder zodat E..H geen tussenlijnen krijgen.
+    for (const column of [0, 1, 2, 8, 9, 10]) expect(sides(cell(0, 3, column))).toEqual(box);
+    expect(sides(cell(0, 3, 3))).toEqual({ left: null, right: null, top: 'thin', bottom: 'thin' });
     // Een regel: een lijn links en rechts van elke kolom, ook een lege cel; de omschrijving niet.
     for (const column of [0, 1, 2, 8, 9, 10]) {
-      expect(sides(cell(0, 4, column))).toEqual({ left: true, right: true, top: false, bottom: false });
-      expect(sides(cell(0, 10, column))).toEqual({ left: true, right: true, top: false, bottom: false });
+      expect(sides(cell(0, 4, column))).toEqual({ left: 'thin', right: 'thin', top: null, bottom: null });
+      expect(sides(cell(0, 10, column))).toEqual({ left: 'thin', right: 'thin', top: null, bottom: null });
     }
     expect(sides(cell(0, 4, 3))).toEqual(none);
     // De laatste (lege) regel sluit de tabel af, over de hele breedte.
-    for (const column of [0, 1, 2, 8, 9, 10]) expect(sides(cell(0, 15, column))).toEqual({ left: true, right: true, top: false, bottom: true });
-    expect(sides(cell(0, 15, 3))).toEqual({ left: false, right: false, top: false, bottom: true });
-    // Onderaan: één kader rond de bedragen in I, en het totaal van de uitgaven apart.
-    expect(sides(cell(0, 16, 8))).toEqual({ left: true, right: true, top: true, bottom: false });
-    expect(sides(cell(0, 17, 8))).toEqual({ left: true, right: true, top: false, bottom: false });
-    expect(sides(cell(0, 20, 8))).toEqual({ left: true, right: true, top: false, bottom: true });
-    expect(sides(cell(0, 16, 9))).toEqual(box);
-    // De labels houden enkel hun grijze vulling, en de controle naast het saldo heeft geen rand.
+    for (const column of [0, 1, 2, 8, 9, 10]) expect(sides(cell(0, 15, column))).toEqual({ left: 'thin', right: 'thin', top: null, bottom: 'thin' });
+    expect(sides(cell(0, 15, 3))).toEqual({ left: null, right: null, top: null, bottom: 'thin' });
+    // Onderaan: dubbele onderlijn onder het totaal van I en J, en één kader tot aan Saldo.
+    expect(sides(cell(0, 16, 8))).toEqual(totalBox);
+    expect(sides(cell(0, 16, 9))).toEqual(totalBox);
+    expect(sides(cell(0, 17, 8))).toEqual({ left: 'thin', right: 'thin', top: null, bottom: null });
+    expect(sides(cell(0, 20, 8))).toEqual({ left: 'thin', right: 'thin', top: null, bottom: 'thin' });
+    // De labels houden enkel hun grijze vulling, en de controle naast het saldo krijgt groen/rood via voorwaardelijke opmaak.
     expect(sides(cell(0, 16, 6))).toEqual(none);
     expect(cell(0, 16, 6)?.backgroundColor).toBe(CASH_BOOK_SHEET_STYLE.headFill);
     expect(sides(cell(0, 20, 9))).toEqual(none);
+    expect(sheets[0].conditionalFormatting).toEqual([
+      {
+        cellRange: { from: { row: 20, column: 10 }, to: { row: 20, column: 10 } },
+        condition: { formula: 'J20=TRUE' },
+        style: { backgroundColor: CASH_BOOK_SHEET_STYLE.checkOkFill, textColor: CASH_BOOK_SHEET_STYLE.checkOkFill },
+      },
+      {
+        cellRange: { from: { row: 20, column: 10 }, to: { row: 20, column: 10 } },
+        condition: { formula: 'J20=FALSE' },
+        style: { backgroundColor: CASH_BOOK_SHEET_STYLE.checkErrorFill, textColor: CASH_BOOK_SHEET_STYLE.checkErrorFill },
+      },
+    ]);
   });
 
-  it('schrijft de randen mee in de xlsx', async () => {
+  it('schrijft de randen, het lettertype en de controlekleur mee in de xlsx', async () => {
     const buffer = await writeXlsxFile(sheets, {
       fontFamily: CASH_BOOK_SHEET_STYLE.fontFamily,
       fontSize: CASH_BOOK_SHEET_STYLE.fontSize,
     }).toBuffer();
-    const styles = readZip(Buffer.from(buffer)).get('xl/styles.xml')?.().toString('utf8') ?? '';
+    const zip = readZip(Buffer.from(buffer));
+    const styles = zip.get('xl/styles.xml')?.().toString('utf8') ?? '';
+    const september = zip.get('xl/worksheets/sheet1.xml')?.().toString('utf8') ?? '';
+    expect(styles).toContain('<name val="Arial"/>');
     expect(styles).toMatch(/<left style="thin"><color rgb="FF000000"\/><\/left><right style="thin"><color rgb="FF000000"\/><\/right>/);
-    expect(styles).toMatch(/<top style="thin"><color rgb="FF000000"\/><\/top><bottom style="thin"><color rgb="FF000000"\/><\/bottom>/);
+    expect(styles).toMatch(/<top style="thin"><color rgb="FF000000"\/><\/top><bottom style="double"><color rgb="FF000000"\/><\/bottom>/);
+    expect(styles).toContain('rgb="FFB7E1CD"');
+    expect(styles).toContain('rgb="FFE06666"');
+    expect(september).toContain('<conditionalFormatting sqref="J20:J20">');
+    expect(september).toContain('<formula>J20=TRUE</formula>');
+    expect(september).toContain('<formula>J20=FALSE</formula>');
   });
 
   it('noemt het bestand naar het jaar, de periode of de maanden', () => {

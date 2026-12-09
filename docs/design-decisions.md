@@ -10158,11 +10158,16 @@ het rekenblad "Kasboek 25-26" dat de penning tot dan zelf bijhield.
   en een regel die al een nummer heeft, houdt het. De startdag zelf ligt nooit
   in de toekomst, zoals een regel.
 - **De Excel volgt "Kasboek 25-26"** (`lib/kassas/cashBookWorkbook.ts`): een
-  tabblad per maand, dezelfde kolommen op dezelfde plaats, dezelfde randen, en
-  Totaal Kas en het blok onderaan als formules. De randen kwamen er in december
-  2026 bij (Dopl WEBSITE-101: zonder leek het minder af): dunne zwarte lijnen
-  rond de kop, tussen de kolommen van elke regel en onder de laatste, en een
-  kader rond de bedragen onderaan. Onder de laatste regel staan tien lege regels
+  tabblad per maand, dezelfde kolommen op dezelfde plaats, Arial 11pt (het
+  oude rekenblad had aanhalingstekens rond `"Times New Roman"`, waardoor Excel,
+  Sheets en Numbers terugvielen op Arial), dezelfde randen, en Totaal Kas en het
+  blok onderaan als formules. De randen en opmaak kwamen er in december 2026 bij
+  (Dopl WEBSITE-101: zonder leek het minder af): dunne zwarte lijnen rond de kop
+  (zonder tussenlijnen in de samengevoegde omschrijving), tussen de kolommen van
+  elke regel en onder de laatste, een dubbele onderlijn onder het totaal van
+  Inkomsten en Uitgaven, een kader rond de bedragen onderaan en voorwaardelijke
+  opmaak (groen `#B7E1CD` / rood `#E06666`) op het controlevak naast het saldo.
+  Onder de laatste regel staan tien lege regels
   met de formule van Totaal Kas al ingevuld, zodat een regel die Beheer of de
   boekhouder in Excel bijzet, meerekent. Het voorgaand saldo van een maand
   verwijst naar het saldo van het tabblad ervoor, en naast het saldo staat de
