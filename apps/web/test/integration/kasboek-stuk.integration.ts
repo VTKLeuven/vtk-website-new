@@ -7,14 +7,14 @@ import {
   writeCashBookEntry,
   type CashBookEntryFields,
 } from "@/lib/kassas/cashBookEntries";
-import { workingYearOf } from "@/lib/rekeningen/expenses";
+import { bookYearOf } from "@/lib/bookYear";
 
 /**
  * Het stuknummer (STUK) van het kasboek tegen een echte database: het volgende
- * nummer per werkingsjaar, een verwijderde regel die haar nummer niet
+ * nummer per boekjaar (augustus tot juli), een verwijderde regel die haar nummer niet
  * teruggeeft, een regel die van jaar verandert, regels die tegelijk opgeslagen
  * worden, en een mislukte regel die geen nummer opgebruikt. Alles is verzonnen
- * en ligt in de werkingsjaren 2041 tot 2044. Ook het eerste stuknummer uit de
+ * en ligt in de boekjaren 2041 tot 2044. Ook het eerste stuknummer uit de
  * instellingen, dat de teller enkel hoger zet.
  */
 describe("stuknummers in het kasboek", () => {
@@ -26,7 +26,7 @@ describe("stuknummers in het kasboek", () => {
     return {
       kind: "DEPOSIT",
       date,
-      workingYear: workingYearOf(date),
+      bookYear: bookYearOf(date),
       amountCents: 1_000,
       description: tag,
       note: null,
@@ -42,8 +42,8 @@ describe("stuknummers in het kasboek", () => {
   const create = (day: string, extra: Partial<CashBookEntryFields> = {}) => write(null, fields(day, extra));
 
   async function cleanUp() {
-    await prisma.cashBookEntry.deleteMany({ where: { workingYear: { in: years } } });
-    await prisma.cashBookPieceCounter.deleteMany({ where: { workingYear: { in: years } } });
+    await prisma.cashBookEntry.deleteMany({ where: { bookYear: { in: years } } });
+    await prisma.cashBookPieceCounter.deleteMany({ where: { bookYear: { in: years } } });
   }
 
   beforeAll(async () => {
@@ -52,7 +52,7 @@ describe("stuknummers in het kasboek", () => {
   });
   afterAll(cleanUp);
 
-  it("geeft per werkingsjaar het volgende nummer, ook bij een vroegere datum", async () => {
+  it("geeft per boekjaar het volgende nummer, ook bij een vroegere datum", async () => {
     const first = await create("2041-09-10");
     const second = await create("2041-10-02");
     // Later ingegeven met een vroegere datum: het volgende nummer, niets schuift op.
@@ -61,33 +61,36 @@ describe("stuknummers in het kasboek", () => {
   });
 
   it("geeft het nummer van een verwijderde regel niet opnieuw uit", async () => {
-    const last = await prisma.cashBookEntry.findFirstOrThrow({ where: { workingYear: 2041, pieceNumber: 3 } });
+    const last = await prisma.cashBookEntry.findFirstOrThrow({ where: { bookYear: 2041, pieceNumber: 3 } });
     await prisma.cashBookEntry.delete({ where: { id: last.id } });
     const next = await create("2041-11-15");
     expect(next.pieceNumber).toBe(4);
-    expect(await prisma.cashBookEntry.count({ where: { workingYear: 2041, pieceNumber: 3 } })).toBe(0);
+    expect(await prisma.cashBookEntry.count({ where: { bookYear: 2041, pieceNumber: 3 } })).toBe(0);
   });
 
   it("houdt het nummer bij een aanpassing in hetzelfde jaar", async () => {
-    const entry = await prisma.cashBookEntry.findFirstOrThrow({ where: { workingYear: 2041, pieceNumber: 1 } });
+    const entry = await prisma.cashBookEntry.findFirstOrThrow({ where: { bookYear: 2041, pieceNumber: 1 } });
     const saved = await write(entry.id, fields("2042-02-20", { amountCents: 2_500, description: `${tag} aangepast` }));
-    expect(saved).toEqual({ id: entry.id, pieceNumber: 1, workingYear: 2041 });
+    // Februari 2042 hoort nog bij het boekjaar 2041.
+    expect(saved).toEqual({ id: entry.id, pieceNumber: 1, bookYear: 2041 });
   });
 
   it("geeft een regel die van jaar verandert het volgende nummer van dat jaar, en het oude komt niet terug", async () => {
-    const entry = await prisma.cashBookEntry.findFirstOrThrow({ where: { workingYear: 2041, pieceNumber: 2 } });
-    const moved = await write(entry.id, fields("2042-07-20"));
-    expect(moved).toEqual({ id: entry.id, pieceNumber: 1, workingYear: 2042 });
+    const entry = await prisma.cashBookEntry.findFirstOrThrow({ where: { bookYear: 2041, pieceNumber: 2 } });
+    const moved = await write(entry.id, fields("2042-08-20"));
+    expect(moved).toEqual({ id: entry.id, pieceNumber: 1, bookYear: 2042 });
     expect(await prisma.cashBookEntry.findUniqueOrThrow({ where: { id: entry.id } })).toMatchObject({
-      workingYear: 2042,
+      bookYear: 2042,
       pieceNumber: 1,
     });
     expect((await create("2041-12-01")).pieceNumber).toBe(5);
   });
 
-  it("legt de grens van het werkingsjaar op 15 juli", async () => {
+  it("legt de grens van het boekjaar op 1 augustus: heel juli telt verder in het jaar ervoor", async () => {
     expect((await create("2042-07-14")).pieceNumber).toBe(6);
-    expect((await create("2042-07-15")).pieceNumber).toBe(2);
+    expect((await create("2042-07-15")).pieceNumber).toBe(7);
+    expect((await create("2042-07-31")).pieceNumber).toBe(8);
+    expect((await create("2042-08-01")).pieceNumber).toBe(2);
   });
 
   it("geeft regels die tegelijk opgeslagen worden elk een eigen nummer", async () => {

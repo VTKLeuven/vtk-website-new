@@ -9956,10 +9956,14 @@ precies één keer, en de som van de kwartalen is wat de kassa in totaal opbrach
 Een telling tussendoor verandert de som niet: ze toont enkel per telling de winst
 sinds de vorige.
 
-**Kwartaal = kalenderkwartaal, het jaar loopt van juli tot juni.** Januari tot
-maart enzovoort, de kwartalen van de boekhouding. Het kasboekjaar loopt van juli
-tot juni en niet vanaf 15 juli zoals het werkingsjaar, zodat geen kwartaal half
-in twee jaren valt.
+**De periodes van het boekjaar, van augustus tot juli (december 2026).** Eerst
+waren het kalenderkwartalen in een jaar van juli tot juni. Sinds december 2026
+volgt de pagina het boekjaar van Beheer: Q3 is augustus en september, Q4, Q1 en
+Q2 zijn de gewone kwartalen, en juli is elk jaar een eigen periode, met een
+eigen winst (zie "Het boekjaar van Beheer"). Gebeurde er in een periode niets en
+was de kassa op haar begin volledig terug bij Beheer (de zomer), dan staat ze
+als "niets te tellen" en niet als een ontbrekende telling: anders kleurde elke
+augustus de winst van juli als vergeten.
 
 **Bonnen tellen voor de post, niet voor Beheer (november 2026).** Een telling
 en een afgifte kunnen shifters-, elixir- en Guidobonnen en bonnen voor een
@@ -10026,7 +10030,8 @@ wie de kassa's beheert.
   vierde, de ontvangst (zie onder). Het bedrag staat altijd
   positief; de richting zit in de soort. Per werkingsjaar, zoals de rekeningen,
   met de totalen per soort en het netto (afhalingen min stortingen en
-  aankopen).
+  aankopen). Sinds december 2026 per boekjaar, van augustus tot juli (zie "Het
+  boekjaar van Beheer").
 - **Een aankoop heeft altijd een factuur.** De server weigert een aankoop
   zonder, ook bij aanpassen. De factuur volgt de weg van een bonnetje:
   `bonnetjes/`, foto's hercodeerd zonder EXIF, en enkel te lezen via een
@@ -10097,26 +10102,32 @@ het rekenblad "Kasboek 25-26" dat de penning tot dan zelf bijhield.
   dezelfde code als in de online inkomsten. Regel 4 daar leest enkel de
   betalingen, dus een code op een kassa met enkel cash verandert er niets. Elke
   vaste kassa krijgt één code, in de instellingen.
-- **STUK** is een vast nummer per werkingsjaar voor elke eigen regel (een
-  afhaling en een storting ook, niet enkel wat een factuur heeft, zoals in het
-  rekenblad), het volgende bij het opslaan. Het schuift nooit op: wat al naar
-  de boekhouders ging, houdt zijn nummer, ook als er later een regel met een
-  vroegere datum bijkomt. Het komt uit een teller per werkingsjaar die nooit
-  daalt (`CashBookPieceCounter`, in dezelfde transactie als de regel), niet uit
-  het hoogste nummer dat er nog staat: wie de laatste regel verwijdert, krijgt
-  haar nummer niet terug, want dat kan al op een kwartaal bij de boekhouders
-  staan. Een regel die naar een ander werkingsjaar verhuist, krijgt daar een
-  nieuw nummer, en haar oude komt ook niet terug. De migratie nummerde de
-  bestaande regels per werkingsjaar op datum. Kassa's hebben geen stuk, zoals
-  in het rekenblad.
+- **STUK** is een vast nummer per boekjaar (augustus tot juli, zoals het
+  rekenblad) voor elke eigen regel (een afhaling en een storting ook, niet
+  enkel wat een factuur heeft, zoals in het rekenblad), het volgende bij het
+  opslaan. Het schuift nooit op: wat al naar de boekhouders ging, houdt zijn
+  nummer, ook als er later een regel met een vroegere datum bijkomt. Het komt
+  uit een teller per boekjaar die nooit daalt (`CashBookPieceCounter`, in
+  dezelfde transactie als de regel), niet uit het hoogste nummer dat er nog
+  staat: wie de laatste regel verwijdert, krijgt haar nummer niet terug, want
+  dat kan al op een kwartaal bij de boekhouders staan. Een regel die naar een
+  ander boekjaar verhuist, krijgt daar een nieuw nummer, en haar oude komt ook
+  niet terug. Kassa's hebben geen stuk, zoals in het rekenblad.
+- **Eén keer hernummerd, voor er iets naar de boekhouders ging.** De eerste
+  versie telde per werkingsjaar (15 juli), zodat het STUK midden in het tabblad
+  Juli opnieuw bij 1 begon. De migratie `20261209220000_cash_book_book_year`
+  nummerde de bestaande regels daarom per boekjaar opnieuw, op datum. Dat mocht
+  enkel omdat productie geen van beide migraties nog gedraaid had en er geen
+  nummer bij de boekhouders lag; een volgende wijziging laat de bestaande
+  nummers staan.
 - **Een eerste stuknummer, voor een start midden in het jaar.** Begint het
-  kasboek van de site midden in een werkingsjaar, dan gaf het oude rekenblad
+  kasboek van de site midden in een boekjaar, dan gaf het oude rekenblad
   dat jaar al nummers uit aan de boekhouders. In de instellingen staat daarom
-  naast de startdag een optioneel eerste stuknummer voor het werkingsjaar van
+  naast de startdag een optioneel eerste stuknummer voor het boekjaar van
   de startdag (gevraagd en gekozen in december 2026). Het is een eenmalige
   opdracht aan de teller, geen instelling: het wordt niet bewaard en het veld
   is na het opslaan leeg. Bleef het staan, dan zette een latere startdag in
-  een ander werkingsjaar dat jaar ongemerkt op hetzelfde nummer, en omdat de
+  een ander boekjaar dat jaar ongemerkt op hetzelfde nummer, en omdat de
   teller nooit daalt, kan dat niet meer terug. Het zet de teller enkel hoger:
   een nummer dat al uitgegeven is, weigert het opslaan met een rode melding,
   en een regel die al een nummer heeft, houdt het. De startdag zelf ligt nooit
@@ -10130,26 +10141,51 @@ het rekenblad "Kasboek 25-26" dat de penning tot dan zelf bijhield.
   controle uit het rekenblad (WAAR zolang het saldo gelijk is aan Totaal Kas op
   de laatste regel). Die controle rondt beide af op de cent: het saldo is een
   SUM en Totaal Kas telt regel per regel op, en met kommagetallen verschillen
-  die een paar bits, wat zonder afronding ONWAAR gaf bij een kloppend kasboek. Te downloaden per kalenderkwartaal, want zo gaat ze naar
-  de boekhouders, en voor een heel jaar. Heel het jaar staat er ook wanneer er
-  geen kwartaal is: met een startdag van 1 tot 14 juli horen die julidagen bij
-  het werkingsjaar, maar bij geen enkel kwartaal ervan.
-- **Een heel jaar loopt van augustus tot juli**, zoals het rekenblad ("Augustus"
-  tot "Juli"), ook voor de maanden die nog komen, en heet zoals het rekenblad
-  ("Kasboek 26-27"). Het scherm en STUK volgen het werkingsjaar (15 juli tot 14
-  juli); een regel van de tweede helft van juli staat dus op het scherm al bij
-  het nieuwe jaar en in de Excel nog op het tabblad Juli van het vorige, met een
-  stuknummer van het nieuwe jaar. Een Excel van een heel jaar kan dus op het
-  tabblad Juli een stuknummer tonen dat ook vooraan staat. STUK per augustus
-  tot juli tellen, zoals de Excel, is in december 2026 voorgelegd; gekozen werd
-  om het werkingsjaar te houden, voor STUK en voor het scherm, en die overlap
-  van twee weken voor lief te nemen.
+  die een paar bits, wat zonder afronding ONWAAR gaf bij een kloppend kasboek. Te downloaden per periode van het boekjaar
+  (Q3, Q4, Q1, Q2 en Juli), want zo gaat ze naar de boekhouders, en voor een
+  heel jaar.
+- **Het scherm, STUK en de Excel delen één jaar, het boekjaar van augustus tot
+  juli** (zie "Het boekjaar van Beheer"), zoals het rekenblad ("Augustus" tot
+  "Juli"), ook voor de maanden die nog komen, en het heet zoals het rekenblad
+  ("Kasboek 26-27"). Een regel van 18 juli staat op het scherm, in het STUK en
+  op het tabblad Juli in hetzelfde jaar; er begint niets opnieuw op 15 juli.
 - **Geen soort Kasverschil.** Wat Beheer in de kluis telt en wat het kasboek
   zegt, kan verschillen. Het rekenblad had er geen regel voor, en de site ook
   niet: zo'n verschil is meestal een telling die verkeerd ingegeven is, en die
   verbeteren verbetert het kasboek mee. Wat dan nog overblijft, zet Beheer met
   de hand recht. Vragen de boekhouders er een eigen regel en code voor, dan
   komt er een vijfde soort bij, zonder factuur of bewijs.
+
+## Het boekjaar van Beheer (december 2026)
+
+De geldkant van de site rekent in het boekjaar van Beheer, niet in het
+werkingsjaar: van 1 augustus tot 31 juli, in vijf periodes. Q3 is augustus en
+september, Q4 oktober tot december, Q1 januari tot maart, Q2 april tot juni, en
+juli staat elk jaar apart. Heel juli hoort bij het boekjaar dat de augustus
+ervoor begon. Zo werkt Beheer: "Kasboek 25-26" heeft regels van 13 en 18 juli
+2026 op zijn tabblad Juli, en de boekhouders krijgen "het derde kwartaal van
+2026" als augustus en september (zie docs/inkomsten.md). Beheer bevestigde in
+december 2026 dat zijn boekjaar zo loopt voor heel zijn boekhouding, in
+"Oriëntatie Online Inkomsten" en in het Kasboek (Dopl WEBSITE-98). Daarom telt
+ook het STUK per boekjaar: het blijft in hetzelfde jaar als het tabblad van het
+Kasboek en splitst niet halverwege juli.
+
+- **Eén helper**, `lib/bookYear.ts` (`bookYearOf`, `bookYearPeriods`,
+  `bookPeriodOf`), met de randen getest in `test/bookYear.test.ts`: 31 juli en
+  1 augustus, en 14 en 15 juli, die in hetzelfde boekjaar liggen.
+- **Wie het volgt:** het kasboek (de jaartabs, de Excel per periode en per
+  jaar, het STUK en het eerste stuknummer), de vaste kassa's (de winst per
+  periode, ook voor juli) en de snelkeuze op /admin/inkomsten (de lopende
+  periode en de vier ervoor). **Wie niet:** al de rest. Rechten en posten
+  blijven op het werkingsjaar van 15 juli, en ook de rekeningen en de
+  aanvragen van een kassa: die vielen buiten deze vraag.
+- **De namen zijn die van Beheer**: "Q3 2026" voor augustus en september 2026,
+  "Juli 2027" voor juli 2027, en "26-27" voor het boekjaar dat in augustus 2026
+  begint, op de knoppen en in de bestandsnamen.
+- **Een periode op /admin/inkomsten blijft een reeks maanden.** Enkel de knoppen
+  volgen het boekjaar; een afgesloten periode, een export en wat opgeladen is,
+  veranderen niet, en een andere reeks (een kalenderkwartaal met juli erin)
+  kiest Beheer met de velden.
 
 ## Admin-navigatie: domeinen, losse modules en vastgepinde tabs
 
@@ -14869,9 +14905,13 @@ had.
   gaat dan mee weg, zodat de kassacontrole die betaling niet meer meetelt;
   "Terug naar de regels" legt ze opnieuw. Een onthouden tekst die zelf fout
   is, past Beheer aan in Instellingen, niet rij per rij.
-- **Periodes zijn een reeks maanden, het boekjaar ligt niet vast.** Het
-  rekenblad had augustus en september als derde kwartaal en juli apart; de site
-  biedt de kalenderkwartalen als snelkeuze, en elke andere reeks kiest Beheer.
+- **Periodes zijn een reeks maanden; de snelkeuze volgt het boekjaar.** Het
+  rekenblad had augustus en september als derde kwartaal en juli apart. Eerst
+  bood de site de kalenderkwartalen als snelkeuze; sinds december 2026 zijn de
+  knoppen de periodes van het boekjaar van Beheer ("Q3 2026" is augustus en
+  september, "Juli 2026" een eigen knop; zie "Het boekjaar van Beheer"). Elke
+  andere reeks kiest Beheer nog zelf, en wat al afgesloten of opgeladen is,
+  blijft zoals het was: enkel de knoppen veranderden.
 - **Afgesloten is afgesloten**, zoals bij de rekeningen: een import voegt er
   niets aan toe, toewijzen kan er niet meer, en een export met transacties erin
   kan niet weg. Heropenen kan, met een bevestiging die zegt dat de boekhouder dan

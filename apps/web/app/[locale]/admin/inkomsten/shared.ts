@@ -4,6 +4,7 @@ import type { IncomeRuleCode } from "@/lib/inkomsten/match";
 import type { IncomeCheck } from "@/lib/inkomsten/overview";
 import { formatEuro } from "@/lib/rekeningen/expenses";
 import { monthLabel } from "@/lib/inkomsten/labels";
+import { bookPeriodMonths, bookPeriodOfMonth, bookPeriodShort, previousBookPeriod, type MonthKey } from "@/lib/bookYear";
 
 /** De naam van een bron, zoals ze in de kolomkop en de lijst staat. */
 export const SOURCE_LABELS: Record<IncomeSourceCode, string> = {
@@ -41,23 +42,20 @@ export const KIND_LABELS: Record<IncomeKindCode, { nl: string; en: string }> = {
 };
 
 /**
- * Het lopende kalenderkwartaal en de vier ervoor, als snelkeuze. Een andere
- * reeks (augustus en september, enkel juli) kiest Beheer zelf: de site legt
- * geen boekjaar vast.
+ * De lopende periode van het boekjaar van Beheer en de vier ervoor, als
+ * snelkeuze: Q3 (augustus en september), Q4, Q1, Q2 en juli apart, zoals ze
+ * naar de boekhouders gaan (`lib/bookYear.ts`). Een periode blijft een reeks
+ * maanden: een andere reeks kiest Beheer zelf, en wat al afgesloten is, blijft
+ * zoals het is.
  */
-export function quarterOptions(today: YMD): Array<{ from: string; to: string; label: string }> {
+export function periodOptions(today: YMD, nl: boolean): Array<{ from: string; to: string; label: string }> {
+  const text = (month: MonthKey) => `${month.year}-${String(month.month).padStart(2, "0")}`;
   const options: Array<{ from: string; to: string; label: string }> = [];
-  let year = today.year;
-  let quarter = Math.floor((today.month - 1) / 3) + 1;
+  let period = bookPeriodOfMonth({ year: today.year, month: today.month });
   for (let i = 0; i < 5; i++) {
-    const first = (quarter - 1) * 3 + 1;
-    const pad = (m: number) => String(m).padStart(2, "0");
-    options.push({ from: `${year}-${pad(first)}`, to: `${year}-${pad(first + 2)}`, label: `Q${quarter} ${year}` });
-    quarter -= 1;
-    if (quarter === 0) {
-      quarter = 4;
-      year -= 1;
-    }
+    const { from, to } = bookPeriodMonths(period);
+    options.push({ from: text(from), to: text(to), label: bookPeriodShort(period, nl) });
+    period = previousBookPeriod(period);
   }
   return options;
 }

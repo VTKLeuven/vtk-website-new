@@ -22,7 +22,18 @@
  */
 import type { CellObject, Row, SheetData } from "write-excel-file/node";
 import { monthKeyText, type BalancedLine, type CashBookMonth } from "./cashBook";
-import { ledgerYearQuarters, quarterEnd, quarterShort, quarterStart } from "./permanent";
+import {
+  BOOK_YEAR_FIRST_MONTH,
+  bookPeriodEnd,
+  bookPeriodFromMonths,
+  bookPeriodMonths,
+  bookPeriodShort,
+  bookPeriodStart,
+  bookYearEnd,
+  bookYearPeriods,
+  bookYearStart,
+  formatBookYear,
+} from "@/lib/bookYear";
 
 /** De kleuren en notaties uit het rekenblad van Beheer. */
 export const CASH_BOOK_SHEET_STYLE = {
@@ -49,13 +60,6 @@ const MONTHS_NL = [
   "November",
   "December",
 ];
-
-/**
- * Het rekenblad van Beheer loopt van augustus tot juli ("Augustus" tot "Juli"),
- * niet van 15 juli tot 14 juli zoals het werkingsjaar: de Excel voor een heel
- * jaar volgt het rekenblad.
- */
-export const CASH_BOOK_FIRST_MONTH = 8;
 
 /** De eerste rij met een regel (rij 4, zoals in het rekenblad). */
 export const FIRST_LINE_ROW = 4;
@@ -240,17 +244,17 @@ export function cashBookWorkbook(months: readonly CashBookMonth[]): CashBookShee
 }
 
 /**
- * "26-27" voor een heel kasboekjaar (augustus tot juli, zoals "Kasboek 25-26"),
- * "Q4 2026" voor precies een kalenderkwartaal, anders "2026-10 tot 2026-12".
+ * "26-27" voor een heel boekjaar (augustus tot juli, zoals "Kasboek 25-26"),
+ * "Q3 2026" of "Juli 2027" voor precies een periode van het boekjaar
+ * (`lib/bookYear.ts`), anders "2026-10" of "2026-10 tot 2027-01".
  */
 export function cashBookFileLabel(from: { year: number; month: number }, to: { year: number; month: number }): string {
   const pad = (month: number) => String(month).padStart(2, "0");
-  if (from.month === CASH_BOOK_FIRST_MONTH && to.year === from.year + 1 && to.month === CASH_BOOK_FIRST_MONTH - 1) {
-    return `${pad(from.year % 100)}-${pad(to.year % 100)}`;
+  if (from.month === BOOK_YEAR_FIRST_MONTH && to.year === from.year + 1 && to.month === BOOK_YEAR_FIRST_MONTH - 1) {
+    return formatBookYear(from.year);
   }
-  if (from.year === to.year && (from.month - 1) % 3 === 0 && to.month === from.month + 2) {
-    return `Q${(from.month + 2) / 3} ${from.year}`;
-  }
+  const period = bookPeriodFromMonths(from, to);
+  if (period) return bookPeriodShort(period);
   if (from.year === to.year && from.month === to.month) return `${from.year}-${pad(from.month)}`;
   return `${from.year}-${pad(from.month)} tot ${to.year}-${pad(to.month)}`;
 }
@@ -259,39 +263,36 @@ export function cashBookFileLabel(from: { year: number; month: number }, to: { y
 export type CashBookDownload = { label: string; from: string; to: string };
 
 /**
- * Welke Excels de pagina van werkingsjaar `year` aanbiedt. Per kalenderkwartaal
- * (juli tot juni, zoals ze naar de boekhouders gaan) wat begonnen is en niet
- * helemaal voor de startdag ligt, en heel het jaar van augustus tot juli zoals
- * het rekenblad. Heel het jaar hangt niet af van de kwartalen: die lopen tot
- * eind juni, en met een startdag van 1 tot 14 juli is er geen enkel kwartaal,
- * terwijl die julidagen wel bij dit werkingsjaar en op het tabblad Juli horen.
+ * Welke Excels de pagina van boekjaar `year` aanbiedt: per periode van het
+ * boekjaar (Q3, Q4, Q1, Q2 en juli, zoals ze naar de boekhouders gaan) wat
+ * begonnen is en niet helemaal voor de startdag ligt, en heel het jaar van
+ * augustus tot juli zoals het rekenblad, zodra het begonnen is en niet
+ * helemaal voor de startdag ligt.
  */
 export function cashBookDownloads(
   year: number,
   startDate: Date | null,
   today: Date,
-): { quarters: CashBookDownload[]; wholeYear: CashBookDownload | null } {
-  const quarters = ledgerYearQuarters(year)
+  nl = true,
+): { periods: CashBookDownload[]; wholeYear: CashBookDownload | null } {
+  const periods = bookYearPeriods(year)
     .filter(
-      (quarter) =>
-        quarterStart(quarter).getTime() <= today.getTime() &&
-        (!startDate || quarterEnd(quarter).getTime() >= startDate.getTime()),
+      (period) =>
+        bookPeriodStart(period).getTime() <= today.getTime() &&
+        (!startDate || bookPeriodEnd(period).getTime() >= startDate.getTime()),
     )
-    .map((quarter) => ({
-      label: quarterShort(quarter),
-      from: monthKeyText({ year: quarter.year, month: quarter.quarter * 3 - 2 }),
-      to: monthKeyText({ year: quarter.year, month: quarter.quarter * 3 }),
-    }));
-  // Het werkingsjaar loopt van 15 juli tot 14 juli, zoals `workingYearOf`.
-  const yearStart = Date.UTC(year, 6, 15);
-  const yearEnd = Date.UTC(year + 1, 6, 14);
+    .map((period) => {
+      const months = bookPeriodMonths(period);
+      return { label: bookPeriodShort(period, nl), from: monthKeyText(months.from), to: monthKeyText(months.to) };
+    });
   const wholeYear =
-    yearStart <= today.getTime() && (!startDate || startDate.getTime() <= yearEnd)
+    bookYearStart(year).getTime() <= today.getTime() &&
+    (!startDate || startDate.getTime() <= bookYearEnd(year).getTime())
       ? {
-          label: String(year),
-          from: monthKeyText({ year, month: CASH_BOOK_FIRST_MONTH }),
-          to: monthKeyText({ year: year + 1, month: CASH_BOOK_FIRST_MONTH - 1 }),
+          label: formatBookYear(year),
+          from: monthKeyText({ year, month: BOOK_YEAR_FIRST_MONTH }),
+          to: monthKeyText({ year: year + 1, month: BOOK_YEAR_FIRST_MONTH - 1 }),
         }
       : null;
-  return { quarters, wholeYear };
+  return { periods, wholeYear };
 }

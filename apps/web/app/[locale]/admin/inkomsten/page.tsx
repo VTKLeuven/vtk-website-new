@@ -19,7 +19,7 @@ import { CodeGroupRows } from "./CodeGroupRows";
 import { BankSection } from "./BankSection";
 import { displayAccount } from "@/lib/inkomsten/labels";
 import { incomeErrorMessages } from "./messages";
-import { checkText, periodLabel, quarterOptions, sourceLabel } from "./shared";
+import { checkText, periodLabel, periodOptions, sourceLabel } from "./shared";
 
 /**
  * Het overzicht dat het rekenblad "Oriëntatie Online Inkomsten" vervangt: per
@@ -43,10 +43,10 @@ export default async function IncomeOverviewPage({
   await requirePermission("income.manage");
 
   const query = await searchParams;
-  const quarters = quarterOptions(brusselsYMD(new Date()));
+  const periods = periodOptions(brusselsYMD(new Date()), nl);
   const fromParam = parseMonth(typeof query.van === "string" ? query.van : null);
   const toParam = parseMonth(typeof query.tot === "string" ? query.tot : null);
-  const [from, to] = fromParam && toParam && fromParam <= toParam ? [fromParam, toParam] : [quarters[0].from, quarters[0].to];
+  const [from, to] = fromParam && toParam && fromParam <= toParam ? [fromParam, toParam] : [periods[0].from, periods[0].to];
 
   const data = await loadIncomeOverview(from, to);
   const { overview } = data;
@@ -99,19 +99,19 @@ export default async function IncomeOverviewPage({
       </header>
 
       <section className="flex flex-wrap items-end gap-3">
-        <nav className="flex flex-wrap gap-2" aria-label={nl ? "Kwartalen" : "Quarters"}>
-          {quarters.map((quarter) => {
-            const active = quarter.from === from && quarter.to === to;
+        <nav className="flex flex-wrap gap-2" aria-label={nl ? "Periodes" : "Periods"}>
+          {periods.map((period) => {
+            const active = period.from === from && period.to === to;
             return (
               <Link
-                key={quarter.from}
-                href={`${base}/admin/inkomsten?van=${quarter.from}&tot=${quarter.to}`}
+                key={period.from}
+                href={`${base}/admin/inkomsten?van=${period.from}&tot=${period.to}`}
                 aria-current={active ? "page" : undefined}
                 className={`rounded-full border px-3 py-1 text-sm tabular-nums ${
                   active ? "border-vtk-navy bg-vtk-navy text-vtk-surface" : "border-vtk-blue/15 hover:bg-vtk-blue-soft/60"
                 }`}
               >
-                {quarter.label}
+                {period.label}
               </Link>
             );
           })}

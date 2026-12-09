@@ -50,7 +50,8 @@ per rij of voor veel rijen tegelijk.
 | `app/[locale]/admin/inkomsten/` | Overzicht (met de controlelijst en de uitbetalingen), Opladen (met `FormatGuide`, de kolommen per bron), Na te kijken (met de uitleningen: `LendingForm`, `LendingList`), Transacties (met `TransactionTable`: het detail per rij en de vinkjes), Overschrijvingen (`TransferForm`, `TransferList`), Instellingen. |
 | `app/[locale]/admin/inkomsten/ticketverkopen/` | Ticketverkopen (`TicketCodeTable`); de acties in `app/actions/ticketCodes.ts`. |
 | `components/ui/InfoTip.tsx` | De "i" met uitleg erachter: hoveren opent, klikken zet vast (ook op een telefoon). |
-| `app/api/admin/inkomsten/export/route.ts` | De twee xlsx-bestanden, voor `?van=2026-07&tot=2026-09` en `?soort=boekhouder` of `?soort=controle`. |
+| `app/api/admin/inkomsten/export/route.ts` | De twee xlsx-bestanden, voor `?van=2026-08&tot=2026-09` en `?soort=boekhouder` of `?soort=controle`. |
+| `lib/bookYear.ts` | Het boekjaar van Beheer (augustus tot juli; Q3, Q4, Q1, Q2 en juli apart), gedeeld met de kassa's. De snelkeuze (`periodOptions` in `app/[locale]/admin/inkomsten/shared.ts`) bouwt erop; getest in `test/bookYear.test.ts`. |
 | `lib/accounting/import.ts` | De lijst van boekhoudcodes als CSV lezen, en plannen wat opladen doet. Puur. |
 | `lib/csv.ts` | De CSV-lezer die beide gebruiken: scheidingsteken raden, aanhalingstekens volgens RFC 4180. |
 | `test/inkomsten.test.ts`, `test/inkomstenWorkbook.test.ts`, `test/inkomstenTransactionFilter.test.ts`, `test/inkomstenLending.test.ts`, `test/inkomstenTransfer.test.ts`, `test/inkomstenBank.test.ts`, `test/accountingCodesImport.test.ts` | Parsers, koppelregels, overzicht, controlelijst, de xlsx, de dagen van een uitlening, de overschrijvingen, de bankafschriften en de codelijst, zonder database, met verzonnen gegevens. |
@@ -489,9 +490,9 @@ De filter staat in de URL en `parseTransactionFilter` leest ze: `bron`,
 
 - `van` en `tot` ("Telt in maand van, tot en met") gaan op `periodMonth`: de
   maand waarin het overzicht een transactie telt. De snelkeuzes onder het
-  formulier (deze maand, vorige maand, de kwartalen) zetten die, zodat een
-  kwartaal hier hetzelfde totaal geeft als de cel van het overzicht. Ze wissen
-  de filters op dagen, anders snijden de twee elkaar.
+  formulier (deze maand, vorige maand, de periodes van het boekjaar) zetten
+  die, zodat een periode hier hetzelfde totaal geeft als de cel van het
+  overzicht. Ze wissen de filters op dagen, anders snijden de twee elkaar.
 - `van-dag` en `tot-dag` ("Betaald van, tot en met", "2026-10-01") gaan op het
   moment van de betaling, in dagen zoals in Na te kijken: van 9:00 op de eerste
   dag tot 9:00 na de laatste (`reviewDaysWhere`), op wens van Beheer. Een
@@ -870,6 +871,23 @@ Vallen:
   Daarom een modal, zoals in Transacties, met `overflowVisible`: een gewone
   modal scrollt ook, en sneed de lijst onder het korte formulier af tot drie
   regels. Nu hangt ze over de rand, zoals een gewone keuzelijst.
+
+## Periodes en de snelkeuze
+
+Een periode is een reeks maanden (`van`, `tot`, op de maand waarin een
+transactie telt). De knoppen boven het overzicht, bij Overschrijvingen en in
+Transacties zijn de lopende periode van het boekjaar van Beheer en de vier
+ervoor (`periodOptions`, op `lib/bookYear.ts`): "Q3 2026" is augustus en
+september 2026, Q4, Q1 en Q2 zijn de gewone kwartalen, en juli is een eigen
+knop ("Juli 2026"), zoals het rekenblad en de boekhouders het doen. In december
+2026 staat er dus Q4 2026, Q3 2026, Juli 2026, Q2 2026 en Q1 2026. Zonder `van`
+en `tot` opent het overzicht op de lopende periode.
+
+Tot december 2026 waren het kalenderkwartalen, met juli in Q3. Enkel de knoppen
+veranderden: een afgesloten periode, een export en de opgeladen transacties
+blijven wat ze waren, en een andere reeks (bv. juli tot september) kiest Beheer
+met de velden. De kringkeuze staat in `docs/design-decisions.md`, "Het boekjaar
+van Beheer".
 
 ## Het kwartaalblad en het controlebestand
 

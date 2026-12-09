@@ -29,7 +29,7 @@ import {
   cashBookWorkbook,
 } from '@/lib/kassas/cashBookWorkbook';
 import type { PermanentEntry, PermanentEntryKind } from '@/lib/kassas/permanent';
-import { workingYearOf } from '@/lib/rekeningen/expenses';
+import { bookYearOf } from '@/lib/bookYear';
 
 // Verzonnen gegevens: geen echte activiteiten, bedragen of codes van VTK.
 
@@ -237,10 +237,12 @@ describe('regels op de grens van een maand en een jaar', () => {
     ]);
   });
 
-  it('legt de grens van het werkingsjaar (scherm en STUK) op 15 juli, niet op 1 augustus', () => {
-    expect(workingYearOf(day('2027-07-14'))).toBe(2026);
-    expect(workingYearOf(day('2027-07-15'))).toBe(2027);
-    expect(workingYearOf(day('2026-07-31'))).toBe(2026);
+  it('legt de grens van het jaar (scherm en STUK) op 1 augustus, zoals het rekenblad', () => {
+    // Heel juli hoort bij het boekjaar van de augustus ervoor, ook na 15 juli.
+    expect(bookYearOf(day('2027-07-14'))).toBe(2026);
+    expect(bookYearOf(day('2027-07-15'))).toBe(2026);
+    expect(bookYearOf(day('2027-07-31'))).toBe(2026);
+    expect(bookYearOf(day('2027-08-01'))).toBe(2027);
   });
 });
 
@@ -366,31 +368,46 @@ describe('welke Excels de pagina aanbiedt', () => {
   const ranges = (year: number, start: string | null, today: string) => {
     const downloads = cashBookDownloads(year, start ? day(start) : null, day(today));
     return {
-      quarters: downloads.quarters.map((quarter) => `${quarter.label}: ${quarter.from}..${quarter.to}`),
+      periods: downloads.periods.map((period) => `${period.label}: ${period.from}..${period.to}`),
       wholeYear: downloads.wholeYear && `${downloads.wholeYear.from}..${downloads.wholeYear.to}`,
     };
   };
 
-  it('biedt de begonnen kwartalen vanaf de startdag aan, en heel het jaar van augustus tot juli', () => {
+  it('biedt de begonnen periodes vanaf de startdag aan, en heel het jaar van augustus tot juli', () => {
     expect(ranges(2026, '2026-09-01', '2026-12-09')).toEqual({
-      quarters: ['Q3 2026: 2026-07..2026-09', 'Q4 2026: 2026-10..2026-12'],
+      periods: ['Q3 2026: 2026-08..2026-09', 'Q4 2026: 2026-10..2026-12'],
       wholeYear: '2026-08..2027-07',
     });
-    expect(ranges(2026, null, '2027-04-01').quarters).toHaveLength(4);
+    expect(ranges(2026, null, '2027-04-01').periods).toHaveLength(4);
+    // Juli is een eigen periode, op het einde van het jaar.
+    expect(ranges(2026, null, '2027-07-01').periods).toEqual([
+      'Q3 2026: 2026-08..2026-09',
+      'Q4 2026: 2026-10..2026-12',
+      'Q1 2027: 2027-01..2027-03',
+      'Q2 2027: 2027-04..2027-06',
+      'Juli 2027: 2027-07..2027-07',
+    ]);
+    expect(cashBookDownloads(2026, null, day('2027-07-01'), false).periods.at(-1)?.label).toBe('July 2027');
   });
 
-  it('houdt heel het jaar aan bij een startdag van 1 tot 14 juli, ook zonder kwartaal', () => {
-    for (const start of ['2027-07-01', '2027-07-10', '2027-07-14']) {
-      expect(ranges(2026, start, '2027-07-14')).toEqual({ quarters: [], wholeYear: '2026-08..2027-07' });
+  it('geeft een startdag in juli de periode Juli en heel het jaar', () => {
+    for (const start of ['2027-07-01', '2027-07-14', '2027-07-15', '2027-07-31']) {
+      expect(ranges(2026, start, '2027-07-31')).toEqual({
+        periods: ['Juli 2027: 2027-07..2027-07'],
+        wholeYear: '2026-08..2027-07',
+      });
     }
   });
 
   it('biedt niets aan voor een jaar dat helemaal voor de startdag ligt of nog niet begon', () => {
-    expect(ranges(2026, '2027-07-15', '2027-08-01')).toEqual({ quarters: [], wholeYear: null });
-    expect(ranges(2027, '2026-09-01', '2026-12-09')).toEqual({ quarters: [], wholeYear: null });
-    // 1 tot 14 juli: het nieuwe werkingsjaar is nog niet begonnen.
-    expect(ranges(2027, '2026-09-01', '2027-07-14').wholeYear).toBeNull();
-    expect(ranges(2027, '2026-09-01', '2027-07-15').wholeYear).toBe('2027-08..2028-07');
+    expect(ranges(2026, '2027-08-01', '2027-08-02')).toEqual({ periods: [], wholeYear: null });
+    expect(ranges(2027, '2026-09-01', '2026-12-09')).toEqual({ periods: [], wholeYear: null });
+    // Heel juli hoort nog bij het vorige jaar: het nieuwe begint op 1 augustus.
+    expect(ranges(2027, '2026-09-01', '2027-07-31').wholeYear).toBeNull();
+    expect(ranges(2027, '2026-09-01', '2027-08-01')).toEqual({
+      periods: ['Q3 2027: 2027-08..2027-09'],
+      wholeYear: '2027-08..2028-07',
+    });
   });
 });
 
@@ -492,10 +509,14 @@ describe('de Excel voor de boekhouders', () => {
     expect(october).toContain('<f>ROUND(I19,2)=ROUND(K14,2)</f>');
   });
 
-  it('noemt het bestand naar het jaar, het kwartaal of de maanden', () => {
+  it('noemt het bestand naar het jaar, de periode of de maanden', () => {
     // Een heel jaar loopt zoals het rekenblad van augustus tot juli.
     expect(cashBookFileLabel({ year: 2026, month: 8 }, { year: 2027, month: 7 })).toBe('26-27');
+    expect(cashBookFileLabel({ year: 2026, month: 8 }, { year: 2026, month: 9 })).toBe('Q3 2026');
     expect(cashBookFileLabel({ year: 2026, month: 10 }, { year: 2026, month: 12 })).toBe('Q4 2026');
+    expect(cashBookFileLabel({ year: 2027, month: 7 }, { year: 2027, month: 7 })).toBe('Juli 2027');
+    // Een kalenderkwartaal met juli erin is geen periode van het boekjaar.
+    expect(cashBookFileLabel({ year: 2026, month: 7 }, { year: 2026, month: 9 })).toBe('2026-07 tot 2026-09');
     expect(cashBookFileLabel({ year: 2027, month: 1 }, { year: 2027, month: 3 })).toBe('Q1 2027');
     expect(cashBookFileLabel({ year: 2026, month: 10 }, { year: 2026, month: 10 })).toBe('2026-10');
     expect(cashBookFileLabel({ year: 2026, month: 11 }, { year: 2027, month: 1 })).toBe('2026-11 tot 2027-01');

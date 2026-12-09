@@ -17,7 +17,7 @@ import { describeTicketEvent } from "@/lib/inkomsten/ticketCodesServer";
 import { KIND_PARAMS, paramGetter, parseTransactionFilter, STATE_PARAMS } from "@/lib/inkomsten/transactionFilter";
 import { changeIncomeTransactionsAction } from "@/app/actions/inkomsten";
 import { incomeErrorMessages } from "../messages";
-import { KIND_LABELS, monthLabel, quarterOptions, RULE_LABELS, sourceLabel } from "../shared";
+import { KIND_LABELS, monthLabel, periodOptions, RULE_LABELS, sourceLabel } from "../shared";
 import { TransactionTable, type TransactionRow } from "./TransactionTable";
 
 /** De parameters die de filter vormen; `pagina` hoort er niet bij. */
@@ -81,7 +81,7 @@ export default async function IncomeTransactionsPage({
   const shortcuts = [
     { from: thisMonth, to: thisMonth, label: nl ? "Deze maand" : "This month" },
     { from: lastMonth, to: lastMonth, label: nl ? "Vorige maand" : "Last month" },
-    ...quarterOptions(today),
+    ...periodOptions(today, nl),
   ].map((option) => {
     const next = new URLSearchParams(filterParams);
     for (const key of PERIOD_KEYS) next.delete(key);

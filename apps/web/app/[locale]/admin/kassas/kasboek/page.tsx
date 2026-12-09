@@ -6,8 +6,8 @@ import { LinkedRow } from "@/components/ui/LinkedRow";
 import { IconLink } from "@/components/ui/IconButton";
 import { DownloadIcon } from "@/components/ui/icons";
 import { hasLocale } from "@/lib/locale";
-import { formatWorkingYear, parseWorkingYear, workingYearTabs } from "@/lib/workingYear";
-import { formatEuro, formatSpentOn, toDateInputValue, workingYearOf } from "@/lib/rekeningen/expenses";
+import { bookYearEnd, bookYearOf, bookYearStart, bookYearTabs, formatBookYear, parseBookYear } from "@/lib/bookYear";
+import { formatEuro, formatSpentOn, toDateInputValue } from "@/lib/rekeningen/expenses";
 import { listAccountingCodes } from "@/lib/accounting/server";
 import { accountingCodeLabel } from "@/lib/accounting/codes";
 import { brusselsToday, cashRegisterAccess } from "@/lib/kassas/server";
@@ -28,10 +28,11 @@ import { cashBookErrorMessages } from "./messages";
 /**
  * Het kasboek van Beheer: wat Beheer zelf ingeeft (cash van of naar de bank,
  * aankopen met cash, ontvangsten), en wat de kassa's opbrachten, gelezen uit
- * hun tellingen. Per werkingsjaar, met het saldo na elke regel ("Totaal Kas")
- * vanaf de startdag in de instellingen, en per kwartaal als Excel voor de
- * boekhouders. Zie docs/design-decisions.md, "Het kasboek van Beheer" en
- * "Kassa's in het kasboek".
+ * hun tellingen. Per boekjaar van Beheer (augustus tot juli, `lib/bookYear.ts`),
+ * met het saldo na elke regel ("Totaal Kas") vanaf de startdag in de
+ * instellingen, en per kwartaal en voor juli als Excel voor de boekhouders.
+ * Zie docs/design-decisions.md, "Het kasboek van Beheer", "Kassa's in het
+ * kasboek" en "Het boekjaar van Beheer".
  */
 export default async function Kasboek({
   params,
@@ -56,15 +57,15 @@ export default async function Kasboek({
   }
 
   const { jaar } = await searchParams;
-  const year = parseWorkingYear(jaar);
-  // Het werkingsjaar loopt van 15 juli tot 14 juli, zoals `workingYearOf`.
-  const yearStart = new Date(Date.UTC(year, 6, 15));
-  const yearEnd = new Date(Date.UTC(year + 1, 6, 14));
   const todayDate = brusselsToday();
+  // Het boekjaar loopt van 1 augustus tot 31 juli, zoals het rekenblad en het STUK.
+  const year = parseBookYear(jaar, todayDate);
+  const yearStart = bookYearStart(year);
+  const yearEnd = bookYearEnd(year);
 
   const [book, years, codes, lastCodeRows] = await Promise.all([
     loadCashBook({ until: yearEnd, locale }),
-    prisma.cashBookEntry.findMany({ distinct: ["workingYear"], select: { workingYear: true } }),
+    prisma.cashBookEntry.findMany({ distinct: ["bookYear"], select: { bookYear: true } }),
     listAccountingCodes(),
     // Een storting heeft bijna altijd dezelfde code: het formulier stelt de laatste voor.
     prisma.cashBookEntry.findMany({
@@ -80,7 +81,7 @@ export default async function Kasboek({
   const signed = (cents: number) => (cents > 0 ? `+${euro(cents)}` : cents < 0 ? `−${euro(-cents)}` : euro(0));
   // Een saldo onder nul (zonder startdag, of een vergeten regel) in hetzelfde teken als de kolom ernaast.
   const balance = (cents: number) => (cents < 0 ? `−${euro(-cents)}` : euro(cents));
-  const yearLines = ledger(lines, start).filter((line) => workingYearOf(line.date) === year);
+  const yearLines = ledger(lines, start).filter((line) => bookYearOf(line.date) === year);
   const beforeStart = start.date !== null && start.date.getTime() > yearEnd.getTime();
   // Begint het kasboek in de loop van dit jaar, dan is het saldo bij het begin
   // van het jaar niet gekend: enkel dat op de startdag.
@@ -88,7 +89,11 @@ export default async function Kasboek({
   const openingOfYear = balanceBefore(lines, start, yearStart);
   const closingOfYear = yearLines.at(-1)?.balanceCents ?? openingOfYear;
   const totals = cashBookTotals(yearLines);
-  const tabs = workingYearTabs(years.map((row) => row.workingYear));
+  const tabs = bookYearTabs(
+    years.map((row) => row.bookYear),
+    todayDate,
+    start.date ? bookYearOf(start.date) : null,
+  );
   const today = toDateInputValue(todayDate);
   const lastCodes: Partial<Record<CashBookKind, string>> = Object.fromEntries(
     lastCodeRows.flatMap((row) => (row.accountingCodeId ? [[row.kind, row.accountingCodeId]] : [])),
@@ -117,7 +122,7 @@ export default async function Kasboek({
     },
   ];
 
-  const downloads = cashBookDownloads(year, start.date, todayDate);
+  const downloads = cashBookDownloads(year, start.date, todayDate, nl);
   const exportHref = (download: CashBookDownload) =>
     `/api/admin/kassas/kasboek/export?${new URLSearchParams({ van: download.from, tot: download.to }).toString()}`;
 
@@ -189,7 +194,7 @@ export default async function Kasboek({
         />
       </section>
 
-      <nav className="flex flex-wrap items-center gap-2" aria-label={nl ? "Werkingsjaar" : "Working year"}>
+      <nav className="flex flex-wrap items-center gap-2" aria-label={nl ? "Boekjaar" : "Financial year"}>
         <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-vtk-muted">
           {nl ? "Jaar" : "Year"}
         </span>
@@ -204,7 +209,7 @@ export default async function Kasboek({
                 : "border-vtk-blue/15 text-vtk-body hover:bg-vtk-blue-soft/60"
             }`}
           >
-            {formatWorkingYear(tab)}
+            {formatBookYear(tab)}
           </Link>
         ))}
       </nav>
@@ -233,7 +238,7 @@ export default async function Kasboek({
         ))}
       </dl>
 
-      {(downloads.quarters.length > 0 || downloads.wholeYear) && (
+      {(downloads.periods.length > 0 || downloads.wholeYear) && (
         <section
           aria-labelledby="kasboek-excel"
           className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-vtk-blue/12 bg-white px-5 py-4"
@@ -243,14 +248,14 @@ export default async function Kasboek({
           </h2>
           <span className="text-xs text-vtk-muted">{nl ? "een tabblad per maand" : "one tab per month"}</span>
           <div className="flex flex-wrap gap-2 sm:ml-auto">
-            {downloads.quarters.map((quarter) => (
+            {downloads.periods.map((period) => (
               <a
-                key={quarter.label}
-                href={exportHref(quarter)}
+                key={period.label}
+                href={exportHref(period)}
                 className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-vtk-blue/15 px-3 py-1 text-sm tabular-nums text-vtk-ink hover:bg-vtk-blue-soft/60"
               >
                 <DownloadIcon />
-                {quarter.label}
+                {period.label}
               </a>
             ))}
             {downloads.wholeYear && (
@@ -259,7 +264,7 @@ export default async function Kasboek({
                 className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-vtk-blue/15 px-3 py-1 text-sm text-vtk-ink hover:bg-vtk-blue-soft/60"
               >
                 <DownloadIcon />
-                {nl ? `Heel ${formatWorkingYear(year)}` : `All of ${formatWorkingYear(year)}`}
+                {nl ? `Heel ${formatBookYear(year)}` : `All of ${formatBookYear(year)}`}
               </a>
             )}
           </div>
@@ -267,14 +272,14 @@ export default async function Kasboek({
       )}
 
       <section
-        aria-label={nl ? `Kasboek ${formatWorkingYear(year)}` : `Cash book ${formatWorkingYear(year)}`}
+        aria-label={nl ? `Kasboek ${formatBookYear(year)}` : `Cash book ${formatBookYear(year)}`}
         className="overflow-hidden rounded-2xl border border-vtk-blue/12 bg-white"
       >
         {yearLines.length === 0 ? (
           <p className="p-6 text-sm text-vtk-muted">
             {nl
-              ? `Nog niets in het kasboek van ${formatWorkingYear(year)}. Kies hierboven Afhaling, Storting, Aankoop of Ontvangst; getelde kassa's komen er vanzelf bij.`
-              : `Nothing in the ${formatWorkingYear(year)} cash book yet. Choose Withdrawal, Deposit, Purchase or Receipt above; counted registers are added by themselves.`}
+              ? `Nog niets in het kasboek van ${formatBookYear(year)}. Kies hierboven Afhaling, Storting, Aankoop of Ontvangst; getelde kassa's komen er vanzelf bij.`
+              : `Nothing in the ${formatBookYear(year)} cash book yet. Choose Withdrawal, Deposit, Purchase or Receipt above; counted registers are added by themselves.`}
           </p>
         ) : (
           <div className="overflow-x-auto">

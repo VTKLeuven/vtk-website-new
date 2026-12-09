@@ -25,9 +25,8 @@ import {
   parseAmountToCents,
   parseDateInput,
   RECEIPT_PREFIX,
-  workingYearOf,
 } from "@/lib/rekeningen/expenses";
-import { formatWorkingYear } from "@/lib/workingYear";
+import { bookYearOf, formatBookYear } from "@/lib/bookYear";
 
 /**
  * Het kasboek van Beheer: stortingen, afhalingen, aankopen met cash en
@@ -99,11 +98,10 @@ export async function saveCashBookEntryAction(_prev: SaveState, formData: FormDa
   const hasInvoice = replaceInvoice || Boolean(existing?.invoiceKey);
   if (needsInvoice(kind) && !hasInvoice) return saveError(kind === "RECEIPT" ? "MISSING_PROOF" : "MISSING_INVOICE");
 
-  const workingYear = workingYearOf(date);
   const data: CashBookEntryFields = {
     kind,
     date,
-    workingYear,
+    bookYear: bookYearOf(date),
     amountCents,
     description,
     note,
@@ -112,7 +110,7 @@ export async function saveCashBookEntryAction(_prev: SaveState, formData: FormDa
   };
 
   // Het stuknummer ligt vast zodra een regel er een heeft; een nieuw nummer
-  // komt uit de teller van het werkingsjaar, die nooit daalt. De regel wordt
+  // komt uit de teller van het boekjaar, die nooit daalt. De regel wordt
   // in de transactie zelf opnieuw gelezen (zie `lib/kassas/cashBookEntries.ts`).
   const written = await writeCashBookEntry({ id, data, createdById: access.session.user.id });
   if (!written) return saveError("NOT_FOUND");
@@ -125,11 +123,11 @@ export async function saveCashBookEntryAction(_prev: SaveState, formData: FormDa
     );
   }
 
-  // Een regel die van werkingsjaar verandert, krijgt een nieuw stuknummer: dat
+  // Een regel die van boekjaar verandert, krijgt een nieuw stuknummer: dat
   // hoort in het logboek, want het oude kan al bij de boekhouders liggen.
   const renumbered =
     before && before.pieceNumber !== saved.pieceNumber
-      ? `stuk ${before.pieceNumber} (${formatWorkingYear(before.workingYear)}) wordt stuk ${saved.pieceNumber} (${formatWorkingYear(saved.workingYear)})`
+      ? `stuk ${before.pieceNumber} (${formatBookYear(before.bookYear)}) wordt stuk ${saved.pieceNumber} (${formatBookYear(saved.bookYear)})`
       : null;
   const changes = before
     ? describeChanges(before, data, {
@@ -178,14 +176,14 @@ export async function deleteCashBookEntryAction(formData: FormData): Promise<Sav
     entityId: id,
     target: `${cashBookKindLabel(existing.kind, true)} · ${existing.description}`,
     // Het nummer komt niet terug: het logboek zegt welk er wegviel.
-    summary: `${formatEuro(existing.amountCents)}, stuk ${existing.pieceNumber} (${formatWorkingYear(existing.workingYear)})`,
+    summary: `${formatEuro(existing.amountCents)}, stuk ${existing.pieceNumber} (${formatBookYear(existing.bookYear)})`,
   });
 
   revalidateCashBook();
   // De pagina van de regel bestaat niet meer: terug naar het jaar waarin ze stond.
   // Buiten elke try/catch, want `redirect()` werkt met een throw.
   const base = formData.get("locale") === "en" ? "/en" : "";
-  redirect(`${base}/admin/kassas/kasboek?jaar=${existing.workingYear}`);
+  redirect(`${base}/admin/kassas/kasboek?jaar=${existing.bookYear}`);
 }
 
 // -----------------------------------------------------------------------------
@@ -215,7 +213,7 @@ export async function saveCashBookSettingsAction(_prev: SaveState, formData: For
   if (start && start.getTime() > brusselsToday().getTime()) return saveError("FUTURE_START");
   const firstPiece = parseFirstPiece(text(formData, "firstPiece", 10));
   if (firstPiece === undefined) return saveError("BAD_FIRST_PIECE");
-  // Het eerste stuknummer hoort bij het werkingsjaar van de startdag.
+  // Het eerste stuknummer hoort bij het boekjaar van de startdag.
   if (!start && firstPiece) return saveError("FIRST_PIECE_WITHOUT_START");
 
   // De code per vaste kassa, enkel voor de posten die er een hebben.
@@ -238,10 +236,10 @@ export async function saveCashBookSettingsAction(_prev: SaveState, formData: For
     permanentCodes: Object.fromEntries(chosen),
   };
   // Het eerste stuknummer wordt niet bewaard: het is een eenmalige opdracht
-  // aan de teller van het werkingsjaar van de startdag. Bleef het in de
+  // aan de teller van het boekjaar van de startdag. Bleef het in de
   // instellingen staan, dan zette een latere startdag in een ander jaar dat
   // jaar ongemerkt op hetzelfde nummer, en dat kan niet meer terug.
-  const firstPieceYear = start && firstPiece ? workingYearOf(start) : null;
+  const firstPieceYear = start && firstPiece ? bookYearOf(start) : null;
   const raised = await prisma.$transaction(async (tx) => {
     await tx.setting.upsert({
       where: { key: CASH_BOOK_CONFIG_KEY },
@@ -265,7 +263,7 @@ export async function saveCashBookSettingsAction(_prev: SaveState, formData: For
     target: "Kasboek",
     summary: start
       ? `start ${rawStart}, beginsaldo ${formatEuro(value.openingCents)}${
-          firstPieceYear !== null ? `, volgende stuk in ${formatWorkingYear(firstPieceYear)} is ${firstPiece}` : ""
+          firstPieceYear !== null ? `, volgende stuk in ${formatBookYear(firstPieceYear)} is ${firstPiece}` : ""
         }`
       : "geen startdag",
   });

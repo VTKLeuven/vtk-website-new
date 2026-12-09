@@ -35,7 +35,7 @@ export function CashBookSettingsForm({
   codes: AccountingCodeOption[];
   /** Per vaste kassa wat ze op de opgeslagen startdag volgens haar tellingen bevat. */
   bookValues: { name: string; cents: number }[];
-  /** Het nummer van de volgende nieuwe regel in het werkingsjaar van de opgeslagen startdag. */
+  /** Het nummer van de volgende nieuwe regel in het boekjaar van de opgeslagen startdag. */
   nextPiece: { yearLabel: string; number: number } | null;
   /** "YYYY-MM-DD" van vandaag in Brussel: de startdag ligt niet later. */
   today: string;
@@ -102,8 +102,8 @@ export function CashBookSettingsForm({
       <div id="cashBookFirstPieceHint" className="-mt-3 max-w-3xl space-y-1 text-xs text-vtk-muted">
         <p>
           {nl
-            ? "Begint het kasboek van de site midden in een jaar, dan gaf het oude rekenblad al stuknummers uit. Vul hier eenmalig het nummer in dat de volgende nieuwe regel van het werkingsjaar van de startdag krijgt, bv. het nummer na het laatste uit het rekenblad. Een regel die al een nummer heeft, houdt het. Het veld wordt niet bewaard en is na het opslaan weer leeg. Lager dan wat al uitgegeven is, kan niet: een nummer gaat nooit twee keer naar de boekhouders."
-            : "If the site's cash book starts in the middle of a year, the old spreadsheet already gave out piece numbers. Enter once the number the next new line of the start date's working year gets, e.g. the number after the last one in the spreadsheet. A line that already has a number keeps it. The field is not stored and is empty again after saving. Lower than what was already given out is not possible: a number never goes to the accountants twice."}
+            ? "Begint het kasboek van de site midden in een jaar, dan gaf het oude rekenblad al stuknummers uit. Vul hier eenmalig het nummer in dat de volgende nieuwe regel van het boekjaar van de startdag (augustus tot juli) krijgt, bv. het nummer na het laatste uit het rekenblad. Een regel die al een nummer heeft, houdt het. Het veld wordt niet bewaard en is na het opslaan weer leeg. Lager dan wat al uitgegeven is, kan niet: een nummer gaat nooit twee keer naar de boekhouders."
+            : "If the site's cash book starts in the middle of a year, the old spreadsheet already gave out piece numbers. Enter once the number the next new line of the start date's financial year (August to July) gets, e.g. the number after the last one in the spreadsheet. A line that already has a number keeps it. The field is not stored and is empty again after saving. Lower than what was already given out is not possible: a number never goes to the accountants twice."}
         </p>
         {nextPiece && (
           <p>

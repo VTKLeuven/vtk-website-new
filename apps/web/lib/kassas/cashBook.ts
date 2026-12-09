@@ -415,7 +415,7 @@ export const DEFAULT_CASH_BOOK_CONFIG: CashBookConfig = { startDate: null, openi
 
 /**
  * Het eerste stuknummer staat niet in de instellingen: het is een eenmalige
- * opdracht aan de teller van het werkingsjaar van de startdag
+ * opdracht aan de teller van het boekjaar van de startdag
  * (`raisePieceCounter`). Een stuknummer boven dit getal is een tikfout.
  */
 export const MAX_FIRST_PIECE = 99_999;

@@ -4,7 +4,7 @@ import { prisma } from "@vtk/db";
 import type { Locale } from "@vtk/i18n";
 import { DeleteButton } from "@/components/ui/DeleteIconButton";
 import { hasLocale } from "@/lib/locale";
-import { formatWorkingYear } from "@/lib/workingYear";
+import { formatBookYear } from "@/lib/bookYear";
 import { formatEuro, formatSpentOn, formatSubmittedOn, toDateInputValue } from "@/lib/rekeningen/expenses";
 import { amountInputValue } from "@/lib/kassas/kassa";
 import { brusselsToday, cashRegisterAccess } from "@/lib/kassas/server";
@@ -35,7 +35,7 @@ export default async function KasboekRegel({ params }: { params: Promise<{ local
   ]);
   if (!entry) notFound();
 
-  const listHref = `${base}/admin/kassas/kasboek?jaar=${entry.workingYear}`;
+  const listHref = `${base}/admin/kassas/kasboek?jaar=${entry.bookYear}`;
   const kind = cashBookKindLabel(entry.kind, nl);
   const invoiceUrl = `/api/admin/kassas/kasboek/${entry.id}/factuur`;
   // Bij een ontvangst hangt er een bewijs aan, geen factuur: zelfde kolommen.
@@ -67,7 +67,7 @@ export default async function KasboekRegel({ params }: { params: Promise<{ local
     <div className="space-y-5">
       <header className="space-y-2">
         <Link href={listHref} className="text-sm text-vtk-muted underline underline-offset-4">
-          {nl ? `Kasboek ${formatWorkingYear(entry.workingYear)}` : `Cash book ${formatWorkingYear(entry.workingYear)}`}
+          {nl ? `Kasboek ${formatBookYear(entry.bookYear)}` : `Cash book ${formatBookYear(entry.bookYear)}`}
         </Link>
         <h2 className="text-lg font-semibold">
           {kind}: {entry.description}

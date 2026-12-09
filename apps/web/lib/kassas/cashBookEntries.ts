@@ -7,7 +7,8 @@ import type { CashBookKind } from "./cashBook";
 /**
  * Een eigen regel van het kasboek bewaren, met haar stuknummer (STUK).
  *
- * Het nummer komt uit een teller per werkingsjaar die nooit daalt
+ * Het nummer komt uit een teller per boekjaar (augustus tot juli,
+ * `lib/bookYear.ts`) die nooit daalt
  * (`CashBookPieceCounter`), opgehoogd in dezelfde transactie als de regel. Het
  * hoogste nummer dat er nog staat plus één zou na het verwijderen van de
  * laatste regel hetzelfde nummer opnieuw uitgeven, terwijl het eerste al op een
@@ -19,43 +20,43 @@ import type { CashBookKind } from "./cashBook";
 
 type Tx = Prisma.TransactionClient;
 
-/** Het volgende stuknummer van een werkingsjaar. Enkel binnen een transactie. */
-export async function claimPieceNumber(tx: Tx, workingYear: number): Promise<number> {
+/** Het volgende stuknummer van een boekjaar. Enkel binnen een transactie. */
+export async function claimPieceNumber(tx: Tx, bookYear: number): Promise<number> {
   const rows = await tx.$queryRaw<{ lastPiece: number }[]>`
-    INSERT INTO "CashBookPieceCounter" ("workingYear", "lastPiece")
-    VALUES (${workingYear}, 1)
-    ON CONFLICT ("workingYear") DO UPDATE SET "lastPiece" = "CashBookPieceCounter"."lastPiece" + 1
+    INSERT INTO "CashBookPieceCounter" ("bookYear", "lastPiece")
+    VALUES (${bookYear}, 1)
+    ON CONFLICT ("bookYear") DO UPDATE SET "lastPiece" = "CashBookPieceCounter"."lastPiece" + 1
     RETURNING "lastPiece"`;
   return rows[0].lastPiece;
 }
 
 /**
- * Zet de teller van een werkingsjaar zo dat de volgende nieuwe regel
+ * Zet de teller van een boekjaar zo dat de volgende nieuwe regel
  * `firstPiece` krijgt: het eerste stuknummer uit de instellingen, wanneer het
  * kasboek van de site midden in een jaar begint en het oude rekenblad al
  * nummers uitgaf. Enkel hoger, nooit lager. Geeft `false` als de teller al
  * voorbij dat nummer stond: dan veranderde er niets, en de beller zegt dat.
  */
-export async function raisePieceCounter(tx: Tx, workingYear: number, firstPiece: number): Promise<boolean> {
+export async function raisePieceCounter(tx: Tx, bookYear: number, firstPiece: number): Promise<boolean> {
   const rows = await tx.$queryRaw<{ lastPiece: number }[]>`
-    INSERT INTO "CashBookPieceCounter" ("workingYear", "lastPiece")
-    VALUES (${workingYear}, ${firstPiece - 1})
-    ON CONFLICT ("workingYear") DO UPDATE
+    INSERT INTO "CashBookPieceCounter" ("bookYear", "lastPiece")
+    VALUES (${bookYear}, ${firstPiece - 1})
+    ON CONFLICT ("bookYear") DO UPDATE
       SET "lastPiece" = GREATEST("CashBookPieceCounter"."lastPiece", EXCLUDED."lastPiece")
     RETURNING "lastPiece"`;
   return rows[0].lastPiece === firstPiece - 1;
 }
 
-/** Het nummer dat de volgende nieuwe regel van dat werkingsjaar krijgt. */
-export async function nextPieceNumber(workingYear: number): Promise<number> {
-  const counter = await prisma.cashBookPieceCounter.findUnique({ where: { workingYear } });
+/** Het nummer dat de volgende nieuwe regel van dat boekjaar krijgt. */
+export async function nextPieceNumber(bookYear: number): Promise<number> {
+  const counter = await prisma.cashBookPieceCounter.findUnique({ where: { bookYear } });
   return (counter?.lastPiece ?? 0) + 1;
 }
 
 export type CashBookEntryFields = {
   kind: CashBookKind;
   date: Date;
-  workingYear: number;
+  bookYear: number;
   amountCents: number;
   description: string;
   note: string | null;
@@ -70,7 +71,7 @@ export type CashBookEntryFields = {
  * Bewaart een nieuwe regel (`id` null) of past er een aan. Een bestaande regel
  * wordt in de transactie zelf gelezen, met een lock op de rij: een regel die
  * intussen verwijderd werd, geeft `null` (de beller meldt NOT_FOUND), en twee
- * aanpassingen die dezelfde regel tegelijk naar een ander werkingsjaar
+ * aanpassingen die dezelfde regel tegelijk naar een ander boekjaar
  * verhuizen, gebruiken samen één nieuw nummer, niet twee. `before` is de regel
  * zoals ze onder die lock was, voor het adminlogboek en de oude factuur.
  */
@@ -78,12 +79,12 @@ export async function writeCashBookEntry(input: {
   id: string | null;
   data: CashBookEntryFields;
   createdById: string | null;
-}): Promise<{ before: CashBookEntry | null; saved: { id: string; pieceNumber: number; workingYear: number } } | null> {
+}): Promise<{ before: CashBookEntry | null; saved: { id: string; pieceNumber: number; bookYear: number } } | null> {
   const { id, data, createdById } = input;
-  const select = { id: true, pieceNumber: true, workingYear: true } as const;
+  const select = { id: true, pieceNumber: true, bookYear: true } as const;
   return prisma.$transaction(async (tx) => {
     if (!id) {
-      const pieceNumber = await claimPieceNumber(tx, data.workingYear);
+      const pieceNumber = await claimPieceNumber(tx, data.bookYear);
       const saved = await tx.cashBookEntry.create({ data: { ...data, pieceNumber, createdById }, select });
       return { before: null, saved };
     }
@@ -91,9 +92,9 @@ export async function writeCashBookEntry(input: {
       SELECT "id" FROM "CashBookEntry" WHERE "id" = ${id} FOR UPDATE`;
     if (locked.length === 0) return null;
     const before = await tx.cashBookEntry.findUniqueOrThrow({ where: { id } });
-    // Het nummer ligt vast zolang de regel in haar werkingsjaar blijft.
+    // Het nummer ligt vast zolang de regel in haar boekjaar blijft.
     const pieceNumber =
-      before.workingYear === data.workingYear ? before.pieceNumber : await claimPieceNumber(tx, data.workingYear);
+      before.bookYear === data.bookYear ? before.pieceNumber : await claimPieceNumber(tx, data.bookYear);
     const saved = await tx.cashBookEntry.update({ where: { id }, data: { ...data, pieceNumber }, select });
     return { before, saved };
   });

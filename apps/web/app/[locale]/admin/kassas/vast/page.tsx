@@ -4,27 +4,30 @@ import { prisma } from "@vtk/db";
 import { pick, type Locale } from "@vtk/i18n";
 import { LinkedRow } from "@/components/ui/LinkedRow";
 import { hasLocale } from "@/lib/locale";
-import { formatWorkingYear } from "@/lib/workingYear";
+import {
+  bookPeriodEnd,
+  bookPeriodEndLabel,
+  bookPeriodLabel,
+  bookPeriodOf,
+  bookPeriodShort,
+  bookPeriodStart,
+  bookYearOf,
+  bookYearPeriods,
+  formatBookYear,
+  lastClosedBookPeriod,
+  type BookPeriod,
+} from "@/lib/bookYear";
 import { formatDayMonth, formatEuro, formatSpentOn, toDateInputValue } from "@/lib/rekeningen/expenses";
 import { brusselsToday, canEditPermanentEntry, cashRegisterAccess, getCashRegisterConfig, permanentPostsFor } from "@/lib/kassas/server";
 import {
+  bookPeriodResult,
+  bookYearResultCents,
   daysBetween,
   entryCashCents,
   entryValueCents,
   isCheckpoint,
-  lastClosedQuarter,
-  ledgerYearOf,
-  ledgerYearQuarters,
-  ledgerYearResultCents,
   POST_COUNT_WINDOW_DAYS,
   postSlug,
-  quarterEnd,
-  quarterEndLabel,
-  quarterLabel,
-  quarterOf,
-  quarterResult,
-  quarterShort,
-  quarterStart,
   resultsPerCheckpoint,
   sortEntries,
   voucherValuesFor,
@@ -43,6 +46,8 @@ type SearchParams = { post?: string; jaar?: string };
  * meegaf en terugkreeg, wat de post telde, en per kwartaal de winst. Beheer
  * ziet de drie posten en geeft de bewegingen in; de post telt hier haar kassa
  * en ziet haar eigen kasboek, zonder de winst (zie docs/design-decisions.md).
+ * De periodes zijn die van het boekjaar van Beheer: Q3 is augustus en
+ * september, juli staat apart (`lib/bookYear.ts`).
  */
 export default async function VasteKassas({
   params,
@@ -120,16 +125,19 @@ export default async function VasteKassas({
   const euro = (cents: number) => formatEuro(cents, locale);
   const dayMonth = (date: Date) => formatDayMonth(date, "UTC", locale);
 
-  // Het kasboekjaar loopt van juli tot juni. Enkel jaren met regels en het
+  // Het boekjaar loopt van augustus tot juli. Enkel jaren met regels en het
   // lopende jaar krijgen een tab: dit kasboek begon in oktober 2026.
-  const currentYear = ledgerYearOf(today);
-  const years = [...new Set([currentYear, ...sorted.map((entry) => ledgerYearOf(entry.date))])].sort((a, b) => b - a);
+  const currentYear = bookYearOf(today);
+  const years = [...new Set([currentYear, ...sorted.map((entry) => bookYearOf(entry.date))])].sort((a, b) => b - a);
   const year = years.includes(Number(sp.jaar)) ? Number(sp.jaar) : currentYear;
   const firstDate = sorted[0]?.date ?? today;
-  // Een kwartaal van voor het kasboek begon, heeft niets te zeggen.
-  const quarters = ledgerYearQuarters(year)
-    .filter((quarter) => quarterStart(quarter) <= today && quarterEnd(quarter) >= firstDate)
+  // Een periode van voor het kasboek begon, heeft niets te zeggen.
+  const periods = bookYearPeriods(year)
+    .filter((period) => bookPeriodStart(period) <= today && bookPeriodEnd(period) >= firstDate)
     .reverse();
+  // "het kwartaal", of "juli" voor de periode die geen kwartaal is.
+  const periodWord = (period: BookPeriod) =>
+    period.name === "JULY" ? (nl ? "juli" : "July") : nl ? "het kwartaal" : "the quarter";
 
   const hrefWith = (patch: Partial<SearchParams>) => {
     const query = new URLSearchParams();
@@ -146,9 +154,9 @@ export default async function VasteKassas({
   // De kerncijfers bovenaan.
   const checkpoints = sorted.filter(isCheckpoint);
   const lastCheckpoint = checkpoints.at(-1) ?? null;
-  const closedQuarter = lastClosedQuarter(today);
-  const closedResult = quarterResult(sorted, closedQuarter, today);
-  const currentQuarter = quarterOf(today);
+  const closedPeriod = lastClosedBookPeriod(today);
+  const closedResult = bookPeriodResult(sorted, closedPeriod, today);
+  const currentPeriod = bookPeriodOf(today);
   const ago = (days: number) =>
     days === 0
       ? nl
@@ -173,18 +181,20 @@ export default async function VasteKassas({
     },
   ];
   if (manage) {
-    const beforeLedger = quarterEnd(closedQuarter) < firstDate || sorted.length === 0;
+    const beforeLedger = bookPeriodEnd(closedPeriod) < firstDate || sorted.length === 0;
     facts.push(
       {
-        label: `${nl ? "Winst" : "Profit"} ${quarterShort(closedQuarter)}`,
+        label: `${nl ? "Winst" : "Profit"} ${bookPeriodShort(closedPeriod, nl)}`,
         value:
           closedResult.state === "done"
             ? euro(closedResult.resultCents)
             : beforeLedger
               ? "-"
-              : nl
-                ? "Geen telling"
-                : "No count",
+              : closedResult.state === "idle"
+                ? euro(0)
+                : nl
+                  ? "Geen telling"
+                  : "No count",
         sub:
           closedResult.state === "done"
             ? `${nl ? "Tot de telling van" : "Up to the count of"} ${formatSpentOn(closedResult.closing.date, locale)}`
@@ -192,22 +202,26 @@ export default async function VasteKassas({
               ? nl
                 ? "Het kasboek begon later"
                 : "The ledger started later"
-              : nl
-                ? "Op het einde van het kwartaal werd niet geteld"
-                : "Nobody counted at the end of the quarter",
-        warn: closedResult.state !== "done" && !beforeLedger,
+              : closedResult.state === "idle"
+                ? nl
+                  ? "De kassa was volledig terug: niets te tellen"
+                  : "The register was fully returned: nothing to count"
+                : nl
+                  ? `Op het einde van ${periodWord(closedPeriod)} werd niet geteld`
+                  : `Nobody counted at the end of ${periodWord(closedPeriod)}`,
+        warn: closedResult.state !== "done" && closedResult.state !== "idle" && !beforeLedger,
       },
       {
-        label: nl ? `Kasboekjaar ${formatWorkingYear(year)}` : `Ledger year ${formatWorkingYear(year)}`,
-        value: euro(ledgerYearResultCents(sorted, year, today)),
-        sub: nl ? "Juli tot juni, tot de laatste telling" : "July to June, up to the last count",
+        label: nl ? `Boekjaar ${formatBookYear(year)}` : `Financial year ${formatBookYear(year)}`,
+        value: euro(bookYearResultCents(sorted, year, today)),
+        sub: nl ? "Augustus tot juli, tot de laatste telling" : "August to July, up to the last count",
       },
     );
   } else {
     facts.push({
       label: nl ? "Volgende telling" : "Next count",
-      value: `${nl ? "Tegen" : "By"} ${quarterEndLabel(currentQuarter, nl)}`,
-      sub: nl ? "Het einde van het kwartaal" : "The end of the quarter",
+      value: `${nl ? "Tegen" : "By"} ${bookPeriodEndLabel(currentPeriod, nl)}`,
+      sub: nl ? `Het einde van ${periodWord(currentPeriod)}` : `The end of ${periodWord(currentPeriod)}`,
     });
   }
 
@@ -232,19 +246,19 @@ export default async function VasteKassas({
   };
 
   const columns = manage ? 6 : 5;
-  const groups = quarters.map((quarter) => {
-    const result = quarterResult(sorted, quarter, today);
-    const start = quarterStart(quarter).getTime();
-    const end = quarterEnd(quarter).getTime();
+  const groups = periods.map((period) => {
+    const result = bookPeriodResult(sorted, period, today);
+    const start = bookPeriodStart(period).getTime();
+    const end = bookPeriodEnd(period).getTime();
     const rows = sorted
       .filter((entry) => entry.date.getTime() >= start && entry.date.getTime() <= end)
       .reverse();
     let status: { text: string; tone: "strong" | "warn" | "muted" };
     if (result.state === "done") {
-      // Zonder openingstelling terwijl er al regels voor dit kwartaal stonden:
-      // dan werd er het kwartaal ervoor niet geteld, en loopt deze winst langer.
+      // Zonder openingstelling terwijl er al regels voor deze periode stonden:
+      // dan werd er de periode ervoor niet geteld, en loopt deze winst langer.
       const sinceStart = !result.opening && sorted.some((entry) => entry.date.getTime() < start);
-      // Loopt het kwartaal nog, dan is dit een tussenstand tot de laatste telling.
+      // Loopt de periode nog, dan is dit een tussenstand tot de laatste telling.
       const running = end >= today.getTime();
       status = manage
         ? {
@@ -254,18 +268,23 @@ export default async function VasteKassas({
         : { text: `${nl ? "Geteld op" : "Counted on"} ${dayMonth(result.closing.date)}`, tone: "muted" };
     } else if (result.state === "missing") {
       status = {
-        text: nl ? "Geen telling op het einde van het kwartaal" : "No count at the end of the quarter",
+        text: nl ? `Geen telling op het einde van ${periodWord(period)}` : `No count at the end of ${periodWord(period)}`,
         tone: "warn",
+      };
+    } else if (result.state === "idle") {
+      status = {
+        text: nl ? "De kassa was volledig terug: niets te tellen" : "The register was fully returned: nothing to count",
+        tone: "muted",
       };
     } else {
       status = {
         text: nl
-          ? `Loopt nog; tel tegen ${quarterEndLabel(quarter, nl)}`
-          : `Still running; count by ${quarterEndLabel(quarter, nl)}`,
+          ? `Loopt nog; tel tegen ${bookPeriodEndLabel(period, nl)}`
+          : `Still running; count by ${bookPeriodEndLabel(period, nl)}`,
         tone: "muted",
       };
     }
-    return { quarter, rows, status };
+    return { period, rows, status, idle: result.state === "idle" };
   });
 
   return (
@@ -344,7 +363,7 @@ export default async function VasteKassas({
       )}
 
       {years.length > 1 && (
-        <nav className="flex flex-wrap items-center gap-2" aria-label={nl ? "Kasboekjaar" : "Ledger year"}>
+        <nav className="flex flex-wrap items-center gap-2" aria-label={nl ? "Boekjaar" : "Financial year"}>
           <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-vtk-muted">
             {nl ? "Jaar" : "Year"}
           </span>
@@ -359,7 +378,7 @@ export default async function VasteKassas({
                   : "border-vtk-blue/15 text-vtk-body hover:bg-vtk-blue-soft/60"
               }`}
             >
-              {formatWorkingYear(tab)}
+              {formatBookYear(tab)}
             </Link>
           ))}
         </nav>
@@ -393,11 +412,11 @@ export default async function VasteKassas({
                 </tr>
               </thead>
               {groups.map((group) => (
-                <tbody key={`${group.quarter.year}-${group.quarter.quarter}`} className="divide-y divide-vtk-blue/5">
+                <tbody key={`${group.period.bookYear}-${group.period.name}`} className="divide-y divide-vtk-blue/5">
                   <tr className="vtk-table-group">
                     <th scope="rowgroup" colSpan={columns} data-wide>
                       <span className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                        <span className="font-semibold text-vtk-ink">{quarterLabel(group.quarter, nl)}</span>
+                        <span className="font-semibold text-vtk-ink">{bookPeriodLabel(group.period, nl)}</span>
                         <span
                           className={
                             group.status.tone === "strong"
@@ -412,10 +431,10 @@ export default async function VasteKassas({
                       </span>
                     </th>
                   </tr>
-                  {group.rows.length === 0 && (
+                  {group.rows.length === 0 && !group.idle && (
                     <tr>
                       <td colSpan={columns} data-wide className="px-4 py-3 text-xs text-vtk-muted">
-                        {nl ? "Nog niets in dit kwartaal." : "Nothing in this quarter yet."}
+                        {nl ? "Nog niets in deze periode." : "Nothing in this period yet."}
                       </td>
                     </tr>
                   )}

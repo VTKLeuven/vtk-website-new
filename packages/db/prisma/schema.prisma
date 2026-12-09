@@ -9907,14 +9907,15 @@ enum CashBookKind {
   RECEIPT
 }
 
-/// Het laatste stuknummer (STUK) dat het kasboek per werkingsjaar uitgaf. Een
-/// teller die enkel stijgt, in dezelfde transactie als de regel die het nummer
-/// krijgt (`lib/kassas/cashBookEntries.ts`): een regel verwijderen geeft haar
-/// nummer niet terug, want dat nummer kan al op een kwartaal bij de
-/// boekhouders staan. Zie docs/design-decisions.md, "Kassa's in het kasboek".
+/// Het laatste stuknummer (STUK) dat het kasboek per boekjaar (augustus tot
+/// juli, `lib/bookYear.ts`) uitgaf. Een teller die enkel stijgt, in dezelfde
+/// transactie als de regel die het nummer krijgt
+/// (`lib/kassas/cashBookEntries.ts`): een regel verwijderen geeft haar nummer
+/// niet terug, want dat nummer kan al op een kwartaal bij de boekhouders staan.
+/// Zie docs/design-decisions.md, "Kassa's in het kasboek".
 model CashBookPieceCounter {
-  workingYear Int @id
-  lastPiece   Int
+  bookYear  Int @id
+  lastPiece Int
 }
 
 /// Eén regel in het kasboek van Beheer: een storting, een afhaling, een
@@ -9926,22 +9927,25 @@ model CashBookEntry {
   kind        CashBookKind
   /// De dag van de beweging.
   date        DateTime     @db.Date
-  /// Afgeleid uit `date` met de 15-juli-grens, opgeslagen zoals bij `Expense`.
-  workingYear Int
+  /// Het boekjaar van Beheer, afgeleid uit `date`: augustus tot en met juli
+  /// (`bookYearOf` in `lib/bookYear.ts`), niet het werkingsjaar van 15 juli.
+  /// Tot december 2026 was dit `workingYear`; zie de migratie
+  /// `20261209220000_cash_book_book_year`.
+  bookYear    Int
   /// Altijd positief; de richting zit in `kind`.
   amountCents Int
   description String
   note        String?
 
   /// Het stuknummer (STUK in het kasboek van Beheer): het volgnummer van de
-  /// regel in haar werkingsjaar, toegekend bij het opslaan en daarna vast. Een
+  /// regel in haar boekjaar, toegekend bij het opslaan en daarna vast. Een
   /// regel die later ingegeven wordt met een vroegere datum, krijgt het
   /// volgende nummer; er schuift niets op, want het nummer staat ook op het
   /// papier. Het volgende nummer komt uit `CashBookPieceCounter`, niet uit het
   /// hoogste nummer dat er nog staat: een verwijderde regel geeft haar nummer
-  /// niet terug. Verandert de regel van werkingsjaar, dan krijgt ze het
-  /// volgende nummer van dat jaar. De bestaande regels kregen het hunne in de
-  /// migratie van december 2026, per jaar op datum.
+  /// niet terug. Verandert de regel van boekjaar, dan krijgt ze het volgende
+  /// nummer van dat jaar. De bestaande regels kregen het hunne in de migraties
+  /// van december 2026, per boekjaar op datum.
   pieceNumber      Int
   /// De boekhoudcode (CODERING in het kasboek). NULL = nog geen: een regel van
   /// voor december 2026, of Beheer koos er (nog) geen. `SetNull`: een
@@ -9963,8 +9967,8 @@ model CashBookEntry {
   createdBy      User?           @relation("CashBookEntryCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   accountingCode AccountingCode? @relation(fields: [accountingCodeId], references: [id], onDelete: SetNull)
 
-  @@unique([workingYear, pieceNumber])
-  @@index([workingYear, date])
+  @@unique([bookYear, pieceNumber])
+  @@index([bookYear, date])
   @@index([createdById])
   @@index([accountingCodeId])
 }

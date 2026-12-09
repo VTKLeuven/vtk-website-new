@@ -3,8 +3,8 @@ import { hasLocale } from "@/lib/locale";
 import { pick, type Locale } from "@vtk/i18n";
 import { listAccountingCodes } from "@/lib/accounting/server";
 import { brusselsToday, cashRegisterAccess, getCashRegisterConfig, permanentPostsFor } from "@/lib/kassas/server";
-import { toDateInputValue, workingYearOf } from "@/lib/rekeningen/expenses";
-import { formatWorkingYear } from "@/lib/workingYear";
+import { toDateInputValue } from "@/lib/rekeningen/expenses";
+import { bookYearOf, formatBookYear } from "@/lib/bookYear";
 import { getCashBookConfig } from "@/lib/kassas/cashBookServer";
 import { cashBookStart, permanentBookValueAt } from "@/lib/kassas/cashBook";
 import { nextPieceNumber } from "@/lib/kassas/cashBookEntries";
@@ -57,9 +57,9 @@ export default async function KassaInstellingen({ params }: { params: Promise<{ 
         ),
       }))
     : [];
-  const startYear = startDate ? workingYearOf(startDate) : null;
+  const startYear = startDate ? bookYearOf(startDate) : null;
   const nextPiece =
-    startYear !== null ? { yearLabel: formatWorkingYear(startYear), number: await nextPieceNumber(startYear) } : null;
+    startYear !== null ? { yearLabel: formatBookYear(startYear), number: await nextPieceNumber(startYear) } : null;
 
   return (
     <div className="space-y-5">
