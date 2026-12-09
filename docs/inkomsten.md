@@ -270,10 +270,11 @@ op, exact wat de oude lijst en de tussenlijst voor november geven.
 
 | Regel | Herkend aan | Soort |
 |---|---|---|
-| Verkoop | status `Gelukt`, `CREDIT` | `PAYMENT`, voor het bedrag |
-| Terugbetaling | status `Gelukt` met `DEBIT`, een `Transactietype` als `Terugbetaling`, of een negatief bedrag | `REFUND`, negatief |
+| Verkoop | `Betaling` met status `Gelukt` (of `Terugbetaald...`), `CREDIT` | `PAYMENT`, voor het bedrag |
+| Terugbetaling | status `Gelukt` of `Terugbetaald...` met `DEBIT`, een `Transactietype` als `Terugbetaling`, of een negatief bedrag | `REFUND`, negatief |
 | Kosten | de kolom `Kostenbedrag` | `FEE`, één per betaling |
-| De rest | `Mislukt` en elke andere status | overgeslagen |
+| Uitbetaling | `Transactietype` `Uitbetaling` | overgeslagen, apart geteld (`ignored`): hetzelfde geld nog eens, ook op `DEBIT` |
+| De rest | `Mislukt`, elke andere status, en elk ander `Transactietype` | overgeslagen |
 
 - **Dezelfde sleutels als de andere twee lijsten** (`PAYMENT:<Kenmerk>`,
   `FEE:<Kenmerk>`): een verkoop telt één keer, met welke lijst ze ook eerst
@@ -281,13 +282,19 @@ op, exact wat de oude lijst en de tussenlijst voor november geven.
 - **De maand is die op de Brusselse klok** (`parseUtcDateTime`, dan
   `brusselsYMD`). Een verkoop om 23:40 UTC op 30 november is 00:40 op 1
   december in Brussel, en telt in december. Staat er toch een zone achter het
-  uur, dan telt die.
+  uur, ook na een seconde met decimalen (`14:14:15.000 +0100`), dan telt die.
 - **Enkel `Gelukt` telt.** Het voorbeeld heeft 24 mislukte betalingen
   (€ 88,20); de 22 die ook in de tussenlijst staan, zijn daar ook mislukt.
+- **Enkel de soorten die we kennen.** `Betaling` en de terugbetalingen tellen;
+  een regel `Uitbetaling`, zoals de oude lijst die bij elke verkoop zette, is
+  hetzelfde geld nog eens en zou op `DEBIT` anders als terugbetaling van de
+  inkomsten afgaan. Elk ander `Transactietype` telt niet mee, zodat de
+  voorvertoning het toont in plaats van dat de site raadt wat het is.
 - **Een terugbetaling zat niet in het voorbeeld**: elke regel was `CREDIT` en
-  `Betaling`. De site volgt de andere lijsten; een verkoop met een status
-  `Terugbetaald...` telt, zoals daar, voor haar volle bedrag. Kijk het na bij de
-  eerste echte terugbetaling.
+  `Betaling`. De site volgt de andere lijsten; een verkoop (`CREDIT`) met een
+  status `Terugbetaald...` telt, zoals daar, voor haar volle bedrag, en een
+  terugbetaling (`DEBIT`) met die status blijft een terugbetaling. Kijk het na
+  bij de eerste echte terugbetaling.
 - **De uitbetaling staat enkel op de regels.** De `ID van uitbetaling` wordt de
   `payoutReference` van de verkoop en haar kosten, zoals de payoutId van
   Payconiq; leeg zolang de verkoop niet uitbetaald is (een volgende export vult

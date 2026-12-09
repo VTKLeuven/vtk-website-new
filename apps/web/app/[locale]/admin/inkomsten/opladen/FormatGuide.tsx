@@ -90,8 +90,8 @@ const GUIDES: Guide[] = [
       en: "The transaction list of one SumUp account since December 2026 (the Rekening column is the account): one row per payment, with a Kenmerk and a Richting. The same sale from an older list does not count again.",
     },
     counts: {
-      nl: "Telt: status Gelukt, voor het bedrag; het kostenbedrag wordt een kostenregel, Mislukt telt niet. Richting DEBIT is een terugbetaling. De Tijdstempel staat in UTC en telt op de Brusselse klok. De ID van uitbetaling is het uitbetalingsnummer, en daaraan vindt een bankafschrift de uitbetaling terug.",
-      en: "Counts: status Gelukt, for the amount; the fee amount becomes a fee row, Mislukt does not count. Richting DEBIT is a refund. The Tijdstempel is in UTC and counts on the Brussels clock. The ID van uitbetaling is the payout number, and a bank statement finds the payout by it.",
+      nl: "Telt: Betaling met status Gelukt, voor het bedrag; het kostenbedrag wordt een kostenregel, Mislukt telt niet. Richting DEBIT is een terugbetaling, een regel Uitbetaling telt niet nog eens, en een andere soort telt niet mee. De Tijdstempel staat in UTC en telt op de Brusselse klok. De ID van uitbetaling is het uitbetalingsnummer, en daaraan vindt een bankafschrift de uitbetaling terug.",
+      en: "Counts: Betaling with status Gelukt, for the amount; the fee amount becomes a fee row, Mislukt does not count. Richting DEBIT is a refund, an Uitbetaling row does not count again, and any other type does not count. The Tijdstempel is in UTC and counts on the Brussels clock. The ID van uitbetaling is the payout number, and a bank statement finds the payout by it.",
     },
   },
   {

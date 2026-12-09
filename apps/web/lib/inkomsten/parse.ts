@@ -194,7 +194,9 @@ export function parseUtcDateTime(raw: string): Date | null {
   const text = raw.trim();
   const local = parseLocalDateTime(text);
   if (!local) return null;
-  const zone = /\d{1,2}:\d{2}(?::\d{2})?\s*(?:(?:Z|UTC)|([+-])(\d{2}):?(\d{2}))$/i.exec(text);
+  // Ook na een seconde met decimalen ("14:14:15.000 +0100"): die leest
+  // `parseLocalDateTime` wel, en zonder dit viel de offset stil weg.
+  const zone = /\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?\s*(?:(?:Z|UTC)|([+-])(\d{2}):?(\d{2}))$/i.exec(text);
   const offsetMinutes = zone?.[1] ? (zone[1] === "-" ? -1 : 1) * (Number(zone[2]) * 60 + Number(zone[3])) : 0;
   const utc = Date.UTC(local.year, local.month - 1, local.day) + (local.minutes - offsetMinutes) * 60_000 + local.seconds * 1000;
   return new Date(utc);
@@ -601,6 +603,9 @@ function feeRow(payment: ParsedIncomeRow, key: string, feeCents: number): Parsed
 /** Een terugbetaling of terugboeking bij SumUp. */
 const SUMUP_REFUND = /terugbetaling|terugboeking/;
 
+/** Een uitbetaling naar de bank bij SumUp: hetzelfde geld als de verkopen, nog eens. */
+const SUMUP_PAYOUT = /uitbetaling|payout/;
+
 /**
  * De transactie-export van SumUp, één per account. Een verkoop ("Omzet") die
  * lukte, telt voor haar totaalbedrag, zoals in het rekenblad, en de
@@ -803,10 +808,17 @@ function parseSumUp2026(rows: string[][], columns: Columns): IncomeParseResult {
  *   eerste van een maand in de maand ervoor.
  * - De Status is die van de betaling: enkel "Gelukt" telt, "Mislukt" niet.
  * - Een terugbetaling zat nog in geen enkel voorbeeld: elke regel was CREDIT en
- *   "Betaling". Een geslaagde regel met Richting DEBIT, een Transactietype als
+ *   "Betaling". Een regel met Richting DEBIT, een Transactietype als
  *   "Terugbetaling" of een negatief bedrag wordt er een, negatief, zoals in de
- *   andere lijsten. Een verkoop met een status "Terugbetaald..." telt zoals
- *   daar voor haar volle bedrag, met de terugbetaling als eigen regel ernaast.
+ *   andere lijsten, met status "Gelukt" of "Terugbetaald...". Een verkoop
+ *   (CREDIT) met een status "Terugbetaald..." telt zoals daar voor haar volle
+ *   bedrag, met de terugbetaling als eigen regel ernaast.
+ * - Enkel de soorten die we kennen, tellen: "Betaling" en de terugbetalingen.
+ *   Een regel "Uitbetaling" (die de oude lijst bij elke verkoop zette) is
+ *   hetzelfde geld nog eens en gaat naar `ignored`, niet naar de
+ *   terugbetalingen, ook al staat ze op DEBIT. Elke andere soort gaat naar
+ *   `skipped`: zo ziet Beheer in de voorvertoning dat er iets nieuws in staat,
+ *   in plaats van dat de site raadt of het een betaling of een terugbetaling is.
  *
  * De ID van uitbetaling is het Uitbetalingsnummer van de oude lijst
  * ("MDA PID1234567"), en ook de mededeling op het afschrift. Ze gaat op de
@@ -823,19 +835,26 @@ function parseSumUp2026Dec(rows: string[][], columns: Columns): IncomeParseResul
   const c = indexes(columns, EXPORT_COLUMNS["sumup-2026-12"]);
   const result: ParsedIncomeRow[] = [];
   let skipped = 0;
+  let ignored = 0;
 
   for (let i = 1; i < rows.length; i++) {
     const row = rows[i];
     const get = (index: number | undefined) => (index === undefined ? "" : (row[index] ?? ""));
     const status = get(c.status).trim().toLowerCase();
     const amount = parseDecimalCents(get(c.amount));
-    const refund =
-      get(c.direction).trim().toUpperCase() === "DEBIT" || SUMUP_REFUND.test(get(c.type).trim().toLowerCase()) || (amount !== null && amount < 0);
+    // Zonder kolom Transactietype is elke regel een betaling of, op DEBIT, een terugbetaling.
+    const type = c.type === undefined ? "betaling" : get(c.type).trim().toLowerCase();
+    if (SUMUP_PAYOUT.test(type)) {
+      ignored++;
+      continue;
+    }
+    const refundType = SUMUP_REFUND.test(type);
+    const refund = refundType || get(c.direction).trim().toUpperCase() === "DEBIT" || (amount !== null && amount < 0);
 
     let kind: IncomeKindCode;
-    if (status === "gelukt") kind = refund ? "REFUND" : "PAYMENT";
-    else if (status.startsWith("terugbetaald") && !refund) kind = "PAYMENT";
-    else {
+    if ((type === "betaling" || refundType) && (status === "gelukt" || status.startsWith("terugbetaald"))) {
+      kind = refund ? "REFUND" : "PAYMENT";
+    } else {
       skipped++;
       continue;
     }
@@ -866,7 +885,7 @@ function parseSumUp2026Dec(rows: string[][], columns: Columns): IncomeParseResul
     result.push(payment);
     if (fee) result.push(feeRow(payment, id, fee));
   }
-  return { ok: true, format: "sumup-2026-12", source: "SUMUP", rows: result, skipped, ignored: 0, total: rows.length - 1, payouts: [] };
+  return { ok: true, format: "sumup-2026-12", source: "SUMUP", rows: result, skipped, ignored, total: rows.length - 1, payouts: [] };
 }
 
 /** Resultaten van een Europabank-transactie die geld opleverde: de oude en de nieuwe opmaak. */

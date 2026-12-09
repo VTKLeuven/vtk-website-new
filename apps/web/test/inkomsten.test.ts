@@ -161,6 +161,9 @@ describe("bedragen, datums en tekst", () => {
     expect(parseUtcDateTime("2026-11-01T13:14:15Z")?.toISOString()).toBe("2026-11-01T13:14:15.000Z");
     expect(parseUtcDateTime("2026-11-01 14:14:15 +0100")?.toISOString()).toBe("2026-11-01T13:14:15.000Z");
     expect(parseUtcDateTime("2026-08-01 02:01:09 +02:00")?.toISOString()).toBe("2026-08-01T00:01:09.000Z");
+    // Een seconde met decimalen houdt haar zone.
+    expect(parseUtcDateTime("2026-11-01 14:14:15.000 +0100")?.toISOString()).toBe("2026-11-01T13:14:15.000Z");
+    expect(parseUtcDateTime("2026-11-01T13:14:15.250Z")?.toISOString()).toBe("2026-11-01T13:14:15.000Z");
     // Een dag zonder uur heeft geen zone, ook al eindigt hij op "-11-01".
     expect(parseUtcDateTime("2026-11-01")?.toISOString()).toBe("2026-11-01T00:00:00.000Z");
     expect(parseUtcDateTime("ergens")).toBeNull();
@@ -637,6 +640,30 @@ describe("SumUp, de transactielijst sinds december 2026", () => {
     expect(rowsOf(refundType).find((row) => row.providerId === "TTEST000012")).toMatchObject({ kind: "REFUND", amountCents: -1200 });
     const refunded = SUMUP_2026_12.replace("CREDIT;TTEST000012;Betaling;Gelukt", "CREDIT;TTEST000012;Betaling;Terugbetaald");
     expect(rowsOf(refunded).find((row) => row.providerId === "TTEST000012")).toMatchObject({ kind: "PAYMENT", amountCents: 1200 });
+  });
+
+  it("maakt van een DEBIT met status Terugbetaald een terugbetaling, niet een overgeslagen regel", () => {
+    const text = SUMUP_2026_12.replace("DEBIT;TTEST000011;Betaling;Gelukt", "DEBIT;TTEST000011;Betaling;Terugbetaald");
+    const result = parseIncomeExport(text);
+    if (!result.ok) throw new Error(result.error);
+    expect(result.skipped).toBe(1);
+    expect(result.rows.find((row) => row.providerId === "TTEST000011")).toMatchObject({ kind: "REFUND", amountCents: -340 });
+  });
+
+  it("slaat een regel Uitbetaling over als hetzelfde geld, en meldt een onbekende soort als niet meegeteld", () => {
+    const text = [
+      SUMUP_2026_12,
+      // Zoals de oude lijst ze zette: de overschrijving naar de bank, op DEBIT.
+      "kassa@voorbeeld.be;2026-10-15 06:00:00;DEBIT;TTEST000013;Uitbetaling;Gelukt;;;;;;;;EUR;11.88;;XYZ PID0000002",
+      "kassa@voorbeeld.be;2026-10-15 07:00:00;CREDIT;TTEST000014;Correctie;Gelukt;;;;;;;;EUR;5.00;;",
+    ].join("\n");
+    const result = parseIncomeExport(text);
+    if (!result.ok) throw new Error(result.error);
+    expect(result.total).toBe(7);
+    expect(result.ignored).toBe(1);
+    expect(result.skipped).toBe(2);
+    expect(result.rows.filter((row) => row.providerId === "TTEST000013" || row.providerId === "TTEST000014")).toEqual([]);
+    expect(result.rows).toEqual(rowsOf(SUMUP_2026_12));
   });
 
   it("herkent de lijst pas met elke verplichte kolom, en zegt welke ontbreekt", () => {
