@@ -72,7 +72,7 @@ export function TransferForm({
           name="amount"
           inputMode="decimal"
           required
-          placeholder="12,50"
+          placeholder={nl ? "12,50" : "12.50"}
           defaultValue={transfer?.amount ?? ""}
           aria-describedby={`${uid}-amount-hint`}
           className="tabular-nums"

@@ -43,6 +43,7 @@ export default async function IncomeTransfersPage({
 
   const [transfers, accounts, codes] = await Promise.all([listTransfers(from, to), knownBankAccounts(), listAccountingCodes()]);
   const errorMessages = incomeErrorMessages(locale);
+  const excludedCount = transfers.filter((transfer) => transfer.excluded).length;
   const total = transfers.filter((transfer) => !transfer.excluded).reduce((sum, transfer) => sum + transfer.amountCents, 0);
 
   // De teksten hier, op de server, zodat de lijst in de browser niet verspringt.
@@ -120,23 +121,38 @@ export default async function IncomeTransfersPage({
         )}
       </section>
 
-      <nav className="flex flex-wrap gap-2" aria-label={nl ? "Kwartalen" : "Quarters"}>
-        {quarters.map((quarter) => {
-          const active = quarter.from === from && quarter.to === to;
-          return (
-            <Link
-              key={quarter.from}
-              href={href(quarter.from, quarter.to)}
-              aria-current={active ? "page" : undefined}
-              className={`rounded-full border px-3 py-1 text-sm tabular-nums ${
-                active ? "border-vtk-navy bg-vtk-navy text-vtk-surface" : "border-vtk-blue/15 hover:bg-vtk-blue-soft/60"
-              }`}
-            >
-              {quarter.label}
-            </Link>
-          );
-        })}
-      </nav>
+      <section className="flex flex-wrap items-end gap-3">
+        <nav className="flex flex-wrap gap-2" aria-label={nl ? "Kwartalen" : "Quarters"}>
+          {quarters.map((quarter) => {
+            const active = quarter.from === from && quarter.to === to;
+            return (
+              <Link
+                key={quarter.from}
+                href={href(quarter.from, quarter.to)}
+                aria-current={active ? "page" : undefined}
+                className={`rounded-full border px-3 py-1 text-sm tabular-nums ${
+                  active ? "border-vtk-navy bg-vtk-navy text-vtk-surface" : "border-vtk-blue/15 hover:bg-vtk-blue-soft/60"
+                }`}
+              >
+                {quarter.label}
+              </Link>
+            );
+          })}
+        </nav>
+        <form key={`${from}|${to}`} className="flex flex-wrap items-end gap-2" action={`${base}/admin/inkomsten/overschrijvingen`}>
+          <label className="text-sm">
+            <span className="block text-xs text-vtk-muted">{nl ? "Van" : "From"}</span>
+            <input type="month" name="van" defaultValue={from} className="rounded-lg border border-vtk-blue/15 px-2 py-1" />
+          </label>
+          <label className="text-sm">
+            <span className="block text-xs text-vtk-muted">{nl ? "Tot en met" : "Up to"}</span>
+            <input type="month" name="tot" defaultValue={to} className="rounded-lg border border-vtk-blue/15 px-2 py-1" />
+          </label>
+          <button type="submit" className="rounded-full border border-vtk-blue/15 px-3 py-1.5 text-sm hover:bg-vtk-blue-soft/60">
+            {nl ? "Toon" : "Show"}
+          </button>
+        </form>
+      </section>
 
       <section className="rounded-2xl border border-vtk-blue/12 bg-white p-5">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -144,8 +160,8 @@ export default async function IncomeTransfersPage({
           {transfers.length > 0 ? (
             <p className="text-sm text-vtk-muted">
               {nl
-                ? `${transfers.length} ${transfers.length === 1 ? "overschrijving" : "overschrijvingen"}, samen ${formatEuro(total, locale)}. `
-                : `${transfers.length} ${transfers.length === 1 ? "transfer" : "transfers"}, together ${formatEuro(total, locale)}. `}
+                ? `${transfers.length} ${transfers.length === 1 ? "overschrijving" : "overschrijvingen"}${excludedCount ? ` (${excludedCount} ${excludedCount === 1 ? "telt" : "tellen"} niet mee)` : ""}, samen ${formatEuro(total, locale)}. `
+                : `${transfers.length} ${transfers.length === 1 ? "transfer" : "transfers"}${excludedCount ? ` (${excludedCount} excluded)` : ""}, together ${formatEuro(total, locale)}. `}
               <Link href={`${base}/admin/inkomsten?van=${from}&tot=${to}`} className="text-vtk-navy underline underline-offset-2">
                 {nl ? "Naar het overzicht" : "To the overview"}
               </Link>

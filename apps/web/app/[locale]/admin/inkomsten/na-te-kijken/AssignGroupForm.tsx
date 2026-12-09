@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import { AccountingCodePicker } from "@/components/admin/AccountingCodePicker";
 import { SaveForm } from "@/components/ui/SaveForm";
 import type { AccountingCodeOption } from "@/lib/accounting/codes";
@@ -26,6 +27,7 @@ export function AssignGroupForm({
   errorMessages: Record<string, string>;
 }) {
   const nl = locale === "nl";
+  const pickerId = useId();
   return (
     <SaveForm
       action={action}
@@ -36,11 +38,14 @@ export function AssignGroupForm({
       errorMessages={errorMessages}
       fallbackErrorMessage={nl ? "Toewijzen mislukt." : "Could not assign."}
       secondarySubmit={{ name: "intent", value: "exclude", label: nl ? "Telt niet mee" : "Does not count" }}
-      className="flex flex-wrap items-end gap-3"
+      className="flex flex-wrap items-center gap-3"
     >
       <input type="hidden" name="key" value={groupKey} />
       <div className="min-w-[16rem] flex-1">
-        <AccountingCodePicker codes={codes} name="accountingCodeId" locale={locale} />
+        <label htmlFor={pickerId} className="sr-only">
+          {nl ? "Boekhoudcode" : "Accounting code"}
+        </label>
+        <AccountingCodePicker id={pickerId} codes={codes} name="accountingCodeId" locale={locale} />
       </div>
       {canRemember ? (
         <label className="flex items-center gap-2 text-sm">

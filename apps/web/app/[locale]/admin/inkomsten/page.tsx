@@ -19,7 +19,7 @@ import { CodeGroupRows } from "./CodeGroupRows";
 import { BankSection } from "./BankSection";
 import { displayAccount } from "@/lib/inkomsten/labels";
 import { incomeErrorMessages } from "./messages";
-import { SOURCE_LABELS, checkText, periodLabel, quarterOptions } from "./shared";
+import { checkText, periodLabel, quarterOptions, sourceLabel } from "./shared";
 
 /**
  * Het overzicht dat het rekenblad "Oriëntatie Online Inkomsten" vervangt: per
@@ -93,8 +93,8 @@ export default async function IncomeOverviewPage({
       <header>
         <p className="mt-1 max-w-3xl text-sm text-vtk-muted">
           {nl
-            ? "Wat er via Payconiq, Mollie, SumUp en Europabank binnenkwam, per hoofdrekening, in de maand van de betaling. Klik een hoofdrekening open voor haar codes; het blad voor de boekhouder heeft een regel per code. Bij Mollie maakt de wijziging van de dynamische reserve de kolom gelijk aan wat Mollie overschreef."
-            : "What came in through Payconiq, Mollie, SumUp and Europabank, per main account, in the month of the payment. Open a main account for its codes; the sheet for the accountant has a line per code. For Mollie the change in the rolling reserve makes the column equal to what Mollie transferred."}
+            ? "Wat er via Payconiq, Mollie, SumUp, Europabank en overschrijvingen binnenkwam, per hoofdrekening, in de maand van de betaling. Klik een hoofdrekening open voor haar codes; het blad voor de boekhouder heeft een regel per code. Bij Mollie maakt de wijziging van de dynamische reserve de kolom gelijk aan wat Mollie overschreef."
+            : "What came in through Payconiq, Mollie, SumUp, Europabank and transfers, per main account, in the month of the payment. Open a main account for its codes; the sheet for the accountant has a line per code. For Mollie the change in the rolling reserve makes the column equal to what Mollie transferred."}
         </p>
       </header>
 
@@ -189,11 +189,21 @@ export default async function IncomeOverviewPage({
 
         {overview.totals.count === 0 ? (
           <p className="mt-4 text-sm text-vtk-muted">
-            {nl ? "Nog niets in deze periode. " : "Nothing in this period yet. "}
-            <Link href={`${base}/admin/inkomsten/opladen`} className="font-medium text-vtk-navy underline">
-              {nl ? "Upload een export" : "Upload an export"}
-            </Link>
-            .
+            {overview.excluded.count > 0 || overview.separateFees.count > 0 ? (
+              nl ? (
+                "Niets dat meetelt in deze periode."
+              ) : (
+                "Nothing that counts in this period."
+              )
+            ) : (
+              <>
+                {nl ? "Nog niets in deze periode. " : "Nothing in this period yet. "}
+                <Link href={`${base}/admin/inkomsten/opladen`} className="font-medium text-vtk-navy underline">
+                  {nl ? "Upload een export" : "Upload an export"}
+                </Link>
+                .
+              </>
+            )}
           </p>
         ) : (
           <div className="relative mt-4 overflow-x-auto">
@@ -205,7 +215,7 @@ export default async function IncomeOverviewPage({
                   <th className="px-3 py-2">Post</th>
                   {data.sources.map((source) => (
                     <th key={source} className="px-3 py-2 text-right">
-                      {SOURCE_LABELS[source]}
+                      {sourceLabel(source, nl)}
                     </th>
                   ))}
                   <th className="px-3 py-2 text-right">{nl ? "Totaal" : "Total"}</th>
@@ -298,7 +308,7 @@ export default async function IncomeOverviewPage({
                             </p>
                             {reserve.accounts.map((account) => (
                               <p key={account.bankAccount ?? "none"}>
-                                {account.bankAccount ?? (nl ? "Rekening niet ingesteld" : "Account not set")}
+                                {account.bankAccount ? displayAccount(account.bankAccount) : nl ? "Rekening niet ingesteld" : "Account not set"}
                                 {": "}
                                 {nl
                                   ? `overgeschreven ${formatEuro(account.transfersCents, locale)} in ${account.transferCount === 1 ? "1 overschrijving" : `${account.transferCount} overschrijvingen`}${account.lastTransferOn ? ` (de laatste op ${dayOf(account.lastTransferOn)})` : ""}; betalingen ${formatEuro(account.paymentsCents, locale)}${account.refundsCents ? `, terugbetalingen ${formatEuro(account.refundsCents, locale)}` : ""}, kosten ${formatEuro(account.feesCents, locale)}${account.storedReserveCents ? `, reserveregels van Mollie ${formatEuro(account.storedReserveCents, locale)}` : ""}. Wijziging: ${formatEuro(account.lineCents, locale)}.`
@@ -346,40 +356,42 @@ export default async function IncomeOverviewPage({
           </div>
         )}
 
-        <ul className="mt-4 space-y-1 text-sm text-vtk-muted">
-          {separateFeeSources.length > 0 ? (
-            <li>
-              {nl ? "De kosten van " : "The fees of "}
-              {separateFeeSources.map((source, index) => (
-                <span key={source}>
-                  {index > 0 ? (index === separateFeeSources.length - 1 ? (nl ? " en " : " and ") : ", ") : ""}
-                  <Link href={transactionsHref({ soort: "kosten", bron: source.toLowerCase() })} className="underline">
-                    {SOURCE_LABELS[source]} ({formatEuro(overview.separateFees.bySource[source], locale)})
-                  </Link>
-                </span>
-              ))}
-              {nl
-                ? " staan niet in het overzicht: daar komt een aparte factuur van ("
-                : " are not in the overview: they come on a separate invoice ("}
-              <Link href={`${base}/admin/inkomsten/instellingen`} className="underline">
-                {nl ? "Instellingen" : "Settings"}
-              </Link>
-              {nl ? "). In de uitbetalingen tellen ze wel mee." : "). They do count in the payouts."}
-            </li>
-          ) : null}
-          {overview.excluded.count > 0 ? (
-            <li>
-              <Link href={transactionsHref({ status: "telt-niet-mee" })} className="underline">
+        {separateFeeSources.length > 0 || overview.excluded.count > 0 ? (
+          <ul className="mt-4 space-y-1 text-sm text-vtk-muted">
+            {separateFeeSources.length > 0 ? (
+              <li>
+                {nl ? "De kosten van " : "The fees of "}
+                {separateFeeSources.map((source, index) => (
+                  <span key={source}>
+                    {index > 0 ? (index === separateFeeSources.length - 1 ? (nl ? " en " : " and ") : ", ") : ""}
+                    <Link href={transactionsHref({ soort: "kosten", bron: source.toLowerCase() })} className="underline">
+                      {sourceLabel(source, nl)} ({formatEuro(overview.separateFees.bySource[source], locale)})
+                    </Link>
+                  </span>
+                ))}
                 {nl
-                  ? `${overview.excluded.count === 1 ? "1 transactie" : `${overview.excluded.count} transacties`} (${formatEuro(overview.excluded.total, locale)}) ${overview.excluded.count === 1 ? "telt" : "tellen"} niet mee.`
-                  : `${overview.excluded.count} ${overview.excluded.count === 1 ? "transaction does" : "transactions do"} not count (${formatEuro(overview.excluded.total, locale)}).`}
-              </Link>
-            </li>
-          ) : null}
-        </ul>
+                  ? " staan niet in het overzicht: daar komt een aparte factuur van ("
+                  : " are not in the overview: they come on a separate invoice ("}
+                <Link href={`${base}/admin/inkomsten/instellingen`} className="underline">
+                  {nl ? "Instellingen" : "Settings"}
+                </Link>
+                {nl ? "). In de uitbetalingen tellen ze wel mee." : "). They do count in the payouts."}
+              </li>
+            ) : null}
+            {overview.excluded.count > 0 ? (
+              <li>
+                <Link href={transactionsHref({ status: "telt-niet-mee" })} className="underline">
+                  {nl
+                    ? `${overview.excluded.count === 1 ? "1 transactie" : `${overview.excluded.count} transacties`} (${formatEuro(overview.excluded.total, locale)}) ${overview.excluded.count === 1 ? "telt" : "tellen"} niet mee.`
+                    : `${overview.excluded.count} ${overview.excluded.count === 1 ? "transaction does" : "transactions do"} not count (${formatEuro(overview.excluded.total, locale)}).`}
+                </Link>
+              </li>
+            ) : null}
+          </ul>
+        ) : null}
       </section>
 
-      {overview.totals.count + overview.excluded.count > 0 ? (
+      {overview.totals.count + overview.excluded.count + overview.separateFees.count > 0 ? (
         <section className="rounded-2xl border border-vtk-blue/12 bg-white p-5">
           <h2 className="text-lg font-semibold">{nl ? "Controle" : "Checks"}</h2>
           <p className="mt-1 text-sm text-vtk-muted">
@@ -432,7 +444,7 @@ export default async function IncomeOverviewPage({
               </p>
               <p>
                 {nl
-                  ? "Bankafschrift: staat de uitbetaling op een opgeladen afschrift met hetzelfde bedrag, dan is ze in orde zonder vinkje. Bij Mollie volstaat dat de overschrijving zelf op de bank staat. Een vinkje met de hand gaat altijd voor."
+                  ? "Bankafschrift: staat de uitbetaling op een geüpload afschrift met hetzelfde bedrag, dan is ze in orde zonder vinkje. Bij Mollie volstaat dat de overschrijving zelf op de bank staat. Een vinkje met de hand gaat altijd voor."
                   : "Bank statement: if the payout is on an uploaded statement with the same amount, it is fine without a tick. For Mollie it is enough that the transfer itself is on the bank. A tick by hand always wins."}
               </p>
             </InfoTip>
@@ -452,7 +464,7 @@ export default async function IncomeOverviewPage({
                     defaultOpen={done < payouts.length}
                     summary={
                       <>
-                        <span className="font-medium">{SOURCE_LABELS[source]}</span>
+                        <span className="font-medium">{sourceLabel(source, nl)}</span>
                         <span className="text-sm text-vtk-muted">
                           {" · "}
                           {nl
@@ -591,8 +603,10 @@ export default async function IncomeOverviewPage({
             <tbody>
               {overview.accounts.map((account) => (
                 <tr key={account.bankAccount ?? "none"} className="border-b border-vtk-blue/8 last:border-0">
-                  <td className="py-2 pr-8">
-                    {account.bankAccount ?? (
+                  <td className="py-2 pr-8 tabular-nums">
+                    {account.bankAccount ? (
+                      displayAccount(account.bankAccount)
+                    ) : (
                       <Link href={`${base}/admin/inkomsten/instellingen`} className="text-vtk-muted underline">
                         {nl ? "Rekening niet ingesteld" : "Account not set"}
                       </Link>

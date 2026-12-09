@@ -75,12 +75,13 @@ export function LendingForm({
         <Input id={`${uid}-from`} type="date" name="fromDay" required defaultValue={lending?.from ?? ""} className="w-auto" />
       </div>
       <div>
-        <Label htmlFor={`${uid}-to`}>{nl ? "Laatste dag" : "Last day"}</Label>
+        <Label htmlFor={`${uid}-to`}>{nl ? "Laatste dag (optioneel)" : "Last day (optional)"}</Label>
         <Input
           id={`${uid}-to`}
           type="date"
           name="toDay"
           defaultValue={lending?.to ?? ""}
+          title={nl ? "Leeg: enkel de eerste dag." : "Empty: only the first day."}
           aria-describedby={`${uid}-to-hint`}
           className="w-auto"
         />

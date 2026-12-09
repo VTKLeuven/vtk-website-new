@@ -1,7 +1,7 @@
 "use client";
 
 import { UNSENT, unsentGuard } from "@/components/ui/unsentGuard";
-import { useState, useTransition, type ReactNode } from "react";
+import { useRef, useState, useTransition, type ReactNode } from "react";
 import { FileField } from "@/components/ui/FileField";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { SaveForm } from "@/components/ui/SaveForm";
@@ -10,7 +10,7 @@ import { combineImportSummaries } from "@/lib/inkomsten/importSummary";
 import type { ImportFilePreview, ImportPreviewState } from "@/app/actions/inkomsten";
 import Link from "@/components/ui/Link";
 import { displayAccount } from "@/lib/inkomsten/labels";
-import { SOURCE_LABELS } from "../shared";
+import { sourceLabel } from "../shared";
 import { formatTitle } from "./FormatGuide";
 
 /**
@@ -33,6 +33,7 @@ export function UploadForm({
   const nl = locale === "nl";
   const [preview, setPreview] = useState<ImportPreviewState>({ status: "idle" });
   const [pending, startTransition] = useTransition();
+  const previewSeq = useRef(0);
   const number = (value: number) => value.toLocaleString(nl ? "nl-BE" : "en-GB");
   const day = (value: Date | null) =>
     value ? new Date(value).toLocaleDateString(nl ? "nl-BE" : "en-GB", { timeZone: "Europe/Brussels" }) : "";
@@ -46,6 +47,7 @@ export function UploadForm({
     (file.closest ? closestText(file.closest) : "");
 
   function onFiles(files: FileList | null) {
+    const seq = ++previewSeq.current;
     if (!files || files.length === 0) {
       setPreview({ status: "idle" });
       return;
@@ -54,7 +56,7 @@ export function UploadForm({
     for (const file of Array.from(files)) form.append("file", file);
     startTransition(async () => {
       const result = await unsentGuard.run(() => previewAction(form));
-      if (result !== UNSENT) setPreview(result);
+      if (result !== UNSENT && seq === previewSeq.current) setPreview(result);
     });
   }
 
@@ -91,6 +93,7 @@ export function UploadForm({
       fallbackErrorMessage={nl ? "Uploaden mislukt." : "Upload failed."}
       submitDisabled={pending || (!totals && banks.length === 0) || failed.length > 0 || !hasNews}
       onSuccess={() => {
+        previewSeq.current += 1;
         setPreview({ status: "idle" });
       }}
       className="space-y-4"
@@ -101,7 +104,7 @@ export function UploadForm({
         multiple
         required
         locale={locale}
-        chooseLabel={nl ? "Exports kiezen" : "Choose exports"}
+        chooseLabel={nl ? "Bestanden kiezen" : "Choose files"}
         hint={
           nl
             ? "Eén of meer CSV's van Payconiq, Mollie, SumUp of Europabank, en de afschriften van KBC, gerust allemaal tegelijk; slepen kan ook."
@@ -187,8 +190,10 @@ export function UploadForm({
         <div className="rounded-xl border border-vtk-blue/12 bg-vtk-blue-soft/40 px-4 py-3 text-sm">
           <p className="font-medium">
             {several ? `${good.length} ${nl ? "bestanden" : "files"} · ` : ""}
-            {totals.sources.map((source) => SOURCE_LABELS[source]).join(", ")}
-            {totals.firstAt ? ` · ${day(totals.firstAt)} ${nl ? "tot" : "to"} ${day(totals.lastAt)}` : ""}
+            {totals.sources.map((source) => sourceLabel(source, nl)).join(", ")}
+            {totals.firstAt
+              ? ` · ${day(totals.firstAt) === day(totals.lastAt) ? day(totals.firstAt) : `${day(totals.firstAt)} ${nl ? "tot" : "to"} ${day(totals.lastAt)}`}`
+              : ""}
           </p>
           {/* Vier getallen die zeggen wat er gebeurt; hoe het gekoppeld werd, staat eronder. */}
           <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-1 sm:grid-cols-4">
@@ -308,7 +313,7 @@ export function UploadForm({
                     {good.map((summary) => (
                       <tr key={summary.fileName} className="border-t border-vtk-blue/8">
                         <td className="py-1 pr-3 break-all">{summary.fileName}</td>
-                        <td className="py-1 pr-3">{SOURCE_LABELS[summary.source]}</td>
+                        <td className="py-1 pr-3">{sourceLabel(summary.source, nl)}</td>
                         <td className="py-1 pr-3 whitespace-nowrap tabular-nums">
                           {summary.firstAt
                             ? day(summary.firstAt) === day(summary.lastAt)

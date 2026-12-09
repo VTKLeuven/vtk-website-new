@@ -8,7 +8,7 @@ import type { AccountingCodeOption } from "@/lib/accounting/codes";
 import type { SaveAction } from "@/lib/saveState";
 import { SOURCES_WITH_FEES } from "@/lib/inkomsten/config";
 import type { IncomeSourceCode } from "@/lib/inkomsten/parse";
-import { SOURCE_LABELS } from "../shared";
+import { sourceLabel } from "../shared";
 
 type Common = { locale: "nl" | "en"; action: SaveAction; errorMessages: Record<string, string> };
 
@@ -84,7 +84,7 @@ export function FeeCodeForm({
                 defaultChecked={separateFeeSources.includes(source)}
                 className="size-4 accent-vtk-ink"
               />
-              {SOURCE_LABELS[source]}
+              {sourceLabel(source, nl)}
             </label>
           ))}
         </div>
@@ -196,36 +196,6 @@ export function ChannelBasicsForm({
   );
 }
 
-/** Een eigen naam voor een kanaal, voor het overzicht. */
-export function ChannelLabelForm({ locale, action, errorMessages, channelId, label, placeholder }: Common & { channelId: string; label: string | null; placeholder: string }) {
-  const nl = locale === "nl";
-  const t = texts(nl);
-  return (
-    <SaveForm
-      action={action}
-      submitLabel={nl ? "Naam opslaan" : "Save name"}
-      submitVariant="ghost"
-      submitSize="sm"
-      savingLabel={t.saving}
-      savedMessage={t.saved}
-      errorMessages={errorMessages}
-      fallbackErrorMessage={t.failed}
-      resetOnSuccess={false}
-      className="flex flex-wrap items-center gap-2"
-    >
-      <input type="hidden" name="id" value={channelId} />
-      <Input
-        name="label"
-        defaultValue={label ?? ""}
-        placeholder={placeholder}
-        aria-label={nl ? "Eigen naam" : "Own name"}
-        className="w-56"
-        maxLength={80}
-      />
-    </SaveForm>
-  );
-}
-
 /**
  * Een standaardcode voor dit kanaal, vanaf het begin of vanaf een dag, of geen:
  * wat erop binnenkomt en geen andere regel koppelt, krijgt de code die op die
@@ -270,52 +240,6 @@ export function ChannelCodeForm({
           locale={locale}
           noneLabel={nl ? "Geen: naar Na te kijken" : "None: to To review"}
         />
-      </div>
-    </SaveForm>
-  );
-}
-
-/**
- * Welk Bancontact-bakje of welke Payconiq-rekening van de kassa's dit kanaal
- * is. Dan toont elke kassa met dat toestel wat de import erop zag.
- */
-export function ChannelDeviceForm({
-  locale,
-  action,
-  errorMessages,
-  channelId,
-  value,
-  options,
-}: Common & { channelId: string; value: string; options: Array<{ value: string; label: string }> }) {
-  const nl = locale === "nl";
-  const t = texts(nl);
-  const selectId = useId();
-  return (
-    <SaveForm
-      action={action}
-      submitLabel={nl ? "Toestel opslaan" : "Save device"}
-      submitVariant="ghost"
-      submitSize="sm"
-      savingLabel={t.saving}
-      savedMessage={t.saved}
-      errorMessages={errorMessages}
-      fallbackErrorMessage={t.failed}
-      resetOnSuccess={false}
-      className="flex flex-wrap items-end gap-2"
-    >
-      <input type="hidden" name="id" value={channelId} />
-      <div className="w-full max-w-xs text-sm">
-        <label htmlFor={selectId} className="block text-xs text-vtk-muted">
-          {nl ? "Toestel" : "Device"}
-        </label>
-        <Select id={selectId} name="device" defaultValue={value}>
-          <option value="">{nl ? "Geen" : "None"}</option>
-          {options.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </Select>
       </div>
     </SaveForm>
   );
