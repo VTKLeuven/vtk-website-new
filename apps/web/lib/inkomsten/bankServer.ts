@@ -1,6 +1,7 @@
 import "server-only";
 
 import { prisma } from "@vtk/db";
+import type { IncomeSource } from "@prisma/client";
 import { brusselsYMD, parseYMD, shiftYMD, ymdKey } from "@/lib/brussels";
 import {
   matchBankLines,
@@ -42,8 +43,22 @@ function shiftDay(ymd: string, days: number): string {
 }
 
 
+export type BankChannelAccountInfo = {
+  id: string;
+  source: IncomeSource;
+  identifier: string;
+  accounts: ReadonlyArray<{ from: Date; bankAccount: string }>;
+};
+
 /** De rekeningen van de kanalen in Instellingen, genormaliseerd. */
-async function knownAccounts(): Promise<Set<string>> {
+async function knownAccounts(channels?: readonly BankChannelAccountInfo[]): Promise<Set<string>> {
+  if (channels) {
+    const set = new Set<string>();
+    for (const channel of channels) {
+      for (const entry of channel.accounts) set.add(normaliseAccount(entry.bankAccount));
+    }
+    return set;
+  }
   const rows = await prisma.incomeChannelAccount.findMany({ distinct: ["bankAccount"], select: { bankAccount: true } });
   return new Set(rows.map((row) => normaliseAccount(row.bankAccount)));
 }
@@ -54,7 +69,9 @@ async function knownAccounts(): Promise<Set<string>> {
  * exports (`IncomePayout`). Daarnaast de SumUp-uitbetalingen zonder nummer,
  * die een afschrift enkel op bedrag en dag terugvindt.
  */
-async function knownPayouts(): Promise<{ known: Map<string, string>; payconiqHasPayoutIds: boolean; sumUpDayPayouts: SumUpDayPayout[] }> {
+async function knownPayouts(
+  channels?: readonly BankChannelAccountInfo[],
+): Promise<{ known: Map<string, string>; payconiqHasPayoutIds: boolean; sumUpDayPayouts: SumUpDayPayout[] }> {
   const [fromRows, fromPayouts, dayPayouts] = await Promise.all([
     prisma.incomeTransaction.findMany({
       where: { payoutReference: { not: null }, source: { not: "TRANSFER" } },
@@ -62,7 +79,7 @@ async function knownPayouts(): Promise<{ known: Map<string, string>; payconiqHas
       select: { source: true, payoutReference: true },
     }),
     prisma.incomePayout.findMany({ where: { source: { not: "TRANSFER" } }, select: { source: true, reference: true } }),
-    loadSumUpDayPayouts(),
+    loadSumUpDayPayouts(channels),
   ]);
   const known = new Map<string, string>();
   for (const row of fromRows) known.set(payoutKey(row.source as BankProvider, row.payoutReference!), row.payoutReference!);
@@ -75,7 +92,7 @@ async function knownPayouts(): Promise<{ known: Map<string, string>; payconiqHas
  * transactielijst sinds eind 2026), met de som van hun regels en de rekening
  * van hun kanaal op die dag: wat `matchBankLines` op bedrag en dag zoekt.
  */
-async function loadSumUpDayPayouts(): Promise<SumUpDayPayout[]> {
+async function loadSumUpDayPayouts(preloadedChannels?: readonly BankChannelAccountInfo[]): Promise<SumUpDayPayout[]> {
   const groups = await prisma.incomeTransaction.groupBy({
     by: ["payoutReference", "channelId"],
     where: { source: "SUMUP", payoutReference: { not: null } },
@@ -88,12 +105,14 @@ async function loadSumUpDayPayouts(): Promise<SumUpDayPayout[]> {
   });
   if (days.length === 0) return [];
   const channelIds = [...new Set(days.flatMap((day) => (day.channelId ? [day.channelId] : [])))];
-  const channels = channelIds.length
-    ? await prisma.incomeChannel.findMany({
-        where: { id: { in: channelIds } },
-        select: { id: true, accounts: { select: { from: true, bankAccount: true } } },
-      })
-    : [];
+  const channels = preloadedChannels
+    ? preloadedChannels.filter((channel) => channelIds.includes(channel.id))
+    : channelIds.length
+      ? await prisma.incomeChannel.findMany({
+          where: { id: { in: channelIds } },
+          select: { id: true, accounts: { select: { from: true, bankAccount: true } } },
+        })
+      : [];
   const accountsOf = new Map(
     channels.map((channel) => [channel.id, channel.accounts.map((entry) => ({ from: ymdOf(entry.from), bankAccount: normaliseAccount(entry.bankAccount) }))]),
   );
@@ -331,7 +350,11 @@ export type BankLineView = {
 };
 
 /** De regels van providers van `from` tot en met `to` ("2026-07-01"), elke regel één keer. */
-export async function loadBankLines(from: string, to: string): Promise<BankLineView[]> {
+export async function loadBankLines(
+  from: string,
+  to: string,
+  options?: { channels?: readonly BankChannelAccountInfo[] },
+): Promise<BankLineView[]> {
   const rows = await prisma.incomeBankLine.findMany({
     where: { bookedOn: { gte: dateOf(from), lte: dateOf(to) } },
     orderBy: [{ bookedOn: "asc" }, { createdAt: "asc" }],
@@ -343,7 +366,7 @@ export async function loadBankLines(from: string, to: string): Promise<BankLineV
     if (!unique.has(key)) unique.set(key, row);
   }
   if (unique.size === 0) return [];
-  const { known, payconiqHasPayoutIds, sumUpDayPayouts } = await knownPayouts();
+  const { known, payconiqHasPayoutIds, sumUpDayPayouts } = await knownPayouts(options?.channels);
   const uniqueRows = [...unique.values()];
   const matches = matchBankLines(
     uniqueRows.map((row) => ({
@@ -398,37 +421,69 @@ export type BankOverview = {
   unmatched: BankUnmatchedLine[];
 };
 
+type BankReconSqlRow = {
+  source: IncomeSource;
+  channelId: string | null;
+  payoutReference: string | null;
+  saleDay: string;
+  count: number;
+  amountCents: bigint;
+};
+
 /**
  * Per rekening de afstemming met de afschriften (`reconcileAccounts`), en de
  * regels zonder uitbetaling. Null als er nog geen enkel afschrift is. Leest
  * enkel: niets hier verandert wat meetelt.
  */
-export async function loadBankOverview(fromMonth: string, toMonth: string): Promise<BankOverview | null> {
-  const any = await prisma.incomeBankStatement.findFirst({ select: { id: true } });
-  if (!any) return null;
+export async function loadBankOverview(
+  fromMonth: string,
+  toMonth: string,
+  preloaded?: {
+    lines?: readonly BankLineView[];
+    coverage?: Map<string, Array<{ from: string; to: string }>>;
+    channels?: readonly BankChannelAccountInfo[];
+  },
+): Promise<BankOverview | null> {
+  if (preloaded?.coverage) {
+    if (preloaded.coverage.size === 0) return null;
+  } else {
+    const any = await prisma.incomeBankStatement.findFirst({ select: { id: true } });
+    if (!any) return null;
+  }
   const from = `${fromMonth}-01`;
   const [toYear, toM] = toMonth.split("-").map(Number);
   const to = ymdKey({ year: toYear, month: toM, day: new Date(Date.UTC(toYear, toM, 0)).getUTCDate() });
   const windowFrom = shiftDay(from, -EDGE_DAYS);
   const windowTo = shiftDay(to, EDGE_DAYS);
 
-  const [lines, coverage, channels, rows, payouts, accounts] = await Promise.all([
-    loadBankLines(windowFrom, windowTo),
-    loadBankCoverage(),
-    prisma.incomeChannel.findMany({ select: { id: true, source: true, identifier: true, accounts: { select: { from: true, bankAccount: true } } } }),
-    prisma.incomeTransaction.findMany({
-      where: {
-        source: { in: ["SUMUP", "PAYCONIQ", "EUROPABANK", "TRANSFER"] },
-        occurredAt: { gte: dateOf(windowFrom), lt: dateOf(shiftDay(to, 1)) },
-      },
-      select: { source: true, occurredAt: true, amountCents: true, channelId: true, payoutReference: true, periodMonth: true },
-    }),
+  const [lines, coverage, channels, rows, payouts] = await Promise.all([
+    preloaded?.lines
+      ? Promise.resolve(preloaded.lines.filter((line) => windowFrom <= line.bookedOn && line.bookedOn <= windowTo))
+      : loadBankLines(windowFrom, windowTo, { channels: preloaded?.channels }),
+    preloaded?.coverage ? Promise.resolve(preloaded.coverage) : loadBankCoverage(),
+    preloaded?.channels
+      ? Promise.resolve(preloaded.channels)
+      : prisma.incomeChannel.findMany({ select: { id: true, source: true, identifier: true, accounts: { select: { from: true, bankAccount: true } } } }),
+    prisma.$queryRaw<BankReconSqlRow[]>`
+      SELECT
+        "source",
+        "channelId",
+        "payoutReference",
+        to_char(("occurredAt" AT TIME ZONE 'Europe/Brussels')::date, 'YYYY-MM-DD') AS "saleDay",
+        COUNT(*)::int AS count,
+        COALESCE(SUM("amountCents"), 0)::bigint AS "amountCents"
+      FROM "IncomeTransaction"
+      WHERE "source" IN ('SUMUP', 'PAYCONIQ', 'EUROPABANK', 'TRANSFER')
+        AND "occurredAt" >= ${dateOf(windowFrom)}
+        AND "occurredAt" < ${dateOf(shiftDay(to, 1))}
+      GROUP BY 1, 2, 3, 4
+    `,
     prisma.incomePayout.findMany({
       where: { paidOn: { gte: dateOf(windowFrom), lte: dateOf(windowTo) }, source: { in: ["MOLLIE", "SUMUP", "EUROPABANK"] } },
       select: { source: true, reference: true, paidOn: true, amountCents: true },
     }),
-    knownAccounts(),
   ]);
+  const accounts = await knownAccounts(channels);
   const accountsOf = new Map(
     channels.map((channel) => [channel.id, channel.accounts.map((entry) => ({ from: ymdOf(entry.from), bankAccount: normaliseAccount(entry.bankAccount) }))]),
   );
@@ -438,19 +493,20 @@ export async function loadBankOverview(fromMonth: string, toMonth: string): Prom
   const reconRows: ReconRow[] = [];
   const byHand = new Map<string, number>();
   for (const row of rows) {
-    const saleDay = ymdKey(brusselsYMD(row.occurredAt));
-    const account = row.channelId ? accountOn(accountsOf.get(row.channelId) ?? [], saleDay) : null;
+    const cents = Number(row.amountCents);
+    const account = row.channelId ? accountOn(accountsOf.get(row.channelId) ?? [], row.saleDay) : null;
     if (row.source === "TRANSFER") {
-      if (account && from <= saleDay && saleDay <= to) byHand.set(account, (byHand.get(account) ?? 0) + row.amountCents);
+      if (account && from <= row.saleDay && row.saleDay <= to) byHand.set(account, (byHand.get(account) ?? 0) + cents);
       continue;
     }
     const source = row.source as ReconRow["source"];
     reconRows.push({
       source,
       account,
-      saleDay,
-      amountCents: row.amountCents,
+      saleDay: row.saleDay,
+      amountCents: cents,
       payout: row.payoutReference ? payoutKey(source, row.payoutReference) : null,
+      count: row.count,
     });
   }
   const payoutDays = new Map<string, string>();

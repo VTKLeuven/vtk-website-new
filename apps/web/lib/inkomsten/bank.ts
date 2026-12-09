@@ -367,6 +367,8 @@ export type ReconRow = {
   amountCents: number;
   /** De sleutel van haar uitbetaling (`payoutKey`), of null. */
   payout: string | null;
+  /** Aantal onderliggende transacties wanneer de rijen al per dag/uitbetaling gegroepeerd zijn. */
+  count?: number;
 };
 
 /** Een overschrijving van Mollie: die vergelijkt de afstemming, niet de betalingen erachter. */
@@ -461,24 +463,34 @@ export function reconcileAccounts(input: {
     }
     return recon;
   };
-  const add = (part: ReconPart, cents: number, estimated: boolean) => {
+  const add = (part: ReconPart, cents: number, estimated: boolean, count = 1) => {
     part.cents += cents;
-    part.count += 1;
-    if (estimated) part.estimated += 1;
+    part.count += count;
+    if (estimated) part.estimated += count;
+  };
+  const nextBankDayCache = new Map<string, string>();
+  const cachedNextBankingDay = (day: string) => {
+    let next = nextBankDayCache.get(day);
+    if (next === undefined) {
+      next = nextBankingDay(day);
+      nextBankDayCache.set(day, next);
+    }
+    return next;
   };
 
   for (const row of input.rows) {
     if (!row.account) continue;
     const real = row.payout ? (lineDay.get(row.payout) ?? input.payoutDays.get(row.payout)) : undefined;
-    const bankDay = real ?? nextBankingDay(row.saleDay);
+    const bankDay = real ?? cachedNextBankingDay(row.saleDay);
     const estimated = real === undefined;
     const sold = inPeriod(row.saleDay);
     const banked = inPeriod(bankDay);
     if (!sold && !banked) continue;
     const recon = accountOf(row.account);
-    if (sold) add(recon.sold, row.amountCents, false);
-    if (sold && bankDay > input.to) add(recon.laterOut, row.amountCents, estimated);
-    if (!sold && banked && row.saleDay < input.from) add(recon.earlierIn, row.amountCents, estimated);
+    const count = row.count ?? 1;
+    if (sold) add(recon.sold, row.amountCents, false, count);
+    if (sold && bankDay > input.to) add(recon.laterOut, row.amountCents, estimated, count);
+    if (!sold && banked && row.saleDay < input.from) add(recon.earlierIn, row.amountCents, estimated, count);
   }
   for (const transfer of input.transfers) {
     if (!transfer.account) continue;

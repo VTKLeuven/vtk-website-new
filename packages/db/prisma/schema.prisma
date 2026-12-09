@@ -10189,9 +10189,18 @@ model IncomeTransaction {
 
   @@unique([source, externalKey])
   @@index([periodMonth])
+  @@index([periodMonth, occurredAt(sort: Desc)])
+  @@index([occurredAt(sort: Desc), id])
+  @@index([payoutReference])
+  @@index([source, payoutReference])
+  @@index([source, providerId])
+  @@index([accountingCode])
   @@index([importId])
   @@index([channelId])
+  @@index([channelId, occurredAt])
+  @@index([channelId, periodMonth])
   @@index([rule])
+  @@index([rule, excluded, kind])
   @@index([ticketPaymentId])
   @@index([membershipPaymentId])
   @@index([uitleenPaymentId])
@@ -10278,6 +10287,7 @@ model IncomeBankLine {
 
   @@unique([statementId, externalKey])
   @@index([account, bookedOn])
+  @@index([bookedOn])
   @@index([reference])
 }
 
@@ -10302,6 +10312,8 @@ model IncomePayout {
 
   @@id([source, reference])
   @@index([importId])
+  @@index([paidOn])
+  @@index([reference])
 }
 
 /// Wat het balansrapport van Mollie over één betaling zegt: haar ID, maand en

@@ -1,7 +1,6 @@
 "use client";
 
 import { UNSENT, unsentGuard } from "@/components/ui/unsentGuard";
-import { useRouter } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
 import { FileField } from "@/components/ui/FileField";
 import { InfoTip } from "@/components/ui/InfoTip";
@@ -32,7 +31,6 @@ export function UploadForm({
   errorMessages: Record<string, string>;
 }) {
   const nl = locale === "nl";
-  const router = useRouter();
   const [preview, setPreview] = useState<ImportPreviewState>({ status: "idle" });
   const [pending, startTransition] = useTransition();
   const number = (value: number) => value.toLocaleString(nl ? "nl-BE" : "en-GB");
@@ -93,7 +91,6 @@ export function UploadForm({
       submitDisabled={pending || (!totals && banks.length === 0) || failed.length > 0 || !hasNews}
       onSuccess={() => {
         setPreview({ status: "idle" });
-        router.refresh();
       }}
       className="space-y-4"
     >

@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { AccountingCodePicker } from "@/components/admin/AccountingCodePicker";
 import { SaveForm } from "@/components/ui/SaveForm";
 import type { AccountingCodeOption } from "@/lib/accounting/codes";
@@ -27,7 +26,6 @@ export function AssignGroupForm({
   errorMessages: Record<string, string>;
 }) {
   const nl = locale === "nl";
-  const router = useRouter();
   return (
     <SaveForm
       action={action}
@@ -38,7 +36,6 @@ export function AssignGroupForm({
       errorMessages={errorMessages}
       fallbackErrorMessage={nl ? "Toewijzen mislukt." : "Could not assign."}
       secondarySubmit={{ name: "intent", value: "exclude", label: nl ? "Telt niet mee" : "Does not count" }}
-      onSuccess={() => router.refresh()}
       className="flex flex-wrap items-end gap-3"
     >
       <input type="hidden" name="key" value={groupKey} />

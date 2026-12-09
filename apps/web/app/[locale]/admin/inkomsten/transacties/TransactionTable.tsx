@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
 import Link from "@/components/ui/Link";
 import { AccountingCodePicker } from "@/components/admin/AccountingCodePicker";
 import { SaveForm } from "@/components/ui/SaveForm";
@@ -80,7 +79,6 @@ export function TransactionTable({
   errorMessages: Record<string, string>;
 }) {
   const nl = locale === "nl";
-  const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [allMatching, setAllMatching] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -261,7 +259,6 @@ export function TransactionTable({
             errorMessages={errorMessages}
             onDone={() => {
               clear();
-              router.refresh();
             }}
           />
         </div>
@@ -278,7 +275,6 @@ export function TransactionTable({
           onClose={() => setOpenId(null)}
           onDone={() => {
             setOpenId(null);
-            router.refresh();
           }}
         />
       ) : null}

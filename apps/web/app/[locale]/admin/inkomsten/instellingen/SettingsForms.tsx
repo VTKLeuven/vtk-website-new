@@ -1,7 +1,6 @@
 "use client";
 
 import { useId } from "react";
-import { useRouter } from "next/navigation";
 import { Input, Select } from "@vtk/ui";
 import { AccountingCodePicker } from "@/components/admin/AccountingCodePicker";
 import { SaveForm } from "@/components/ui/SaveForm";
@@ -50,7 +49,6 @@ export function FeeCodeForm({
   separateFeeSources,
 }: Common & { codes: AccountingCodeOption[]; value: string | null; separateFeeSources: readonly IncomeSourceCode[] }) {
   const nl = locale === "nl";
-  const router = useRouter();
   const t = texts(nl);
   return (
     <SaveForm
@@ -61,7 +59,6 @@ export function FeeCodeForm({
       errorMessages={errorMessages}
       fallbackErrorMessage={t.failed}
       resetOnSuccess={false}
-      onSuccess={() => router.refresh()}
       className="space-y-3"
     >
       <div className="max-w-md">
@@ -125,7 +122,6 @@ export function ChannelBasicsForm({
   deviceOptions: Array<{ value: string; label: string }>;
 }) {
   const nl = locale === "nl";
-  const router = useRouter();
   const t = texts(nl);
   const uid = useId();
   return (
@@ -138,7 +134,6 @@ export function ChannelBasicsForm({
       errorMessages={errorMessages}
       fallbackErrorMessage={t.failed}
       resetOnSuccess={false}
-      onSuccess={() => router.refresh()}
       className="space-y-3"
     >
       <input type="hidden" name="id" value={channelId} />
@@ -204,7 +199,6 @@ export function ChannelBasicsForm({
 /** Een eigen naam voor een kanaal, voor het overzicht. */
 export function ChannelLabelForm({ locale, action, errorMessages, channelId, label, placeholder }: Common & { channelId: string; label: string | null; placeholder: string }) {
   const nl = locale === "nl";
-  const router = useRouter();
   const t = texts(nl);
   return (
     <SaveForm
@@ -217,7 +211,6 @@ export function ChannelLabelForm({ locale, action, errorMessages, channelId, lab
       errorMessages={errorMessages}
       fallbackErrorMessage={t.failed}
       resetOnSuccess={false}
-      onSuccess={() => router.refresh()}
       className="flex flex-wrap items-center gap-2"
     >
       <input type="hidden" name="id" value={channelId} />
@@ -247,7 +240,6 @@ export function ChannelCodeForm({
   first,
 }: Common & { channelId: string; codes: AccountingCodeOption[]; first: boolean }) {
   const nl = locale === "nl";
-  const router = useRouter();
   const t = texts(nl);
   const pickerId = useId();
   return (
@@ -260,7 +252,6 @@ export function ChannelCodeForm({
       savedMessage={nl ? "Code toegevoegd." : "Code added."}
       errorMessages={errorMessages}
       fallbackErrorMessage={t.failed}
-      onSuccess={() => router.refresh()}
       className="flex flex-wrap items-end gap-2"
     >
       <input type="hidden" name="channelId" value={channelId} />
@@ -294,7 +285,6 @@ export function ChannelDeviceForm({
   options,
 }: Common & { channelId: string; value: string; options: Array<{ value: string; label: string }> }) {
   const nl = locale === "nl";
-  const router = useRouter();
   const t = texts(nl);
   const selectId = useId();
   return (
@@ -308,7 +298,6 @@ export function ChannelDeviceForm({
       errorMessages={errorMessages}
       fallbackErrorMessage={t.failed}
       resetOnSuccess={false}
-      onSuccess={() => router.refresh()}
       className="flex flex-wrap items-end gap-2"
     >
       <input type="hidden" name="id" value={channelId} />
@@ -332,7 +321,6 @@ export function ChannelDeviceForm({
 /** Op welke rekening dit kanaal stort, en vanaf een dag op een andere. */
 export function ChannelAccountForm({ locale, action, errorMessages, channelId, first }: Common & { channelId: string; first: boolean }) {
   const nl = locale === "nl";
-  const router = useRouter();
   const t = texts(nl);
   return (
     <SaveForm
@@ -344,7 +332,6 @@ export function ChannelAccountForm({ locale, action, errorMessages, channelId, f
       savedMessage={nl ? "Rekening toegevoegd." : "Account added."}
       errorMessages={errorMessages}
       fallbackErrorMessage={t.failed}
-      onSuccess={() => router.refresh()}
       className="flex flex-wrap items-end gap-2"
     >
       <input type="hidden" name="channelId" value={channelId} />

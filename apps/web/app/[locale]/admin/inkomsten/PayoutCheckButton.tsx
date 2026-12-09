@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { IconButton } from "@/components/ui/IconButton";
 import { CheckIcon, UndoIcon } from "@/components/ui/icons";
@@ -27,7 +26,6 @@ export function PayoutCheckButton({
   errorMessages: Record<string, string>;
 }) {
   const nl = locale === "nl";
-  const router = useRouter();
   const showToast = useToast();
   const [pending, startTransition] = useTransition();
 
@@ -57,7 +55,6 @@ export function PayoutCheckButton({
             : "Checked against the bank statement.",
         variant: "success",
       });
-      router.refresh();
     });
   }
 

@@ -12,6 +12,7 @@ import {
   assignUnassignedGroup,
   importIncomeExport,
   listClosedPeriods,
+  loadImportMatchContext,
   lockedMonthTest,
   changeTransactions,
   rematchOpenTransactions,
@@ -73,7 +74,7 @@ const MAX_FILES = 250;
 const MAX_TOTAL_BYTES = 40 * 1024 * 1024;
 
 function revalidate(): void {
-  revalidatePath("/admin/inkomsten", "layout");
+  revalidatePath("/[locale]/admin/inkomsten", "layout");
 }
 
 async function readFiles(formData: FormData): Promise<Array<{ text: string; name: string }> | { error: IncomeErrorCode }> {
@@ -110,16 +111,18 @@ export async function previewIncomeImportAction(formData: FormData): Promise<Imp
   await requirePermission("income.manage");
   const files = await readFiles(formData);
   if ("error" in files) return { status: "error", code: files.error };
+  const isBank = files.map((file) => recognisesBankStatement(file.text));
+  const shared = isBank.every(Boolean) ? undefined : await loadImportMatchContext();
   const seen = new Set<string>();
   const results: ImportFilePreview[] = [];
-  for (const file of files) {
+  for (const [index, file] of files.entries()) {
     // Een bankafschrift eerst: geen export heeft de kolommen van KBC.
-    if (recognisesBankStatement(file.text)) {
+    if (isBank[index]) {
       const bank = await importBankStatement(file.text, file.name, { dryRun: true, userId: null, seen });
       results.push(bank.ok ? { fileName: file.name, ok: true, kind: "bank", bank: bank.summary } : { fileName: file.name, ok: false, code: bank.error, detail: bank.detail });
       continue;
     }
-    const outcome = await importIncomeExport(file.text, file.name, { dryRun: true, userId: null, seen });
+    const outcome = await importIncomeExport(file.text, file.name, { dryRun: true, userId: null, seen, shared });
     results.push(
       outcome.ok
         ? { fileName: file.name, ok: true, kind: "income", summary: outcome.summary }
@@ -144,6 +147,7 @@ export async function importIncomeAction(_prev: SaveState, formData: FormData): 
     if (!parsed.ok) return saveError(parsed.error, parsed.detail);
   }
 
+  const shared = isBank.every(Boolean) ? undefined : await loadImportMatchContext();
   let created = 0;
   let duplicates = 0;
   let updated = 0;
@@ -165,7 +169,7 @@ export async function importIncomeAction(_prev: SaveState, formData: FormData): 
       bankLines += bank.summary.created;
       continue;
     }
-    const outcome = await importIncomeExport(file.text, file.name, { dryRun: false, userId: session.user.id });
+    const outcome = await importIncomeExport(file.text, file.name, { dryRun: false, userId: session.user.id, shared });
     if (!outcome.ok) return saveError(outcome.error, outcome.detail);
     const { summary } = outcome;
     await logAudit({
@@ -685,7 +689,16 @@ export async function saveIncomeChannelAction(_prev: SaveState, formData: FormDa
     }
   });
 
-  const changed = await rematchOpenTransactions();
+  const deviceChanged =
+    channel.source !== "MOLLIE" && (cashMethod !== channel.cashMethod || cashTerminal !== channel.cashTerminal);
+  const existingFirstCodeId = channel.codes[0]?.accountingCodeId ?? null;
+  const codeChanged =
+    channel.source !== "MOLLIE" &&
+    (codeId
+      ? existingFirstCodeId !== codeId || channel.codes.length === 0
+      : channel.codes.length === 1 || channel.codes[0]?.from.getTime() === startFrom.getTime());
+
+  const changed = deviceChanged || codeChanged ? await rematchOpenTransactions({ channelId: id }) : 0;
   await logAudit({
     action: "update",
     entity: "incomeChannel",
@@ -700,7 +713,7 @@ export async function saveIncomeChannelAction(_prev: SaveState, formData: FormDa
       .join(", "),
   });
   revalidate();
-  revalidatePath("/admin/kassas", "layout");
+  if (deviceChanged) revalidatePath("/[locale]/admin/kassas", "layout");
   return saveOk(changed ? `Opgeslagen; ${transactions(changed)} opnieuw gekoppeld.` : undefined);
 }
 
@@ -745,7 +758,7 @@ export async function addIncomeChannelCodeAction(_prev: SaveState, formData: For
     create: { channelId, from, accountingCodeId: codeId },
     update: { accountingCodeId: codeId },
   });
-  const changed = await rematchOpenTransactions();
+  const changed = await rematchOpenTransactions({ channelId });
   await logAudit({
     action: "update",
     entity: "incomeChannel",
@@ -767,7 +780,7 @@ export async function deleteIncomeChannelCodeAction(formData: FormData): Promise
     where: { channelId, from: new Date(`${fromRaw}T00:00:00Z`) },
   });
   if (deleted.count === 0) return saveError("NOT_FOUND");
-  const changed = await rematchOpenTransactions();
+  const changed = await rematchOpenTransactions({ channelId });
   await logAudit({ action: "update", entity: "incomeChannel", entityId: channelId, target: channelId, summary: `standaardcode vanaf ${fromText(fromRaw)} weg` });
   revalidate();
   return saveOk(changed ? `Verwijderd; ${transactions(changed)} opnieuw gekoppeld.` : undefined);
@@ -811,8 +824,9 @@ export async function saveIncomeChannelDeviceAction(_prev: SaveState, formData: 
     cashTerminal = terminal;
   }
 
+  const deviceChanged = cashMethod !== channel.cashMethod || cashTerminal !== channel.cashTerminal;
   await prisma.incomeChannel.update({ where: { id }, data: { cashMethod, cashTerminal } });
-  const changed = await rematchOpenTransactions();
+  const changed = deviceChanged ? await rematchOpenTransactions({ channelId: id }) : 0;
   await logAudit({
     action: "update",
     entity: "incomeChannel",
@@ -821,7 +835,7 @@ export async function saveIncomeChannelDeviceAction(_prev: SaveState, formData: 
     summary: cashTerminal ? `toestel ${cashMethod === "BANCONTACT" ? "Bancontact" : "Payconiq"} ${cashTerminal}` : "geen toestel",
   });
   revalidate();
-  revalidatePath("/admin/kassas", "layout");
+  if (deviceChanged) revalidatePath("/[locale]/admin/kassas", "layout");
   return saveOk(changed ? `Opgeslagen; ${transactions(changed)} opnieuw gekoppeld.` : undefined);
 }
 
@@ -874,10 +888,10 @@ export async function deleteIncomeChannelAccountAction(formData: FormData): Prom
 export async function deleteIncomeNameRuleAction(formData: FormData): Promise<SaveState> {
   await requirePermission("income.manage");
   const id = String(formData.get("id") ?? "");
-  const rule = await prisma.incomeNameRule.findUnique({ where: { id }, select: { text: true } });
+  const rule = await prisma.incomeNameRule.findUnique({ where: { id }, select: { text: true, source: true } });
   if (!rule) return saveError("NOT_FOUND");
   await prisma.incomeNameRule.delete({ where: { id } });
-  await rematchOpenTransactions();
+  await rematchOpenTransactions({ source: rule.source });
   await logAudit({ action: "delete", entity: "incomeNameRule", entityId: id, target: rule.text });
   revalidate();
   return saveOk();

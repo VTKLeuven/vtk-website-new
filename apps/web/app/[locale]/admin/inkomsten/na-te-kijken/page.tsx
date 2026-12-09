@@ -5,7 +5,7 @@ import Link from "@/components/ui/Link";
 import { requirePermission } from "@/lib/session";
 import { formatEuro } from "@/lib/rekeningen/expenses";
 import { listAccountingCodes } from "@/lib/accounting/server";
-import { listIncomeChannels, listUnassignedGroups, type UnassignedGroup } from "@/lib/inkomsten/server";
+import { listIncomeChannelOptions, listUnassignedGroups, type UnassignedGroup } from "@/lib/inkomsten/server";
 import { listChannelLendings, type ChannelLendingItem } from "@/lib/inkomsten/lendingServer";
 import { REVIEW_DAY_START_HOUR } from "@/lib/inkomsten/overview";
 import {
@@ -41,7 +41,7 @@ export default async function IncomeReviewPage({ params }: { params: Promise<{ l
   const [groups, codes, channels, lendings] = await Promise.all([
     listUnassignedGroups(),
     listAccountingCodes(),
-    listIncomeChannels(),
+    listIncomeChannelOptions(),
     listChannelLendings(),
   ]);
   const errorMessages = incomeErrorMessages(locale);

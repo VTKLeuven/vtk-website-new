@@ -13,7 +13,7 @@ import {
   type ParsedIncomeRow,
 } from "@/lib/inkomsten/parse";
 import { codeAtStart, deviceAt, incomeRuleText, kassaAt, lendingOn, matchTransaction, nameRuleKey, type MatchContext, type MatchInput } from "@/lib/inkomsten/match";
-import { accountOn, computeIncomeOverview, reviewDay, type OverviewTransaction } from "@/lib/inkomsten/overview";
+import { accountOn, computeIncomeOverview, computeIncomeOverviewFromGroups, reviewDay, type OverviewTransaction } from "@/lib/inkomsten/overview";
 import { NO_SEPARATE_FEES } from "@/lib/inkomsten/lines";
 import { combineImportSummaries } from "@/lib/inkomsten/importSummary";
 import {
@@ -975,6 +975,32 @@ describe("overzicht", () => {
       { bankAccount: "…6140", total: 500 },
       { bankAccount: "…9348", total: 250 },
     ]);
+  });
+
+  it("geeft vanuit gegroepeerde sommen exact hetzelfde overzicht als per rij", () => {
+    const rules = { separateFeeSources: new Set(["SUMUP"] as const) };
+    const rows = [
+      tx({ accountingCode: "700100", accountingCodeName: "Activiteiten", amountCents: 1000, source: "PAYCONIQ" }),
+      tx({ accountingCode: "700100", accountingCodeName: "Activiteiten", amountCents: 1500, source: "PAYCONIQ" }),
+      tx({ source: "SUMUP", kind: "FEE", amountCents: -25 }),
+      tx({ source: "MOLLIE", kind: "FEE", amountCents: -40 }),
+      tx({ source: "PAYCONIQ", amountCents: 300 }),
+      tx({ source: "MOLLIE", amountCents: 200, excluded: true }),
+    ];
+    const fromRows = computeIncomeOverview(rows, new Map(), rules);
+    const fromGroups = computeIncomeOverviewFromGroups(
+      [
+        { source: "PAYCONIQ", kind: "PAYMENT", accountingCode: "700100", accountingCodeName: "Activiteiten", excluded: false, amountCents: 2500, count: 2 },
+        { source: "SUMUP", kind: "FEE", accountingCode: null, accountingCodeName: null, excluded: false, amountCents: -25, count: 1 },
+        { source: "MOLLIE", kind: "FEE", accountingCode: null, accountingCodeName: null, excluded: false, amountCents: -40, count: 1 },
+        { source: "PAYCONIQ", kind: "PAYMENT", accountingCode: null, accountingCodeName: null, excluded: false, amountCents: 300, count: 1 },
+        { source: "MOLLIE", kind: "PAYMENT", accountingCode: null, accountingCodeName: null, excluded: true, amountCents: 200, count: 1 },
+      ],
+      new Map([["…6140", 2760]]),
+      new Map(),
+      rules,
+    );
+    expect(fromGroups).toEqual(fromRows);
   });
 
   it("kiest de rekening die op die dag gold", () => {

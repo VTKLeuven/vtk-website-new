@@ -9,7 +9,7 @@ import { brusselsYMD } from "@/lib/brussels";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { dateToMonth } from "@/lib/inkomsten/parse";
 import { INCOME_SOURCES, REVIEW_DAY_START_HOUR } from "@/lib/inkomsten/overview";
-import { listIncomeChannels, listIncomeTransactions, TRANSACTION_PAGE } from "@/lib/inkomsten/server";
+import { listIncomeChannelOptions, listIncomeTransactions, TRANSACTION_PAGE } from "@/lib/inkomsten/server";
 import { describeChannelLending } from "@/lib/inkomsten/lendingServer";
 import { describeTicketEvent } from "@/lib/inkomsten/ticketCodesServer";
 import { KIND_PARAMS, paramGetter, parseTransactionFilter, STATE_PARAMS } from "@/lib/inkomsten/transactionFilter";
@@ -56,7 +56,7 @@ export default async function IncomeTransactionsPage({
   const [{ rows, total, totalCents, assignable }, codes, channels, lending, ticketEvent] = await Promise.all([
     listIncomeTransactions(filter, page),
     listAccountingCodes(),
-    listIncomeChannels({ transfers: true }),
+    listIncomeChannelOptions({ transfers: true }),
     filter.lendingId ? describeChannelLending(filter.lendingId) : null,
     filter.ticketEventId ? describeTicketEvent(filter.ticketEventId) : null,
   ]);

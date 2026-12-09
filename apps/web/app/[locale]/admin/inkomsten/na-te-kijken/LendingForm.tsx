@@ -1,7 +1,6 @@
 "use client";
 
 import { useId, useState } from "react";
-import { useRouter } from "next/navigation";
 import { Input, Label, Select } from "@vtk/ui";
 import { AccountingCodePicker } from "@/components/admin/AccountingCodePicker";
 import { SaveForm } from "@/components/ui/SaveForm";
@@ -35,7 +34,6 @@ export function LendingForm({
   onSaved?: () => void;
 }) {
   const nl = locale === "nl";
-  const router = useRouter();
   const uid = useId();
   // Na een nieuwe uitlening een vers formulier: de codekiezer houdt zijn
   // waarde in zijn eigen state, en een `reset()` van het formulier liet die
@@ -54,7 +52,6 @@ export function LendingForm({
       resetOnSuccess={false}
       onSuccess={() => {
         if (!lending) setRound((current) => current + 1);
-        router.refresh();
         onSaved?.();
       }}
       className="flex flex-wrap items-end gap-3"
