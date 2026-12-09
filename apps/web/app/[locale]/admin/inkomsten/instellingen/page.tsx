@@ -204,11 +204,13 @@ export default async function IncomeSettingsPage({ params }: { params: Promise<{
                   >
                     <div className="space-y-4">
                       <ChannelBasicsForm
-                        key={`${channel.label ?? ""}|${channel.accounts[0]?.bankAccount ?? ""}|${channel.codes[0]?.accountingCode?.id ?? ""}|${channel.cashMethod ?? ""}|${channel.cashTerminal ?? ""}`}
+                        key={`${channel.label ?? ""}|${channel.accounts.length}|${channel.accounts[0]?.bankAccount ?? ""}|${channel.codes.length}|${channel.codes[0]?.accountingCode?.id ?? ""}|${channel.cashMethod ?? ""}|${channel.cashTerminal ?? ""}`}
                         {...common}
                         action={saveIncomeChannelAction}
                         channelId={channel.id}
                         isMollie={channel.source === "MOLLIE"}
+                        editAccount={channel.accounts.length <= 1}
+                        editCode={channel.source !== "MOLLIE" && channel.codes.length <= 1}
                         label={channel.label}
                         identifier={channel.identifier}
                         bankAccount={channel.accounts[0]?.bankAccount ?? null}

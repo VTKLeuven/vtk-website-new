@@ -95,7 +95,9 @@ export function FeeCodeForm({
 
 /**
  * De basisinstellingen van één kanaal in één formulier: rekening, standaardcode,
- * gekoppeld kassatoestel en eigen naam, met één Opslaan-knop.
+ * gekoppeld kassatoestel en eigen naam, met één Opslaan-knop. Zodra een kanaal
+ * meerdere rekeningen of standaardcodes per startdatum heeft, verdwijnt dat
+ * veld hier en past Beheer het in de lijst per startdatum eronder aan.
  */
 export function ChannelBasicsForm({
   locale,
@@ -103,6 +105,8 @@ export function ChannelBasicsForm({
   errorMessages,
   channelId,
   isMollie,
+  editAccount,
+  editCode,
   label,
   identifier,
   bankAccount,
@@ -113,6 +117,8 @@ export function ChannelBasicsForm({
 }: Common & {
   channelId: string;
   isMollie: boolean;
+  editAccount: boolean;
+  editCode: boolean;
   label: string | null;
   identifier: string;
   bankAccount: string | null;
@@ -124,6 +130,20 @@ export function ChannelBasicsForm({
   const nl = locale === "nl";
   const t = texts(nl);
   const uid = useId();
+  const multiNote =
+    !editAccount && !editCode && !isMollie
+      ? nl
+        ? "Bankrekening en standaardcode hebben meerdere startdatums: pas ze hieronder aan."
+        : "Bank account and default code have multiple start dates: edit them below."
+      : !editAccount
+        ? nl
+          ? "Bankrekening heeft meerdere startdatums: pas ze hieronder aan."
+          : "Bank account has multiple start dates: edit it below."
+        : !editCode && !isMollie
+          ? nl
+            ? "Standaardcode heeft meerdere startdatums: pas ze hieronder aan."
+            : "Default code has multiple start dates: edit it below."
+          : null;
   return (
     <SaveForm
       action={action}
@@ -138,17 +158,19 @@ export function ChannelBasicsForm({
     >
       <input type="hidden" name="id" value={channelId} />
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="text-sm">
-          <span className="mb-1 block text-xs font-medium text-vtk-muted">{nl ? "Bankrekening" : "Bank account"}</span>
-          <Input
-            name="bankAccount"
-            required
-            defaultValue={bankAccount ?? ""}
-            placeholder="BE00 0000 0000 0000"
-            className="w-full tabular-nums"
-            maxLength={60}
-          />
-        </label>
+        {editAccount ? (
+          <label className="text-sm">
+            <span className="mb-1 block text-xs font-medium text-vtk-muted">{nl ? "Bankrekening" : "Bank account"}</span>
+            <Input
+              name="bankAccount"
+              required
+              defaultValue={bankAccount ?? ""}
+              placeholder="BE00 0000 0000 0000"
+              className="w-full tabular-nums"
+              maxLength={60}
+            />
+          </label>
+        ) : null}
         <label className="text-sm">
           <span className="mb-1 block text-xs font-medium text-vtk-muted">
             {nl ? "Eigen naam (optioneel)" : "Display name (optional)"}
@@ -161,37 +183,38 @@ export function ChannelBasicsForm({
             maxLength={80}
           />
         </label>
+        {editCode ? (
+          <div className="text-sm">
+            <label htmlFor={`${uid}-code`} className="mb-1 block text-xs font-medium text-vtk-muted">
+              {nl ? "Standaard boekhoudcode" : "Default accounting code"}
+            </label>
+            <AccountingCodePicker
+              id={`${uid}-code`}
+              codes={codes}
+              name="accountingCodeId"
+              defaultValue={accountingCodeId}
+              locale={locale}
+              noneLabel={nl ? "Geen (per kassa / na te kijken)" : "None (per register / to review)"}
+            />
+          </div>
+        ) : null}
         {!isMollie ? (
-          <>
-            <div className="text-sm">
-              <label htmlFor={`${uid}-code`} className="mb-1 block text-xs font-medium text-vtk-muted">
-                {nl ? "Standaard boekhoudcode" : "Default accounting code"}
-              </label>
-              <AccountingCodePicker
-                id={`${uid}-code`}
-                codes={codes}
-                name="accountingCodeId"
-                defaultValue={accountingCodeId}
-                locale={locale}
-                noneLabel={nl ? "Geen (per kassa / na te kijken)" : "None (per register / to review)"}
-              />
-            </div>
-            <div className="text-sm">
-              <label htmlFor={`${uid}-device`} className="mb-1 block text-xs font-medium text-vtk-muted">
-                {nl ? "Kassatoestel" : "Cash register device"}
-              </label>
-              <Select id={`${uid}-device`} name="device" defaultValue={device}>
-                <option value="">{nl ? "Geen" : "None"}</option>
-                {deviceOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          </>
+          <div className="text-sm">
+            <label htmlFor={`${uid}-device`} className="mb-1 block text-xs font-medium text-vtk-muted">
+              {nl ? "Kassatoestel" : "Cash register device"}
+            </label>
+            <Select id={`${uid}-device`} name="device" defaultValue={device}>
+              <option value="">{nl ? "Geen" : "None"}</option>
+              {deviceOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </Select>
+          </div>
         ) : null}
       </div>
+      {multiNote ? <p className="text-xs text-vtk-muted">{multiNote}</p> : null}
     </SaveForm>
   );
 }

@@ -601,11 +601,11 @@ export async function saveIncomeChannelAction(_prev: SaveState, formData: FormDa
   await requirePermission("income.manage");
   const id = String(formData.get("id") ?? "");
   const label = String(formData.get("label") ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
+  const hasBankAccount = formData.has("bankAccount");
   const bankAccount = String(formData.get("bankAccount") ?? "").trim().replace(/\s+/g, " ").slice(0, 60);
+  const hasCode = formData.has("accountingCodeId");
   const codeId = String(formData.get("accountingCodeId") ?? "") || null;
   const deviceRaw = String(formData.get("device") ?? "");
-
-  if (!bankAccount) return saveError("ACCOUNT_REQUIRED");
 
   // Het kanaal van een overschrijving heeft een vaste rekening: dat past enkel Overschrijvingen aan.
   const channel = await prisma.incomeChannel.findUnique({
@@ -617,8 +617,16 @@ export async function saveIncomeChannelAction(_prev: SaveState, formData: FormDa
   });
   if (!channel) return saveError("NOT_FOUND");
 
+  // Zodra een kanaal meerdere rekeningen of standaardcodes per startdatum heeft,
+  // wijzigt enkel de gedateerde lijst eronder die regels (anders overschrijft
+  // dit formulier stil de oudste regel).
+  const editingAccount = hasBankAccount && channel.accounts.length <= 1;
+  const editingCode = hasCode && channel.source !== "MOLLIE" && channel.codes.length <= 1;
+
+  if (editingAccount && !bankAccount) return saveError("ACCOUNT_REQUIRED");
+
   let code: { code: string; name: string } | null = null;
-  if (codeId && channel.source !== "MOLLIE") {
+  if (editingCode && codeId) {
     code = await prisma.accountingCode.findUnique({ where: { id: codeId }, select: { code: true, name: true } });
     if (!code) return saveError("CODE_NOT_FOUND");
   }
@@ -653,12 +661,14 @@ export async function saveIncomeChannelAction(_prev: SaveState, formData: FormDa
         ...(channel.source !== "MOLLIE" ? { cashMethod, cashTerminal } : {}),
       },
     });
-    await tx.incomeChannelAccount.upsert({
-      where: { channelId_from: { channelId: id, from: accountFrom } },
-      create: { channelId: id, from: accountFrom, bankAccount },
-      update: { bankAccount },
-    });
-    if (channel.source !== "MOLLIE") {
+    if (editingAccount) {
+      await tx.incomeChannelAccount.upsert({
+        where: { channelId_from: { channelId: id, from: accountFrom } },
+        create: { channelId: id, from: accountFrom, bankAccount },
+        update: { bankAccount },
+      });
+    }
+    if (editingCode) {
       const codeFrom = channel.codes[0]?.from ?? startFrom;
       if (codeId) {
         await tx.incomeChannelCode.upsert({
@@ -670,10 +680,6 @@ export async function saveIncomeChannelAction(_prev: SaveState, formData: FormDa
         await tx.incomeChannelCode.delete({
           where: { channelId_from: { channelId: id, from: channel.codes[0].from } },
         });
-      } else if (channel.codes[0]?.from.getTime() === startFrom.getTime()) {
-        await tx.incomeChannelCode.delete({
-          where: { channelId_from: { channelId: id, from: startFrom } },
-        });
       }
     }
   });
@@ -682,24 +688,21 @@ export async function saveIncomeChannelAction(_prev: SaveState, formData: FormDa
     channel.source !== "MOLLIE" && (cashMethod !== channel.cashMethod || cashTerminal !== channel.cashTerminal);
   const existingFirstCodeId = channel.codes[0]?.accountingCodeId ?? null;
   const codeChanged =
-    channel.source !== "MOLLIE" &&
-    (codeId
-      ? existingFirstCodeId !== codeId || channel.codes.length === 0
-      : channel.codes.length === 1 || channel.codes[0]?.from.getTime() === startFrom.getTime());
+    editingCode &&
+    (codeId ? existingFirstCodeId !== codeId || channel.codes.length === 0 : channel.codes.length === 1);
 
   const changed = deviceChanged || codeChanged ? await rematchOpenTransactions({ channelId: id }) : 0;
+  const summaryParts = [
+    editingAccount ? `rekening ${bankAccount}` : null,
+    editingCode ? (code ? `standaardcode ${code.code} ${code.name}` : "geen standaardcode") : null,
+    cashTerminal ? `toestel ${cashMethod === "BANCONTACT" ? "Bancontact" : "Payconiq"} ${cashTerminal}` : null,
+  ].filter(Boolean);
   await logAudit({
     action: "update",
     entity: "incomeChannel",
     entityId: id,
     target: label || channel.identifier,
-    summary: [
-      `rekening ${bankAccount}`,
-      channel.source !== "MOLLIE" ? (code ? `standaardcode ${code.code} ${code.name}` : "geen standaardcode") : null,
-      cashTerminal ? `toestel ${cashMethod === "BANCONTACT" ? "Bancontact" : "Payconiq"} ${cashTerminal}` : null,
-    ]
-      .filter(Boolean)
-      .join(", "),
+    summary: summaryParts.join(", ") || (label ? `naam ${label}` : "eigen naam gewist"),
   });
   revalidate();
   if (deviceChanged) revalidatePath("/[locale]/admin/kassas", "layout");

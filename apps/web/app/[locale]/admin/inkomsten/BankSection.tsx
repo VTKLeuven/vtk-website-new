@@ -161,7 +161,10 @@ export function BankSection({
           summary={
             <>
               <span className="font-medium">{nl ? "Regels van providers zonder uitbetaling op de site" : "Provider lines without a payout on the site"}</span>
-              <span className="text-sm text-vtk-muted"> · {bank.unmatched.length}</span>
+              <span className={bank.unmatched.length > 0 ? "text-sm font-medium text-vtk-warn" : "text-sm text-vtk-muted"}>
+                {" · "}
+                {bank.unmatched.length}
+              </span>
             </>
           }
         >
