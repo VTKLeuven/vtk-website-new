@@ -9,7 +9,7 @@ import { formatEuro, formatSpentOn, formatSubmittedOn, toDateInputValue } from "
 import { amountInputValue } from "@/lib/kassas/kassa";
 import { brusselsToday, cashRegisterAccess } from "@/lib/kassas/server";
 import { listAccountingCodes } from "@/lib/accounting/server";
-import { cashBookKindLabel, cashBookStart, cashEffectCents, countsFrom } from "@/lib/kassas/cashBook";
+import { cashBookKindLabel, cashBookStart, cashEffectCents, countsFrom, invoiceFileName } from "@/lib/kassas/cashBook";
 import { getCashBookConfig } from "@/lib/kassas/cashBookServer";
 import { deleteCashBookEntryAction, saveCashBookEntryAction } from "@/app/actions/cashBook";
 import { CashBookForm } from "../CashBookForm";
@@ -47,21 +47,28 @@ export default async function KasboekRegel({ params }: { params: Promise<{ local
   const amount = formatEuro(entry.amountCents, locale);
   const inBalance = countsFrom(entry, cashBookStart(config));
   const lower = cashEffectCents(entry) > 0;
+  // Enkel een regel met een factuur of bewijs heeft een stuknummer.
+  const piece = entry.pieceNumber;
   const deleteText = nl
     ? [
-        `${kind} van ${amount} op ${formatSpentOn(entry.date, locale)} ("${entry.description}"), stuk ${entry.pieceNumber}, verdwijnt uit het kasboek${entry.invoiceKey ? `, samen met ${proof ? "het bewijs" : "de factuur"}` : ""}.`,
+        `${kind} van ${amount} op ${formatSpentOn(entry.date, locale)} ("${entry.description}")${piece === null ? "" : `, stuk ${piece},`} verdwijnt uit het kasboek${entry.invoiceKey ? `, samen met ${proof ? "het bewijs" : "de factuur"}` : ""}.`,
         inBalance
           ? `Het saldo (Totaal Kas) van elke latere regel wordt ${amount} ${lower ? "lager" : "hoger"}, ook in een maand die al naar de boekhouders ging; een Excel die al vertrok, toont nog het oude saldo.`
           : "Ze ligt voor de startdag van het kasboek en telt in geen enkel saldo mee.",
-        `Stuk ${entry.pieceNumber} wordt niet opnieuw gebruikt; de andere regels houden hun nummer.`,
-      ].join(" ")
+        piece === null ? null : `Stuk ${piece} wordt niet opnieuw gebruikt; de andere regels houden hun nummer.`,
+      ]
+        .filter(Boolean)
+        .join(" ")
     : [
-        `${kind} of ${amount} on ${formatSpentOn(entry.date, locale)} ("${entry.description}"), piece ${entry.pieceNumber}, disappears from the cash book${entry.invoiceKey ? `, together with the ${fileWord}` : ""}.`,
+        `${kind} of ${amount} on ${formatSpentOn(entry.date, locale)} ("${entry.description}")${piece === null ? "" : `, piece ${piece},`} disappears from the cash book${entry.invoiceKey ? `, together with the ${fileWord}` : ""}.`,
         inBalance
           ? `The balance (Totaal Kas) of every later line becomes ${amount} ${lower ? "lower" : "higher"}, also in a month already sent to the accountants; an Excel that was already sent still shows the old balance.`
           : "It lies before the cash book's start date and counts in no balance.",
-        `Piece ${entry.pieceNumber} is not used again; the other lines keep their number.`,
-      ].join(" ");
+        piece === null ? null : `Piece ${piece} is not used again; the other lines keep their number.`,
+      ]
+        .filter(Boolean)
+        .join(" ");
+  const downloadName = invoiceFileName(entry);
 
   return (
     <div className="space-y-5">
@@ -73,17 +80,26 @@ export default async function KasboekRegel({ params }: { params: Promise<{ local
           {kind}: {entry.description}
         </h2>
         <p className="text-sm text-vtk-muted">
-          {nl ? "Stuk" : "Piece"} {entry.pieceNumber} · {formatEuro(entry.amountCents, locale)} ·{" "}
+          {piece !== null && (
+            <>
+              {nl ? "Stuk" : "Piece"} {piece} ·{" "}
+            </>
+          )}
+          {formatEuro(entry.amountCents, locale)} ·{" "}
           {formatSpentOn(entry.date, locale)} ·{" "}
           {nl ? "ingegeven" : "entered"} {formatSubmittedOn(entry.createdAt, locale)}
           {entry.createdBy ? ` ${nl ? "door" : "by"} ${entry.createdBy.name}` : ""}
         </p>
         {entry.invoiceKey && (
-          <a href={invoiceUrl} target="_blank" rel="noopener" className="vtk-link text-sm">
-            {nl
-              ? `${proof ? "Bewijs" : "Factuur"} openen (${entry.invoiceName ?? fileWord})`
-              : `Open ${fileWord} (${entry.invoiceName ?? fileWord})`}
-          </a>
+          <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            <a href={invoiceUrl} target="_blank" rel="noopener" className="vtk-link">
+              {nl ? `${proof ? "Bewijs" : "Factuur"} openen` : `Open ${fileWord}`}
+            </a>
+            {/* Met het STUK in de naam, zoals het naar de boekhouders gaat. */}
+            <a href={`${invoiceUrl}?download=1`} download className="vtk-link">
+              {nl ? `Downloaden als "${downloadName}"` : `Download as "${downloadName}"`}
+            </a>
+          </p>
         )}
       </header>
 

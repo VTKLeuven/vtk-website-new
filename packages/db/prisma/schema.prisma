@@ -9938,15 +9938,18 @@ model CashBookEntry {
   note        String?
 
   /// Het stuknummer (STUK in het kasboek van Beheer): het volgnummer van de
-  /// regel in haar boekjaar, toegekend bij het opslaan en daarna vast. Een
-  /// regel die later ingegeven wordt met een vroegere datum, krijgt het
-  /// volgende nummer; er schuift niets op, want het nummer staat ook op het
-  /// papier. Het volgende nummer komt uit `CashBookPieceCounter`, niet uit het
-  /// hoogste nummer dat er nog staat: een verwijderde regel geeft haar nummer
-  /// niet terug. Verandert de regel van boekjaar, dan krijgt ze het volgende
-  /// nummer van dat jaar. De bestaande regels kregen het hunne in de migraties
-  /// van december 2026, per boekjaar op datum.
-  pieceNumber      Int
+  /// regel in haar boekjaar, toegekend bij het opslaan en daarna vast. Enkel
+  /// een regel met een upload (`invoiceKey`) heeft er een; NULL = geen factuur
+  /// of bewijs, zoals een afhaling of storting (`pieceNumberStep` in
+  /// `lib/kassas/cashBook.ts`). Een regel die later ingegeven wordt met een
+  /// vroegere datum, krijgt het volgende nummer; er schuift niets op, want het
+  /// nummer staat ook op het papier. Het volgende nummer komt uit
+  /// `CashBookPieceCounter`, niet uit het hoogste nummer dat er nog staat: een
+  /// verwijderde regel geeft haar nummer niet terug. Verandert de regel van
+  /// boekjaar, dan krijgt ze het volgende nummer van dat jaar. De bestaande
+  /// regels kregen het hunne in de migraties van december 2026, per boekjaar
+  /// op datum, de laatste keer in `20261209230000_cash_book_piece_upload_only`.
+  pieceNumber      Int?
   /// De boekhoudcode (CODERING in het kasboek). NULL = nog geen: een regel van
   /// voor december 2026, of Beheer koos er (nog) geen. `SetNull`: een
   /// verwijderde code laat de regel staan.

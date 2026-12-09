@@ -15,6 +15,12 @@
  * rekenblad: WAAR zolang het saldo onderaan gelijk is aan Totaal Kas op de
  * laatste regel.
  *
+ * De randen zijn die van het rekenblad (Dopl WEBSITE-101: zonder leek het een
+ * kaal lijstje): dunne zwarte lijnen rond elke kop, een verticale lijn tussen
+ * de kolommen van elke regel (de omschrijving, D tot H, is één vak), een lijn
+ * onder de laatste regel, en een kader rond de bedragen onderaan. De labels
+ * onderaan hebben, zoals daar, enkel hun grijze vulling.
+ *
  * Een formule staat hier zonder `=` vooraan: `write-excel-file` schrijft de
  * waarde letterlijk in `<f>` (zie `lib/inkomsten/workbook.ts`).
  *
@@ -44,7 +50,27 @@ export const CASH_BOOK_SHEET_STYLE = {
   date: "d-m-yyyy",
   fontFamily: "Times New Roman",
   fontSize: 11,
+  border: "#000000",
 } as const;
+
+type Sides = { left?: boolean; right?: boolean; top?: boolean; bottom?: boolean };
+
+/**
+ * Dunne zwarte randen aan de gegeven kanten. Op een samengevoegd vak (de
+ * omschrijving) neemt `write-excel-file` de stijl over op de verborgen cellen
+ * erachter, zodat een lijn boven of onder over het hele vak loopt.
+ */
+export function borders(sides: Sides): CellObject {
+  const color = CASH_BOOK_SHEET_STYLE.border;
+  const style: CellObject = {};
+  if (sides.left) Object.assign(style, { leftBorderStyle: "thin", leftBorderColor: color });
+  if (sides.right) Object.assign(style, { rightBorderStyle: "thin", rightBorderColor: color });
+  if (sides.top) Object.assign(style, { topBorderStyle: "thin", topBorderColor: color });
+  if (sides.bottom) Object.assign(style, { bottomBorderStyle: "thin", bottomBorderColor: color });
+  return style;
+}
+
+const BOX = borders({ left: true, right: true, top: true, bottom: true });
 
 const MONTHS_NL = [
   "Januari",
@@ -92,6 +118,25 @@ const HEAD: CellObject = {
   backgroundColor: CASH_BOOK_SHEET_STYLE.headFill,
 };
 
+/** De kolommen van een regel met een verticale lijn aan beide kanten: alles behalve de omschrijving. */
+const LINE_COLUMNS_WITH_SIDES = new Set([0, 1, 2, 8, 9, 10]);
+
+/**
+ * De randen van een regel (een ingevulde of een lege): links en rechts van elke
+ * kolom, de omschrijving niet (haar buren tekenen die lijnen al), en onder de
+ * laatste regel een lijn over de hele breedte. Een lege cel krijgt dan een
+ * stijl zonder waarde, anders valt de lijn daar weg.
+ */
+function withLineBorders(row: Row, last: boolean): Row {
+  return row.map((cell, column) => {
+    if (column === 3) return last ? { ...(cell ?? {}), ...borders({ bottom: true }) } : cell;
+    // De verborgen cellen achter de omschrijving (E tot H) volgen haar stijl.
+    if (column > 3 && column < 8) return cell;
+    if (!LINE_COLUMNS_WITH_SIDES.has(column)) return cell;
+    return { ...(cell ?? {}), ...borders({ left: true, right: true, bottom: last }) };
+  });
+}
+
 /**
  * CODERING zoals in het rekenblad: een hoofdrekening als getal (700100). Een
  * subcode ("700120 12002") blijft tekst, want als getal verloor ze de spatie.
@@ -115,6 +160,24 @@ function spareRow(row: number, openingRow: number): Row {
   return [null, null, null, { columnSpan: 5 }, null, null, null, null, null, null, runningBalance(row, openingRow)];
 }
 
+/** De kop van de tabel: elk vak omkaderd, ook de samengevoegde omschrijving. */
+function headRow(): Row {
+  const head = (value: string, extra: CellObject = {}): CellObject => ({ ...HEAD, ...BOX, value, type: String, ...extra });
+  return [
+    head("DATUM"),
+    head("STUK"),
+    head("CODERING"),
+    head("OMSCHRIJVING", { columnSpan: 5 }),
+    null,
+    null,
+    null,
+    null,
+    head("Inkomsten"),
+    head("Uitgaven"),
+    head("Totaal Kas"),
+  ];
+}
+
 function lineRow(line: BalancedLine, row: number, openingRow: number): Row {
   return [
     { value: line.date, type: Date, format: CASH_BOOK_SHEET_STYLE.date, align: "right" },
@@ -131,8 +194,17 @@ function lineRow(line: BalancedLine, row: number, openingRow: number): Row {
   ];
 }
 
-/** Een label onderaan in kolom G en H, zoals "Totaal". */
-function footRow(label: string, value: CellObject, extra: CellObject | null = null): Row {
+/**
+ * Een label onderaan in kolom G en H, zoals "Totaal". De bedragen in kolom I
+ * staan samen in één kader, zoals in het rekenblad: `position` zegt of dit de
+ * eerste of de laatste rij ervan is.
+ */
+function footRow(
+  label: string,
+  value: CellObject,
+  extra: CellObject | null = null,
+  position: "first" | "middle" | "last" = "middle",
+): Row {
   return [
     null,
     null,
@@ -142,7 +214,7 @@ function footRow(label: string, value: CellObject, extra: CellObject | null = nu
     null,
     { ...HEAD, value: label, type: String, align: "right", columnSpan: 2 },
     null,
-    value,
+    { ...value, ...borders({ left: true, right: true, top: position === "first", bottom: position === "last" }) },
     extra,
   ];
 }
@@ -177,6 +249,13 @@ export function cashBookWorkbook(months: readonly CashBookMonth[]): CashBookShee
         ? euro(month.openingCents)
         : formula(`${sheetRef(names[index - 1])}!I${saldoRows[index - 1]}`);
 
+    const lineRows: Row[] = [
+      ...month.lines.map((line, lineIndex) => lineRow(line, FIRST_LINE_ROW + lineIndex, openingRow)),
+      ...Array.from({ length: SPARE_ROWS }, (_, spare) =>
+        spareRow(FIRST_LINE_ROW + month.lines.length + spare, openingRow),
+      ),
+    ].map((row, index, all) => withLineBorders(row, index === all.length - 1));
+
     const data: SheetData = [
       [
         null,
@@ -188,24 +267,10 @@ export function cashBookWorkbook(months: readonly CashBookMonth[]): CashBookShee
         { value: month.year, type: Number, fontWeight: "bold", align: "left" },
       ],
       [],
-      [
-        { ...HEAD, value: "DATUM", type: String },
-        { ...HEAD, value: "STUK", type: String },
-        { ...HEAD, value: "CODERING", type: String },
-        { ...HEAD, value: "OMSCHRIJVING", type: String, columnSpan: 5 },
-        null,
-        null,
-        null,
-        null,
-        { ...HEAD, value: "Inkomsten", type: String },
-        { ...HEAD, value: "Uitgaven", type: String },
-        { ...HEAD, value: "Totaal Kas", type: String },
-      ],
-      ...month.lines.map((line, lineIndex) => lineRow(line, FIRST_LINE_ROW + lineIndex, openingRow)),
-      ...Array.from({ length: SPARE_ROWS }, (_, spare) =>
-        spareRow(FIRST_LINE_ROW + month.lines.length + spare, openingRow),
-      ),
-      footRow("Totaal", sum("I"), sum("J")),
+      headRow(),
+      ...lineRows,
+      // Het totaal van de uitgaven (J) heeft zijn eigen kader, naast dat van I.
+      footRow("Totaal", sum("I"), { ...sum("J"), ...BOX }, "first"),
       footRow("Voorgaand saldo", opening),
       footRow("Subtotaal", formula(`SUM(I${totalRow}:I${openingRow})`)),
       footRow("Af te trekken uitgaven", formula(`-J${totalRow}`)),
@@ -220,6 +285,7 @@ export function cashBookWorkbook(months: readonly CashBookMonth[]): CashBookShee
         // met kommagetallen een verschil van een paar bits, en `=` in Excel kent
         // geen marge (zoals `lib/inkomsten/workbook.ts`).
         { value: `ROUND(I${saldoRow},2)=ROUND(K${lastLineRow},2)`, type: "Formula", align: "center" },
+        "last",
       ),
     ];
 

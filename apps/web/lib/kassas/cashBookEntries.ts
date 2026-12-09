@@ -2,10 +2,11 @@ import "server-only";
 
 import type { CashBookEntry, Prisma } from "@prisma/client";
 import { prisma } from "@vtk/db";
-import type { CashBookKind } from "./cashBook";
+import { pieceNumberStep, type CashBookKind } from "./cashBook";
 
 /**
- * Een eigen regel van het kasboek bewaren, met haar stuknummer (STUK).
+ * Een eigen regel van het kasboek bewaren, met haar stuknummer (STUK) als ze
+ * een upload heeft (een factuur of bewijs; `pieceNumberStep`).
  *
  * Het nummer komt uit een teller per boekjaar (augustus tot juli,
  * `lib/bookYear.ts`) die nooit daalt
@@ -79,12 +80,13 @@ export async function writeCashBookEntry(input: {
   id: string | null;
   data: CashBookEntryFields;
   createdById: string | null;
-}): Promise<{ before: CashBookEntry | null; saved: { id: string; pieceNumber: number; bookYear: number } } | null> {
+}): Promise<{ before: CashBookEntry | null; saved: { id: string; pieceNumber: number | null; bookYear: number } } | null> {
   const { id, data, createdById } = input;
   const select = { id: true, pieceNumber: true, bookYear: true } as const;
   return prisma.$transaction(async (tx) => {
     if (!id) {
-      const pieceNumber = await claimPieceNumber(tx, data.bookYear);
+      const step = pieceNumberStep({ hasUpload: Boolean(data.invoiceKey), bookYear: data.bookYear, before: null });
+      const pieceNumber = step === "claim" ? await claimPieceNumber(tx, data.bookYear) : null;
       const saved = await tx.cashBookEntry.create({ data: { ...data, pieceNumber, createdById }, select });
       return { before: null, saved };
     }
@@ -92,9 +94,16 @@ export async function writeCashBookEntry(input: {
       SELECT "id" FROM "CashBookEntry" WHERE "id" = ${id} FOR UPDATE`;
     if (locked.length === 0) return null;
     const before = await tx.cashBookEntry.findUniqueOrThrow({ where: { id } });
-    // Het nummer ligt vast zolang de regel in haar boekjaar blijft.
+    // Het nummer ligt vast zolang de regel in haar boekjaar blijft; een regel
+    // die haar eerste upload krijgt of van boekjaar verandert, krijgt het
+    // volgende. Een upload gaat nooit weg: zonder nieuwe blijft de oude hangen.
+    const step = pieceNumberStep({
+      hasUpload: Boolean(data.invoiceKey ?? before.invoiceKey),
+      bookYear: data.bookYear,
+      before,
+    });
     const pieceNumber =
-      before.bookYear === data.bookYear ? before.pieceNumber : await claimPieceNumber(tx, data.bookYear);
+      step === "keep" ? before.pieceNumber : step === "claim" ? await claimPieceNumber(tx, data.bookYear) : null;
     const saved = await tx.cashBookEntry.update({ where: { id }, data: { ...data, pieceNumber }, select });
     return { before, saved };
   });

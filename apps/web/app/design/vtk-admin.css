@@ -3376,6 +3376,13 @@ a.vtk-shortcut-tile:hover {
   flex: none;
 }
 
+/* "vanzelf" naast Kasboek: die status zet de site zelf (Dopl WEBSITE-102). */
+.vtk-kassa-status-auto {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .vtk-kassa-status-chip {
   display: inline-flex;
   align-items: center;

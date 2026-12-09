@@ -3,6 +3,7 @@ import "server-only";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@vtk/db";
 import { pick, type Locale } from "@vtk/i18n";
+import type { CashRegisterStatus } from "./kassa";
 import {
   cashBookStart,
   DEFAULT_CASH_BOOK_CONFIG,
@@ -32,6 +33,56 @@ export async function getCashBookConfig(): Promise<CashBookConfig> {
   } catch {
     return DEFAULT_CASH_BOOK_CONFIG;
   }
+}
+
+/** De startdag van het kasboek, of `null` zonder: dan telt alles. */
+export async function getCashBookStartDate(): Promise<Date | null> {
+  return cashBookStart(await getCashBookConfig()).date;
+}
+
+/**
+ * De kassa's die "Kasboek" tonen, als filter: dezelfde regel als
+ * `shownCashRegisterStatus` in `lib/kassas/cashBook.ts`, maar in de database,
+ * zodat het overzicht er een tab met een aantal van kan maken. Vanaf de
+ * startdag: doorgegeven (of met de hand op kasboek), geteld en met een code.
+ * Daarvoor: wat Beheer met de hand op kasboek zette.
+ */
+function shownBookedWhere(startDate: Date | null): Prisma.CashRegisterWhereInput {
+  const automatic: Prisma.CashRegisterWhereInput = {
+    status: { in: ["PASSED_ON", "BOOKED"] },
+    endCounts: { not: Prisma.DbNull },
+    accountingCodeId: { not: null },
+    ...(startDate ? { date: { gte: startDate } } : {}),
+  };
+  return startDate ? { OR: [automatic, { status: "BOOKED", date: { lt: startDate } }] } : automatic;
+}
+
+/** De kassa's die `status` tonen, als filter voor het overzicht (`?status=`). */
+export function shownStatusWhere(status: CashRegisterStatus, startDate: Date | null): Prisma.CashRegisterWhereInput {
+  if (status === "BOOKED") return shownBookedWhere(startDate);
+  if (status === "PASSED_ON") {
+    return { AND: [{ status: { in: ["PASSED_ON", "BOOKED"] } }, { NOT: shownBookedWhere(startDate) }] };
+  }
+  return { status };
+}
+
+/**
+ * Het aantal kassa's per getoonde status binnen `scope`: wat in de database
+ * staat, met "Doorgegeven" en "Kasboek" herverdeeld zoals ze getoond worden.
+ */
+export async function shownStatusCounts(
+  scope: Prisma.CashRegisterWhereInput,
+  startDate: Date | null,
+): Promise<Map<CashRegisterStatus, number>> {
+  const [stored, booked] = await Promise.all([
+    prisma.cashRegister.groupBy({ by: ["status"], where: scope, _count: { _all: true } }),
+    prisma.cashRegister.count({ where: { AND: [scope, shownBookedWhere(startDate)] } }),
+  ]);
+  const counts = new Map<CashRegisterStatus, number>(stored.map((row) => [row.status, row._count._all]));
+  const passedOrBooked = (counts.get("PASSED_ON") ?? 0) + (counts.get("BOOKED") ?? 0);
+  counts.set("BOOKED", booked);
+  counts.set("PASSED_ON", passedOrBooked - booked);
+  return counts;
 }
 
 const CODE_SELECT = { select: { code: true, name: true } } as const;

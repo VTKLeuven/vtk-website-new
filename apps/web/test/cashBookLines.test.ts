@@ -438,11 +438,12 @@ describe('de Excel voor de boekhouders', () => {
     // Een hoofdrekening is een getal, een subcode blijft tekst.
     expect(cell(0, 4, 2)).toMatchObject({ value: 550000, type: Number });
     expect(cell(0, 5, 2)).toMatchObject({ value: '700120 12002', type: String });
-    expect(cell(0, 5, 1)).toBeNull();
+    // Een kassa heeft geen STUK: enkel de randen van de kolom.
+    expect(cell(0, 5, 1)?.value).toBeUndefined();
     expect(cell(0, 4, 3)).toMatchObject({ value: lines[0].description, columnSpan: 5 });
     expect(cell(0, 4, 8)?.value).toBe(500);
-    expect(cell(0, 4, 9)).toBeNull();
-    expect(cell(1, 4, 8)).toBeNull();
+    expect(cell(0, 4, 9)?.value).toBeUndefined();
+    expect(cell(1, 4, 8)?.value).toBeUndefined();
     expect(cell(1, 4, 9)?.value).toBe(200);
   });
 
@@ -463,7 +464,7 @@ describe('de Excel voor de boekhouders', () => {
   });
 
   it('laat lege regels om in Excel bij te schrijven, met Totaal Kas al ingevuld', () => {
-    expect(cell(0, 6, 0)).toBeNull();
+    expect(cell(0, 6, 0)?.value).toBeUndefined();
     expect(cell(0, 6, 3)).toMatchObject({ columnSpan: 5 });
     expect(cell(0, 6, 10)?.value).toBe('K5+I6-J6');
     expect(cell(0, 15, 10)?.value).toBe('K14+I15-J15');
@@ -507,6 +508,48 @@ describe('de Excel voor de boekhouders', () => {
     expect(october).toMatch(/<f>(&apos;|')September(&apos;|')!I20<\/f>/);
     expect(october).toContain('<f>I16+I4-J4</f>');
     expect(october).toContain('<f>ROUND(I19,2)=ROUND(K14,2)</f>');
+  });
+
+  it('tekent de randen van het rekenblad van Beheer', () => {
+    const thin = { style: 'thin', color: '#000000' };
+    const sides = (target: CellObject | null) => ({
+      left: target?.leftBorderStyle === thin.style && target?.leftBorderColor === thin.color,
+      right: target?.rightBorderStyle === thin.style && target?.rightBorderColor === thin.color,
+      top: target?.topBorderStyle === thin.style && target?.topBorderColor === thin.color,
+      bottom: target?.bottomBorderStyle === thin.style && target?.bottomBorderColor === thin.color,
+    });
+    const box = { left: true, right: true, top: true, bottom: true };
+    const none = { left: false, right: false, top: false, bottom: false };
+    // De kop: elk vak omkaderd, ook de samengevoegde omschrijving.
+    for (const column of [0, 1, 2, 3, 8, 9, 10]) expect(sides(cell(0, 3, column))).toEqual(box);
+    // Een regel: een lijn links en rechts van elke kolom, ook een lege cel; de omschrijving niet.
+    for (const column of [0, 1, 2, 8, 9, 10]) {
+      expect(sides(cell(0, 4, column))).toEqual({ left: true, right: true, top: false, bottom: false });
+      expect(sides(cell(0, 10, column))).toEqual({ left: true, right: true, top: false, bottom: false });
+    }
+    expect(sides(cell(0, 4, 3))).toEqual(none);
+    // De laatste (lege) regel sluit de tabel af, over de hele breedte.
+    for (const column of [0, 1, 2, 8, 9, 10]) expect(sides(cell(0, 15, column))).toEqual({ left: true, right: true, top: false, bottom: true });
+    expect(sides(cell(0, 15, 3))).toEqual({ left: false, right: false, top: false, bottom: true });
+    // Onderaan: één kader rond de bedragen in I, en het totaal van de uitgaven apart.
+    expect(sides(cell(0, 16, 8))).toEqual({ left: true, right: true, top: true, bottom: false });
+    expect(sides(cell(0, 17, 8))).toEqual({ left: true, right: true, top: false, bottom: false });
+    expect(sides(cell(0, 20, 8))).toEqual({ left: true, right: true, top: false, bottom: true });
+    expect(sides(cell(0, 16, 9))).toEqual(box);
+    // De labels houden enkel hun grijze vulling, en de controle naast het saldo heeft geen rand.
+    expect(sides(cell(0, 16, 6))).toEqual(none);
+    expect(cell(0, 16, 6)?.backgroundColor).toBe(CASH_BOOK_SHEET_STYLE.headFill);
+    expect(sides(cell(0, 20, 9))).toEqual(none);
+  });
+
+  it('schrijft de randen mee in de xlsx', async () => {
+    const buffer = await writeXlsxFile(sheets, {
+      fontFamily: CASH_BOOK_SHEET_STYLE.fontFamily,
+      fontSize: CASH_BOOK_SHEET_STYLE.fontSize,
+    }).toBuffer();
+    const styles = readZip(Buffer.from(buffer)).get('xl/styles.xml')?.().toString('utf8') ?? '';
+    expect(styles).toMatch(/<left style="thin"><color rgb="FF000000"\/><\/left><right style="thin"><color rgb="FF000000"\/><\/right>/);
+    expect(styles).toMatch(/<top style="thin"><color rgb="FF000000"\/><\/top><bottom style="thin"><color rgb="FF000000"\/><\/bottom>/);
   });
 
   it('noemt het bestand naar het jaar, de periode of de maanden', () => {

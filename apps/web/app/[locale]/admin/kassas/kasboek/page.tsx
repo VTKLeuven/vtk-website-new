@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@vtk/db";
 import type { Locale } from "@vtk/i18n";
 import { LinkedRow } from "@/components/ui/LinkedRow";
-import { IconLink } from "@/components/ui/IconButton";
+import { IconAnchor } from "@/components/ui/IconButton";
 import { DownloadIcon } from "@/components/ui/icons";
 import { hasLocale } from "@/lib/locale";
 import { bookYearEnd, bookYearOf, bookYearStart, bookYearTabs, formatBookYear, parseBookYear } from "@/lib/bookYear";
@@ -17,6 +17,7 @@ import {
   cashBookKindLabel,
   cashBookTotals,
   ledger,
+  needsAccountingCode,
   type BalancedLine,
   type CashBookKind,
 } from "@/lib/kassas/cashBook";
@@ -67,9 +68,9 @@ export default async function Kasboek({
     loadCashBook({ until: yearEnd, locale }),
     prisma.cashBookEntry.findMany({ distinct: ["bookYear"], select: { bookYear: true } }),
     listAccountingCodes(),
-    // Een storting heeft bijna altijd dezelfde code: het formulier stelt de laatste voor.
+    // Een aankoop heeft vaak dezelfde code als de vorige: het formulier stelt de laatste voor.
     prisma.cashBookEntry.findMany({
-      where: { accountingCodeId: { not: null } },
+      where: { accountingCodeId: { not: null }, kind: { in: ["PURCHASE", "RECEIPT"] } },
       orderBy: [{ date: "desc" }, { createdAt: "desc" }],
       distinct: ["kind"],
       select: { kind: true, accountingCodeId: true },
@@ -157,12 +158,15 @@ export default async function Kasboek({
         ? `${base}/admin/kassas/${line.id}`
         : `${base}/admin/kassas/vast/${line.id}`;
   const detailOf = (line: BalancedLine): string => {
+    // Een afhaling of storting heeft geen code nodig; daar staat dan niets.
     const code = line.code
       ? accountingCodeLabel(line.code)
       : line.source === "ENTRY"
-        ? nl
-          ? "Geen code"
-          : "No code"
+        ? needsAccountingCode(line.kind)
+          ? nl
+            ? "Geen code"
+            : "No code"
+          : null
         : line.source === "REGISTER"
           ? nl
             ? "Geen code: kies ze op de kassa"
@@ -170,7 +174,7 @@ export default async function Kasboek({
           : nl
             ? "Geen code: kies ze bij Instellingen"
             : "No code: choose it under Settings";
-    if (line.source !== "ENTRY") return code;
+    if (line.source !== "ENTRY") return code ?? "";
     return [code, line.createdByName ? `${nl ? "door" : "by"} ${line.createdByName}` : null, line.note]
       .filter(Boolean)
       .join(" · ");
@@ -181,8 +185,8 @@ export default async function Kasboek({
       <section className="space-y-4 rounded-2xl border border-vtk-blue/12 bg-white p-5">
         <p className="max-w-3xl text-sm text-vtk-body">
           {nl
-            ? "Wat Beheer met het cash van VTK doet: geld van de bank afhalen, cash op de bank storten, iets met cash betalen, of cash ontvangen (bv. statiegeld voor leeggoed). Bij een aankoop hoort altijd de factuur, bij een ontvangst het bewijs. Wat de kassa's opbrachten, komt er vanzelf bij uit hun telling: een kassa voor een activiteit zodra ze geteld is, een vaste kassa bij elke telling."
-            : "What Administration does with VTK's cash: withdrawing from the bank, depositing cash, paying for something in cash, or receiving cash (e.g. the deposit on empties). A purchase always comes with its invoice, a receipt with its proof. What the registers brought in is added from their counts: a register for an activity once it is counted, a permanent register at every count."}
+            ? "Wat Beheer met het cash van VTK doet: geld van de bank afhalen, cash op de bank storten, iets met cash betalen, of cash ontvangen (bv. statiegeld voor leeggoed). Bij een aankoop hoort altijd de factuur, bij een ontvangst het bewijs, en allebei krijgen ze een boekhoudcode en een stuknummer; een afhaling of storting geen van beide. Wat de kassa's opbrachten, komt er vanzelf bij uit hun telling: een kassa voor een activiteit zodra ze geteld is, een vaste kassa bij elke telling."
+            : "What Administration does with VTK's cash: withdrawing from the bank, depositing cash, paying for something in cash, or receiving cash (e.g. the deposit on empties). A purchase always comes with its invoice, a receipt with its proof, and both get an accounting code and a piece number; a withdrawal or deposit gets neither. What the registers brought in is added from their counts: a register for an activity once it is counted, a permanent register at every count."}
         </p>
         <CashBookActions
           locale={locale}
@@ -301,7 +305,13 @@ export default async function Kasboek({
                 {[...yearLines].reverse().map((line) => {
                   const href = hrefOf(line);
                   const proof = line.source === "ENTRY" && line.kind === "RECEIPT";
-                  const fileLabel = proof ? (nl ? "Bewijs openen" : "Open proof") : nl ? "Factuur openen" : "Open invoice";
+                  const fileLabel = proof
+                    ? nl
+                      ? "Bewijs downloaden"
+                      : "Download proof"
+                    : nl
+                      ? "Factuur downloaden"
+                      : "Download invoice";
                   const hasFile = line.source === "ENTRY" && line.hasInvoice;
                   return (
                     <LinkedRow key={line.key} href={href} className="cursor-pointer transition-colors hover:bg-vtk-blue-soft/30">
@@ -347,16 +357,16 @@ export default async function Kasboek({
                         className="px-2 py-2"
                       >
                         {hasFile && (
-                          <IconLink
-                            href={`/api/admin/kassas/kasboek/${line.id}/factuur`}
-                            prefetch={false}
-                            target="_blank"
-                            rel="noopener"
+                          // Als bestand, met het STUK in de naam (`invoiceFileName`):
+                          // zo gaat het naar de boekhouders.
+                          <IconAnchor
+                            href={`/api/admin/kassas/kasboek/${line.id}/factuur?download=1`}
+                            download
                             label={fileLabel}
                             srLabel={`${fileLabel}: ${line.description}`}
                           >
                             <DownloadIcon />
-                          </IconLink>
+                          </IconAnchor>
                         )}
                       </td>
                     </LinkedRow>

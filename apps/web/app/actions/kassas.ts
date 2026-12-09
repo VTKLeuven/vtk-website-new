@@ -62,6 +62,8 @@ import {
 import { cashRegisterAcceptedMail, cashRegisterCountedMail } from "@/lib/kassas/mail";
 import { rematchOpenTransactions } from "@/lib/inkomsten/server";
 import { readAccountingCodeField } from "@/lib/accounting/server";
+import { bookedIsAutomatic } from "@/lib/kassas/cashBook";
+import { getCashBookStartDate } from "@/lib/kassas/cashBookServer";
 
 const ADMIN_PATHS = ["/admin/kassas", "/en/admin/kassas"];
 
@@ -546,6 +548,10 @@ export async function setCashRegisterCodeAction(_prev: SaveState, formData: Form
  * De status met de hand zetten, zoals de keuzelijst in het rekenblad. Enkel na
  * de aanvaarding: van "aangevraagd" naar verder gaat via aanvaarden, anders
  * vertrekt er geen mail. Terug naar "aangevraagd" kan om dezelfde reden niet.
+ *
+ * "Kasboek" kies je enkel met de hand voor een kassa van voor de startdag van
+ * het kasboek; daarna zet de site het zelf zodra een doorgegeven kassa geteld
+ * is en een code heeft (`shownCashRegisterStatus`, Dopl WEBSITE-102).
  */
 export async function setCashRegisterStatusAction(formData: FormData): Promise<SaveState> {
   const access = await requireManager();
@@ -556,10 +562,13 @@ export async function setCashRegisterStatusAction(formData: FormData): Promise<S
 
   const register = await prisma.cashRegister.findUnique({
     where: { id },
-    select: { status: true, activity: true, postLabel: true },
+    select: { status: true, activity: true, postLabel: true, date: true },
   });
   if (!register) return saveError("NOT_FOUND");
   if (register.status === "REQUESTED") return saveError("NOT_ACCEPTED");
+  if (status === "BOOKED" && register.status !== "BOOKED" && bookedIsAutomatic(register, await getCashBookStartDate())) {
+    return saveError("BOOKED_AUTOMATIC");
+  }
   if (register.status === status) return saveOk();
 
   await prisma.cashRegister.update({ where: { id }, data: { status } });

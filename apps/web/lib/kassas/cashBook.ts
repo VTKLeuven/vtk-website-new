@@ -12,7 +12,7 @@
  * formulier importeert dit bestand, dus geen prisma en niets van de server.
  */
 
-import { countsTotalCents, normaliseCounts } from "./kassa";
+import { countsTotalCents, normaliseCounts, type CashRegisterStatus } from "./kassa";
 import { entryCashCents, isCheckpoint, resultsPerCheckpoint, sortEntries, type PermanentEntry } from "./permanent";
 
 export type CashBookKind = "DEPOSIT" | "WITHDRAWAL" | "PURCHASE" | "RECEIPT";
@@ -38,6 +38,98 @@ export function cashBookKindLabel(kind: CashBookKind, nl: boolean): string {
  */
 export function needsInvoice(kind: CashBookKind): boolean {
   return kind === "PURCHASE" || kind === "RECEIPT";
+}
+
+/**
+ * Een aankoop en een ontvangst krijgen altijd een boekhoudcode (CODERING), een
+ * afhaling en een storting nooit: dat geld verhuist enkel tussen de bank en de
+ * kas. Zo vroeg Beheer het in december 2026 (Dopl WEBSITE-102).
+ */
+export function needsAccountingCode(kind: CashBookKind): boolean {
+  return kind === "PURCHASE" || kind === "RECEIPT";
+}
+
+/**
+ * Wat er bij het opslaan met het stuknummer (STUK) van een eigen regel gebeurt.
+ * Enkel een regel met een upload (een factuur of een bewijs) heeft een STUK
+ * (Dopl WEBSITE-101): dat nummer schrijft Beheer op het papier, en zo vindt de
+ * boekhouder het stuk terug. Een afhaling of storting heeft geen papier en dus
+ * geen nummer.
+ *
+ * - `keep`: de regel heeft al een nummer en blijft in haar boekjaar. Ook als ze
+ *   intussen een storting werd: een nummer verdwijnt nooit, want het kan al op
+ *   het papier of bij de boekhouders staan. De upload blijft dan ook hangen.
+ * - `claim`: het volgende nummer van het boekjaar. Een nieuwe regel met een
+ *   upload, een regel die naar een ander boekjaar verhuist, of een storting die
+ *   een aankoop wordt en zo haar eerste upload krijgt. Die laatste krijgt haar
+ *   nummer op het moment van aanpassen, dus niet in de volgorde van de datum.
+ * - `none`: geen upload, geen nummer.
+ */
+export type PieceNumberStep = "keep" | "claim" | "none";
+
+export function pieceNumberStep(input: {
+  hasUpload: boolean;
+  bookYear: number;
+  before: { bookYear: number; pieceNumber: number | null } | null;
+}): PieceNumberStep {
+  const { hasUpload, bookYear, before } = input;
+  if (before && before.pieceNumber !== null && before.bookYear === bookYear) return "keep";
+  return hasUpload ? "claim" : "none";
+}
+
+/**
+ * De naam waaronder een factuur of bewijs gedownload wordt: het STUK vooraan,
+ * met nullen tot drie cijfers zodat een map in de volgorde van het STUK staat,
+ * dan de dag en de omschrijving, en de extensie van het opgeladen bestand.
+ * "Stuk 012 - 2026-11-03 - Leeggoed Colruyt.pdf", zo gekozen in december 2026
+ * (Dopl WEBSITE-101). Zonder STUK enkel de dag en de omschrijving.
+ */
+export function invoiceFileName(input: {
+  pieceNumber: number | null;
+  /** De kalenderdag (`@db.Date`): middernacht UTC. */
+  date: Date;
+  description: string;
+  /** De naam van het opgeladen bestand, voor de extensie als het type niets zegt. */
+  invoiceName: string | null;
+  invoiceMime: string | null;
+}): string {
+  const day = input.date.toISOString().slice(0, 10);
+  const description = input.description
+    // Tekens die een bestandsnaam op Windows of macOS niet verdraagt.
+    .replace(/[\u0000-\u001f\u007f/\\:*?"<>|]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[. ]+$/, "")
+    .slice(0, 80)
+    .trim();
+  const parts = [
+    input.pieceNumber === null ? null : `Stuk ${String(input.pieceNumber).padStart(3, "0")}`,
+    day,
+    description || null,
+  ].filter(Boolean);
+  return `${parts.join(" - ")}${fileExtension(input.invoiceName, input.invoiceMime)}`;
+}
+
+const MIME_EXTENSIONS: Record<string, string> = {
+  "application/pdf": ".pdf",
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "image/webp": ".webp",
+  "image/heic": ".heic",
+  "image/heif": ".heif",
+  "image/gif": ".gif",
+};
+
+/**
+ * Eerst het type van wat bewaard is: de upload hercodeert elke foto naar JPEG
+ * (`lib/rekeningen/receiptUpload.ts`) maar houdt de oorspronkelijke naam, dus
+ * "IMG_0412.HEIC" is in de opslag een JPEG. De naam enkel als het type niets zegt.
+ */
+function fileExtension(name: string | null, mime: string | null): string {
+  const fromMime = MIME_EXTENSIONS[(mime ?? "").toLowerCase()];
+  if (fromMime) return fromMime;
+  const match = /\.([a-z0-9]{1,5})$/i.exec(name ?? "");
+  return match ? `.${match[1].toLowerCase()}` : "";
 }
 
 /**
@@ -91,7 +183,7 @@ type LineBase = {
   date: Date;
   /** Op dezelfde dag: de volgorde van ingeven. */
   createdAt: Date;
-  /** STUK: enkel een eigen regel heeft er een, zoals in het rekenblad van Beheer. */
+  /** STUK: enkel een eigen regel met een factuur of bewijs heeft er een (`pieceNumberStep`). */
   piece: number | null;
   /** CODERING. */
   code: CashBookCode | null;
@@ -124,7 +216,8 @@ export type CashBookEntryInput = {
   amountCents: number;
   description: string;
   note: string | null;
-  pieceNumber: number;
+  /** `null` voor een regel zonder upload: die heeft geen STUK. */
+  pieceNumber: number | null;
   accountingCode: CashBookCode | null;
   createdBy: { name: string } | null;
   invoiceKey: string | null;
@@ -312,6 +405,43 @@ export function balanceBefore(lines: readonly CashBookLine[], start: CashBookSta
   return lines
     .filter((line) => countsFrom(line, start) && line.date.getTime() < day.getTime())
     .reduce((sum, line) => sum + line.cents, start.openingCents);
+}
+
+// -----------------------------------------------------------------------------
+// De status "Kasboek" van een kassa
+// -----------------------------------------------------------------------------
+
+/**
+ * Zet de site de status "Kasboek" van deze kassa zelf? Voor elke kassa vanaf de
+ * startdag van het kasboek (of elke kassa, zonder startdag). Een kassa van
+ * daarvoor staat in het rekenblad dat Beheer tot dan bijhield, niet in het
+ * kasboek van de site; daar blijft "Kasboek" iets wat Beheer met de hand kiest.
+ */
+export function bookedIsAutomatic(register: { date: Date }, startDate: Date | null): boolean {
+  return !startDate || register.date.getTime() >= startDate.getTime();
+}
+
+/**
+ * De status die een kassa toont (Dopl WEBSITE-102). Beheer zet een kassa met
+ * de hand op "Doorgegeven"; staat ze daarna correct in het kasboek, dan toont
+ * ze vanzelf "Kasboek", in het groen van het rekenblad. Correct betekent: ze is
+ * geteld, ze heeft een boekhoudcode, en ze ligt niet voor de startdag. Haal je
+ * de code weg, dan staat ze terug op "Doorgegeven". Niets hiervan wordt bewaard:
+ * de status volgt de kassa, zodat ze nooit iets zegt wat niet meer klopt.
+ *
+ * Een kassa waar evenveel cash uit kwam als erin ging, zet geen regel in het
+ * kasboek (`registerLine`), maar er valt ook niets te boeken: geteld en met een
+ * code is ze af, en ze toont "Kasboek". Een kassa die met de hand al op
+ * "Kasboek" stond, wordt vanaf de startdag behandeld als "Doorgegeven": ook zij
+ * toont "Kasboek" pas met een code.
+ */
+export function shownCashRegisterStatus(
+  register: { status: CashRegisterStatus; date: Date; counted: boolean; hasCode: boolean },
+  startDate: Date | null,
+): CashRegisterStatus {
+  if (register.status !== "PASSED_ON" && register.status !== "BOOKED") return register.status;
+  if (!bookedIsAutomatic(register, startDate)) return register.status;
+  return register.counted && register.hasCode ? "BOOKED" : "PASSED_ON";
 }
 
 // -----------------------------------------------------------------------------

@@ -7,7 +7,13 @@ import { AccountingCodePicker } from "@/components/admin/AccountingCodePicker";
 import { SaveForm } from "@/components/ui/SaveForm";
 import type { AccountingCodeOption } from "@/lib/accounting/codes";
 import type { SaveAction } from "@/lib/saveState";
-import { CASH_BOOK_KINDS, cashBookKindLabel, needsInvoice, type CashBookKind } from "@/lib/kassas/cashBook";
+import {
+  CASH_BOOK_KINDS,
+  cashBookKindLabel,
+  needsAccountingCode,
+  needsInvoice,
+  type CashBookKind,
+} from "@/lib/kassas/cashBook";
 import { ReceiptField } from "../../rekeningen/ReceiptField";
 
 export type CashBookFormValues = {
@@ -30,7 +36,9 @@ export type CashBookFormValues = {
  * Eén regel in het kasboek van Beheer. De soort kies je met de knop die het
  * formulier opende (nieuw) of in het formulier zelf (aanpassen). Bij een
  * aankoop is de factuur verplicht en bij een ontvangst het bewijs, en dat zegt
- * het veld ook. De boekhoudcode is de CODERING in de Excel voor de boekhouders.
+ * het veld ook; enkel zo'n regel krijgt een stuknummer. De boekhoudcode is de
+ * CODERING in de Excel voor de boekhouders: verplicht bij een aankoop of
+ * ontvangst, en bij een afhaling of storting niet gevraagd.
  */
 export function CashBookForm({
   locale,
@@ -60,6 +68,7 @@ export function CashBookForm({
   const isEdit = Boolean(values.id);
   const [kind, setKind] = useState<CashBookKind>(values.kind);
   const invoiceRequired = needsInvoice(kind);
+  const codeRequired = needsAccountingCode(kind);
 
   const descriptionHint = {
     DEPOSIT: nl ? "Bv. de opbrengst van de kassa's van de cantus" : "E.g. the takings of the cantus registers",
@@ -173,22 +182,27 @@ export function CashBookForm({
         />
       )}
 
-      <div className="max-w-md">
-        <Label htmlFor={`${uid}-code`}>{nl ? "Boekhoudcode" : "Accounting code"}</Label>
-        <AccountingCodePicker
-          id={`${uid}-code`}
-          codes={codes}
-          name="accountingCodeId"
-          defaultValue={values.accountingCodeId}
-          locale={locale}
-          noneLabel={nl ? "Nog geen code" : "No code yet"}
-        />
-        <p className="mt-1 text-xs text-vtk-muted">
-          {nl
-            ? "De CODERING in het kasboek voor de boekhouders, bv. de code voor interne overboekingen bij een storting."
-            : "The CODERING in the cash book for the accountants, e.g. the code for internal transfers on a deposit."}
-        </p>
-      </div>
+      {/* Een afhaling of storting heeft geen code: het geld verhuist enkel
+          tussen de bank en de kas. Het veld verdwijnt dan, en de server bewaart
+          er ook geen. */}
+      {codeRequired && (
+        <div className="max-w-md">
+          <Label htmlFor={`${uid}-code`}>{nl ? "Boekhoudcode" : "Accounting code"}</Label>
+          <AccountingCodePicker
+            id={`${uid}-code`}
+            codes={codes}
+            name="accountingCodeId"
+            defaultValue={values.accountingCodeId}
+            locale={locale}
+            required
+          />
+          <p className="mt-1 text-xs text-vtk-muted">
+            {nl
+              ? "De CODERING in het kasboek voor de boekhouders. Verplicht bij een aankoop of ontvangst; een afhaling of storting heeft er geen."
+              : "The CODERING in the cash book for the accountants. Required for a purchase or receipt; a withdrawal or deposit has none."}
+          </p>
+        </div>
+      )}
 
       <div>
         <Label htmlFor={`${uid}-note`}>{nl ? "Opmerking (optioneel)" : "Note (optional)"}</Label>

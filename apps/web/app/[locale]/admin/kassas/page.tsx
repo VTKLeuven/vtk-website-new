@@ -9,6 +9,7 @@ import { hasLocale } from "@/lib/locale";
 import { currentWorkingYear, formatWorkingYear, workingYearTabs } from "@/lib/workingYear";
 import { formatEuro } from "@/lib/rekeningen/expenses";
 import { cashRegisterAccess } from "@/lib/kassas/server";
+import { getCashBookStartDate, shownStatusCounts, shownStatusWhere } from "@/lib/kassas/cashBookServer";
 import {
   CASH_REGISTER_STATUSES,
   PERMANENT_POST_CODES,
@@ -89,6 +90,9 @@ export default async function KassaOverzicht({
     ],
   };
 
+  // "Kasboek" zet de site zelf, vanaf de startdag van het kasboek: de tabs, het
+  // aantal en de filter volgen wat getoond wordt, niet wat bewaard is.
+  const startDate = await getCashBookStartDate();
   const [groups, years, statusCounts, registers] = await Promise.all([
     prisma.group.findMany({
       where: { OR: [{ active: true }, { cashRegisters: { some: {} } }] },
@@ -100,19 +104,18 @@ export default async function KassaOverzicht({
       select: { workingYear: true },
       orderBy: { workingYear: "desc" },
     }),
-    prisma.cashRegister.groupBy({ by: ["status"], where: scope, _count: { _all: true } }),
+    shownStatusCounts(scope, startDate),
     prisma.cashRegister.findMany({
-      where: { AND: [scope, status ? { status } : {}] },
+      where: { AND: [scope, status ? shownStatusWhere(status, startDate) : {}] },
       orderBy: [{ date: "desc" }, { createdAt: "desc" }],
       include: listInclude,
       take: LIST_LIMIT,
     }),
   ]);
 
-  const rows = await toListRows(registers, locale);
-  const countOf = (value: CashRegisterStatus) =>
-    statusCounts.find((row) => row.status === value)?._count._all ?? 0;
-  const allCount = statusCounts.reduce((sum, row) => sum + row._count._all, 0);
+  const rows = await toListRows(registers, locale, startDate);
+  const countOf = (value: CashRegisterStatus) => statusCounts.get(value) ?? 0;
+  const allCount = [...statusCounts.values()].reduce((sum, count) => sum + count, 0);
   const totalCents = rows.reduce((sum, row) => sum + row.result.totalCents, 0);
   const permanentNames = groups
     .filter((group) => (PERMANENT_POST_CODES as readonly string[]).includes(group.code))
@@ -324,6 +327,8 @@ export default async function KassaOverzicht({
                           <StatusSelect
                             id={row.id}
                             status={row.status}
+                            bookedAutomatic={row.bookedAutomatic}
+                            readyForBook={row.readyForBook}
                             action={setCashRegisterStatusAction}
                             locale={locale}
                             label={`Status: ${row.activity}`}

@@ -12,6 +12,7 @@ import {
   cashBookKindLabel,
   isCashBookKind,
   MAX_OPENING_CENTS,
+  needsAccountingCode,
   needsInvoice,
   parseDay,
   parseFirstPiece,
@@ -73,8 +74,11 @@ export async function saveCashBookEntryAction(_prev: SaveState, formData: FormDa
   const description = text(formData, "description", 200);
   if (!description) return saveError("MISSING_DESCRIPTION");
   const note = text(formData, "note", 2000) || null;
-  const code = await readAccountingCodeField(formData);
+  // Een aankoop of ontvangst krijgt altijd een code; een afhaling of storting
+  // nooit, ook niet als het formulier er nog een meestuurde (Dopl WEBSITE-102).
+  const code = needsAccountingCode(kind) ? await readAccountingCodeField(formData) : null;
   if (code === "missing") return saveError("CODE_NOT_FOUND");
+  if (needsAccountingCode(kind) && !code) return saveError("MISSING_CODE");
 
   // Voor de controles hieronder (de factuur); bij het bewaren wordt de regel
   // in de transactie opnieuw gelezen, onder een lock.
@@ -109,9 +113,10 @@ export async function saveCashBookEntryAction(_prev: SaveState, formData: FormDa
     ...invoice,
   };
 
-  // Het stuknummer ligt vast zodra een regel er een heeft; een nieuw nummer
-  // komt uit de teller van het boekjaar, die nooit daalt. De regel wordt
-  // in de transactie zelf opnieuw gelezen (zie `lib/kassas/cashBookEntries.ts`).
+  // Enkel een regel met een upload krijgt een stuknummer, en dat ligt vast
+  // zodra ze er een heeft; een nieuw nummer komt uit de teller van het
+  // boekjaar, die nooit daalt. De regel wordt in de transactie zelf opnieuw
+  // gelezen (zie `lib/kassas/cashBookEntries.ts`).
   const written = await writeCashBookEntry({ id, data, createdById: access.session.user.id });
   if (!written) return saveError("NOT_FOUND");
   const { before, saved } = written;
@@ -123,11 +128,16 @@ export async function saveCashBookEntryAction(_prev: SaveState, formData: FormDa
     );
   }
 
-  // Een regel die van boekjaar verandert, krijgt een nieuw stuknummer: dat
-  // hoort in het logboek, want het oude kan al bij de boekhouders liggen.
+  // Een regel die van boekjaar verandert of haar eerste upload krijgt, krijgt
+  // een nieuw stuknummer: dat hoort in het logboek, want het oude kan al bij
+  // de boekhouders liggen.
   const renumbered =
     before && before.pieceNumber !== saved.pieceNumber
-      ? `stuk ${before.pieceNumber} (${formatBookYear(before.bookYear)}) wordt stuk ${saved.pieceNumber} (${formatBookYear(saved.bookYear)})`
+      ? before.pieceNumber === null
+        ? `krijgt stuk ${saved.pieceNumber} (${formatBookYear(saved.bookYear)})`
+        : `stuk ${before.pieceNumber} (${formatBookYear(before.bookYear)}) wordt ${
+            saved.pieceNumber === null ? "geen stuk" : `stuk ${saved.pieceNumber}`
+          } (${formatBookYear(saved.bookYear)})`
       : null;
   const changes = before
     ? describeChanges(before, data, {
@@ -147,7 +157,7 @@ export async function saveCashBookEntryAction(_prev: SaveState, formData: FormDa
     target: `${cashBookKindLabel(kind, true)} · ${description}`,
     summary: before
       ? [changes, renumbered].filter(Boolean).join("; ") || null
-      : `${formatEuro(amountCents)}, stuk ${saved.pieceNumber}${code ? `, ${code.label}` : ""}`,
+      : `${formatEuro(amountCents)}${saved.pieceNumber === null ? "" : `, stuk ${saved.pieceNumber}`}${code ? `, ${code.label}` : ""}`,
   });
 
   revalidateCashBook(saved.id);
@@ -176,7 +186,9 @@ export async function deleteCashBookEntryAction(formData: FormData): Promise<Sav
     entityId: id,
     target: `${cashBookKindLabel(existing.kind, true)} · ${existing.description}`,
     // Het nummer komt niet terug: het logboek zegt welk er wegviel.
-    summary: `${formatEuro(existing.amountCents)}, stuk ${existing.pieceNumber} (${formatBookYear(existing.bookYear)})`,
+    summary: `${formatEuro(existing.amountCents)}${
+      existing.pieceNumber === null ? "" : `, stuk ${existing.pieceNumber}`
+    } (${formatBookYear(existing.bookYear)})`,
   });
 
   revalidateCashBook();

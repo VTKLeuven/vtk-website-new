@@ -10095,17 +10095,26 @@ het rekenblad "Kasboek 25-26" dat de penning tot dan zelf bijhield.
   telling na de startdag zet de winst sinds die laatste telling zelf in het
   kasboek. De instellingen tonen dat bedrag per vaste kassa
   (`permanentBookValueAt`).
-- **CODERING.** Een eigen regel krijgt een boekhoudcode; regels van voor
-  december 2026 hebben er geen, en het formulier stelt de laatste code van
-  dezelfde soort voor. Een kassa krijgt haar code bij het aanvaarden of op haar
+- **CODERING.** Een aankoop en een ontvangst krijgen altijd een boekhoudcode:
+  zonder weigert het opslaan met een rode melding (`MISSING_CODE`). Een
+  afhaling en een storting krijgen er geen, en het formulier vraagt er ook
+  geen: dat geld verhuist enkel tussen de bank en de kas (Dopl WEBSITE-102,
+  december 2026; `needsAccountingCode`). Wordt een aankoop een storting, dan
+  valt haar code weg. Regels van voor december 2026 hebben er geen, en het
+  formulier stelt de laatste code van een aankoop of ontvangst voor. Een kassa
+  krijgt haar code bij het aanvaarden of op haar
   pagina, nu ook een kassa zonder toestellen; heeft ze toestellen, dan is het
   dezelfde code als in de online inkomsten. Regel 4 daar leest enkel de
   betalingen, dus een code op een kassa met enkel cash verandert er niets. Elke
   vaste kassa krijgt één code, in de instellingen.
 - **STUK** is een vast nummer per boekjaar (augustus tot juli, zoals het
-  rekenblad) voor elke eigen regel (een afhaling en een storting ook, niet
-  enkel wat een factuur heeft, zoals in het rekenblad), het volgende bij het
-  opslaan. Het schuift nooit op: wat al naar de boekhouders ging, houdt zijn
+  rekenblad) voor elke eigen regel met een upload: een aankoop met haar factuur,
+  een ontvangst met haar bewijs (bv. het ticket van het leeggoed). Een afhaling
+  of storting heeft geen papier en dus geen nummer. Zo vroeg Beheer het in
+  december 2026 (Dopl WEBSITE-101): het STUK is het nummer dat op het papier
+  komt, zodat de boekhouder het stuk terugvindt; de eerste versie nummerde ook
+  de afhalingen en stortingen, zoals het rekenblad, en dat liet gaten in de
+  reeks op papier. Het volgende nummer komt bij het opslaan. Het schuift nooit op: wat al naar de boekhouders ging, houdt zijn
   nummer, ook als er later een regel met een vroegere datum bijkomt. Het komt
   uit een teller per boekjaar die nooit daalt (`CashBookPieceCounter`, in
   dezelfde transactie als de regel), niet uit het hoogste nummer dat er nog
@@ -10113,13 +10122,29 @@ het rekenblad "Kasboek 25-26" dat de penning tot dan zelf bijhield.
   dat kan al op een kwartaal bij de boekhouders staan. Een regel die naar een
   ander boekjaar verhuist, krijgt daar een nieuw nummer, en haar oude komt ook
   niet terug. Kassa's hebben geen stuk, zoals in het rekenblad.
-- **Eén keer hernummerd, voor er iets naar de boekhouders ging.** De eerste
+- **Een upload komt of blijft enkel bij het aanpassen van de soort**
+  (`pieceNumberStep`). Wordt een storting een aankoop, dan moet de factuur erbij
+  en krijgt de regel op dat moment het volgende nummer van haar boekjaar, dus
+  niet in de volgorde van de datum (zoals een regel die van boekjaar verhuist).
+  Wordt een aankoop een storting, dan houdt ze haar upload en haar nummer: een
+  nummer kan al op het papier of bij de boekhouders staan, en verdwijnt dus
+  nooit. Een upload weghalen kan niet; vervangen wel, en dan blijft het nummer.
+  Zo gekozen in december 2026.
+- **De download heet naar het STUK**: "Stuk 012 - 2026-11-03 - Leeggoed
+  Colruyt.pdf" (`invoiceFileName`), niet naar de naam van wat opgeladen werd.
+  Met nullen tot drie cijfers, zodat een map in de volgorde van het STUK staat;
+  de extensie volgt het bewaarde bestand, want een foto wordt bij de upload een
+  JPEG. Zo gekozen in december 2026 (Dopl WEBSITE-101).
+- **Twee keer hernummerd, voor er iets naar de boekhouders ging.** De eerste
   versie telde per werkingsjaar (15 juli), zodat het STUK midden in het tabblad
   Juli opnieuw bij 1 begon. De migratie `20261209220000_cash_book_book_year`
-  nummerde de bestaande regels daarom per boekjaar opnieuw, op datum. Dat mocht
-  enkel omdat productie geen van beide migraties nog gedraaid had en er geen
-  nummer bij de boekhouders lag; een volgende wijziging laat de bestaande
-  nummers staan.
+  nummerde de bestaande regels daarom per boekjaar opnieuw, op datum. Daarna
+  nam `20261209230000_cash_book_piece_upload_only` de nummers van de regels
+  zonder upload weg en nummerde de rest opnieuw, zonder gaten. Dat mocht enkel
+  omdat er nog geen nummer bij de boekhouders of op een papier lag (navraag bij
+  Beheer, 9 december 2026; productie draaide toen enkel de eerste migratie). Een
+  volgende wijziging laat de bestaande nummers staan. Een eerste stuknummer dat
+  bij Instellingen gezet was, moet na die migraties opnieuw gezet worden.
 - **Een eerste stuknummer, voor een start midden in het jaar.** Begint het
   kasboek van de site midden in een boekjaar, dan gaf het oude rekenblad
   dat jaar al nummers uit aan de boekhouders. In de instellingen staat daarom
@@ -10133,8 +10158,11 @@ het rekenblad "Kasboek 25-26" dat de penning tot dan zelf bijhield.
   en een regel die al een nummer heeft, houdt het. De startdag zelf ligt nooit
   in de toekomst, zoals een regel.
 - **De Excel volgt "Kasboek 25-26"** (`lib/kassas/cashBookWorkbook.ts`): een
-  tabblad per maand, dezelfde kolommen op dezelfde plaats, en Totaal Kas en het
-  blok onderaan als formules. Onder de laatste regel staan tien lege regels
+  tabblad per maand, dezelfde kolommen op dezelfde plaats, dezelfde randen, en
+  Totaal Kas en het blok onderaan als formules. De randen kwamen er in december
+  2026 bij (Dopl WEBSITE-101: zonder leek het minder af): dunne zwarte lijnen
+  rond de kop, tussen de kolommen van elke regel en onder de laatste, en een
+  kader rond de bedragen onderaan. Onder de laatste regel staan tien lege regels
   met de formule van Totaal Kas al ingevuld, zodat een regel die Beheer of de
   boekhouder in Excel bijzet, meerekent. Het voorgaand saldo van een maand
   verwijst naar het saldo van het tabblad ervoor, en naast het saldo staat de
@@ -10149,6 +10177,18 @@ het rekenblad "Kasboek 25-26" dat de penning tot dan zelf bijhield.
   "Juli"), ook voor de maanden die nog komen, en het heet zoals het rekenblad
   ("Kasboek 26-27"). Een regel van 18 juli staat op het scherm, in het STUK en
   op het tabblad Juli in hetzelfde jaar; er begint niets opnieuw op 15 juli.
+- **"Kasboek" bij een kassa komt vanzelf** (Dopl WEBSITE-102, december 2026).
+  Beheer zet een kassa met de hand tot "Doorgegeven". Is ze dan geteld en heeft
+  ze een boekhoudcode, dan staat ze correct in het kasboek, en dan toont ze
+  "Kasboek", in het groen van het rekenblad en met het woord erbij
+  (`shownCashRegisterStatus`). Niets daarvan wordt bewaard: de status volgt de
+  kassa, dus wie de code weghaalt, ziet ze terug op "Doorgegeven", en de tab
+  "Kasboek" op het overzicht telt wat zo getoond wordt. Met de hand kies je
+  "Kasboek" niet meer (de keuzelijst zegt "vanzelf" en wat er nog ontbreekt);
+  enkel een kassa van voor de startdag van het kasboek houdt wat Beheer zette,
+  want die staat in het oude rekenblad en niet in het kasboek van de site. Een
+  kassa zonder verschil in cash zet geen regel in het kasboek, maar er valt ook
+  niets te boeken: geteld en met een code toont ook zij "Kasboek".
 - **Geen soort Kasverschil.** Wat Beheer in de kluis telt en wat het kasboek
   zegt, kan verschillen. Het rekenblad had er geen regel voor, en de site ook
   niet: zo'n verschil is meestal een telling die verkeerd ingegeven is, en die

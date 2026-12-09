@@ -42,7 +42,13 @@ import {
 import { SaveForm } from "@/components/ui/SaveForm";
 import { kassaImportAmounts } from "@/lib/inkomsten/server";
 import { listAccountingCodes } from "@/lib/accounting/server";
-import { cashBookStart, countsFrom, registerLine } from "@/lib/kassas/cashBook";
+import {
+  bookedIsAutomatic,
+  cashBookStart,
+  countsFrom,
+  registerLine,
+  shownCashRegisterStatus,
+} from "@/lib/kassas/cashBook";
 import { getCashBookConfig } from "@/lib/kassas/cashBookServer";
 import {
   acceptCashRegisterAction,
@@ -100,6 +106,38 @@ export default async function KassaDetail({ params }: { params: Promise<{ locale
   const manage = access.canManage;
   const editable = canEditRequest(access, register);
   const requested = register.status === "REQUESTED";
+  // "Kasboek" zet de site zelf, vanaf de startdag van het kasboek: doorgegeven,
+  // geteld en met een code (`shownCashRegisterStatus`).
+  const cashBook = cashBookStart(await getCashBookConfig());
+  const shownStatus = shownCashRegisterStatus(
+    {
+      status: register.status,
+      date: register.date,
+      counted: register.endCounts !== null,
+      hasCode: register.accountingCodeId !== null,
+    },
+    cashBook.date,
+  );
+  // Wat er nog ontbreekt voor "Kasboek", zodat Beheer niet hoeft te raden
+  // waarom een doorgegeven kassa niet groen wordt.
+  const bookedAutomatic = bookedIsAutomatic(register, cashBook.date);
+  const missingForBook = [
+    register.endCounts === null ? (nl ? "ze telt" : "count it") : null,
+    register.accountingCodeId === null ? (nl ? "een boekhoudcode kiest" : "choose an accounting code") : null,
+  ].filter(Boolean);
+  const bookedHint = !bookedAutomatic
+    ? null
+    : shownStatus === "BOOKED"
+      ? nl
+        ? "Kasboek komt vanzelf: de kassa is doorgegeven, geteld en heeft een boekhoudcode."
+        : "Cash book comes by itself: the register is passed on, counted and has an accounting code."
+      : shownStatus === "PASSED_ON"
+        ? nl
+          ? `Kasboek komt vanzelf zodra je ${missingForBook.join(" en ")}.`
+          : `Cash book comes by itself once you ${missingForBook.join(" and ")}.`
+        : nl
+          ? "Kasboek komt vanzelf, na doorgegeven, zodra de kassa geteld is en een boekhoudcode heeft."
+          : "Cash book comes by itself, after passed on, once the register is counted and has an accounting code.";
   // Beheer ziet het resultaat in de telling; de post enkel hier, en pas vanaf
   // "doorgegeven".
   const sharedResult =
@@ -110,7 +148,7 @@ export default async function KassaDetail({ params }: { params: Promise<{ locale
   // De regel die deze kassa in het kasboek zet (enkel geteld, vanaf de startdag):
   // het verwijderen zegt dat ze meegaat.
   const bookLine = manage ? registerLine({ ...register, accountingCode: null }, nl) : null;
-  const inCashBook = bookLine ? countsFrom(bookLine, cashBookStart(await getCashBookConfig())) : false;
+  const inCashBook = bookLine ? countsFrom(bookLine, cashBook) : false;
   // De kassacontrole: wat de online inkomsten per toestel zagen. Enkel bij het
   // tellen, en enkel voor wie de online inkomsten mag zien.
   const seesIncome = access.canCheckIncome;
@@ -278,10 +316,10 @@ export default async function KassaDetail({ params }: { params: Promise<{ locale
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="text-lg font-semibold">{register.activity}</h2>
           <span
-            data-status={STATUS_SLUGS[register.status]}
+            data-status={STATUS_SLUGS[shownStatus]}
             className="vtk-kassa-status inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold"
           >
-            {statusLabel(register.status, nl)}
+            {statusLabel(shownStatus, nl)}
           </span>
         </div>
         <p className="text-sm text-vtk-muted">
@@ -332,12 +370,14 @@ export default async function KassaDetail({ params }: { params: Promise<{ locale
         </section>
       )}
 
-      {manage && register.status !== "REQUESTED" && (
+      {manage && shownStatus !== "REQUESTED" && (
         <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-vtk-blue/12 bg-white px-5 py-4">
           <span className="text-sm font-semibold text-vtk-ink">Status</span>
           <StatusSelect
             id={register.id}
-            status={register.status}
+            status={shownStatus}
+            bookedAutomatic={bookedAutomatic}
+            readyForBook={missingForBook.length === 0}
             action={setCashRegisterStatusAction}
             locale={locale}
             label={`Status: ${register.activity}`}
@@ -345,6 +385,7 @@ export default async function KassaDetail({ params }: { params: Promise<{ locale
           />
           <span className="text-xs text-vtk-muted">
             {nl ? "Kiezen is opslaan." : "Choosing saves it."}
+            {bookedHint ? ` ${bookedHint}` : ""}
           </span>
         </section>
       )}
