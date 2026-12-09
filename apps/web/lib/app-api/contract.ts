@@ -3535,13 +3535,42 @@ export type AppBusRide = {
    * een adres vertrekt, `to` als je naar een adres gaat); 0 zonder adres.
    */
   walk: number;
+  /**
+   * De kleuren van de lijn zoals op de bus en aan de halte (lijn 2 geel met zwart,
+   * december 2026). Optioneel voor een oudere server, en `null` wanneer De Lijn
+   * ze niet gaf.
+   */
+  color?: AppBusLineColor | null;
+  /** Waar de halte van `from` en `to` ligt, voor de kaart. Optioneel voor een oudere server. */
+  fromAt?: AppPoint | null;
+  toAt?: AppPoint | null;
 };
+
+/** Een plek op de kaart. */
+export type AppPoint = { lat: number; lon: number };
+
+/** De kleuren van een buslijn, als `#RRGGBB`: het vlak, het nummer en de rand van het vlak. */
+export type AppBusLineColor = { background: string; text: string; border: string };
 
 /**
  * `unavailable`: De Lijn kon niet gelezen worden, of de site heeft geen sleutel.
  * Toon dan de treinen zonder bus, en geen "geen bussen".
  */
 export type AppBusRides = { rides: AppBusRide[]; unavailable: boolean };
+
+// -----------------------------------------------------------------------------
+// Treinen (iRail), bij "Naar huis" en Treinen
+// -----------------------------------------------------------------------------
+
+/**
+ * De treinen van een station naar een ander (`GET /api/app/v1/treinen`), december
+ * 2026. De site vraagt ze aan iRail en houdt ze even bij, zodat honderd telefoons
+ * op een vrijdag om vijf uur maar één keer vragen en een hapering van iRail niet
+ * meteen een lege kaart is. `connection` is wat iRail geeft (`/connections`),
+ * ongewijzigd: de app leest het zoals ze iRail zelf leest. `fetchedAt` zegt
+ * hoe vers het is.
+ */
+export type AppTrainConnections = { connection: unknown[]; fetchedAt: string };
 
 // -----------------------------------------------------------------------------
 // Gebruik: hoe de app gebruikt wordt, voor Admin › Website › App

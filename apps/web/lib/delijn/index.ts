@@ -1,7 +1,7 @@
 import "server-only";
 
 import { brusselsWallClockMinutes, brusselsYMD, parseYMD, ymdKey } from "@/lib/brussels";
-import type { AppBusRide, AppBusRides } from "@/lib/app-api/contract";
+import type { AppBusLineColor, AppBusRide, AppBusRides, AppPoint } from "@/lib/app-api/contract";
 
 /**
  * De bussen van De Lijn, voor de bus naar en van het station bij "Naar huis" in
@@ -75,7 +75,12 @@ export function isStopKey(value: string): boolean {
   return KEY.test(value);
 }
 
-type RawStop = { haltenummer?: string; omschrijving?: string; omschrijvingLang?: string };
+type RawStop = {
+  haltenummer?: string;
+  omschrijving?: string;
+  omschrijvingLang?: string;
+  geoCoordinaat?: { latitude?: number; longitude?: number };
+};
 
 type RawNearby = { id?: string; naam?: string; afstand?: number; links?: { rel?: string; url?: string }[] };
 
@@ -254,7 +259,7 @@ export async function busRides(fromSide: BusSide, toSide: BusSide, date?: string
   // en de publieke lijnnummers, tegelijk.
   const allKeys = [...new Set([...from.keys, ...to.keys])];
   const lineKeys = [...new Set(lineDirections.map((item) => `${item.entity}_${item.line}`))];
-  const [schedules, live, lines, names] = await Promise.all([
+  const [schedules, live, lines, names, colors] = await Promise.all([
     Promise.all(
       lineDirections.map((item) =>
         dl<{ ritDoorkomsten?: RawRide[] }>(
@@ -271,6 +276,7 @@ export async function busRides(fromSide: BusSide, toSide: BusSide, date?: string
     ),
     dl<{ lijnen?: RawLine[] }>(`${KERN}/lijnen/lijst/${lineKeys.join("_")}`, DAY),
     stopNames(allKeys),
+    lineColors(lineKeys),
   ]);
 
   const liveById = new Map<string, Live>();
@@ -328,7 +334,7 @@ export async function busRides(fromSide: BusSide, toSide: BusSide, date?: string
         : toAddress
           ? (toWalk.get(best.end.haltenummer ?? "") ?? 0)
           : 0;
-      const ride1 = toRide(item, ride, best.start, best.end, walk, liveById, publicNumber, names);
+      const ride1 = toRide(item, ride, best.start, best.end, walk, liveById, publicNumber, names, colors);
       if (ride1 && Date.parse(ride1.departs) >= since) rides.push(ride1);
     }
   });
@@ -344,7 +350,8 @@ function toRide(
   walk: number,
   liveById: Map<string, Live>,
   publicNumber: Map<string, string>,
-  names: Map<string, string>,
+  names: Map<string, { name: string; at: AppPoint | null }>,
+  colors: Map<string, AppBusLineColor>,
 ): AppBusRide | null {
   const departsPlanned = wallClock(start.dienstregelingTijdstip);
   const arrivesPlanned = wallClock(end.dienstregelingTijdstip);
@@ -355,14 +362,14 @@ function toRide(
   const delay = departs.getTime() - departsPlanned.getTime();
   // Een eindhalte heeft geen eigen realtime: dan rijdt de bus even laat aan als hij vertrok.
   const arrives = endLive?.at ?? new Date(arrivesPlanned.getTime() + (startLive?.at ? delay : 0));
-  const fromName = names.get(start.haltenummer ?? "") ?? "";
-  const toName = names.get(end.haltenummer ?? "") ?? "";
+  const fromStop = names.get(start.haltenummer ?? "");
+  const toStop = names.get(end.haltenummer ?? "");
   return {
     id: `${departsPlanned.toISOString().slice(0, 10)}_${item.entity}_${item.line}_${item.direction}_${ride.ritnummer ?? ""}`,
     line: publicNumber.get(`${item.entity}_${item.line}`) ?? item.line,
     headsign: ride.plaatsBestemming || ride.bestemming || "",
-    from: fromName,
-    to: toName,
+    from: fromStop?.name ?? "",
+    to: toStop?.name ?? "",
     departs: departs.toISOString(),
     departsPlanned: departsPlanned.toISOString(),
     arrives: arrives.toISOString(),
@@ -370,17 +377,68 @@ function toRide(
     realtime: Boolean(startLive?.realtime),
     cancelled: Boolean(startLive?.cancelled || endLive?.cancelled),
     walk,
+    color: colors.get(`${item.entity}_${item.line}`) ?? null,
+    fromAt: fromStop?.at ?? null,
+    toAt: toStop?.at ?? null,
   };
 }
 
-/** De volledige namen van haltes ("Leuven Station perron 9"), een dag in de cache. */
-async function stopNames(keys: string[]): Promise<Map<string, string>> {
-  const names = new Map<string, string>();
+/**
+ * De volledige namen van haltes ("Leuven Station perron 9") en waar ze liggen, een
+ * dag in de cache.
+ */
+async function stopNames(keys: string[]): Promise<Map<string, { name: string; at: AppPoint | null }>> {
+  const names = new Map<string, { name: string; at: AppPoint | null }>();
   if (keys.length === 0) return names;
   const body = await dl<{ haltes?: RawStop[] }>(`${KERN}/haltes/lijst/${keys.join("_")}`, DAY);
   for (const stop of body?.haltes ?? []) {
     const name = stop.omschrijvingLang || stop.omschrijving;
-    if (stop.haltenummer && name) names.set(stop.haltenummer, name);
+    const lat = stop.geoCoordinaat?.latitude;
+    const lon = stop.geoCoordinaat?.longitude;
+    const at = typeof lat === "number" && typeof lon === "number" ? { lat, lon } : null;
+    if (stop.haltenummer && name) names.set(stop.haltenummer, { name, at });
   }
   return names;
+}
+
+type RawColorCode = { code?: string };
+type RawLineColors = {
+  voorgrond?: RawColorCode;
+  achtergrond?: RawColorCode;
+  voorgrondRand?: RawColorCode;
+  achtergrondRand?: RawColorCode;
+};
+type RawLineColorEntry = { lijn?: { entiteitnummer?: string; lijnnummer?: string }; lijnkleurCodes?: RawLineColors };
+
+/**
+ * De kleuren van lijnen (`3_2` naar geel met zwart), zoals op de bus. De Lijn geeft
+ * per lijn codes ("GE", "ZW") en apart wat die codes zijn; allebei een dag in de
+ * cache. De lijst heet bij De Lijn `lijnLijnkleurCodesijst`, met een letter te
+ * weinig; de juiste spelling staat er ook, voor als ze het ooit rechtzetten.
+ */
+async function lineColors(lineKeys: string[]): Promise<Map<string, AppBusLineColor>> {
+  const colors = new Map<string, AppBusLineColor>();
+  if (lineKeys.length === 0) return colors;
+  type Lists = { lijnLijnkleurCodesijst?: RawLineColorEntry[]; lijnLijnkleurCodesLijst?: RawLineColorEntry[] };
+  const [lists, palette] = await Promise.all([
+    dl<Lists>(`${KERN}/lijnen/lijst/${lineKeys.join("_")}/lijnkleuren`, DAY),
+    dl<{ kleuren?: { code?: string; hex?: string }[] }>(`${KERN}/kleuren`, 7 * DAY),
+  ]);
+  const hex = new Map<string, string>();
+  for (const color of palette?.kleuren ?? []) {
+    if (color.code && color.hex && /^[0-9a-f]{6}$/i.test(color.hex)) hex.set(color.code, `#${color.hex.toUpperCase()}`);
+  }
+  for (const entry of lists?.lijnLijnkleurCodesijst ?? lists?.lijnLijnkleurCodesLijst ?? []) {
+    const line = entry.lijn;
+    const codes = entry.lijnkleurCodes;
+    const background = hex.get(codes?.achtergrond?.code ?? "");
+    const text = hex.get(codes?.voorgrond?.code ?? "");
+    if (!line?.entiteitnummer || !line.lijnnummer || !background || !text) continue;
+    colors.set(`${line.entiteitnummer}_${line.lijnnummer}`, {
+      background,
+      text,
+      border: hex.get(codes?.achtergrondRand?.code ?? "") ?? background,
+    });
+  }
+  return colors;
 }

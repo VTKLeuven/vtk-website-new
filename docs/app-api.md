@@ -472,6 +472,22 @@ gevonden wordt en wat hoelang in de cache zit, staat bovenaan `lib/delijn/index.
 Welke bus bij welke trein hoort, beslist de app: dat is een voorkeur van de
 gebruiker (de overstaptijd) en geen regel van de site.
 
+Sinds december 2026 draagt elke rit ook de kleuren van de lijn (`color`: vlak,
+nummer en rand, uit `lijnkleuren` en `kleuren` van De Lijn, een dag in de cache)
+en waar zijn twee haltes liggen (`fromAt`, `toAt`), voor het speldje naar de kaart
+in de app. Allebei optioneel voor een oudere server.
+
+### `GET /api/app/v1/treinen`
+
+De treinen van een station naar een ander, voor Naar huis en Treinen (december
+2026). Zonder login. `van` en `naar` zijn id's van iRail (`BE.NMBS.008833001`),
+met `datum` (`DDMMYY`), `tijd` (`HHMM`), `op=aankomst` en `aantal` (hoogstens 12)
+erbij als je plant. `connection` is het antwoord van iRail, ongewijzigd; de app
+leest het zoals ze iRail zelf leest. Een vraag voor nu blijft dertig seconden in
+de cache, een met een uur een minuut. Antwoordt iRail niet, dan geeft de site het
+laatste goede antwoord op die vraag (tot een half uur oud, `fetchedAt` zegt
+hoe oud); is er geen, dan 502 en vraagt de app het iRail zelf. Zie `lib/irail.ts`.
+
 ## Pushberichten versturen
 
 `lib/app-api/push.ts`, over Expo's push-dienst en niet rechtstreeks over APNs en
