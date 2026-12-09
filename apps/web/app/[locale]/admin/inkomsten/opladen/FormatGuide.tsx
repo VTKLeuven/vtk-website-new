@@ -72,14 +72,26 @@ const GUIDES: Guide[] = [
   },
   {
     format: "sumup-2026",
-    title: { nl: "SumUp", en: "SumUp" },
+    title: { nl: "SumUp (tussenlijst)", en: "SumUp (interim list)" },
     what: {
-      nl: "De transactielijst van één SumUp-account sinds eind 2026: één regel per verkoop, met een Transactiecode. Dezelfde verkoop uit de oude lijst telt niet nog eens.",
-      en: "The transaction list of one SumUp account since late 2026: one row per sale, with a Transactiecode. The same sale from the old list does not count again.",
+      nl: "De lijst die SumUp rond 1 december 2026 gaf, van één account: één regel per verkoop, met een Transactiecode en een Uitbetaling datum. Dezelfde verkoop uit een andere lijst telt niet nog eens.",
+      en: "The list SumUp gave around 1 December 2026, of one account: one row per sale, with a Transactiecode and an Uitbetaling datum. The same sale from another list does not count again.",
     },
     counts: {
       nl: "Telt: status Uitbetaald of Succesvol (nog niet uitbetaald), voor het totaalbedrag; het kostenbedrag wordt een kostenregel, Mislukt telt niet. De uitbetaling is het account plus de Uitbetaling datum: er is geen nummer meer, dus een bankafschrift vindt ze terug op bedrag en dag.",
       en: "Counts: status Uitbetaald or Succesvol (not paid out yet), for the total amount; the fee amount becomes a fee row, Mislukt does not count. The payout is the account plus the Uitbetaling datum: there is no number any more, so a bank statement finds it by amount and day.",
+    },
+  },
+  {
+    format: "sumup-2026-12",
+    title: { nl: "SumUp", en: "SumUp" },
+    what: {
+      nl: "De transactielijst van één SumUp-account sinds december 2026 (de kolom Rekening is het account): één regel per betaling, met een Kenmerk en een Richting. Dezelfde verkoop uit een oudere lijst telt niet nog eens.",
+      en: "The transaction list of one SumUp account since December 2026 (the Rekening column is the account): one row per payment, with a Kenmerk and a Richting. The same sale from an older list does not count again.",
+    },
+    counts: {
+      nl: "Telt: status Gelukt, voor het bedrag; het kostenbedrag wordt een kostenregel, Mislukt telt niet. Richting DEBIT is een terugbetaling. De Tijdstempel staat in UTC en telt op de Brusselse klok. De ID van uitbetaling is het uitbetalingsnummer, en daaraan vindt een bankafschrift de uitbetaling terug.",
+      en: "Counts: status Gelukt, for the amount; the fee amount becomes a fee row, Mislukt does not count. Richting DEBIT is a refund. The Tijdstempel is in UTC and counts on the Brussels clock. The ID van uitbetaling is the payout number, and a bank statement finds the payout by it.",
     },
   },
   {

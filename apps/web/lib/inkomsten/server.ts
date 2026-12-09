@@ -505,7 +505,7 @@ export async function importIncomeExport(
       })
     : [];
   const payoutsByReference = new Map(knownPayouts.map((payout) => [payout.reference, payout]));
-  // De transactielijst van SumUp sinds eind 2026 noemt een uitbetaling bij
+  // De tussenlijst van SumUp (1 december 2026) noemt een uitbetaling bij
   // account en dag. Een verkoop die al met de oude export binnenkwam, houdt het
   // uitbetalingsnummer van toen; voor die dag komt er dan geen tweede
   // uitbetaling bij die aan geen enkele regel hangt.

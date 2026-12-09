@@ -8,6 +8,7 @@ import {
   parseDecimalCents,
   parseIncomeExport,
   parseLocalDateTime,
+  parseUtcDateTime,
   sumUpDayPayoutDay,
   sumUpDayPayoutReference,
   type ParsedIncomeRow,
@@ -100,6 +101,20 @@ const SUMUP_2026 = [
   "kassa@voorbeeld.be,2026-11-04 10:00:00 +0100,TTEST000008,Uitbetaald,VISA,Kaartlezer,,-3.4,-3.4,0.0,,-3.4,2026-11-05",
 ].join("\n");
 
+// De transactielijst van SumUp sinds december 2026: puntkomma's, één regel per
+// beweging met een Richting, de Tijdstempel in UTC en de ID van uitbetaling.
+// TTEST000001 is dezelfde verkoop als in SUMUP: 00:20 op 1 oktober in Brussel
+// is 22:20 op 30 september in UTC. TTEST000009 staat net na middernacht op 1
+// december in Brussel, in UTC nog op 30 november.
+const SUMUP_2026_12 = [
+  "Rekening;Tijdstempel;Richting;Kenmerk;Transactietype;Status;Kaartmaatschappij;Laatste 4 cijfers van kaart;Financiering van de kaart;Betaalmethode;Invoerwijze;Autorisatiecode;Beschrijving;Valuta;Bedrag;Kostenbedrag;ID van uitbetaling",
+  "kassa@voorbeeld.be;2026-09-30 22:20:00;CREDIT;TTEST000001;Betaling;Gelukt;VISA;4321;DEBIT;POS;CONTACTLESS;AUTHX1;;EUR;3.40;0.03;XYZ PID0000001",
+  "kassa@voorbeeld.be;2026-10-14 15:00:00;CREDIT;TTEST000012;Betaling;Gelukt;MASTERCARD;8765;CREDIT;POS;CHIP;AUTHX3;;EUR;12.00;0.12;XYZ PID0000002",
+  "kassa@voorbeeld.be;2026-10-14 15:05:00;CREDIT;TTEST000010;Betaling;Mislukt;VISA;4321;DEBIT;POS;CONTACTLESS;;;EUR;2.80;0.00;",
+  "kassa@voorbeeld.be;2026-10-16 09:00:00;DEBIT;TTEST000011;Betaling;Gelukt;VISA;4321;DEBIT;POS;;;;EUR;3.40;;XYZ PID0000003",
+  "kassa@voorbeeld.be;2026-11-30 23:40:00;CREDIT;TTEST000009;Betaling;Gelukt;MAESTRO;1111;DEBIT;POS;CONTACTLESS;AUTHX4;;EUR;5.00;0.05;",
+].join("\n");
+
 // De opmaak tot maart 2026, zoals het tabblad van Beheer: "Datum en tijd" is een formule.
 const EUROPABANK_OUD = [
   "Datum en tijd,Datum,Tijd,Terminal,Ticket/Uw ref,Origineel bedrag (EUR),Resterend bedrag (EUR),Betaalmiddel,Aard toeslag,Kaartnr/Tx-id,Land,Resultaat,Autorisatie nr,EB-ref,Boekingsdatum,OV-ref,Commissie (EUR),E-commerce (EUR),Interchange (EUR),Schema kost (EUR)",
@@ -140,6 +155,17 @@ describe("bedragen, datums en tekst", () => {
     expect(parseLocalDateTime("31/02/20026")).toBeNull();
   });
 
+  it("leest een tijdstip in UTC, en een zone erachter als die er staat", () => {
+    expect(parseUtcDateTime("2026-11-01 13:14:15")?.toISOString()).toBe("2026-11-01T13:14:15.000Z");
+    expect(parseUtcDateTime("2026-11-01 13:14:15 UTC")?.toISOString()).toBe("2026-11-01T13:14:15.000Z");
+    expect(parseUtcDateTime("2026-11-01T13:14:15Z")?.toISOString()).toBe("2026-11-01T13:14:15.000Z");
+    expect(parseUtcDateTime("2026-11-01 14:14:15 +0100")?.toISOString()).toBe("2026-11-01T13:14:15.000Z");
+    expect(parseUtcDateTime("2026-08-01 02:01:09 +02:00")?.toISOString()).toBe("2026-08-01T00:01:09.000Z");
+    // Een dag zonder uur heeft geen zone, ook al eindigt hij op "-11-01".
+    expect(parseUtcDateTime("2026-11-01")?.toISOString()).toBe("2026-11-01T00:00:00.000Z");
+    expect(parseUtcDateTime("ergens")).toBeNull();
+  });
+
   it("haalt e-mailadressen uit een omschrijving", () => {
     expect(cleanDescription("Uniflow Printer Credit: iemand@student.kuleuven.be")).toBe("Uniflow Printer Credit");
     expect(cleanDescription("  ")).toBeNull();
@@ -164,6 +190,7 @@ describe("de kolomkoppen", () => {
       [MOLLIE_BALANCE, "mollie-balance"],
       [SUMUP, "sumup"],
       [SUMUP_2026, "sumup-2026"],
+      [SUMUP_2026_12, "sumup-2026-12"],
       [EUROPABANK_OUD, "europabank"],
       [EUROPABANK_NIEUW, "europabank"],
     ];
@@ -533,6 +560,102 @@ describe("SumUp, de transactielijst sinds eind 2026", () => {
 
   it("bewaart geen kaarttype", () => {
     expect(JSON.stringify(rowsOf(SUMUP_2026))).not.toContain("MASTERCARD");
+  });
+});
+
+describe("SumUp, de transactielijst sinds december 2026", () => {
+  it("telt Gelukt met de kosten als eigen regel, slaat Mislukt over, en maakt van DEBIT een terugbetaling", () => {
+    const result = parseIncomeExport(SUMUP_2026_12);
+    expect(result.ok && result.format).toBe("sumup-2026-12");
+    if (!result.ok) return;
+    expect(result.total).toBe(5);
+    expect(result.skipped).toBe(1);
+    expect(result.ignored).toBe(0);
+    expect(result.rows.map((row) => [row.kind, row.amountCents, row.externalKey])).toEqual([
+      ["PAYMENT", 340, "PAYMENT:TTEST000001"],
+      ["FEE", -3, "FEE:TTEST000001"],
+      ["PAYMENT", 1200, "PAYMENT:TTEST000012"],
+      ["FEE", -12, "FEE:TTEST000012"],
+      ["REFUND", -340, "REFUND:TTEST000011"],
+      ["PAYMENT", 500, "PAYMENT:TTEST000009"],
+      ["FEE", -5, "FEE:TTEST000009"],
+    ]);
+  });
+
+  it("geeft dezelfde verkoop dezelfde sleutel, hetzelfde uur en dezelfde maand als de oude lijst en de tussenlijst", () => {
+    const pick = (text: string) =>
+      rowsOf(text)
+        .filter((row) => row.providerId === "TTEST000001")
+        .map((row) => [row.externalKey, row.amountCents, row.occurredAt.toISOString(), row.periodMonth, row.channel]);
+    expect(pick(SUMUP_2026_12)).toEqual(pick(SUMUP));
+    expect(pick(SUMUP_2026_12)).toEqual(pick(SUMUP_2026));
+  });
+
+  it("leest de Tijdstempel als UTC en telt in de maand op de Brusselse klok", () => {
+    const rows = rowsOf(SUMUP_2026_12);
+    // Zomertijd: 22:20 UTC op 30 september is 00:20 op 1 oktober in Brussel.
+    const october = rows.find((row) => row.externalKey === "PAYMENT:TTEST000001")!;
+    expect(october.occurredAt.toISOString()).toBe("2026-09-30T22:20:00.000Z");
+    expect(october.periodMonth).toBe("2026-10");
+    // Wintertijd: 23:40 UTC op 30 november is 00:40 op 1 december in Brussel.
+    const december = rows.filter((row) => row.providerId === "TTEST000009");
+    expect(december.map((row) => [row.kind, row.occurredAt.toISOString(), row.periodMonth])).toEqual([
+      ["PAYMENT", "2026-11-30T23:40:00.000Z", "2026-12"],
+      ["FEE", "2026-11-30T23:40:00.000Z", "2026-12"],
+    ]);
+  });
+
+  it("zet de ID van uitbetaling op de regels, zonder uitbetaling met een verzonnen dag", () => {
+    const result = parseIncomeExport(SUMUP_2026_12);
+    if (!result.ok) throw new Error(result.error);
+    expect(result.rows.map((row) => [row.externalKey, row.payoutReference])).toEqual([
+      ["PAYMENT:TTEST000001", "XYZ PID0000001"],
+      ["FEE:TTEST000001", "XYZ PID0000001"],
+      ["PAYMENT:TTEST000012", "XYZ PID0000002"],
+      ["FEE:TTEST000012", "XYZ PID0000002"],
+      ["REFUND:TTEST000011", "XYZ PID0000003"],
+      // Nog niet uitbetaald.
+      ["PAYMENT:TTEST000009", null],
+      ["FEE:TTEST000009", null],
+    ]);
+    // Het bestand noemt geen dag van uitbetaling: het afschrift vindt ze op haar nummer.
+    expect(result.payouts).toEqual([]);
+    // En het is geen uitbetaling van account en dag, die de tweede ronde op bedrag zoekt.
+    expect(sumUpDayPayoutDay("XYZ PID0000002")).toBeNull();
+  });
+
+  it("neemt de Rekening als kanaal, en valt zonder die kolom terug op één kanaal", () => {
+    expect(new Set(rowsOf(SUMUP_2026_12).map((row) => row.channel))).toEqual(new Set(["kassa@voorbeeld.be"]));
+    const withoutAccount = SUMUP_2026_12.split("\n")
+      .map((line) => line.slice(line.indexOf(";") + 1))
+      .join("\n");
+    expect(rowsOf(withoutAccount)[0].channel).toBe(SUMUP_CHANNEL);
+  });
+
+  it("maakt ook van een Transactietype als Terugbetaling een terugbetaling, en telt een terugbetaalde verkoop voor haar volle bedrag", () => {
+    const refundType = SUMUP_2026_12.replace("CREDIT;TTEST000012;Betaling;Gelukt", "CREDIT;TTEST000012;Terugbetaling;Gelukt");
+    expect(rowsOf(refundType).find((row) => row.providerId === "TTEST000012")).toMatchObject({ kind: "REFUND", amountCents: -1200 });
+    const refunded = SUMUP_2026_12.replace("CREDIT;TTEST000012;Betaling;Gelukt", "CREDIT;TTEST000012;Betaling;Terugbetaald");
+    expect(rowsOf(refunded).find((row) => row.providerId === "TTEST000012")).toMatchObject({ kind: "PAYMENT", amountCents: 1200 });
+  });
+
+  it("herkent de lijst pas met elke verplichte kolom, en zegt welke ontbreekt", () => {
+    const required = Object.values(EXPORT_COLUMNS["sumup-2026-12"]).filter((column) => column.required);
+    expect(required.map((column) => column.names[0])).toEqual(["Tijdstempel", "Kenmerk", "Richting", "Status", "Bedrag"]);
+    const withoutId = SUMUP_2026_12.replace("Kenmerk", "Nummer");
+    expect(parseIncomeExport(withoutId)).toMatchObject({ ok: false, error: "UNKNOWN_FORMAT", closest: { format: "sumup-2026-12", missing: ["Kenmerk"] } });
+  });
+
+  it("weigert een regel met een onleesbaar tijdstip", () => {
+    const broken = SUMUP_2026_12.replace("2026-10-14 15:00:00", "ergens in oktober");
+    expect(parseIncomeExport(broken)).toMatchObject({ ok: false, error: "BAD_ROW", detail: "regel 3" });
+  });
+
+  it("bewaart geen kaartgegevens of autorisatiecodes", () => {
+    const text = JSON.stringify(rowsOf(SUMUP_2026_12));
+    expect(text).not.toContain("AUTHX");
+    expect(text).not.toContain("MASTERCARD");
+    expect(text).not.toContain("8765");
   });
 });
 

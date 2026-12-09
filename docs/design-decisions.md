@@ -15135,6 +15135,8 @@ had.
   ID's, dus een verkoop telt één keer, en wat al met de oude lijst binnenkwam,
   houdt zijn uitbetalingsnummer. Zo moet Beheer niets opnieuw opladen, en
   blijft de overgangsperiode waarin SumUp beide lijsten gaf, gewoon bruikbaar.
+  Een week later kwam er een derde lijst (Dopl WEBSITE-100), met het
+  uitbetalingsnummer terug; ook die deelt de ID's, en mag door de andere twee.
 
 ## Theokot: shiftenoverzicht
 

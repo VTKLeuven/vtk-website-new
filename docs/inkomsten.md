@@ -24,7 +24,7 @@ per rij of voor veel rijen tegelijk.
 
 | Bestand | Wat |
 |---|---|
-| `lib/inkomsten/parse.ts` | De exports van Payconiq, Mollie (betalingen en balansrapport), SumUp (de oude lijst en die sinds eind 2026) en Europabank lezen: de kolommen per formaat (`EXPORT_COLUMNS`), CSV, bedragen, datums op de Brusselse klok, kosten per betaling, de uitbetalingen en de betalingen in het balansrapport. Puur. |
+| `lib/inkomsten/parse.ts` | De exports van Payconiq, Mollie (betalingen en balansrapport), SumUp (de oude lijst, de tussenlijst en de lijst sinds december 2026) en Europabank lezen: de kolommen per formaat (`EXPORT_COLUMNS`), CSV, bedragen, datums op de Brusselse klok, kosten per betaling, de uitbetalingen en de betalingen in het balansrapport. Puur. |
 | `lib/inkomsten/match.ts` | De koppelregels als pure functie (`matchTransaction`), de kassa die een toestel had (`kassaAt`), de uitlening van een dag (`lendingOn`), en de onthouden tekst (`incomeRuleText`). |
 | `lib/inkomsten/lending.ts` | De dagen van een uitlening nakijken (`checkLendingDays`, `overlappingLending`). Puur. |
 | `lib/inkomsten/lendingServer.ts` | De uitleningen: lijst, bewaren, verwijderen, overnemen wat met de hand gezet werd. |
@@ -216,8 +216,9 @@ kanaal is. Ontbreekt die kolom, dan komt alles op één kanaal `SumUp`.
 | Uitbetaling | `Uitbetaling` met status `Betaald`, dezelfde ID en hetzelfde bedrag als de verkoop | overgeslagen, apart geteld (`ignored`): hetzelfde geld nog eens. Het `Uitbetalingsnummer` en de `Uitbetaling datum` gaan naar de verkoop en haar kosten (`payoutReference`) en naar `IncomePayout` |
 | De rest | `Mislukt`, `Geannuleerd` | overgeslagen |
 
-**SumUp sinds eind 2026** (formaat `sumup-2026`, Dopl WEBSITE-93): SumUp
-verving de lijst hierboven door een met één regel per verkoop: `Datum` (met een
+**SumUp, de tussenlijst** (formaat `sumup-2026`, Dopl WEBSITE-93, bij de "i"
+"SumUp (tussenlijst)"): rond 1 december 2026 verving SumUp de lijst hierboven
+door een met één regel per verkoop: `Datum` (met een
 offset erachter, `2026-08-01 00:01:09 +0200`), `Transactiecode`, `Status`,
 `Totaal bedrag`, `Kostenbedrag`, `Uitbetaling` en `Uitbetaling datum`, en het
 account (`E-mail`). Er is geen `Transactietype`, geen `Uitbetalingsnummer` en
@@ -244,6 +245,60 @@ uitbetaling; `Uitbetaling` is het totaal min de kosten.
 - **Een terugbetaling zat in geen van beide voorbeelden.** De site rekent een
   negatief totaal als terugbetaling; komt er een, kijk dan na of SumUp ze zo
   schrijft.
+
+**SumUp sinds december 2026** (formaat `sumup-2026-12`, Dopl WEBSITE-100, bij
+de "i" gewoon "SumUp"): een week later gaf SumUp nog een andere lijst, met
+puntkomma's en één regel per beweging: `Rekening` (het account, het kanaal),
+`Tijdstempel`, `Richting` (`CREDIT` of `DEBIT`), `Kenmerk`, `Transactietype`,
+`Status`, `Bedrag`, `Kostenbedrag` en `ID van uitbetaling`, naast kaartgegevens
+en een autorisatiecode die de site niet leest. Nagekeken op het voorbeeld van
+Beheer (`20261031-20261209-...`, 2.828 regels, één account) tegen de twee
+voorbeelden van de tussenlijst, op de 2.512 geslaagde verkopen die ze delen:
+
+- het `Kenmerk` is de `Transactiecode` van de tussenlijst en de `Transactie-ID`
+  van de oude lijst (in de oude lijst was `Kenmerk` een andere, lege kolom);
+- `Bedrag` is het `Totaal bedrag` en `Kostenbedrag` de kosten, voor elke verkoop;
+- `Rekening` is hetzelfde account als `E-mail` in de tussenlijst, dus de
+  standaardcode van het kanaal blijft gelden;
+- de `ID van uitbetaling` is het `Uitbetalingsnummer` van de oude lijst
+  (`MDA PID...`), voor elke verkoop die beide noemen;
+- de `Tijdstempel` staat in UTC: dezelfde verkoop staat in de tussenlijst een
+  uur later met `+0100` erachter, op 0 tot 38 seconden na.
+
+Gelezen, levert november 2026 2.509 verkopen voor € 8.198,88 met € 79,66 kosten
+op, exact wat de oude lijst en de tussenlijst voor november geven.
+
+| Regel | Herkend aan | Soort |
+|---|---|---|
+| Verkoop | status `Gelukt`, `CREDIT` | `PAYMENT`, voor het bedrag |
+| Terugbetaling | status `Gelukt` met `DEBIT`, een `Transactietype` als `Terugbetaling`, of een negatief bedrag | `REFUND`, negatief |
+| Kosten | de kolom `Kostenbedrag` | `FEE`, één per betaling |
+| De rest | `Mislukt` en elke andere status | overgeslagen |
+
+- **Dezelfde sleutels als de andere twee lijsten** (`PAYMENT:<Kenmerk>`,
+  `FEE:<Kenmerk>`): een verkoop telt één keer, met welke lijst ze ook eerst
+  binnenkwam.
+- **De maand is die op de Brusselse klok** (`parseUtcDateTime`, dan
+  `brusselsYMD`). Een verkoop om 23:40 UTC op 30 november is 00:40 op 1
+  december in Brussel, en telt in december. Staat er toch een zone achter het
+  uur, dan telt die.
+- **Enkel `Gelukt` telt.** Het voorbeeld heeft 24 mislukte betalingen
+  (€ 88,20); de 22 die ook in de tussenlijst staan, zijn daar ook mislukt.
+- **Een terugbetaling zat niet in het voorbeeld**: elke regel was `CREDIT` en
+  `Betaling`. De site volgt de andere lijsten; een verkoop met een status
+  `Terugbetaald...` telt, zoals daar, voor haar volle bedrag. Kijk het na bij de
+  eerste echte terugbetaling.
+- **De uitbetaling staat enkel op de regels.** De `ID van uitbetaling` wordt de
+  `payoutReference` van de verkoop en haar kosten, zoals de payoutId van
+  Payconiq; leeg zolang de verkoop niet uitbetaald is (een volgende export vult
+  ze aan). Er is geen kolom met de dag van de uitbetaling, dus de parser geeft
+  geen `IncomePayout`: een berekende dag zou in `paidOn` staan als de dag die
+  SumUp noemde (dan niet meer schuin, als schatting), en bij een nummer dat de
+  oude lijst al bracht, haar echte dag overschrijven. Een afschrift vindt de
+  uitbetaling op haar nummer (de mededeling is de `ID van uitbetaling`, ronde 1
+  van `matchBankLines`), en de dag op de bank is die van de bankregel, of
+  anders de bankdag na de laatste verkoop, als schatting. De tweede ronde (op
+  bedrag en dag) raakt ze niet: dat is enkel voor de tussenlijst.
 
 **Europabank** (CSV per terminal), in twee opmaken: tot maart 2026
 `Origineel bedrag (EUR)` met resultaat `Sale` of `Denied`, daarna `Bedrag` met
@@ -599,7 +654,9 @@ stemt per rekening af.
   zonder spaties). Een rekening die bij geen kanaal staat, mag; de
   voorvertoning en de lijst zeggen het.
 - **Koppelen op de referentie, nooit op dag en bedrag** (`matchBankLine`):
-  - SumUp: de hele mededeling ("MDA PID1317737") is het Uitbetalingsnummer;
+  - SumUp: de hele mededeling ("MDA PID1317737") is het Uitbetalingsnummer
+    van de oude lijst, en de `ID van uitbetaling` van de lijst sinds december
+    2026;
   - Mollie: `REF T<referentie> MOLLIE`, de overschrijving uit het
     balansrapport;
   - Payconiq: `YYYYMMDD-PA...-NONE-...`, de `payoutId` van de export die hem
@@ -610,7 +667,7 @@ stemt per rekening af.
     de uitbetaling is (één per kaartmerk en dag, het bruto min de commissie,
     op de Boekingsdatum).
 - **Eén uitzondering: SumUp zonder uitbetalingsnummer** (`matchBankLines`,
-  Dopl WEBSITE-93). De transactielijst sinds eind 2026 noemt geen nummer meer,
+  Dopl WEBSITE-93). De tussenlijst van 1 december 2026 noemt geen nummer,
   dus een regel van SumUp die op de referentie niets vond, zoekt in een tweede
   ronde een uitbetaling van account en dag (`SumUpDayPayout`) die nog geen
   regel heeft:
@@ -1052,9 +1109,12 @@ fouten), dan opladen.
 
 ## Vallen
 
-- **De Brusselse klok.** Alle exports geven een lokaal uur zonder zone. Een
+- **De Brusselse klok.** De exports geven een lokaal uur zonder zone. Een
   betaling om 00:18 op 1 oktober staat in UTC nog op 30 september; de site leest
-  elk uur als Brusselse tijd (`brusselsWallClockMinutes`).
+  elk uur als Brusselse tijd (`brusselsWallClockMinutes`). Eén uitzondering: de
+  `Tijdstempel` van SumUp sinds december 2026 staat in UTC. Lees je die als
+  Brusselse tijd, dan schuift alles een of twee uur, en valt een verkoop vlak na
+  middernacht op de eerste van een maand in de maand ervoor.
 - **Bedragen.** Nooit `Number()`: van een lege cel maakt dat stil 0.
   `parseDecimalCents` aanvaardt komma en punt en geeft `null` bij iets wat geen
   bedrag is; een onleesbare regel weigert het hele bestand.
@@ -1069,13 +1129,16 @@ fouten), dan opladen.
 - **Dubbel.** `IncomeTransaction` is uniek op bron en `externalKey` (soort plus
   ID, of een hash bij een regel zonder ID). De soort staat erin, zodat een
   terugbetaling met dezelfde ID als haar betaling niet als dubbel wegvalt.
-- **De oude en de nieuwe lijst van SumUp door elkaar.** Ze dragen dezelfde ID's,
-  dus een verkoop telt één keer, en de eerste upload bepaalt haar uitbetaling:
-  kwam ze met de oude lijst binnen, dan houdt ze het uitbetalingsnummer (en
-  vindt het afschrift haar op de referentie); de nieuwe lijst maakt voor die dag
-  geen tweede uitbetaling (`referenced` in `importIncomeExport`). Verander je
-  de sleutel in `parseSumUp2026`, dan telt elke verkoop die al met de oude
-  lijst binnenkwam, dubbel.
+- **De drie lijsten van SumUp door elkaar.** Ze dragen dezelfde ID's, dus een
+  verkoop telt één keer, en de eerste upload bepaalt haar uitbetaling en haar
+  maand. Kwam ze met de oude lijst of de lijst sinds december binnen, dan houdt
+  ze het uitbetalingsnummer (en vindt het afschrift haar op de referentie); de
+  tussenlijst maakt voor die dag geen tweede uitbetaling (`referenced` in
+  `importIncomeExport`). Kwam ze met de tussenlijst binnen, dan houdt ze
+  account plus dag; enkel een verkoop die toen nog geen uitbetaling had, krijgt
+  het nummer van een latere lijst. Verander je de sleutel in een van de drie
+  parsers, dan telt elke verkoop die al met een andere lijst binnenkwam,
+  dubbel.
 - **Europabank heeft geen ID.** De sleutel is een hash van terminal, datum,
   uur, bedrag en autorisatienummer, zonder voorloopnullen: een rekenblad
   schrapt die, het portaal niet. Zo krijgt dezelfde betaling in de oude en de

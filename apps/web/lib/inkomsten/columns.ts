@@ -73,9 +73,9 @@ export const EXPORT_COLUMNS = {
     description: may("Beschrijving"),
     reference: may("Kenmerk"),
   },
-  // De transactielijst van SumUp sinds eind 2026: één regel per verkoop, geen
-  // Transactietype, geen Uitbetalingsnummer en geen Kenmerk. De Transactiecode
-  // is dezelfde als de Transactie-ID van de oude opmaak.
+  // De tussenlijst van SumUp (de voorbeelden van 1 december 2026): één regel
+  // per verkoop, geen Transactietype, geen Uitbetalingsnummer en geen Kenmerk.
+  // De Transactiecode is dezelfde als de Transactie-ID van de oude opmaak.
   "sumup-2026": {
     date: need("Datum"),
     id: need("Transactiecode"),
@@ -84,6 +84,23 @@ export const EXPORT_COLUMNS = {
     account: may("email", "E-mail", "E-mailadres", "Account"),
     fee: may("Kostenbedrag", "Transactiekosten"),
     payoutDate: may("Uitbetaling datum"),
+    description: may("Beschrijving"),
+  },
+  // De transactielijst van SumUp sinds december 2026 (Dopl WEBSITE-100): één
+  // regel per beweging, met een Richting (CREDIT of DEBIT), een Tijdstempel in
+  // UTC en het Uitbetalingsnummer terug, nu als "ID van uitbetaling". Het
+  // Kenmerk is hier de Transactiecode, dus de Transactie-ID van de oude
+  // opmaak; in de oude opmaak was Kenmerk een andere, lege kolom.
+  "sumup-2026-12": {
+    date: need("Tijdstempel"),
+    id: need("Kenmerk"),
+    direction: need("Richting"),
+    status: need("Status"),
+    amount: need("Bedrag"),
+    account: may("Rekening"),
+    type: may("Transactietype"),
+    fee: may("Kostenbedrag"),
+    payout: may("ID van uitbetaling"),
     description: may("Beschrijving"),
   },
   europabank: {

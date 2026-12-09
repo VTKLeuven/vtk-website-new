@@ -188,6 +188,26 @@ describe("een bankregel koppelen", () => {
     });
     expect(matchBankLine({ provider: "SUMUP", reference: "MDA PID7654321" }, known, true)).toEqual({ payoutKey: null, reason: "NOT_FOUND" });
   });
+
+  it("vindt een uitbetaling uit de SumUp-lijst sinds december 2026 op haar nummer, zonder dag van uitbetaling", () => {
+    const exported = parseIncomeExport(
+      [
+        "Rekening;Tijdstempel;Richting;Kenmerk;Transactietype;Status;Bedrag;Kostenbedrag;ID van uitbetaling",
+        "kassa@voorbeeld.be;2026-08-01 10:00:00;CREDIT;TTEST000020;Betaling;Gelukt;200.00;2.00;MDA PID1234567",
+        "kassa@voorbeeld.be;2026-08-01 11:00:00;CREDIT;TTEST000021;Betaling;Gelukt;0.97;0.01;MDA PID1234567",
+      ].join("\n"),
+    );
+    if (!exported.ok) throw new Error(exported.error);
+    expect(exported.payouts).toEqual([]);
+    // Zoals `knownPayouts` op de server: de referenties op de regels.
+    const fromRows = new Map(exported.rows.flatMap((row) => (row.payoutReference ? [[payoutKey("SUMUP", row.payoutReference), row.payoutReference] as const] : [])));
+    const parsed = parseBankStatement(STATEMENT, FILE_NAME);
+    if (!parsed.ok) throw new Error(parsed.error);
+    const sumup = parsed.lines.filter((entry) => entry.provider === "SUMUP").map((entry) => ({ ...entry, account: parsed.account }));
+    expect(matchBankLines(sumup, fromRows, true)).toEqual([{ payoutKey: "SUMUP|MDA PID1234567", reference: "MDA PID1234567" }]);
+    // Wat op de bank kwam, is de som van de regels: 200,97 min 2,01 kosten.
+    expect(exported.rows.reduce((sum, row) => sum + row.amountCents, 0)).toBe(sumup[0].amountCents);
+  });
 });
 
 describe("een SumUp-uitbetaling zonder nummer koppelen op bedrag en dag", () => {

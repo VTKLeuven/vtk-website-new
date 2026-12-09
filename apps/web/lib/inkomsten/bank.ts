@@ -240,8 +240,8 @@ export function matchBankLine(
 }
 
 /**
- * Een SumUp-uitbetaling zonder uitbetalingsnummer (de transactielijst sinds
- * eind 2026): het account en de dag, en wat er volgens de site naar de bank
+ * Een SumUp-uitbetaling zonder uitbetalingsnummer (de tussenlijst van 1
+ * december 2026): het account en de dag, en wat er volgens de site naar de bank
  * ging, de som van haar regels (betalingen, terugbetalingen en kosten).
  */
 export type SumUpDayPayout = {

@@ -89,7 +89,7 @@ async function knownPayouts(
 
 /**
  * De SumUp-uitbetalingen zonder nummer (account plus dag, uit de
- * transactielijst sinds eind 2026), met de som van hun regels en de rekening
+ * tussenlijst van 1 december 2026), met de som van hun regels en de rekening
  * van hun kanaal op die dag: wat `matchBankLines` op bedrag en dag zoekt.
  */
 async function loadSumUpDayPayouts(preloadedChannels?: readonly BankChannelAccountInfo[]): Promise<SumUpDayPayout[]> {
