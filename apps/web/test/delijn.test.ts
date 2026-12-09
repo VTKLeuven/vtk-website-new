@@ -68,7 +68,7 @@ const responses: Record<string, unknown> = {
       { ritnummer: "7", doorkomsten: [{ doorkomstId: "y1", haltenummer: "303227", dienstregelingTijdstip: "2026-12-11T16:25:00" }] },
     ],
   },
-  [`${KERN}/haltes/lijst/3_303227_3_303228_3_303226_3_303135/real-time?maxAantalDoorkomsten=20`]: {
+  [`${KERN}/haltes/lijst/3_303227_3_303228_3_303135/real-time?maxAantalDoorkomsten=20`]: {
     halteDoorkomstenLijst: [
       {
         halteDoorkomsten: [
@@ -94,7 +94,7 @@ const responses: Record<string, unknown> = {
   [`${KERN}/lijnen/lijst/3_2`]: {
     lijnen: [{ entiteitnummer: "3", lijnnummer: "2", lijnnummerPubliek: "2" }],
   },
-  [`${KERN}/haltes/lijst/3_303227_3_303228_3_303226_3_303135`]: {
+  [`${KERN}/haltes/lijst/3_303227_3_303228_3_303135`]: {
     haltes: [
       { haltenummer: "303226", omschrijving: "Celestijnenlaan", omschrijvingLang: "Heverlee Celestijnenlaan" },
       { haltenummer: "303227", omschrijving: "Kantineplein", omschrijvingLang: "Heverlee Kantineplein" },
@@ -150,7 +150,7 @@ describe("De Lijn", () => {
     expect(result.unavailable).toBe(false);
     expect(result.rides).toHaveLength(1);
     const [ride] = result.rides;
-    // Celestijnenlaan om 16:19 is 8 min stappen (weg om 16:11); Kantineplein om 16:22 is 2 min (weg om 16:20).
+    // Celestijnenlaan (8 min) heeft geen lijn die Kantineplein (2 min) niet heeft: die valt weg.
     expect(ride).toMatchObject({
       line: "2",
       headsign: "Leuven Engels Plein",
@@ -166,6 +166,13 @@ describe("De Lijn", () => {
       walk: 2,
     });
     expect(ride.id).toBe("2026-12-11_3_2_TERUG_200");
+  });
+
+  it("vraagt een verre halte niet op wanneer een dichtere dezelfde lijnen heeft", async () => {
+    const walk = await addressStops(50.86086, 4.6863, 10);
+    await busRides({ keys: [...walk.keys()], walk }, { keys: ["3_303135"] }, "2026-12-11");
+    const urls = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
+    expect(urls.some((url) => url.includes("/real-time?") && url.includes("303226"))).toBe(false);
   });
 
   it("rekent de wandeling in vogelvlucht met een kwart erbij", () => {

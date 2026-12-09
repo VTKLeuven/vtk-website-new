@@ -462,7 +462,7 @@ De bus naar en van het station bij "Naar huis" (december 2026). Zonder login.
 overheid, zonder sleutel; `lib/delijn/addresses.ts`) en geeft het met zijn
 coördinaten. `ritten?van=&naar=&stappen=&datum=` geeft de bussen van een adres naar
 een station of omgekeerd; een kant is `adres:<lat>,<lon>` (elke halte binnen
-`stappen` minuten wandelen, standaard 10, hoogstens 15) of `station:<lat>,<lon>`.
+`stappen` minuten wandelen, standaard 10, hoogstens 20; een verre halte telt enkel met een lijn die geen dichtere heeft) of `station:<lat>,<lon>`.
 Elke rit draagt in `walk` hoelang je tussen het adres en zijn halte stapt; per rit
 kiest de server de halte die het best uitkomt. Tot 9 december 2026 koos je een
 halte; rond een kot liggen er vaak zes, dus nu is het een adres. De bron van de

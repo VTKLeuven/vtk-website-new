@@ -107,12 +107,24 @@ export function walkMinutes(meters: number): number {
   return Math.max(1, Math.round((meters * 1.25) / 75));
 }
 
-/** De langste wandeling naar een halte die de app mag vragen, in minuten. */
-export const WALK_LIMIT = 15;
+/**
+ * De langste wandeling naar een halte die de app mag vragen, in minuten. Twintig:
+ * 's avonds rijden er minder bussen en is een verdere halte vaak de enige die past.
+ * Dat blijft betaalbaar omdat een verre halte enkel meetelt als er een lijn stopt
+ * die geen dichtere halte heeft (`busRides`).
+ */
+export const WALK_LIMIT = 20;
+
+/**
+ * Hoeveel zwaarder een minuut stappen weegt dan een minuut later vertrekken of
+ * vroeger thuis zijn, bij de keuze van de halte per rit. Dezelfde als in de app.
+ */
+export const WALK_WEIGHT = 2;
 
 /**
  * De haltes rond een adres die je binnen `maxWalk` minuten bereikt, met hun
- * wandeltijd: sleutel naar minuten. Hoogstens de 24 dichtste.
+ * wandeltijd: sleutel naar minuten. Alle die De Lijn geeft (hoogstens vijftig);
+ * `busRides` laat er daarna de verre vallen die niets toevoegen.
  */
 export async function addressStops(lat: number, lon: number, maxWalk: number): Promise<Map<string, number>> {
   const minutes = Math.min(Math.max(1, Math.round(maxWalk)), WALK_LIMIT);
@@ -120,7 +132,7 @@ export async function addressStops(lat: number, lon: number, maxWalk: number): P
   const stops = new Map<string, number>();
   for (const stop of await nearby(lat, lon, radius)) {
     const walk = walkMinutes(stop.distance);
-    if (walk <= minutes && !stops.has(stop.key) && stops.size < 24) stops.set(stop.key, walk);
+    if (walk <= minutes && !stops.has(stop.key)) stops.set(stop.key, walk);
   }
   return stops;
 }
@@ -153,6 +165,7 @@ type Live = { at: Date | null; realtime: boolean; cancelled: boolean };
 /** Een kant van een rit: haltes, en bij een adres de wandeltijd naar elk ervan. */
 export type BusSide = { keys: string[]; walk?: Map<string, number> };
 
+/** De lijnrichtingen aan deze haltes, samen en per halte. */
 async function directionsAt(keys: string[]) {
   const lists = await Promise.all(
     keys.map((key) => {
@@ -162,17 +175,37 @@ async function directionsAt(keys: string[]) {
   );
   if (lists.every((list) => list === null)) return null;
   const directions = new Map<string, { entity: string; line: string; direction: string }>();
-  for (const list of lists) {
+  const perStop = new Map<string, Set<string>>();
+  lists.forEach((list, index) => {
+    const here = new Set<string>();
     for (const item of list?.lijnrichtingen ?? []) {
       if (!item.entiteitnummer || !item.lijnnummer || (item.richting !== "HEEN" && item.richting !== "TERUG")) continue;
-      directions.set(`${item.entiteitnummer}_${item.lijnnummer}_${item.richting}`, {
-        entity: item.entiteitnummer,
-        line: item.lijnnummer,
-        direction: item.richting,
-      });
+      const key = `${item.entiteitnummer}_${item.lijnnummer}_${item.richting}`;
+      here.add(key);
+      directions.set(key, { entity: item.entiteitnummer, line: item.lijnnummer, direction: item.richting });
     }
-  }
-  return directions;
+    perStop.set(keys[index], here);
+  });
+  return { directions, perStop };
+}
+
+/**
+ * Van de haltes rond een adres enkel die waar een lijn stopt die geen dichtere
+ * halte heeft: de verre halte van dezelfde bus voegt niets toe en kost wel een
+ * aanvraag. Zo kan de wandelafstand groot zijn zonder dat het aantal haltes meegroeit.
+ */
+function usefulStops(side: BusSide, perStop: Map<string, Set<string>>, shared: Set<string>): BusSide {
+  if (!side.walk) return side;
+  const walk = side.walk;
+  const covered = new Set<string>();
+  const keys = [...side.keys]
+    .sort((a, b) => (walk.get(a) ?? 0) - (walk.get(b) ?? 0))
+    .filter((key) => {
+      const fresh = [...(perStop.get(key) ?? [])].filter((dir) => shared.has(dir) && !covered.has(dir));
+      fresh.forEach((dir) => covered.add(dir));
+      return fresh.length > 0;
+    });
+  return { keys, walk: new Map(keys.map((key) => [key, walk.get(key) ?? 0])) };
 }
 
 /**
@@ -180,19 +213,23 @@ async function directionsAt(keys: string[]) {
  * is een lijst sleutels (`3_303227`); bij een adres staat de wandeltijd naar elke
  * halte erbij, en dan draagt elke rit die in `walk`.
  */
-export async function busRides(from: BusSide, to: BusSide, date?: string): Promise<AppBusRides> {
+export async function busRides(fromSide: BusSide, toSide: BusSide, date?: string): Promise<AppBusRides> {
   if (!busAvailable()) return { rides: [], unavailable: true };
   const day = date && parseYMD(date) ? date : ymdKey(brusselsYMD(new Date()));
   const number = (key: string) => key.split("_")[1];
+  const fromAddress = Boolean(fromSide.walk);
+  const toAddress = Boolean(toSide.walk);
+
+  // 1. De lijnrichtingen die aan beide kanten stoppen, en aan een adres enkel de
+  // haltes die daar iets aan toevoegen.
+  const [atFrom, atTo] = await Promise.all([directionsAt(fromSide.keys), directionsAt(toSide.keys)]);
+  if (!atFrom || !atTo) return { rides: [], unavailable: true };
+  const sharedKeys = new Set([...atFrom.directions.keys()].filter((key) => atTo.directions.has(key)));
+  const from = usefulStops(fromSide, atFrom.perStop, sharedKeys);
+  const to = usefulStops(toSide, atTo.perStop, sharedKeys);
   const fromWalk = new Map(from.keys.map((key) => [number(key), from.walk?.get(key) ?? 0]));
   const toWalk = new Map(to.keys.map((key) => [number(key), to.walk?.get(key) ?? 0]));
-  const fromAddress = Boolean(from.walk);
-  const toAddress = Boolean(to.walk);
-
-  // 1. De lijnrichtingen die aan beide kanten stoppen.
-  const [atFrom, atTo] = await Promise.all([directionsAt(from.keys), directionsAt(to.keys)]);
-  if (!atFrom || !atTo) return { rides: [], unavailable: true };
-  const shared = [...atFrom.entries()].filter(([key]) => atTo.has(key)).map(([, item]) => item);
+  const shared = [...atFrom.directions.entries()].filter(([key]) => sharedKeys.has(key)).map(([, item]) => item);
   // Enkel de richting die eerst langs `from` en daarna langs `to` rijdt: de haltes van
   // een lijnrichting staan in volgorde en zijn klein, een dienstregeling niet.
   const orders = await Promise.all(
@@ -270,8 +307,9 @@ export async function busRides(from: BusSide, to: BusSide, date?: string): Promi
       for (const passage of passages) {
         const stop = passage.haltenummer ?? "";
         if (start && toWalk.has(stop)) {
-          const leave = minute(start) - (fromWalk.get(start.haltenummer ?? "") ?? 0) * 60_000;
-          const home = minute(passage) + (toWalk.get(stop) ?? 0) * 60_000;
+          // Een minuut stappen weegt zwaarder (`WALK_WEIGHT`), zoals in de app.
+          const leave = minute(start) - (fromWalk.get(start.haltenummer ?? "") ?? 0) * WALK_WEIGHT * 60_000;
+          const home = minute(passage) + (toWalk.get(stop) ?? 0) * WALK_WEIGHT * 60_000;
           // Vroeg thuis gaat voor, tenzij het vertrek aan een adres ligt: dan zo laat mogelijk weg.
           const score: [number, number] = toAddress || !fromAddress ? [home, -leave] : [-leave, home];
           if (!best || score[0] < best.score[0] || (score[0] === best.score[0] && score[1] < best.score[1])) {
@@ -279,8 +317,8 @@ export async function busRides(from: BusSide, to: BusSide, date?: string): Promi
           }
         }
         if (fromWalk.has(stop)) {
-          const leave = minute(passage) - (fromWalk.get(stop) ?? 0) * 60_000;
-          const current = start ? minute(start) - (fromWalk.get(start.haltenummer ?? "") ?? 0) * 60_000 : -Infinity;
+          const leave = minute(passage) - (fromWalk.get(stop) ?? 0) * WALK_WEIGHT * 60_000;
+          const current = start ? minute(start) - (fromWalk.get(start.haltenummer ?? "") ?? 0) * WALK_WEIGHT * 60_000 : -Infinity;
           if (!fromAddress || leave >= current) start = passage;
         }
       }

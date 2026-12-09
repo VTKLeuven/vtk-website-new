@@ -13,7 +13,7 @@ const POINT = /^(station|adres):(-?\d{1,2}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)$/;
 /**
  * Een kant van de rit:
  * - `adres:50.87489,4.69998`: elke halte binnen `stappen` minuten wandelen
- *   (standaard 10, hoogstens 15), met de wandeltijd erbij;
+ *   (standaard 10, hoogstens `WALK_LIMIT`), met de wandeltijd erbij;
  * - `station:50.88124,4.71570`: de haltes aan een treinstation;
  * - de sleutels van haltes (`3_303227,3_303228`).
  * Enkel in België.
