@@ -33,7 +33,7 @@ export async function POST(
     response.cookies.set(
       orderAccessCookieName(order.id),
       access,
-      orderAccessCookieOptions(order.accessExpiresAt)
+      orderAccessCookieOptions(order.accessExpiresAt, request.headers.get("host"))
     );
     return response;
   } catch (error) {
