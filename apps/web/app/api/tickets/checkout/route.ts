@@ -1,6 +1,10 @@
 import { ZodError } from "zod";
 import { NextResponse } from "next/server";
-import { orderAccessCookieName, orderAccessCookieOptions } from "@/lib/ticketing/access";
+import {
+  browserCheckoutUrl,
+  orderAccessCookieName,
+  orderAccessCookieOptions,
+} from "@/lib/ticketing/access";
 import { createRequestFingerprint } from "@/lib/ticketing/crypto";
 import {
   readLimitedJson,
@@ -16,11 +20,12 @@ export const runtime = "nodejs";
 export async function POST(request: Request) {
   try {
     const raw = await readLimitedJson(request, 256 * 1024);
+    const appRequest = isAppRequest(request);
     // Een bestelling uit de VTK-app heeft als herkomst altijd "app", wat de app
     // zelf ook meestuurt: zo telt ze in de ticketstatistieken en op Admin ›
     // Website › App als app-bestelling, ook bij een app die `source` nog niet kent.
     const input =
-      isAppRequest(request) && raw !== null && typeof raw === "object" && !Array.isArray(raw)
+      appRequest && raw !== null && typeof raw === "object" && !Array.isArray(raw)
         ? { ...(raw as Record<string, unknown>), source: "app", sourceCampaign: null }
         : raw;
     const fingerprint = createRequestFingerprint(trustedClientIp(request));
@@ -29,14 +34,19 @@ export async function POST(request: Request) {
       {
         orderId: checkout.orderId,
         orderNumber: checkout.orderNumber,
-        checkoutUrl: checkout.checkoutUrl,
+        // De VTK-app verwacht een volledige URL; in de browser houden we lokale
+        // bestel- en Bancontact-paden relatief zodat de gastcookie op de huidige
+        // host blijft werken.
+        checkoutUrl: appRequest
+          ? checkout.checkoutUrl
+          : browserCheckoutUrl(checkout.checkoutUrl),
       },
       { status: 201 }
     );
     response.cookies.set(
       orderAccessCookieName(checkout.orderId),
       checkout.access,
-      orderAccessCookieOptions(checkout.accessExpiresAt)
+      orderAccessCookieOptions(checkout.accessExpiresAt, request.headers.get("host"))
     );
     return response;
   } catch (error) {

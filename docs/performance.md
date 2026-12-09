@@ -132,7 +132,11 @@ rendert (de log toont `MaxListenersExceededWarning ... [Gzip]`). Caddy doet het
 in Go op andere cores, en met zstd. In `/etc/caddy/Caddyfile`:
 
 ```caddy
-vtk.be www.vtk.be {
+www.vtk.be {
+	redir https://vtk.be{uri} permanent
+}
+
+vtk.be {
 	encode zstd gzip
 	reverse_proxy localhost:3011
 }

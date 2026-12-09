@@ -15679,6 +15679,33 @@ laatste is in december 2026 weggehaald (`createTicketCheckout` in
 - **Wat blijft.** Drie open reservaties per e-mailadres per event, en de
   grenzen per account (`maxTicketsPerAccount`, gratis tickets, erelid).
 
+## `www.vtk.be` en gastcookies bij ticketverkoop
+
+De ticketverkoop van Existenz (december 2026) werd gedeeld als `www.vtk.be/...`.
+`www.vtk.be` werd rechtstreeks geproxied naar Next.js (achter Cloudflare),
+terwijl `VTK_MAIN_URL` op `https://vtk.be` staat. Voor niet-ingelogde kopers
+ging Bancontact daardoor in twee stappen mis:
+
+1. `POST /api/tickets/checkout` op `www.vtk.be` zette de gastcookie
+   (`vtk_ticket_order_<hash>`) zonder `Domain` — dus enkel voor `www.vtk.be` —
+   en stuurde de browser vervolgens naar `https://vtk.be/tickets/bestelling/<id>/bancontact`.
+2. Op `vtk.be` ontbrak die gastcookie, zodat `getOrderForViewer` 404 gaf nog
+   voor de koper een Bancontact-QR zag. Ingelogde kopers merkten dit niet, omdat
+   de sessiecookie wel op `.vtk.be` staat (`BETTER_AUTH_COOKIE_DOMAIN`).
+
+Sinds december 2026 dichten drie lagen dit samen:
+
+- **`proxy.ts`** stuurt `GET`/`HEAD`-verzoeken op `www.<canonieke host>` met
+  308 door naar het kale domein (`lib/canonicalHost.ts`), zodat kopers meteen op
+  `vtk.be` landen.
+- **`orderAccessCookieOptions`** (`lib/ticketing/access.ts`) gebruikt
+  `BETTER_AUTH_COOKIE_DOMAIN` wanneer die bij de host van het verzoek past, net
+  als de sessiecookie, zodat een lopende bestelling of Mollie-retour nooit op
+  een hostverschil sneuvelt.
+- **Browser-checkout-URL's** (`browserCheckoutUrl`) naar onze eigen site komen
+  als relatief pad terug naar de browser, terwijl de VTK-app de volledige URL
+  blijft krijgen.
+
 ## Grenzen op inloggen en registreren
 
 De drempels in `apps/web/lib/authThrottle.ts` staan sinds december 2026 ruim per
