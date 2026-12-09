@@ -53,6 +53,7 @@ import { saveError, saveOk, type SaveState } from "@/lib/saveState";
 import { TICKET_TERMS_SETTING_KEY } from "@/lib/ticketing/terms";
 import { ticketAudienceFrom, ticketAudienceLabel, type TicketAudience } from "@/lib/ticketing/audience";
 import { getTicketEventTemplate } from "@/lib/ticketing/templateStore";
+import { ticketCodeToWrite } from "@/lib/inkomsten/ticketCodes";
 import {
   applyTicketTemplateType,
   defaultTicketPool,
@@ -946,12 +947,22 @@ export async function updateTicketEventAction(formData: FormData): Promise<void>
   }
   const placement = await eventPagePlacement(formData, calendarEventId, eventId);
   const accountingCode = await accountingCodeFromForm(formData);
-  const previousAccountingCode = event.accountingCodeId
-    ? await prisma.accountingCode.findUnique({
-        where: { id: event.accountingCodeId },
-        select: { code: true },
-      })
-    : null;
+  // Enkel schrijven wat de post zelf veranderde: een formulier dat al openstond
+  // toen Beheer de code verbeterde, zette die anders stil terug. Zie
+  // `ticketCodeToWrite`. Een andere code staat bij Beheer weer bij Na te kijken,
+  // want de goedgekeurde code is dan niet meer de huidige.
+  const writeAccountingCodeId = ticketCodeToWrite({
+    submitted: accountingCode.id,
+    loaded: formData.has("accountingCodeIdLoaded") ? optionalValue(formData, "accountingCodeIdLoaded") : undefined,
+    stored: event.accountingCodeId,
+  });
+  const previousAccountingCode =
+    writeAccountingCodeId && event.accountingCodeId
+      ? await prisma.accountingCode.findUnique({
+          where: { id: event.accountingCodeId },
+          select: { code: true },
+        })
+      : null;
   // Nieuw gekoppeld en nog zonder naam: de eigen titel wordt de naam op de
   // eventpagina. Die titel wordt hieronder door die van het event vervangen, en
   // anders was "Cantussen apart" nergens meer te lezen.
@@ -997,8 +1008,10 @@ export async function updateTicketEventAction(formData: FormData): Promise<void>
         calendarEventId,
         ...placement,
         // Geldt vanaf de volgende bestelling; wat al verkocht is, draagt zijn
-        // eigen kopie (`TicketOrder.accountingCode`).
-        accountingCodeId: accountingCode.id,
+        // eigen kopie (`TicketOrder.accountingCode`). Niet gewijzigd: het veld
+        // blijft weg, zodat ook een wijziging van Beheer tussen het lezen
+        // hierboven en dit schrijven blijft staan.
+        ...(writeAccountingCodeId ? { accountingCodeId: writeAccountingCodeId } : {}),
         titleNl: linked?.titleNl ?? (limitedValue(formData, "titleNl", 200) || event.titleNl),
         titleEn: linked ? linked.titleEn : limitedOptionalValue(formData, "titleEn", 200),
         descriptionNl: linked
@@ -1063,7 +1076,7 @@ export async function updateTicketEventAction(formData: FormData): Promise<void>
         entityId: eventId,
         metadata: {
           status,
-          ...(accountingCode.id !== event.accountingCodeId
+          ...(writeAccountingCodeId
             ? { accountingCode: { from: previousAccountingCode?.code ?? null, to: accountingCode.code } }
             : {}),
         },
@@ -1072,10 +1085,9 @@ export async function updateTicketEventAction(formData: FormData): Promise<void>
   });
   // Een codewissel apart vermeld: de penning wil achteraf kunnen nagaan
   // wanneer een verkoop van code veranderde en door wie.
-  const codeChange =
-    accountingCode.id !== event.accountingCodeId
-      ? `boekhoudcode ${previousAccountingCode?.code ?? "geen"} -> ${accountingCode.code}`
-      : null;
+  const codeChange = writeAccountingCodeId
+    ? `boekhoudcode ${previousAccountingCode?.code ?? "geen"} -> ${accountingCode.code}`
+    : null;
   await logAudit({
     action: "update",
     entity: "ticketEvent",

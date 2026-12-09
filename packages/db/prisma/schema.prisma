@@ -902,6 +902,7 @@ model User {
   calendarFeedTokens CalendarFeedToken[]
 
   createdTicketEvents      TicketEvent[]           @relation("TicketEventCreatedBy")
+  approvedTicketEventCodes TicketEvent[]           @relation("TicketEventCodeApprovedBy")
   ticketEventGrants        TicketEventUserGrant[]  @relation("TicketEventGrantUser")
   ticketEventGrantsGiven   TicketEventUserGrant[]  @relation("TicketEventGrantGrantedBy")
   ticketGroupGrantsGiven   TicketEventGroupGrant[] @relation("TicketEventGroupGrantGrantedBy")
@@ -2629,7 +2630,9 @@ model AccountingCode {
 
   parent                AccountingCode?        @relation("AccountingCodeChildren", fields: [parentId], references: [id], onDelete: Cascade)
   children              AccountingCode[]       @relation("AccountingCodeChildren")
-  ticketEvents          TicketEvent[]
+  ticketEvents          TicketEvent[]          @relation("TicketEventAccountingCode")
+  /// De ticketverkopen waarvoor Beheer deze code goedkeurde (WEBSITE-96).
+  approvedTicketEvents  TicketEvent[]          @relation("TicketEventCodeApproved")
   eventTemplates        TicketEventTemplate[]
   incomeNameRules       IncomeNameRule[]
   /// De kanalen die deze code als standaardcode hebben, vanaf een dag.
@@ -2674,6 +2677,16 @@ model TicketEvent {
   // van wat al verkocht is. Leeg bij events van voor de boekhoudcodes, of
   // wanneer de code verwijderd werd; publiceren vraagt er dan een.
   accountingCodeId      String?
+  // Beheer keurt de code van elke verkoop goed in /admin/inkomsten/ticketverkopen
+  // (Dopl WEBSITE-96). Goedgekeurd is: deze code is de huidige
+  // `accountingCodeId`. Kiest de post later een andere, of verdwijnt de code
+  // uit het register, dan staat de verkoop vanzelf weer bij "Na te kijken",
+  // zonder dat een pad dat de code wijzigt hier iets moet terugzetten. Wat al
+  // bestond bij de invoering, is niet goedgekeurd (keuze van Beheer). Zie
+  // docs/inkomsten.md, "Ticketverkopen".
+  accountingCodeApprovedId   String?
+  accountingCodeApprovedAt   DateTime?         @db.Timestamptz(3)
+  accountingCodeApprovedById String?
   slug                  String            @unique
   titleNl               String
   titleEn               String?
@@ -2785,7 +2798,9 @@ model TicketEvent {
   imageCategory  CalendarCategory? @relation(fields: [imageCategoryId], references: [id], onDelete: SetNull)
   ownerGroup     Group             @relation("TicketEventOwnerGroup", fields: [ownerGroupId], references: [id], onDelete: Restrict)
   createdBy      User?             @relation("TicketEventCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  accountingCode AccountingCode?   @relation(fields: [accountingCodeId], references: [id], onDelete: SetNull)
+  accountingCode AccountingCode?   @relation("TicketEventAccountingCode", fields: [accountingCodeId], references: [id], onDelete: SetNull)
+  accountingCodeApproved   AccountingCode? @relation("TicketEventCodeApproved", fields: [accountingCodeApprovedId], references: [id], onDelete: SetNull)
+  accountingCodeApprovedBy User?           @relation("TicketEventCodeApprovedBy", fields: [accountingCodeApprovedById], references: [id], onDelete: SetNull)
 
   inventoryPools TicketInventoryPool[]
   ticketTypes    TicketType[]

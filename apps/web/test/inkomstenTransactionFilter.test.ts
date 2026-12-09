@@ -7,7 +7,7 @@ describe("parseTransactionFilter", () => {
   it("leest elke parameter van de lijst", () => {
     expect(
       parse(
-        "bron=sumup&kanaal=ch1&status=standaardcode&soort=betaling&van=2026-07&tot=2026-09&dag=2026-10-09&van-dag=2026-09-16&tot-dag=2026-09-23&uitlening=%20ln1%20&code=%20700100%2010002%20&q=quiz",
+        "bron=sumup&kanaal=ch1&status=standaardcode&soort=betaling&van=2026-07&tot=2026-09&dag=2026-10-09&van-dag=2026-09-16&tot-dag=2026-09-23&uitlening=%20ln1%20&ticketverkoop=ev1&code=%20700100%2010002%20&q=quiz",
       ),
     ).toEqual({
       source: "SUMUP",
@@ -20,6 +20,7 @@ describe("parseTransactionFilter", () => {
       dayFrom: "2026-09-16",
       dayTo: "2026-09-23",
       lendingId: "ln1",
+      ticketEventId: "ev1",
       // De spatie in de code blijft: zo staat ze in het register en op de transactie.
       code: "700100 10002",
       query: "quiz",
@@ -36,6 +37,7 @@ describe("parseTransactionFilter", () => {
     expect(filter.dayFrom).toBeNull();
     expect(filter.dayTo).toBeNull();
     expect(filter.lendingId).toBeNull();
+    expect(filter.ticketEventId).toBeNull();
   });
 
   it("draait een omgekeerde reeks van dagen om", () => {
@@ -131,6 +133,11 @@ describe("transactionWhere", () => {
 
   it("een uitlening filtert op haar transacties", () => {
     expect(transactionWhere(parse("uitlening=ln1")).channelLendingId).toBe("ln1");
+  });
+
+  it("een ticketverkoop filtert op de bestellingen van die verkoop", () => {
+    expect(transactionWhere(parse("ticketverkoop=ev1")).ticketPayment).toEqual({ order: { eventId: "ev1" } });
+    expect(transactionWhere(parse("status=site")).ticketPayment).toBeUndefined();
   });
 });
 

@@ -11,6 +11,7 @@ import { dateToMonth } from "@/lib/inkomsten/parse";
 import { INCOME_SOURCES, REVIEW_DAY_START_HOUR } from "@/lib/inkomsten/overview";
 import { listIncomeChannels, listIncomeTransactions, TRANSACTION_PAGE } from "@/lib/inkomsten/server";
 import { describeChannelLending } from "@/lib/inkomsten/lendingServer";
+import { describeTicketEvent } from "@/lib/inkomsten/ticketCodesServer";
 import { KIND_PARAMS, paramGetter, parseTransactionFilter, STATE_PARAMS } from "@/lib/inkomsten/transactionFilter";
 import { changeIncomeTransactionsAction } from "@/app/actions/inkomsten";
 import { incomeErrorMessages } from "../messages";
@@ -18,7 +19,7 @@ import { KIND_LABELS, monthLabel, quarterOptions, RULE_LABELS, SOURCE_LABELS } f
 import { TransactionTable, type TransactionRow } from "./TransactionTable";
 
 /** De parameters die de filter vormen; `pagina` hoort er niet bij. */
-const FILTER_KEYS = ["bron", "kanaal", "status", "soort", "van", "tot", "van-dag", "tot-dag", "dag", "uitlening", "code", "q"] as const;
+const FILTER_KEYS = ["bron", "kanaal", "status", "soort", "van", "tot", "van-dag", "tot-dag", "dag", "uitlening", "ticketverkoop", "code", "q"] as const;
 
 /** Wat een snelkeuze vervangt: de maanden en elke filter op dagen. */
 const PERIOD_KEYS = ["van", "tot", "van-dag", "tot-dag", "dag"] as const;
@@ -52,11 +53,12 @@ export default async function IncomeTransactionsPage({
     return `${base}/admin/inkomsten/transacties${search ? `?${search}` : ""}`;
   };
 
-  const [{ rows, total, totalCents, assignable }, codes, channels, lending] = await Promise.all([
+  const [{ rows, total, totalCents, assignable }, codes, channels, lending, ticketEvent] = await Promise.all([
     listIncomeTransactions(filter, page),
     listAccountingCodes(),
     listIncomeChannels({ transfers: true }),
     filter.lendingId ? describeChannelLending(filter.lendingId) : null,
+    filter.ticketEventId ? describeTicketEvent(filter.ticketEventId) : null,
   ]);
 
   // Een filter zonder een van zijn parameters: om de dag of de uitlening te wissen.
@@ -249,6 +251,7 @@ export default async function IncomeTransactionsPage({
         {/* De dag uit Na te kijken: geen eigen veld meer, maar ze blijft bij Filteren. */}
         {filter.day ? <input type="hidden" name="dag" value={filter.day} /> : null}
         {filter.lendingId ? <input type="hidden" name="uitlening" value={filter.lendingId} /> : null}
+        {filter.ticketEventId ? <input type="hidden" name="ticketverkoop" value={filter.ticketEventId} /> : null}
         <label>
           <span className="block text-xs text-vtk-muted">{nl ? "Code" : "Code"}</span>
           <input name="code" defaultValue={filter.code ?? ""} placeholder={nl ? "nummer of naam" : "number or name"} className="w-40 rounded-lg border border-vtk-blue/15 px-2 py-1" />
@@ -281,7 +284,7 @@ export default async function IncomeTransactionsPage({
         ))}
       </nav>
 
-      {filter.day || filter.lendingId ? (
+      {filter.day || filter.lendingId || filter.ticketEventId ? (
         <div className="space-y-1 text-sm">
           {filter.day ? (
             <p>
@@ -304,6 +307,20 @@ export default async function IncomeTransactionsPage({
                   : "Only what a lending matched that no longer exists."}{" "}
               <Link href={withoutHref("uitlening")} className="text-vtk-navy underline underline-offset-2">
                 {nl ? "Uitlening wissen" : "Clear lending"}
+              </Link>
+            </p>
+          ) : null}
+          {filter.ticketEventId ? (
+            <p>
+              {ticketEvent
+                ? nl
+                  ? `Enkel de betalingen van de bestellingen van ${ticketEvent.title}${ticketEvent.code ? `, die nu ${ticketEvent.code} heeft` : ""}. Elke bestelling draagt de code die de verkoop had toen ze besteld werd.`
+                  : `Only the payments of the orders of ${ticketEvent.title}${ticketEvent.code ? `, which now has ${ticketEvent.code}` : ""}. Every order carries the code the sale had when it was placed.`
+                : nl
+                  ? "Enkel de betalingen van een ticketverkoop die niet meer bestaat."
+                  : "Only the payments of a ticket sale that no longer exists."}{" "}
+              <Link href={withoutHref("ticketverkoop")} className="text-vtk-navy underline underline-offset-2">
+                {nl ? "Ticketverkoop wissen" : "Clear ticket sale"}
               </Link>
             </p>
           ) : null}

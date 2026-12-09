@@ -13261,6 +13261,39 @@ en bestanden: `docs/ticketing.md`, "Boekhoudcodes".
   het dashboard van de provider. De kenmerken die Bancontact en de bank vóór onze
   tekst zetten (`txufk...`, `01a0f...`, `PQ ...`) zijn niet weg te krijgen.
 
+## Boekhoudcode van een ticketverkoop nakijken
+
+De post kiest de code wanneer ze de ticketlink maakt (zie hierboven), en een
+fout zag de penning pas wanneer de betalingen in de online inkomsten onder de
+verkeerde code stonden. Sinds december 2026 (Dopl WEBSITE-96, op vraag van
+Beheer) staat elke ticketverkoop met haar code in /admin/inkomsten, tabblad
+Ticketverkopen, en keurt Beheer ze goed of kiest een betere. Het is een
+controle, geen voorwaarde: een verkoop die niet goedgekeurd is, verkoopt
+gewoon. Techniek: `docs/inkomsten.md`, "Ticketverkopen".
+
+- **Wat al bestond, is niet goedgekeurd.** Bij de invoering koos Beheer ervoor
+  de hele historiek met een code na te kijken, niet enkel wat nog loopt. Daarom
+  kan een hele pagina in één keer goedgekeurd worden.
+- **Ook concepten.** Een verkoop staat er vanaf het aanmaken, voor ze
+  gepubliceerd is: zo verbetert Beheer de code liefst voor er één bestelling
+  onder de verkeerde staat. Een concept dat de post laat liggen, blijft er tot
+  Beheer het goedkeurt of de post het verwijdert.
+- **Een andere code van de post is opnieuw na te kijken.** De goedkeuring hoort
+  bij de code die Beheer zag. Kiest de post later een andere, dan staat de
+  verkoop terug in de lijst, met de code die eerder goedgekeurd was. Een code
+  die Beheer zelf kiest, is meteen goedgekeurd.
+- **Wat verkocht is, verandert niet mee**, zoals hierboven: een andere code
+  geldt voor bestellingen vanaf nu. Het scherm zegt hoeveel bestellingen de
+  oude code houden en linkt naar hun betalingen in Transacties, waar Beheer ze
+  met de hand verbetert als dat moet. Wat daar nog onder een oude code staat,
+  blijft in het oranje tot Beheer het verbetert; met de hand een code kiezen,
+  ook de oude, telt als beslist, en een afgesloten periode valt erbuiten. Enkel
+  online betaalde bestellingen tellen: een gratis ticket of een ticket met de
+  hand ging niet langs Mollie of Bancontact.
+- **Een eigen tabblad, geen deel van Na te kijken.** Na te kijken gaat over
+  transacties zonder code; hier gaat het om een code die al gekozen is, en de
+  actie is goedkeuren, niet toewijzen.
+
 ## Afgelopen ticketevents staan standaard niet in de lijst
 
 `/admin/tickets` toont standaard enkel wat nog moet komen of nu loopt. Na een

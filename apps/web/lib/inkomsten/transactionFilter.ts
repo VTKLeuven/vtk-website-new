@@ -37,6 +37,12 @@ export type TransactionFilter = {
   dayTo: string | null;
   /** Enkel de transacties die een uitlening koppelde (`IncomeChannelLending.id`). */
   lendingId: string | null;
+  /**
+   * Enkel de betalingen en terugbetalingen van de bestellingen van één
+   * ticketverkoop (`TicketEvent.id`): vanuit Ticketverkopen, om te verbeteren
+   * wat onder een oude code verkocht werd.
+   */
+  ticketEventId: string | null;
   /** Een volledige code, het begin van een nummer, of een stuk van de naam: zie `codeWhere`. */
   code: string | null;
   query: string | null;
@@ -85,6 +91,7 @@ export function parseTransactionFilter(get: (key: string) => string): Transactio
     dayFrom,
     dayTo,
     lendingId: get("uitlening").trim() || null,
+    ticketEventId: get("ticketverkoop").trim() || null,
     code: get("code").trim() || null,
     query: get("q").trim().slice(0, 100) || null,
   };
@@ -176,6 +183,8 @@ export function transactionWhere(filter: TransactionFilter): Prisma.IncomeTransa
         }
       : {}),
     ...(filter.lendingId ? { channelLendingId: filter.lendingId } : {}),
+    // Een terugbetaling van de site hangt aan de betaling die ze terugdraait.
+    ...(filter.ticketEventId ? { ticketPayment: { order: { eventId: filter.ticketEventId } } } : {}),
     ...(filter.code ? codeWhere(filter.code) : {}),
     ...(filter.query
       ? {

@@ -41,16 +41,21 @@ per rij of voor veel rijen tegelijk.
 | `lib/inkomsten/workbook.ts` | Het kwartaalblad en het controlebestand als bladen voor `write-excel-file`. Puur. |
 | `lib/inkomsten/server.ts` | Database: opladen (met voorvertoning), opnieuw koppelen (`rematchOpenTransactions`, met `matchContextsFor` en `matchUpdateOf` die de uitleningen ook gebruiken), Na te kijken, codes met de hand (`changeTransactions`), overzicht, uitbetalingen afvinken, het model voor de xlsx, lijsten. |
 | `lib/inkomsten/transactionFilter.ts` | De filter van Transacties uit de URL (`parseTransactionFilter`) en als Prisma-where (`transactionWhere`). Puur; de lijst en "alles wat aan de filter voldoet" gebruiken dezelfde. |
+| `lib/inkomsten/ticketCodes.ts` | Ticketverkopen: de stand van de code van een verkoop (`ticketCodeState`), de volgorde van beide lijsten (`sortForReview`, `sortApproved`), wat goedkeuren doet (`approvalDecision`), welke code de ticketinstellingen schrijven (`ticketCodeToWrite`), wat er al verkocht is per code (`orderCodeSummary`), wat in Transacties nog te verbeteren is (`paymentsToCorrect`) en de aangevinkte rijen (`parseApprovalItems`). Puur. |
+| `lib/inkomsten/ticketCodesServer.ts` | Ticketverkopen: de lijst en het getal bij het tabblad, goedkeuren (één, met een andere code, of veel tegelijk) en terugzetten. Welke bestellingen online betaald zijn, staat hier (`SOLD_ONLINE`, `ONLINE_PROVIDERS`). |
 | `lib/inkomsten/importSummary.ts` | De voorvertoning van meerdere gekozen bestanden samen (`combineImportSummaries`). Puur. |
 | `lib/inkomsten/kassa.ts` | De kassacontrole: het venster van een kassa (`kassaControlWindow`) en het ingetikte bedrag naast de import (`kassaCheck`). Puur; het optellen is `kassaImportAmounts` in `server.ts`. |
 | `app/actions/inkomsten.ts` | Server actions, allemaal achter `income.manage`. |
 | `app/[locale]/admin/kassas/` | De code van een kassa (`AcceptForm`, `CodeForm`) en de kassacontrole in het telformulier (`CountForm`); de acties in `app/actions/kassas.ts`. |
 | `app/[locale]/admin/inkomsten/` | Overzicht (met de controlelijst en de uitbetalingen), Opladen (met `FormatGuide`, de kolommen per bron), Na te kijken (met de uitleningen: `LendingForm`, `LendingList`), Transacties (met `TransactionTable`: het detail per rij en de vinkjes), Overschrijvingen (`TransferForm`, `TransferList`), Instellingen. |
+| `app/[locale]/admin/inkomsten/ticketverkopen/` | Ticketverkopen (`TicketCodeTable`); de acties in `app/actions/ticketCodes.ts`. |
 | `components/ui/InfoTip.tsx` | De "i" met uitleg erachter: hoveren opent, klikken zet vast (ook op een telefoon). |
 | `app/api/admin/inkomsten/export/route.ts` | De twee xlsx-bestanden, voor `?van=2026-07&tot=2026-09` en `?soort=boekhouder` of `?soort=controle`. |
 | `lib/accounting/import.ts` | De lijst van boekhoudcodes als CSV lezen, en plannen wat opladen doet. Puur. |
 | `lib/csv.ts` | De CSV-lezer die beide gebruiken: scheidingsteken raden, aanhalingstekens volgens RFC 4180. |
 | `test/inkomsten.test.ts`, `test/inkomstenWorkbook.test.ts`, `test/inkomstenTransactionFilter.test.ts`, `test/inkomstenLending.test.ts`, `test/inkomstenTransfer.test.ts`, `test/inkomstenBank.test.ts`, `test/accountingCodesImport.test.ts` | Parsers, koppelregels, overzicht, controlelijst, de xlsx, de dagen van een uitlening, de overschrijvingen, de bankafschriften en de codelijst, zonder database, met verzonnen gegevens. |
+| `test/inkomstenTicketCodes.test.ts` | De stand van een ticketverkoop, de volgorde, wat goedkeuren en opslaan schrijven, de telling per code en de aangevinkte rijen. |
+| `test/integration/inkomsten-ticketverkopen.integration.ts` | Ticketverkopen tegen een echte database: goedkeuren, een tweede klik (ook twee tegelijk), een code die intussen veranderde, een andere code met bestellingen die hun kopie houden (ook wie te laat betaalde, niet de gratis en die met de hand), betalingen in Transacties die wegvallen zodra Beheer ze verbetert, meerdere tegelijk en terugzetten. |
 | `test/integration/inkomsten-uitlening.integration.ts` | Een uitlening tegen een echte database: bewaren, later opladen, aanpassen, overlappen, afgesloten, overnemen en verwijderen. |
 | `test/integration/inkomsten-bankafschrift.integration.ts` | Bankafschriften tegen een echte database: voorvertoning, enkel providers, overlappende afschriften, later koppelen, verwijderen. |
 | `test/integration/inkomsten-overschrijving.integration.ts` | Een overschrijving tegen een echte database: toevoegen, in het overzicht, niet bij Uploaden, niet terug naar de regels, aanpassen, afgesloten, verwijderen. |
@@ -744,6 +749,127 @@ Heeft een kassa nog geen code en hangen er ticketverkopen met een code aan
 in `[id]/page.tsx`), met de ticketverkoop erbij. Enkel een voorstel: het staat
 ingevuld, opslaan of aanvaarden doet Beheer. Hebben de ticketverkopen
 verschillende codes, dan staat er niets ingevuld en noemt de zin ze allemaal.
+
+## Ticketverkopen
+
+Beheer kijkt de boekhoudcode na die elke ticketverkoop bij het aanmaken kreeg,
+en keurt ze goed of kiest een betere (Dopl WEBSITE-96). Een eigen tabblad,
+"Ticketverkopen" (`/admin/inkomsten/ticketverkopen`), en geen deel van Na te
+kijken: dat gaat over transacties zonder code, dit over een code die op
+voorhand gekozen is. Het getal bij het tabblad telt wat nog na te kijken is.
+De kringkeuzes staan in `docs/design-decisions.md`, "Boekhoudcode van een
+ticketverkoop nakijken".
+
+- **Goedgekeurd is een vergelijking, geen vlag.** `TicketEvent` bewaart de
+  code die Beheer goedkeurde (`accountingCodeApprovedId`), met wie en wanneer.
+  Goedgekeurd is: die code is de huidige `accountingCodeId`
+  (`ticketCodeState`). Kiest de post later een andere, dan staat de verkoop
+  vanzelf weer bij Na te kijken, met "goedgekeurd was ..." erbij; geen pad dat
+  de code wijzigt (de instellingen, een volgende feature) hoeft daarvoor iets
+  terug te zetten. Kiest Beheer hier een andere code, dan is die meteen
+  goedgekeurd.
+- **Wat erin staat**: elke verkoop met een code die niet goedgekeurd is, ook
+  een concept (Beheer ziet de code liefst voor de eerste bestelling) en ook de
+  historiek: bij de invoering is niets goedgekeurd. Daarom 50 per pagina en
+  vinkjes om een hele pagina in één keer goed te keuren. Bovenaan staat wat
+  aandacht vraagt (een code die na de goedkeuring veranderde, met "Code
+  gewijzigd na goedkeuring" en de code die eerder goedgekeurd was, en een
+  verkoop die loopt zonder code), daarna de rest, nieuwste verkoop eerst
+  (`sortForReview`). Zonder die volgorde zakte een gewijzigde code weg in de
+  historiek. Bij een gelijke stand beslist de id, ook bij Goedgekeurd
+  (`sortApproved`): meerdere tegelijk goedkeuren geeft elke rij hetzelfde
+  tijdstip, en een volgorde die van de database afhangt, toont over twee
+  pagina's een rij twee keer of nooit. Een verkoop zonder code staat er enkel wanneer ze nog verkoopt (de
+  code verdween uit het register); een concept zonder code of een verkoop van
+  voor de boekhoudcodes niet: daar is niets na te kijken.
+- **Een andere code geldt voor bestellingen vanaf nu.** Een bestelling kopieert
+  de code bij het bestellen (`TicketOrder.accountingCode`), en die stond in haar
+  betaalinfo bij de provider; ook een transactie die regel 2 (Betaling van de
+  site) koppelde, draagt die kopie. Het formulier om de code te wijzigen (een
+  modal) zegt het nog eens, ook voor wat nog op betaling wacht (die bestelling
+  heeft haar kopie al, en een betaling die later lukt, gebruikt ze), en
+  "Betalingen" opent Transacties met `?ticketverkoop=`: enkel de betalingen en
+  terugbetalingen van die verkoop, om ze daar met de hand te verbeteren.
+- **Enkel wat online betaald is, telt** (kolom "Online betaald",
+  `SOLD_ONLINE`): een bestelling met een geslaagde betaling bij Mollie of
+  Bancontact (`ONLINE_PROVIDERS`). Een gratis bestelling (`free`) en een
+  ticket met de hand (`manual`) nemen de code ook over, maar die ging naar
+  geen provider en komt nooit in Transacties; meegeteld kreeg een gratis
+  verkoop de uitleg over Mollie en een link naar betalingen die er niet zijn.
+  Wat nog op betaling wacht, telt enkel met een bedrag erop en zonder
+  geslaagde betaling, zodat een bestelling nooit bij beide telt.
+- **Op de betaling, niet op de stand van de bestelling.** Wie te laat betaalt
+  (`recordPaymentNeedingRefund`), heeft een geslaagde betaling die apart staat
+  om terug te betalen, terwijl de bestelling verlopen, geannuleerd of mislukt
+  blijft. Dat geld kwam binnen onder de code van de bestelling en staat in
+  Transacties; een filter op `PAID` en de terugbetaalde standen liet het weg.
+- **Twee regels onder het aantal, met elk een andere betekenis.** Grijs: hoeveel
+  bestellingen onder een andere code verkocht zijn. Dat blijft, want een
+  bestelling houdt haar kopie voorgoed. In het oranje: hoeveel betalingen in
+  Transacties nog onder een andere code staan dan de verkoop nu heeft
+  (`paymentsToCorrect`), en dat valt weg zodra Beheer ze verbetert. Met de hand
+  een code kiezen in Transacties maakt de koppeling met de ticketbetaling los
+  (`changeTransactions`); wat toch gekoppeld bleef met een keuze met de hand,
+  koos Beheer zelf. Niet mee: wat niet meetelt, wat in een afgesloten periode
+  valt (niet meer te verbeteren), en een bestelling waarvan de export nog niet
+  opgeladen is (nog niets te verbeteren).
+- **De code die de pagina toonde, reist mee.** Goedkeuren (ook met de vinkjes)
+  doet niets wanneer de post intussen een andere code koos (`CODE_CHANGED`,
+  of "niet: hun code veranderde" bij meer tegelijk), zodat Beheer nooit een
+  code goedkeurt die ze niet zag. Wat al goedgekeurd stond (een dubbele klik,
+  een tweede tabblad), is geen fout: dan verandert er niets, ook niet wie en
+  wanneer, en de melding zegt dat het al goedgekeurd was (`approvalDecision`).
+  Ook twee klikken die tegelijk binnenkomen: het bijwerken zelf filtert op
+  "nog niet goedgekeurd met deze code", en wie dan niets meer bijwerkt, kijkt
+  opnieuw of het "al goedgekeurd" of "intussen veranderd" is. Terugzetten doet
+  hetzelfde met "nog goedgekeurd". Een auditregel komt er enkel wanneer er iets
+  veranderde. Meerdere tegelijk loopt in één transactie, op volgorde van de
+  verkoop (zo nemen twee gelijktijdige keuzes de rijen in dezelfde volgorde op
+  slot) en met 15 seconden in plaats van de 5 van Prisma: tot 200 keer
+  bijwerken na elkaar.
+- **De ticketinstellingen schrijven de code enkel wanneer de post ze zelf
+  veranderde.** Het formulier stuurt de code mee waarmee het laadde
+  (`accountingCodeIdLoaded`), en `updateTicketEventAction` vergelijkt met
+  `ticketCodeToWrite`. Zonder dat zette een post die de instellingen al open
+  had toen Beheer de code verbeterde, bij het bewaren van een ander veld de
+  oude code stil terug, en kreeg elke bestelling daarna weer die oude.
+- **Achter `income.manage`.** Beheer hoeft geen rechten op de verkoop zelf te
+  hebben; de titel linkt enkel naar het ticketbeheer voor wie
+  `tickets.manageAll` heeft. Elke goedkeuring en wijziging komt in het
+  auditlog van de verkoop (`TicketAuditLog`, `approvedFrom: "inkomsten"`) en in
+  het algemene logboek.
+- In de instellingen van de verkoop zegt een zin onder de code of Beheer ze
+  goedkeurde, en dat een andere code opnieuw nagekeken wordt.
+- Terugzetten (het pijltje bij Goedgekeurd) haalt enkel de goedkeuring weg; de
+  code blijft.
+
+Vallen:
+
+- **Twee kolommen vergelijken met NULL.** "Niet goedgekeurd" is
+  `accountingCodeApprovedId IS DISTINCT FROM accountingCodeId`, en een
+  Prisma-`NOT` over een veldvergelijking laat de rijen met NULL weg. Daarom
+  leest `classifiedEvents` elke verkoop (een paar honderd rijen van vijf
+  kolommen) en beslist `ticketCodeState`; zet die regel niet nog eens als SQL
+  ernaast.
+- **"Niet gelijk aan" laat NULL weg.** Een bestelling zonder code telt bij een
+  andere code; `approveTicketCode` telt daarom alles min wat onder de nieuwe
+  code staat.
+- **De keuzelijst van de code in de ticketinstellingen is ongecontroleerd.**
+  Na het bewaren blijft het formulier staan en komt de bewaarde code als nieuwe
+  prop binnen, maar een `defaultValue` volgt die niet. Daarom draagt de lijst
+  `key={code}`: anders stond na een verbetering door Beheer de oude code nog in
+  de lijst, ging ze bij de volgende keer bewaren mee als wijziging, en was het
+  probleem hierboven gewoon een keer uitgesteld. Om dezelfde reden draagt de
+  lijst in de modal van dit tabblad `key={code}`: vernieuwt de pagina terwijl
+  ze openstaat (een andere rij goedgekeurd) met een nieuwe code van de post,
+  dan volgt de verborgen `expectedCodeId` die wel, en zonder `key` keurde
+  opslaan de oude code uit de lijst goed.
+- **De keuzelijst niet in een rij onder de tabel.** De tabel staat in een
+  `overflow-x-auto`, en die maakt ook de hoogte scrollend: de open lijst van de
+  kiezer werd bij een korte tabel afgesneden en kreeg een eigen scrollbalk.
+  Daarom een modal, zoals in Transacties, met `overflowVisible`: een gewone
+  modal scrollt ook, en sneed de lijst onder het korte formulier af tot drie
+  regels. Nu hangt ze over de rand, zoals een gewone keuzelijst.
 
 ## Het kwartaalblad en het controlebestand
 
