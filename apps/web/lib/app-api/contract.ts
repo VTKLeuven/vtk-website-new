@@ -3494,18 +3494,17 @@ export type AppLibraries = {
 // -----------------------------------------------------------------------------
 
 /**
- * Een halte van De Lijn zoals je ze kiest: één naam, met de sleutels van al haar
- * perrons (`3_303227`, entiteit en haltenummer). Welk perron in de goede richting
- * rijdt, zoekt de server zelf uit (`GET /api/app/v1/bus/haltes?q=`).
+ * Een adres, voor de bus bij "Naar huis" (`GET /api/app/v1/bus/adressen?q=`): je
+ * kot of thuis. De bussen zoekt de server dan bij elke halte binnen wandelafstand.
  */
-export type AppBusStop = {
-  /** De eerste sleutel, als vaste id in een lijst. */
-  id: string;
+export type AppBusAddress = {
+  /** "Naamsestraat 80, 3000 Leuven". */
   name: string;
-  keys: string[];
+  lat: number;
+  lon: number;
 };
 
-export type AppBusStops = { stops: AppBusStop[] };
+export type AppBusAddresses = { addresses: AppBusAddress[] };
 
 /**
  * Eén bus van een halte naar een andere (`GET /api/app/v1/bus/ritten`). De tijden
@@ -3531,6 +3530,11 @@ export type AppBusRide = {
   /** Of `departs` van een bus komt die nu rijdt, en niet uit de dienstregeling. */
   realtime: boolean;
   cancelled: boolean;
+  /**
+   * Minuten wandelen tussen het adres en de halte aan die kant (`from` als je van
+   * een adres vertrekt, `to` als je naar een adres gaat); 0 zonder adres.
+   */
+  walk: number;
 };
 
 /**

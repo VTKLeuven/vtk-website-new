@@ -1,26 +1,32 @@
 import "server-only";
 
 import { brusselsWallClockMinutes, brusselsYMD, parseYMD, ymdKey } from "@/lib/brussels";
-import type { AppBusRide, AppBusRides, AppBusStop } from "@/lib/app-api/contract";
+import type { AppBusRide, AppBusRides } from "@/lib/app-api/contract";
 
 /**
  * De bussen van De Lijn, voor de bus naar en van het station bij "Naar huis" in
  * de app (`/api/app/v1/bus/*`, december 2026).
  *
- * **De bron.** De open data van De Lijn (data.delijn.be): de Kern Open Data API
- * voor haltes, dienstregelingen en realtime doorkomsten, en de Zoek Open Data API
- * om een halte op naam te vinden. Allebei achter één sleutel, `DELIJN_API_KEY`
+ * **De bron.** De Kern Open Data API van De Lijn (data.delijn.be) voor haltes,
+ * dienstregelingen en realtime doorkomsten, achter één sleutel, `DELIJN_API_KEY`
  * (de "Open Data Free"-inschrijving). Die sleutel staat enkel hier op de server;
  * zonder sleutel geven de routes `unavailable` en toont de app gewoon de treinen.
+ * Een adres vinden gaat niet via De Lijn maar via Geopunt; zie `addresses.ts`.
+ *
+ * **Een adres, geen halte** (december 2026). Rond een kot liggen vaak zes haltes
+ * die allemaal kunnen. De gebruiker geeft dus een adres, en elke halte binnen zijn
+ * wandelafstand telt mee, met haar eigen wandeltijd (`walkMinutes`: in vogelvlucht,
+ * met een kwart erbij voor de straten). Per rit kiest de server de halte die het
+ * best uitkomt: aan de kant van het vertrek die waar je het laatst weg moet, aan de
+ * kant van de aankomst die waar je het vroegst thuis bent.
  *
  * **Een rit van halte naar halte.** De Lijn kent geen routeplanner in de open
  * data, maar wel per lijnrichting de dienstregeling van de dag, rit per rit, met
  * elke halte. Een rit die eerst een halte van `van` en daarna een van `naar`
- * aandoet, is een verbinding. De lijnen komen van de halte van de gebruiker (de
- * kant die geen station is): een station heeft tientallen lijnen, een halte op
- * campus er een paar. De dienstregeling van een lijnrichting staat ook de
- * eindhalte in, wat de doorkomsten van een halte zelf niet doen (een bus die aan
- * het station eindigt, stond er anders niet in).
+ * aandoet, is een verbinding. Enkel de lijnrichtingen die aan beide kanten stoppen,
+ * worden gelezen. De dienstregeling van een lijnrichting staat ook de eindhalte in,
+ * wat de doorkomsten van een halte zelf niet doen (een bus die aan het station
+ * eindigt, stond er anders niet in).
  *
  * **Realtime.** De realtime doorkomsten van De Lijn reiken ongeveer twee uur
  * vooruit. Ze dragen dezelfde `doorkomstId` als de dienstregeling, dus de
@@ -31,15 +37,14 @@ import type { AppBusRide, AppBusRides, AppBusStop } from "@/lib/app-api/contract
  * binnen 500 m "Station" in de naam draagt (Leuven Station perron 15 ligt wat
  * verder).
  *
- * **De cache.** Alles gaat door de Next data-cache: haltes rond een station een
- * week, de lijnen van een halte en de lijnnummers een dag, een dienstregeling
- * drie uur, de realtime doorkomsten dertig seconden. Zo kost een vrijdag met
+ * **De cache.** Alles gaat door de Next data-cache: haltes rond een punt een
+ * week, de lijnen van een halte, de haltes van een lijn en de lijnnummers een dag,
+ * een dienstregeling zes uur, de realtime doorkomsten dertig seconden. Zo kost een vrijdag met
  * honderden telefoons op dezelfde haltes De Lijn bijna niets.
  */
 
 const ORIGIN = process.env.DELIJN_ORIGIN || "https://api.delijn.be";
 const KERN = `${ORIGIN}/DLKernOpenData/api/v1`;
-const ZOEK = `${ORIGIN}/DLZoekOpenData/v1`;
 
 const DAY = 24 * 3600;
 
@@ -47,14 +52,14 @@ export function busAvailable(): boolean {
   return Boolean(process.env.DELIJN_API_KEY?.trim());
 }
 
-async function dl<T>(url: string, revalidate: number): Promise<T | null> {
+async function dl<T>(url: string, revalidate: number, timeout = 8_000): Promise<T | null> {
   const key = process.env.DELIJN_API_KEY?.trim();
   if (!key) return null;
   try {
     const response = await fetch(url, {
       headers: { "Ocp-Apim-Subscription-Key": key, Accept: "application/json" },
       next: { revalidate, tags: ["delijn"] },
-      signal: AbortSignal.timeout(8_000),
+      signal: AbortSignal.timeout(timeout),
     });
     if (!response.ok) return null;
     return (await response.json()) as T;
@@ -70,59 +75,54 @@ export function isStopKey(value: string): boolean {
   return KEY.test(value);
 }
 
-type RawStop = {
-  entiteitnummer?: string;
-  haltenummer?: string;
-  omschrijving?: string;
-  omschrijvingLang?: string;
-  geoCoordinaat?: { latitude?: number; longitude?: number };
-};
-
-/**
- * Haltes zoeken op naam. Een halte heeft vaak twee perrons, één per richting,
- * met dezelfde naam ("Heverlee Kantineplein"); die worden één halte met twee
- * sleutels, want welke richting naar het station rijdt, zoekt de server zelf uit.
- */
-export async function searchBusStops(query: string): Promise<AppBusStop[]> {
-  const q = query.trim().slice(0, 60);
-  if (q.length < 2) return [];
-  const body = await dl<{ haltes?: RawStop[] }>(
-    `${ZOEK}/zoek/haltes/${encodeURIComponent(q)}?maxAantalHits=40`,
-    DAY,
-  );
-  const grouped = new Map<string, AppBusStop>();
-  for (const stop of body?.haltes ?? []) {
-    const name = stop.omschrijving?.trim();
-    const key = `${stop.entiteitnummer}_${stop.haltenummer}`;
-    if (!name || !KEY.test(key)) continue;
-    const existing = grouped.get(name);
-    if (existing) {
-      if (!existing.keys.includes(key)) existing.keys.push(key);
-    } else {
-      grouped.set(name, { id: key, name, keys: [key] });
-    }
-  }
-  return [...grouped.values()].slice(0, 20);
-}
+type RawStop = { haltenummer?: string; omschrijving?: string; omschrijvingLang?: string };
 
 type RawNearby = { id?: string; naam?: string; afstand?: number; links?: { rel?: string; url?: string }[] };
 
-/** De haltes van De Lijn aan een treinstation; zie boven. */
-export async function stationStops(lat: number, lon: number): Promise<string[]> {
+/** Haltes binnen een straal, met hun afstand in vogelvlucht. */
+async function nearby(lat: number, lon: number, radius: number): Promise<{ key: string; name: string; distance: number }[]> {
   const body = await dl<{ haltes?: RawNearby[]; punten?: RawNearby[] }>(
-    `${KERN}/haltes/indebuurt/${lat.toFixed(5)},${lon.toFixed(5)}?radius=500&maxAantalHaltes=50`,
+    `${KERN}/haltes/indebuurt/${lat.toFixed(4)},${lon.toFixed(4)}?radius=${radius}&maxAantalHaltes=50`,
     7 * DAY,
   );
-  const keys: string[] = [];
+  const stops: { key: string; name: string; distance: number }[] = [];
   for (const stop of body?.haltes ?? body?.punten ?? []) {
-    const near = (stop.afstand ?? 9999) <= 250;
-    const named = /station/i.test(stop.naam ?? "") && (stop.afstand ?? 9999) <= 500;
-    if (!near && !named) continue;
     // De entiteit staat enkel in de link: `/haltes/3/303124/...`.
     const match = (stop.links ?? []).map((link) => /\/haltes\/(\d+)\/(\d+)/.exec(link.url ?? "")).find(Boolean);
-    if (match) keys.push(`${match[1]}_${match[2]}`);
+    if (match && stop.afstand !== undefined) stops.push({ key: `${match[1]}_${match[2]}`, name: stop.naam ?? "", distance: stop.afstand });
   }
+  return stops.sort((a, b) => a.distance - b.distance);
+}
+
+/** De haltes van De Lijn aan een treinstation; zie boven. */
+export async function stationStops(lat: number, lon: number): Promise<string[]> {
+  const keys = (await nearby(lat, lon, 500))
+    .filter((stop) => stop.distance <= 250 || (/station/i.test(stop.name) && stop.distance <= 500))
+    .map((stop) => stop.key);
   return [...new Set(keys)].slice(0, 30);
+}
+
+/** Wandelen: 75 m per minuut, en een kwart om voor de straten die niet recht lopen. */
+export function walkMinutes(meters: number): number {
+  return Math.max(1, Math.round((meters * 1.25) / 75));
+}
+
+/** De langste wandeling naar een halte die de app mag vragen, in minuten. */
+export const WALK_LIMIT = 15;
+
+/**
+ * De haltes rond een adres die je binnen `maxWalk` minuten bereikt, met hun
+ * wandeltijd: sleutel naar minuten. Hoogstens de 24 dichtste.
+ */
+export async function addressStops(lat: number, lon: number, maxWalk: number): Promise<Map<string, number>> {
+  const minutes = Math.min(Math.max(1, Math.round(maxWalk)), WALK_LIMIT);
+  const radius = Math.ceil((minutes * 75) / 1.25);
+  const stops = new Map<string, number>();
+  for (const stop of await nearby(lat, lon, radius)) {
+    const walk = walkMinutes(stop.distance);
+    if (walk <= minutes && !stops.has(stop.key) && stops.size < 24) stops.set(stop.key, walk);
+  }
+  return stops;
 }
 
 type RawLineDirection = { entiteitnummer?: string; lijnnummer?: string; richting?: string };
@@ -150,32 +150,18 @@ function wallClock(value: string | undefined): Date | null {
 
 type Live = { at: Date | null; realtime: boolean; cancelled: boolean };
 
-/**
- * De ritten van `from` naar `to` op `date`, vanaf vijf minuten geleden. `from`
- * en `to` zijn sleutels (`3_303227`); `lineSide` zegt van welke kant de lijnen
- * komen (die van de gebruiker, niet het station).
- */
-export async function busRides(
-  from: string[],
-  to: string[],
-  lineSide: "from" | "to",
-  date?: string,
-): Promise<AppBusRides> {
-  if (!busAvailable()) return { rides: [], unavailable: true };
-  const day = date && parseYMD(date) ? date : ymdKey(brusselsYMD(new Date()));
-  const fromSet = new Set(from.map((key) => key.split("_")[1]));
-  const toSet = new Set(to.map((key) => key.split("_")[1]));
-  const own = lineSide === "from" ? from : to;
+/** Een kant van een rit: haltes, en bij een adres de wandeltijd naar elk ervan. */
+export type BusSide = { keys: string[]; walk?: Map<string, number> };
 
-  // 1. De lijnrichtingen aan de halte van de gebruiker.
-  const directions = new Map<string, { entity: string; line: string; direction: string }>();
+async function directionsAt(keys: string[]) {
   const lists = await Promise.all(
-    own.map((key) => {
+    keys.map((key) => {
       const [entity, stop] = key.split("_");
       return dl<{ lijnrichtingen?: RawLineDirection[] }>(`${KERN}/haltes/${entity}/${stop}/lijnrichtingen`, DAY);
     }),
   );
-  if (lists.every((list) => list === null)) return { rides: [], unavailable: true };
+  if (lists.every((list) => list === null)) return null;
+  const directions = new Map<string, { entity: string; line: string; direction: string }>();
   for (const list of lists) {
     for (const item of list?.lijnrichtingen ?? []) {
       if (!item.entiteitnummer || !item.lijnnummer || (item.richting !== "HEEN" && item.richting !== "TERUG")) continue;
@@ -186,25 +172,68 @@ export async function busRides(
       });
     }
   }
-  const lineDirections = [...directions.values()].slice(0, 16);
+  return directions;
+}
+
+/**
+ * De ritten van `from` naar `to` op `date`, vanaf vijf minuten geleden. Een kant
+ * is een lijst sleutels (`3_303227`); bij een adres staat de wandeltijd naar elke
+ * halte erbij, en dan draagt elke rit die in `walk`.
+ */
+export async function busRides(from: BusSide, to: BusSide, date?: string): Promise<AppBusRides> {
+  if (!busAvailable()) return { rides: [], unavailable: true };
+  const day = date && parseYMD(date) ? date : ymdKey(brusselsYMD(new Date()));
+  const number = (key: string) => key.split("_")[1];
+  const fromWalk = new Map(from.keys.map((key) => [number(key), from.walk?.get(key) ?? 0]));
+  const toWalk = new Map(to.keys.map((key) => [number(key), to.walk?.get(key) ?? 0]));
+  const fromAddress = Boolean(from.walk);
+  const toAddress = Boolean(to.walk);
+
+  // 1. De lijnrichtingen die aan beide kanten stoppen.
+  const [atFrom, atTo] = await Promise.all([directionsAt(from.keys), directionsAt(to.keys)]);
+  if (!atFrom || !atTo) return { rides: [], unavailable: true };
+  const shared = [...atFrom.entries()].filter(([key]) => atTo.has(key)).map(([, item]) => item);
+  // Enkel de richting die eerst langs `from` en daarna langs `to` rijdt: de haltes van
+  // een lijnrichting staan in volgorde en zijn klein, een dienstregeling niet.
+  const orders = await Promise.all(
+    shared.map((item) =>
+      dl<{ haltes?: { haltenummer?: string }[] }>(
+        `${KERN}/lijnen/${item.entity}/${item.line}/lijnrichtingen/${item.direction}/haltes`,
+        DAY,
+      ),
+    ),
+  );
+  const lineDirections = shared
+    .filter((_, index) => {
+      const stops = orders[index]?.haltes?.map((stop) => stop.haltenummer ?? "");
+      if (!stops) return true;
+      const first = stops.findIndex((stop) => fromWalk.has(stop));
+      return first >= 0 && stops.some((stop, at) => at > first && toWalk.has(stop));
+    })
+    .slice(0, 40);
+  if (lineDirections.length === 0) return { rides: [], unavailable: false };
 
   // 2. Hun dienstregeling van die dag, de realtime doorkomsten aan beide kanten,
   // en de publieke lijnnummers, tegelijk.
+  const allKeys = [...new Set([...from.keys, ...to.keys])];
   const lineKeys = [...new Set(lineDirections.map((item) => `${item.entity}_${item.line}`))];
-  const [schedules, live, lines] = await Promise.all([
+  const [schedules, live, lines, names] = await Promise.all([
     Promise.all(
       lineDirections.map((item) =>
         dl<{ ritDoorkomsten?: RawRide[] }>(
           `${KERN}/lijnen/${item.entity}/${item.line}/lijnrichtingen/${item.direction}/dienstregelingen?datum=${day}`,
-          3 * 3600,
+          6 * 3600,
+          // Een drukke lijn is een megabyte; koud duurt dat even, daarna zit ze in de cache.
+          15_000,
         ),
       ),
     ),
     dl<{ halteDoorkomstenLijst?: { halteDoorkomsten?: { haltenummer?: string; doorkomsten?: RawPassage[] }[] }[] }>(
-      `${KERN}/haltes/lijst/${[...new Set([...from, ...to])].join("_")}/real-time?maxAantalDoorkomsten=30`,
+      `${KERN}/haltes/lijst/${allKeys.join("_")}/real-time?maxAantalDoorkomsten=20`,
       30,
     ),
-    lineKeys.length > 0 ? dl<{ lijnen?: RawLine[] }>(`${KERN}/lijnen/lijst/${lineKeys.join("_")}`, DAY) : null,
+    dl<{ lijnen?: RawLine[] }>(`${KERN}/lijnen/lijst/${lineKeys.join("_")}`, DAY),
+    stopNames(allKeys),
   ]);
 
   const liveById = new Map<string, Live>();
@@ -227,28 +256,46 @@ export async function busRides(
       publicNumber.set(`${line.entiteitnummer}_${line.lijnnummer}`, line.lijnnummerPubliek || line.lijnnummer);
     }
   }
-  const names = await stopNames([...new Set([...from, ...to])]);
 
-  // 3. Elke rit die eerst `from` en daarna `to` aandoet.
+  // 3. Per rit het beste paar: eerst een halte van `from`, daarna een van `to`.
+  // Aan een adres telt de wandeling mee; anders de laatste instap en de eerste uitstap.
   const since = Date.now() - 5 * 60_000;
+  const minute = (passage: RawPassage) => wallClock(passage.dienstregelingTijdstip)?.getTime() ?? Number.NaN;
   const rides: AppBusRide[] = [];
   lineDirections.forEach((item, index) => {
     for (const ride of schedules[index]?.ritDoorkomsten ?? []) {
       const passages = ride.doorkomsten ?? [];
+      let best: { start: RawPassage; end: RawPassage; score: [number, number] } | null = null;
       let start: RawPassage | null = null;
       for (const passage of passages) {
         const stop = passage.haltenummer ?? "";
-        if (fromSet.has(stop)) start = passage;
-        else if (start && toSet.has(stop)) {
-          const ride1 = toRide(item, ride, start, passage, liveById, publicNumber, names);
-          if (ride1 && Date.parse(ride1.departs) >= since) rides.push(ride1);
-          break;
+        if (start && toWalk.has(stop)) {
+          const leave = minute(start) - (fromWalk.get(start.haltenummer ?? "") ?? 0) * 60_000;
+          const home = minute(passage) + (toWalk.get(stop) ?? 0) * 60_000;
+          // Vroeg thuis gaat voor, tenzij het vertrek aan een adres ligt: dan zo laat mogelijk weg.
+          const score: [number, number] = toAddress || !fromAddress ? [home, -leave] : [-leave, home];
+          if (!best || score[0] < best.score[0] || (score[0] === best.score[0] && score[1] < best.score[1])) {
+            best = { start, end: passage, score };
+          }
+        }
+        if (fromWalk.has(stop)) {
+          const leave = minute(passage) - (fromWalk.get(stop) ?? 0) * 60_000;
+          const current = start ? minute(start) - (fromWalk.get(start.haltenummer ?? "") ?? 0) * 60_000 : -Infinity;
+          if (!fromAddress || leave >= current) start = passage;
         }
       }
+      if (!best) continue;
+      const walk = fromAddress
+        ? (fromWalk.get(best.start.haltenummer ?? "") ?? 0)
+        : toAddress
+          ? (toWalk.get(best.end.haltenummer ?? "") ?? 0)
+          : 0;
+      const ride1 = toRide(item, ride, best.start, best.end, walk, liveById, publicNumber, names);
+      if (ride1 && Date.parse(ride1.departs) >= since) rides.push(ride1);
     }
   });
   rides.sort((a, b) => Date.parse(a.departs) - Date.parse(b.departs));
-  return { rides: rides.slice(0, 80), unavailable: false };
+  return { rides: rides.slice(0, 200), unavailable: false };
 }
 
 function toRide(
@@ -256,6 +303,7 @@ function toRide(
   ride: RawRide,
   start: RawPassage,
   end: RawPassage,
+  walk: number,
   liveById: Map<string, Live>,
   publicNumber: Map<string, string>,
   names: Map<string, string>,
@@ -283,6 +331,7 @@ function toRide(
     arrivesPlanned: arrivesPlanned.toISOString(),
     realtime: Boolean(startLive?.realtime),
     cancelled: Boolean(startLive?.cancelled || endLive?.cancelled),
+    walk,
   };
 }
 

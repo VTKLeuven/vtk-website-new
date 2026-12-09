@@ -1,19 +1,19 @@
 import { corsPreflight } from "@/lib/cors";
-import { searchBusStops } from "@/lib/delijn";
+import { searchAddresses } from "@/lib/delijn/addresses";
 import { appErrorResponse, appJson } from "@/lib/app-api/respond";
-import type { AppBusStops } from "@/lib/app-api/contract";
+import type { AppBusAddresses } from "@/lib/app-api/contract";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * Haltes van De Lijn zoeken op naam (`?q=kantineplein`), voor de bus bij
- * "Naar huis". Zonder login; zie `lib/delijn`.
+ * Een adres zoeken (`?q=naamsestraat 80`), voor de bus bij "Naar huis". Zonder
+ * login; zie `lib/delijn/addresses.ts`.
  */
 export async function GET(request: Request) {
   try {
     const q = new URL(request.url).searchParams.get("q") ?? "";
-    const body: AppBusStops = { stops: await searchBusStops(q) };
+    const body: AppBusAddresses = { addresses: await searchAddresses(q) };
     return appJson(request, body);
   } catch (error) {
     return appErrorResponse(request, error);

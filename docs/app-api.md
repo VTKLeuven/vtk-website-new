@@ -455,19 +455,22 @@ week (voor "morgen 08:30" op zondag) een uur. De open/dicht-regel is die van
 de Alma's (`almaStatus`). Lukt het niet, dan krijgt elke bib `unavailable` en
 toont de app de gewone kaart naar KURT.
 
-### `GET /api/app/v1/bus/haltes` en `GET /api/app/v1/bus/ritten`
+### `GET /api/app/v1/bus/adressen` en `GET /api/app/v1/bus/ritten`
 
 De bus naar en van het station bij "Naar huis" (december 2026). Zonder login.
-`haltes?q=` zoekt haltes van De Lijn op naam en voegt de perrons van een halte
-samen onder één naam. `ritten?van=&naar=&datum=` geeft de bussen van een halte
-naar een station of omgekeerd; een kant is ofwel sleutels van De Lijn
-(`3_303227,3_303228`), ofwel `station:<lat>,<lon>`, en dan zoekt de server zelf
-de haltes aan dat station. De bron is de open data van De Lijn (Kern en Zoek, één
-sleutel in `DELIJN_API_KEY`); zonder sleutel geeft `ritten` `unavailable` en
-toont de app enkel de treinen. Hoe een rit gevonden wordt, hoe de realtime erbij
-komt en wat hoelang in de cache zit, staat bovenaan `lib/delijn/index.ts`. Welke
-bus bij welke trein hoort, beslist de app: dat is een voorkeur van de gebruiker
-(de overstaptijd) en geen regel van de site.
+`adressen?q=` zoekt een adres bij Geopunt (de geolocatiedienst van de Vlaamse
+overheid, zonder sleutel; `lib/delijn/addresses.ts`) en geeft het met zijn
+coördinaten. `ritten?van=&naar=&stappen=&datum=` geeft de bussen van een adres naar
+een station of omgekeerd; een kant is `adres:<lat>,<lon>` (elke halte binnen
+`stappen` minuten wandelen, standaard 10, hoogstens 15) of `station:<lat>,<lon>`.
+Elke rit draagt in `walk` hoelang je tussen het adres en zijn halte stapt; per rit
+kiest de server de halte die het best uitkomt. Tot 9 december 2026 koos je een
+halte; rond een kot liggen er vaak zes, dus nu is het een adres. De bron van de
+bussen is de open data van De Lijn (één sleutel in `DELIJN_API_KEY`); zonder
+sleutel geeft `ritten` `unavailable` en toont de app enkel de treinen. Hoe een rit
+gevonden wordt en wat hoelang in de cache zit, staat bovenaan `lib/delijn/index.ts`.
+Welke bus bij welke trein hoort, beslist de app: dat is een voorkeur van de
+gebruiker (de overstaptijd) en geen regel van de site.
 
 ## Pushberichten versturen
 

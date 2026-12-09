@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { busRides, searchBusStops, stationStops } from "@/lib/delijn";
+import { addressStops, busRides, stationStops, walkMinutes } from "@/lib/delijn";
 
 /**
  * De bus bij "Naar huis". De vormen hieronder zijn ingekort maar letterlijk die
  * van de Kern- en Zoek-API van De Lijn (december 2026): een doorkomst zonder
  * haltenummer in de realtime lijst, `real-timeTijdstip` in plaats van wat de spec
- * `doorkomstTijdstip` noemt, en een zoekresultaat met lengte en breedte omgewisseld.
+ * `doorkomstTijdstip` noemt.
  */
 
 const KERN = "https://api.delijn.be/DLKernOpenData/api/v1";
@@ -21,6 +21,12 @@ const responses: Record<string, unknown> = {
   [`${KERN}/haltes/3/303228/lijnrichtingen`]: {
     lijnrichtingen: [{ entiteitnummer: "3", lijnnummer: "2", richting: "HEEN" }],
   },
+  [`${KERN}/haltes/3/303135/lijnrichtingen`]: {
+    lijnrichtingen: [
+      { entiteitnummer: "3", lijnnummer: "2", richting: "TERUG" },
+      { entiteitnummer: "3", lijnnummer: "2", richting: "HEEN" },
+    ],
+  },
   [`${KERN}/lijnen/3/2/lijnrichtingen/TERUG/dienstregelingen?datum=2026-12-11`]: {
     ritDoorkomsten: [
       {
@@ -28,6 +34,7 @@ const responses: Record<string, unknown> = {
         bestemming: "Leuven Engels Plein",
         plaatsBestemming: "Leuven Engels Plein",
         doorkomsten: [
+          { doorkomstId: "2026-12-11_3002_200_05_303226", haltenummer: "303226", dienstregelingTijdstip: "2026-12-11T16:19:00" },
           { doorkomstId: "2026-12-11_3002_200_10_303227", haltenummer: "303227", dienstregelingTijdstip: "2026-12-11T16:22:00" },
           { doorkomstId: "2026-12-11_3002_200_30_303135", haltenummer: "303135", dienstregelingTijdstip: "2026-12-11T16:36:00" },
           { doorkomstId: "2026-12-11_3002_200_40_999999", haltenummer: "999999", dienstregelingTijdstip: "2026-12-11T16:45:00" },
@@ -61,7 +68,7 @@ const responses: Record<string, unknown> = {
       { ritnummer: "7", doorkomsten: [{ doorkomstId: "y1", haltenummer: "303227", dienstregelingTijdstip: "2026-12-11T16:25:00" }] },
     ],
   },
-  [`${KERN}/haltes/lijst/3_303227_3_303228_3_303135/real-time?maxAantalDoorkomsten=30`]: {
+  [`${KERN}/haltes/lijst/3_303227_3_303228_3_303226_3_303135/real-time?maxAantalDoorkomsten=20`]: {
     halteDoorkomstenLijst: [
       {
         halteDoorkomsten: [
@@ -81,29 +88,32 @@ const responses: Record<string, unknown> = {
       },
     ],
   },
-  [`${KERN}/lijnen/lijst/3_2_3_520`]: {
-    lijnen: [
-      { entiteitnummer: "3", lijnnummer: "2", lijnnummerPubliek: "2" },
-      { entiteitnummer: "3", lijnnummer: "520", lijnnummerPubliek: "520" },
-    ],
+  [`${KERN}/haltes/3/303226/lijnrichtingen`]: {
+    lijnrichtingen: [{ entiteitnummer: "3", lijnnummer: "2", richting: "TERUG" }],
   },
-  [`${KERN}/haltes/lijst/3_303227_3_303228_3_303135`]: {
+  [`${KERN}/lijnen/lijst/3_2`]: {
+    lijnen: [{ entiteitnummer: "3", lijnnummer: "2", lijnnummerPubliek: "2" }],
+  },
+  [`${KERN}/haltes/lijst/3_303227_3_303228_3_303226_3_303135`]: {
     haltes: [
+      { haltenummer: "303226", omschrijving: "Celestijnenlaan", omschrijvingLang: "Heverlee Celestijnenlaan" },
       { haltenummer: "303227", omschrijving: "Kantineplein", omschrijvingLang: "Heverlee Kantineplein" },
       { haltenummer: "303135", omschrijving: "Station perron 9", omschrijvingLang: "Leuven Station perron 9" },
     ],
   },
-  [`${KERN}/haltes/indebuurt/50.88228,4.71587?radius=500&maxAantalHaltes=50`]: {
+  [`${KERN}/haltes/indebuurt/50.8609,4.6863?radius=600&maxAantalHaltes=50`]: {
+    haltes: [
+      { id: "303227", naam: "Heverlee Kantineplein", afstand: 120, links: [{ url: `${KERN}/haltes/3/303227` }] },
+      { id: "303228", naam: "Heverlee Kantineplein", afstand: 130, links: [{ url: `${KERN}/haltes/3/303228` }] },
+      { id: "303226", naam: "Heverlee Celestijnenlaan", afstand: 470, links: [{ url: `${KERN}/haltes/3/303226` }] },
+      { id: "303999", naam: "Heverlee Ver weg", afstand: 640, links: [{ url: `${KERN}/haltes/3/303999` }] },
+    ],
+  },
+  [`${KERN}/haltes/indebuurt/50.8823,4.7159?radius=500&maxAantalHaltes=50`]: {
     haltes: [
       { id: "303135", naam: "Leuven Station perron 9", afstand: 130, links: [{ rel: "real-time", url: `${KERN}/haltes/3/303135/real-time` }] },
       { id: "304909", naam: "Leuven Station perron 15", afstand: 281, links: [{ rel: "real-time", url: `${KERN}/haltes/3/304909/real-time` }] },
       { id: "303070", naam: "Leuven Kleine Gevangenis", afstand: 292, links: [{ rel: "real-time", url: `${KERN}/haltes/3/303070/real-time` }] },
-    ],
-  },
-  "https://api.delijn.be/DLZoekOpenData/v1/zoek/haltes/kantineplein?maxAantalHits=40": {
-    haltes: [
-      { entiteitnummer: "3", haltenummer: "303228", omschrijving: "Heverlee Kantineplein", geoCoordinaat: { latitude: 4.68635, longitude: 50.86086 } },
-      { entiteitnummer: "3", haltenummer: "303227", omschrijving: "Heverlee Kantineplein", geoCoordinaat: { latitude: 4.68625, longitude: 50.86075 } },
     ],
   },
 };
@@ -129,11 +139,18 @@ afterEach(() => {
 });
 
 describe("De Lijn", () => {
-  it("vindt de bus van de halte naar het station, met realtime en de vertraging tot aan de eindhalte", async () => {
-    const result = await busRides(["3_303227", "3_303228"], ["3_303135"], "from", "2026-12-11");
+  it("neemt per rit de halte waar je het laatst weg moet, met de wandeltijd", async () => {
+    const walk = await addressStops(50.86086, 4.6863, 10);
+    expect([...walk.entries()]).toEqual([
+      ["3_303227", 2],
+      ["3_303228", 2],
+      ["3_303226", 8],
+    ]);
+    const result = await busRides({ keys: [...walk.keys()], walk }, { keys: ["3_303135"] }, "2026-12-11");
     expect(result.unavailable).toBe(false);
     expect(result.rides).toHaveLength(1);
     const [ride] = result.rides;
+    // Celestijnenlaan om 16:19 is 8 min stappen (weg om 16:11); Kantineplein om 16:22 is 2 min (weg om 16:20).
     expect(ride).toMatchObject({
       line: "2",
       headsign: "Leuven Engels Plein",
@@ -146,24 +163,25 @@ describe("De Lijn", () => {
       arrives: "2026-12-11T15:38:30.000Z",
       realtime: true,
       cancelled: false,
+      walk: 2,
     });
     expect(ride.id).toBe("2026-12-11_3_2_TERUG_200");
   });
 
+  it("rekent de wandeling in vogelvlucht met een kwart erbij", () => {
+    expect(walkMinutes(120)).toBe(2);
+    expect(walkMinutes(600)).toBe(10);
+    expect(walkMinutes(10)).toBe(1);
+  });
+
   it("geeft unavailable zonder sleutel, zonder De Lijn te vragen", async () => {
     vi.stubEnv("DELIJN_API_KEY", "");
-    const result = await busRides(["3_303227"], ["3_303135"], "from", "2026-12-11");
+    const result = await busRides({ keys: ["3_303227"] }, { keys: ["3_303135"] }, "2026-12-11");
     expect(result).toEqual({ rides: [], unavailable: true });
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it("neemt de haltes van een station: dichtbij, of verder met Station in de naam", async () => {
     expect(await stationStops(50.88228, 4.715866)).toEqual(["3_303135", "3_304909"]);
-  });
-
-  it("voegt de perrons van een halte samen onder één naam", async () => {
-    expect(await searchBusStops("kantineplein")).toEqual([
-      { id: "3_303228", name: "Heverlee Kantineplein", keys: ["3_303228", "3_303227"] },
-    ]);
   });
 });
