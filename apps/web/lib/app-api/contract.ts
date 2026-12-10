@@ -3714,8 +3714,9 @@ export type AppBusRideStop = {
 
 /**
  * Eén rit van de halte waar je instapt tot waar je uitstapt (`GET /api/app/v1/bus/rit`),
- * december 2026: elke halte ertussen, en de weg van de bus als lijn (`path`: rechte lijnen
- * van halte tot halte, zoals op de kaart van De Lijn, die zelf geen vorm van een rit geeft).
+ * december 2026: elke halte ertussen, en de weg van de bus als lijn (`path`: langs de
+ * straat tussen twee haltes, of een rechte lijn waar dat een omweg zou zijn; De Lijn geeft
+ * zelf geen vorm van een rit).
  */
 export type AppBusRideDetail = {
   line: string;

@@ -35,8 +35,9 @@ import {
  * halte vertrekt. Zo hoeft wie de bus neemt de app van De Lijn niet meer open te doen.
  *
  * De haltes en tijden komen van De Lijn (zie `index.ts`). De Lijn geeft geen vorm van
- * een rit, dus de weg van de bus zijn rechte lijnen van halte tot halte, zoals op hun
- * eigen kaart (een autoroute langs de haltes maakte in Leuven omwegen die geen bus rijdt).
+ * een rit, dus de weg van de bus volgt de straat tussen twee haltes, maar enkel waar dat
+ * geen omweg is (`busPath`): een autoroute langs alle haltes maakte in Leuven lussen die
+ * geen bus rijdt.
  * De wandeling komt van OSRM voor voetgangers (routing.openstreetmap.de, van FOSSGIS).
  * Alles een week in de cache, behalve de tijden: een rit zes uur, realtime dertig seconden.
  */
@@ -87,6 +88,85 @@ async function osrmPath(origin: string, profile: string, points: AppPoint[]): Pr
   } catch {
     return null;
   }
+}
+
+const CAR = process.env.CAR_ROUTER_ORIGIN || "https://routing.openstreetmap.de/routed-car";
+
+/** Afstand in meter in vogelvlucht. */
+function meters(a: AppPoint, b: AppPoint): number {
+  const rad = Math.PI / 180;
+  const x = (b.lon - a.lon) * rad * Math.cos(((a.lat + b.lat) / 2) * rad);
+  const y = (b.lat - a.lat) * rad;
+  return Math.sqrt(x * x + y * y) * 6_371_000;
+}
+
+/**
+ * Een stuk langs de straat telt enkel als het hoogstens zoveel langer is dan de rechte
+ * lijn: anders rijdt een auto om waar de bus niet moet (een busstrook, het centrum).
+ */
+const DETOUR = 1.4;
+const DETOUR_SLACK = 120;
+
+type Leg = { distance?: number; steps?: { geometry?: { coordinates?: [number, number][] } }[] };
+
+/** De stukken van een route langs alle haltes, per profiel; `null` zonder antwoord. */
+async function routeLegs(origin: string, profile: string, stops: AppPoint[]): Promise<Leg[] | null> {
+  const coords = stops.map((point) => `${point.lon.toFixed(5)},${point.lat.toFixed(5)}`).join(";");
+  try {
+    const response = await fetch(`${origin}/route/v1/${profile}/${coords}?overview=false&steps=true&geometries=geojson&continue_straight=true`, {
+      headers: HEADERS,
+      next: { revalidate: 7 * DAY, tags: ["osrm"] },
+      signal: AbortSignal.timeout(12_000),
+    });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { code?: string; routes?: { legs?: Leg[] }[] };
+    const legs = body.code === "Ok" ? body.routes?.[0]?.legs : undefined;
+    return legs && legs.length === stops.length - 1 ? legs : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * De weg van de bus langs de haltes, zoals op de kaart van De Lijn: per stuk tussen twee
+ * haltes de weg langs de straat (OSRM voor de auto, anders voor voetgangers), maar enkel
+ * waar die niet veel langer is dan de rechte lijn. In Leuven rijdt de bus over busstroken door het centrum, waar een
+ * auto het circulatieplan volgt; een route voor de auto langs alle haltes gaf daar lussen
+ * die geen bus rijdt. Zo'n stuk, of een stuk waar de route keert, wordt een rechte lijn.
+ * Zonder antwoord van de router: overal rechte lijnen.
+ */
+async function busPath(stops: AppPoint[]): Promise<AppPoint[]> {
+  if (stops.length < 2) return stops;
+  // De router neemt hoogstens zo'n honderd punten; een lange streekbus valt terug op rechte lijnen.
+  if (stops.length > 100) return stops;
+  // Eerst de weg voor de auto; waar die omrijdt (eenrichtingsverkeer, een busstrook, het
+  // centrum), die voor voetgangers: dezelfde straten, zonder rijrichting en met de
+  // voetgangerszones waar de bus wel door mag. Pas dan een rechte lijn.
+  const [car, foot] = await Promise.all([routeLegs(CAR, "driving", stops), routeLegs(FOOT, "foot", stops)]);
+  if (!car && !foot) return stops;
+  const round = (value: number) => Math.round(value * 1e5) / 1e5;
+  const legs: AppPoint[][] = stops.slice(1).map((to, index) => {
+    const from = stops[index];
+    const limit = meters(from, to) * DETOUR + DETOUR_SLACK;
+    for (const leg of [car?.[index], foot?.[index]]) {
+      const line = (leg?.steps ?? []).flatMap((step) => step.geometry?.coordinates ?? []);
+      if (leg && line.length >= 2 && (leg.distance ?? Infinity) <= limit) {
+        return line.map(([lon, lat]) => ({ lat: round(lat), lon: round(lon) }));
+      }
+    }
+    return [];
+  });
+  // Hoogstens zo'n vijfhonderd punten, maar elke halte blijft erin: de lijn loopt er precies door.
+  const total = legs.reduce((sum, leg) => sum + leg.length, 0);
+  const step = Math.max(1, Math.ceil(total / 500));
+  const path: AppPoint[] = [stops[0]];
+  legs.forEach((leg, index) => {
+    leg.forEach((point, at) => {
+      if (at % step === 0) path.push(point);
+    });
+    path.push(stops[index + 1]);
+  });
+  return path;
 }
 
 /** Te voet langs de straat van `from` naar `to`; `null` als de router niet antwoordt. */
@@ -168,10 +248,8 @@ export async function rideDetail(ref: string): Promise<AppBusRideDetail | null> 
     ];
   });
 
-  // De weg van de bus: rechte lijnen van halte tot halte, zoals op de kaart van De Lijn.
-  // Een route voor de auto langs de haltes was fout in Leuven: de bus rijdt over busstroken
-  // door het centrum, waar een auto (het circulatieplan) grote omwegen moet maken.
   const located = stops.flatMap((stop) => (stop.at ? [stop.at] : []));
+  const path = await busPath(located);
 
   return {
     line: numbers.get(lineKey) ?? line,
@@ -179,7 +257,7 @@ export async function rideDetail(ref: string): Promise<AppBusRideDetail | null> 
     color: colors.get(lineKey) ?? null,
     realtime: Boolean(startLive?.realtime),
     stops,
-    path: located,
+    path,
   };
 }
 
