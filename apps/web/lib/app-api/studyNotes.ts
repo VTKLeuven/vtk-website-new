@@ -5,8 +5,10 @@ import { prisma } from "@vtk/db";
 import { absoluteMediaUrl } from "@/lib/app-api/media";
 import {
   STUDY_NOTE_DAYS,
+  STUDY_NOTE_FLOWERS,
   STUDY_NOTE_MAX_TEXT,
   currentLandmarkKey,
+  isStudyDrawing,
   type AppLocale,
   type AppStudyMemberIsland,
   type AppStudyNote,
@@ -30,6 +32,9 @@ import { brusselsYMD, ymdKey } from "@/lib/brussels";
  *   `study.praesidium` aanzette;
  * - één per dag van dezelfde persoon (de unieke sleutel op het paar en de dag);
  * - een briefje is één regel, en enkel wie het schreef en wie het kreeg, lezen het;
+ * - een tekening (sinds december 2026 zelf getekend, 20 bij 20 zoals een getekende avatar)
+ *   ziet ook enkel wie ze maakte en wie ze kreeg: een ander op bezoek ziet het muurtje;
+ * - een bloem kies je uit `STUDY_NOTE_FLOWERS`, en die keuze mag iedereen zien;
  * - het verdwijnt vanzelf na een paar dagen (`STUDY_NOTE_DAYS`), en wie het kreeg,
  *   haalt het altijd weg.
  */
@@ -50,6 +55,8 @@ type NoteRow = {
   toId: string;
   kind: string;
   text: string | null;
+  drawing: string | null;
+  flower: number | null;
   buildId: string | null;
   createdAt: Date;
   expiresAt: Date;
@@ -67,21 +74,26 @@ async function notesOn(request: Request, toId: string, viewerId: string, now: Da
     select: { userId: true, avatar: true },
   });
   const avatarOf = new Map(profiles.map((profile) => [profile.userId, profile.avatar]));
-  return rows.map((row) => ({
-    id: row.id,
-    kind: row.kind as AppStudyNoteKind,
-    text: viewerId === row.toId || viewerId === row.fromId ? row.text : null,
-    from: {
-      userId: row.fromId,
-      name: firstName(row.from.name),
-      avatar: avatarOf.get(row.fromId) ?? null,
-      avatarUrl: absoluteMediaUrl(request, row.from.avatarKey),
-    },
-    buildId: row.buildId,
-    createdAt: row.createdAt.toISOString(),
-    expiresAt: row.expiresAt.toISOString(),
-    removable: viewerId === row.toId,
-  }));
+  return rows.map((row) => {
+    const own = viewerId === row.toId || viewerId === row.fromId;
+    return {
+      id: row.id,
+      kind: row.kind as AppStudyNoteKind,
+      text: own ? row.text : null,
+      drawing: own && row.kind === "tekening" ? row.drawing : null,
+      flower: row.kind === "bloem" ? (row.flower ?? 0) : null,
+      from: {
+        userId: row.fromId,
+        name: firstName(row.from.name),
+        avatar: avatarOf.get(row.fromId) ?? null,
+        avatarUrl: absoluteMediaUrl(request, row.from.avatarKey),
+      },
+      buildId: row.buildId,
+      createdAt: row.createdAt.toISOString(),
+      expiresAt: row.expiresAt.toISOString(),
+      removable: viewerId === row.toId,
+    };
+  });
 }
 
 function firstName(name: string): string {
@@ -149,6 +161,11 @@ function visitMessage(kind: AppStudyNoteKind, sender: string, text: string | nul
   return { title: `${sender} was op bezoek`, body: "Er staat een bloem op je eiland.", path };
 }
 
+/** Een blad in één kleur: daar staat niets op. */
+function isBlankDrawing(drawing: string): boolean {
+  return [...drawing].every((char) => char === drawing[0]);
+}
+
 /** Eén regel, zonder witruimte rond of dubbel. */
 export function cleanNoteText(raw: string | undefined): string {
   return (raw ?? "").replace(/\s+/g, " ").trim().slice(0, STUDY_NOTE_MAX_TEXT);
@@ -158,7 +175,7 @@ export async function leaveStudyNote(
   userId: string,
   groupId: string,
   memberId: string,
-  input: { kind: AppStudyNoteKind; text?: string },
+  input: { kind: AppStudyNoteKind; text?: string; drawing?: string; flower?: number },
   locale: AppLocale,
   now: Date = new Date(),
 ): Promise<{ id: string }> {
@@ -166,6 +183,12 @@ export async function leaveStudyNote(
   const { praesidium } = await requireFriend(userId, groupId, memberId, locale);
   const text = input.kind === "briefje" ? cleanNoteText(input.text) : null;
   if (input.kind === "briefje" && !text) throw new StudyNoteError("EMPTY_TEXT");
+  // Een tekening van een oudere app komt zonder; die blijft het muurtje met het hart.
+  const drawing = input.kind === "tekening" && input.drawing !== undefined ? input.drawing : null;
+  if (drawing !== null && (!isStudyDrawing(drawing) || isBlankDrawing(drawing)))
+    throw new StudyNoteError("BAD_DRAWING");
+  const flower =
+    input.kind === "bloem" ? Math.min(Math.max(Math.trunc(input.flower ?? 0), 0), STUDY_NOTE_FLOWERS - 1) : null;
 
   const [newest, sender] = await Promise.all([
     prisma.studyBuild.findFirst({
@@ -185,6 +208,8 @@ export async function leaveStudyNote(
         groupId,
         kind: input.kind,
         text,
+        drawing,
+        flower,
         buildId: newest?.id ?? null,
         date: ymdKey(brusselsYMD(now)),
         expiresAt: new Date(now.getTime() + STUDY_NOTE_DAYS[input.kind] * 24 * 60 * 60 * 1000),

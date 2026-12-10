@@ -2205,12 +2205,25 @@ export type AppStudyNoteKind = (typeof STUDY_NOTE_KINDS)[number];
 export const STUDY_NOTE_DAYS: Record<AppStudyNoteKind, number> = { bloem: 3, tekening: 7, briefje: 7 };
 /** Een briefje is één regel. */
 export const STUDY_NOTE_MAX_TEXT = 80;
+/**
+ * Een bloem kies je uit zoveel (december 2026). 0 is de bloem van vroeger, zodat wat een
+ * oudere app achterlaat (zonder keuze) dezelfde blijft; de tekeningen en de namen staan in de app.
+ */
+export const STUDY_NOTE_FLOWERS = 16;
 
 export type AppStudyNote = {
   id: string;
   kind: AppStudyNoteKind;
   /** Enkel bij een briefje, en enkel voor wie het schreef en wie het kreeg. */
   text: string | null;
+  /**
+   * Bij een tekening: wat er op het muurtje staat (december 2026), in de vorm van een
+   * getekende avatar (`isStudyDrawing`). Net als een briefje enkel voor wie het tekende en
+   * wie het kreeg. `null` bij een tekening van een oudere app; ontbreekt bij een oudere server.
+   */
+  drawing?: string | null;
+  /** Bij een bloem: welke (`STUDY_NOTE_FLOWERS`, 0 is de bloem van vroeger). Ontbreekt bij een oudere server. */
+  flower?: number | null;
   from: { userId: string; name: string; avatar: string | null; avatarUrl: string | null };
   /** Het gebouw waar het bij staat; `null` als dat er niet meer is. De app zet het dan bij het nieuwste. */
   buildId: string | null;
@@ -2241,8 +2254,11 @@ export type AppStudyMemberIsland = {
   leftToday: boolean;
 };
 
-/** `POST /studeren/groepen/:id/leden/:userId/bezoek` met `{ kind, text? }`. */
-export const STUDY_NOTE_ERRORS = ["ALREADY_TODAY", "EMPTY_TEXT", "NOT_FOUND", "SELF"] as const;
+/**
+ * `POST /studeren/groepen/:id/leden/:userId/bezoek` met `{ kind, text?, drawing?, flower? }`.
+ * `BAD_DRAWING`: een tekening die geen 20 bij 20 is, of een leeg blad.
+ */
+export const STUDY_NOTE_ERRORS = ["ALREADY_TODAY", "EMPTY_TEXT", "NOT_FOUND", "SELF", "BAD_DRAWING"] as const;
 export type AppStudyNoteErrorCode = (typeof STUDY_NOTE_ERRORS)[number];
 
 /** `GET /studeren/statistieken?periode=&terug=`: je eigen cijfers, die niemand anders ziet. */

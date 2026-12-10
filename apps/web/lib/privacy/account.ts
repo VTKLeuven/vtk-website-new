@@ -661,6 +661,9 @@ export async function eraseUserData(userId: string) {
       await tx.studyAchievement.deleteMany({ where: { userId } });
       await tx.studyVisitorFind.deleteMany({ where: { userId } });
       await tx.studyProfile.deleteMany({ where: { userId } });
+      // Wat je op een ander zijn eiland achterliet en wat er op het jouwe staat: een
+      // briefje en een tekening zijn je eigen woorden en lijnen.
+      await tx.studyNote.deleteMany({ where: { OR: [{ fromId: userId }, { toId: userId }] } });
       await tx.spelQuizAttempt.deleteMany({ where: { userId } });
       await tx.spelScore.deleteMany({ where: { userId } });
       await tx.spelDuel.deleteMany({ where: { OR: [{ challengerId: userId }, { opponentId: userId }] } });

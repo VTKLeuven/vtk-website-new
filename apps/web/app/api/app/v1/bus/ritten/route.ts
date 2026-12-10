@@ -37,7 +37,8 @@ async function sideOf(value: string | null, maxWalk: number): Promise<Side | nul
 /**
  * De bussen van `van` naar `naar` op `datum` (standaard vandaag), vanaf vijf
  * minuten geleden: de bus naar of van het station bij "Naar huis". Eén kant is
- * een station. Zonder login; zie `lib/delijn`.
+ * een station, of (sinds december 2026, voor "van hier naar je kot" in de app) zijn
+ * het twee adressen; twee stations niet. Zonder login; zie `lib/delijn`.
  */
 export async function GET(request: Request) {
   try {
@@ -45,13 +46,19 @@ export async function GET(request: Request) {
     const steps = Number(params.get("stappen") ?? 10);
     const maxWalk = Number.isFinite(steps) ? Math.min(Math.max(steps, 1), WALK_LIMIT) : 10;
     const [from, to] = await Promise.all([sideOf(params.get("van"), maxWalk), sideOf(params.get("naar"), maxWalk)]);
-    if (!from || !to || from.station === to.station) {
+    if (!from || !to || (from.station && to.station)) {
       return appError(request, APP_ERROR.invalidRequest, 400, { message: "Geef een adres of halte en een station." });
     }
-    // Een halte aan het station telt niet als halte bij het adres: van perron naar perron is geen rit.
-    const station = new Set((from.station ? from : to).keys);
-    const own = from.station ? to : from;
-    own.keys = own.keys.filter((key) => !station.has(key));
+    if (from.station || to.station) {
+      // Een halte aan het station telt niet als halte bij het adres: van perron naar perron is geen rit.
+      const station = new Set((from.station ? from : to).keys);
+      const own = from.station ? to : from;
+      own.keys = own.keys.filter((key) => !station.has(key));
+    } else {
+      // Twee adressen: een halte die bij allebei ligt, is geen rit. Daar stap je.
+      const near = new Set(from.keys);
+      to.keys = to.keys.filter((key) => !near.has(key));
+    }
     if (from.keys.length === 0 || to.keys.length === 0) return appJson(request, { rides: [], unavailable: false });
     const datum = params.get("datum") ?? undefined;
     return appJson(request, await busRides(from, to, datum));

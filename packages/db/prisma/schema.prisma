@@ -9465,6 +9465,10 @@ model StudyNote {
   kind      String
   /// Enkel bij een briefje, hoogstens `STUDY_NOTE_MAX_TEXT` tekens.
   text      String?
+  /// Enkel bij een tekening: 20 bij 20 pixels, zoals een getekende avatar (`isStudyDrawing`).
+  drawing   String?
+  /// Enkel bij een bloem: welke van de `STUDY_NOTE_FLOWERS` (0 is de bloem van vroeger).
+  flower    Int?
   /// Het gebouw waar het bij staat: het nieuwste van wie het kreeg, op het moment zelf.
   buildId   String?
   /// `yyyy-mm-dd` in Brusselse tijd, voor de grens van één per dag.

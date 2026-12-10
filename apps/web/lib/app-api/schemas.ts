@@ -7,6 +7,7 @@ import {
   STUDY_LOOK_ITEMS,
   STUDY_LOOK_MAX_EXTRAS,
   STUDY_MAX_TASKS,
+  STUDY_NOTE_FLOWERS,
   STUDY_POMODOROS,
   STUDY_VISITORS,
   studyBuildingMinutes,
@@ -246,6 +247,8 @@ export const appStudyNudgeSchema = z.union([
 export const appStudyNoteSchema = z.object({
   kind: z.enum(["bloem", "tekening", "briefje"]),
   text: z.string().max(400).optional(),
+  drawing: z.string().max(1000).optional(),
+  flower: z.number().int().min(0).max(STUDY_NOTE_FLOWERS - 1).optional(),
 });
 
 export const appStudyActionSchema = z.object({
