@@ -34,10 +34,10 @@ import {
  * die de bus rijdt, de wandeling naar een halte, de haltes in de buurt en wat er aan een
  * halte vertrekt. Zo hoeft wie de bus neemt de app van De Lijn niet meer open te doen.
  *
- * De haltes en tijden komen van De Lijn (zie `index.ts`). De Lijn geeft geen vorm van
- * een rit, dus de weg van de bus volgt de straat tussen twee haltes, maar enkel waar dat
- * geen omweg is (`busPath`): een autoroute langs alle haltes maakte in Leuven lussen die
- * geen bus rijdt.
+ * De haltes en tijden komen van De Lijn (zie `index.ts`). Hun Kern Open Data geeft geen
+ * vorm van een rit, hun GTFS wel: de weg van de bus komt per stuk tussen twee haltes uit
+ * `shapes.json` (`scripts/delijn-shapes.py`), en anders langs de straat zonder omwegen
+ * (`busPath`).
  * De wandeling komt van OSRM voor voetgangers (routing.openstreetmap.de, van FOSSGIS).
  * Alles een week in de cache, behalve de tijden: een rit zes uur, realtime dertig seconden.
  */
@@ -127,26 +127,70 @@ async function routeLegs(origin: string, profile: string, stops: AppPoint[]): Pr
   }
 }
 
+/** Een gecodeerde polyline (precisie 5, zoals van Google) als punten. */
+export function decodePolyline(text: string): AppPoint[] {
+  const points: AppPoint[] = [];
+  let index = 0;
+  let lat = 0;
+  let lon = 0;
+  const next = () => {
+    let result = 0;
+    let shift = 0;
+    let byte: number;
+    do {
+      byte = text.charCodeAt(index++) - 63;
+      result |= (byte & 0x1f) << shift;
+      shift += 5;
+    } while (byte >= 0x20 && index < text.length);
+    return result & 1 ? ~(result >> 1) : result >> 1;
+  };
+  while (index < text.length) {
+    lat += next();
+    lon += next();
+    points.push({ lat: lat / 1e5, lon: lon / 1e5 });
+  }
+  return points;
+}
+
+let shapes: Promise<Record<string, string>> | null = null;
 /**
- * De weg van de bus langs de haltes, zoals op de kaart van De Lijn: per stuk tussen twee
- * haltes de weg langs de straat (OSRM voor de auto, anders voor voetgangers), maar enkel
- * waar die niet veel langer is dan de rechte lijn. In Leuven rijdt de bus over busstroken door het centrum, waar een
- * auto het circulatieplan volgt; een route voor de auto langs alle haltes gaf daar lussen
- * die geen bus rijdt. Zo'n stuk, of een stuk waar de route keert, wordt een rechte lijn.
- * Zonder antwoord van de router: overal rechte lijnen.
+ * De weg van de bus tussen twee opeenvolgende haltes, uit de GTFS van De Lijn
+ * (`shapes.json`, gemaakt door `scripts/delijn-shapes.py`): `"<halte>-<halte>"`. Pas
+ * geladen bij de eerste rit op de kaart; het bestand is zo'n anderhalve MB.
  */
-async function busPath(stops: AppPoint[]): Promise<AppPoint[]> {
-  if (stops.length < 2) return stops;
-  // De router neemt hoogstens zo'n honderd punten; een lange streekbus valt terug op rechte lijnen.
-  if (stops.length > 100) return stops;
+function busShapes(): Promise<Record<string, string>> {
+  shapes ??= import("./shapes.json").then((module) => module.default as Record<string, string>);
+  return shapes;
+}
+
+/**
+ * De weg van de bus langs de haltes, zoals op de kaart van De Lijn. Per stuk tussen twee
+ * haltes de vorm uit hun GTFS (`busShapes`), de echte weg van de bus, ook over busstroken
+ * en door het centrum. Staat een stuk daar niet in (een nieuwe halte, een omleiding), dan
+ * de weg langs de straat (OSRM voor de auto, anders voor voetgangers), maar enkel waar die
+ * niet veel langer is dan de rechte lijn: een autoroute langs alle haltes gaf in Leuven
+ * lussen die geen bus rijdt. Anders een rechte lijn.
+ */
+async function busPath(stops: { number: string; at: AppPoint }[]): Promise<AppPoint[]> {
+  const points = stops.map((stop) => stop.at);
+  if (stops.length < 2) return points;
+  const known = await busShapes().catch(() => ({}) as Record<string, string>);
+  const fromShapes: (AppPoint[] | null)[] = stops.slice(1).map((to, index) => {
+    const text = known[`${stops[index].number}-${to.number}`];
+    return text ? decodePolyline(text) : null;
+  });
   // Eerst de weg voor de auto; waar die omrijdt (eenrichtingsverkeer, een busstrook, het
   // centrum), die voor voetgangers: dezelfde straten, zonder rijrichting en met de
-  // voetgangerszones waar de bus wel door mag. Pas dan een rechte lijn.
-  const [car, foot] = await Promise.all([routeLegs(CAR, "driving", stops), routeLegs(FOOT, "foot", stops)]);
-  if (!car && !foot) return stops;
+  // voetgangerszones waar de bus wel door mag. Pas dan een rechte lijn. De router neemt
+  // hoogstens zo'n honderd punten; een lange streekbus valt daar terug op rechte lijnen.
+  const missing = fromShapes.some((leg) => leg === null);
+  const [car, foot] =
+    missing && points.length <= 100 ? await Promise.all([routeLegs(CAR, "driving", points), routeLegs(FOOT, "foot", points)]) : [null, null];
   const round = (value: number) => Math.round(value * 1e5) / 1e5;
-  const legs: AppPoint[][] = stops.slice(1).map((to, index) => {
-    const from = stops[index];
+  const legs: AppPoint[][] = points.slice(1).map((to, index) => {
+    const shaped = fromShapes[index];
+    if (shaped) return shaped;
+    const from = points[index];
     const limit = meters(from, to) * DETOUR + DETOUR_SLACK;
     for (const leg of [car?.[index], foot?.[index]]) {
       const line = (leg?.steps ?? []).flatMap((step) => step.geometry?.coordinates ?? []);
@@ -156,15 +200,15 @@ async function busPath(stops: AppPoint[]): Promise<AppPoint[]> {
     }
     return [];
   });
-  // Hoogstens zo'n vijfhonderd punten, maar elke halte blijft erin: de lijn loopt er precies door.
+  // Hoogstens zo'n duizend punten, maar elke halte blijft erin: de lijn loopt er precies door.
   const total = legs.reduce((sum, leg) => sum + leg.length, 0);
-  const step = Math.max(1, Math.ceil(total / 500));
-  const path: AppPoint[] = [stops[0]];
+  const step = Math.max(1, Math.ceil(total / 1000));
+  const path: AppPoint[] = [points[0]];
   legs.forEach((leg, index) => {
     leg.forEach((point, at) => {
       if (at % step === 0) path.push(point);
     });
-    path.push(stops[index + 1]);
+    path.push(points[index + 1]);
   });
   return path;
 }
@@ -248,7 +292,7 @@ export async function rideDetail(ref: string): Promise<AppBusRideDetail | null> 
     ];
   });
 
-  const located = stops.flatMap((stop) => (stop.at ? [stop.at] : []));
+  const located = stops.flatMap((stop) => (stop.at ? [{ number: stop.key.split("_")[1] ?? "", at: stop.at }] : []));
   const path = await busPath(located);
 
   return {
