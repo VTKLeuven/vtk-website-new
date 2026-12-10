@@ -48,15 +48,15 @@ import type { AppBusLineColor, AppBusRide, AppBusRides, AppPoint } from "@/lib/a
  */
 
 const ORIGIN = process.env.DELIJN_ORIGIN || "https://api.delijn.be";
-const KERN = `${ORIGIN}/DLKernOpenData/api/v1`;
+export const KERN = `${ORIGIN}/DLKernOpenData/api/v1`;
 
-const DAY = 24 * 3600;
+export const DAY = 24 * 3600;
 
 export function busAvailable(): boolean {
   return Boolean(process.env.DELIJN_API_KEY?.trim());
 }
 
-async function dl<T>(url: string, revalidate: number, timeout = 8_000): Promise<T | null> {
+export async function dl<T>(url: string, revalidate: number, timeout = 8_000): Promise<T | null> {
   const key = process.env.DELIJN_API_KEY?.trim();
   if (!key) return null;
   try {
@@ -93,10 +93,10 @@ type RawNearby = {
   geoCoordinaat?: { latitude?: number; longitude?: number };
   links?: { rel?: string; url?: string }[];
 };
-type NearbyStop = { key: string; name: string; distance: number; lat: number | null; lon: number | null };
+export type NearbyStop = { key: string; name: string; distance: number; lat: number | null; lon: number | null };
 
 /** Haltes binnen een straal, met hun afstand in vogelvlucht. */
-async function nearby(lat: number, lon: number, radius: number): Promise<NearbyStop[]> {
+export async function nearby(lat: number, lon: number, radius: number): Promise<NearbyStop[]> {
   const body = await dl<{ haltes?: RawNearby[]; punten?: RawNearby[] }>(
     `${KERN}/haltes/indebuurt/${lat.toFixed(4)},${lon.toFixed(4)}?radius=${radius}&maxAantalHaltes=50`,
     7 * DAY,
@@ -137,9 +137,9 @@ export function walkMinutes(meters: number): number {
 }
 
 /** Een minuut marge bovenop de wandeling: de deur uit, de straat over. */
-const WALK_SLACK = 1;
+export const WALK_SLACK = 1;
 
-const FOOT = process.env.FOOT_ROUTER_ORIGIN || "https://routing.openstreetmap.de/routed-foot";
+export const FOOT = process.env.FOOT_ROUTER_ORIGIN || "https://routing.openstreetmap.de/routed-foot";
 
 /**
  * De wandeltijd langs de straat van een punt naar elke halte, in minuten, met een minuut
@@ -147,7 +147,7 @@ const FOOT = process.env.FOOT_ROUTER_ORIGIN || "https://routing.openstreetmap.de
  * (`/table`), een week in de cache: een kot verhuist niet en de straten ook niet. Het
  * punt gaat op vier decimalen mee (zo'n tien meter), zoals bij De Lijn.
  */
-async function streetWalks(lat: number, lon: number, stops: NearbyStop[]): Promise<(number | null)[] | null> {
+export async function streetWalks(lat: number, lon: number, stops: NearbyStop[]): Promise<(number | null)[] | null> {
   const located = stops.filter((stop) => stop.lat !== null && stop.lon !== null);
   if (located.length === 0) return null;
   const points = [`${lon.toFixed(4)},${lat.toFixed(4)}`, ...located.map((stop) => `${stop.lon!.toFixed(5)},${stop.lat!.toFixed(5)}`)];
@@ -155,7 +155,7 @@ async function streetWalks(lat: number, lon: number, stops: NearbyStop[]): Promi
     const response = await fetch(`${FOOT}/table/v1/foot/${points.join(";")}?sources=0&annotations=duration`, {
       headers: { "User-Agent": "vtk.be (VTK Leuven)", Accept: "application/json" },
       next: { revalidate: 7 * DAY, tags: ["osrm"] },
-      signal: AbortSignal.timeout(6_000),
+      signal: AbortSignal.timeout(12_000),
     });
     if (!response.ok) return null;
     const body = (await response.json()) as { code?: string; durations?: (number | null)[][] };
@@ -204,8 +204,8 @@ export async function addressStops(lat: number, lon: number, maxWalk: number): P
   return new Map([...stops.entries()].sort((a, b) => a[1] - b[1]));
 }
 
-type RawLineDirection = { entiteitnummer?: string; lijnnummer?: string; richting?: string };
-type RawPassage = {
+export type RawLineDirection = { entiteitnummer?: string; lijnnummer?: string; richting?: string };
+export type RawPassage = {
   doorkomstId?: string;
   haltenummer?: string;
   dienstregelingTijdstip?: string;
@@ -214,11 +214,11 @@ type RawPassage = {
   predictionStatussen?: string[];
   status?: string;
 };
-type RawRide = { ritnummer?: string; bestemming?: string; plaatsBestemming?: string; doorkomsten?: RawPassage[] };
-type RawLine = { entiteitnummer?: string; lijnnummer?: string; lijnnummerPubliek?: string };
+export type RawRide = { ritnummer?: string; bestemming?: string; plaatsBestemming?: string; doorkomsten?: RawPassage[] };
+export type RawLine = { entiteitnummer?: string; lijnnummer?: string; lijnnummerPubliek?: string };
 
 /** "2026-12-11T16:22:00" in Brussel naar een instant. */
-function wallClock(value: string | undefined): Date | null {
+export function wallClock(value: string | undefined): Date | null {
   const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/.exec(value ?? "");
   if (!match) return null;
   const ymd = parseYMD(match[1]);
@@ -396,7 +396,7 @@ export async function busRides(fromSide: BusSide, toSide: BusSide, date?: string
         : toAddress
           ? (toWalk.get(best.end.haltenummer ?? "") ?? 0)
           : 0;
-      const ride1 = toRide(item, ride, best.start, best.end, walk, liveById, publicNumber, names, colors);
+      const ride1 = toRide(day, item, ride, best.start, best.end, walk, liveById, publicNumber, names, colors);
       if (ride1 && Date.parse(ride1.departs) >= since) rides.push(ride1);
     }
   });
@@ -405,6 +405,7 @@ export async function busRides(fromSide: BusSide, toSide: BusSide, date?: string
 }
 
 function toRide(
+  day: string,
   item: { entity: string; line: string; direction: string },
   ride: RawRide,
   start: RawPassage,
@@ -442,14 +443,29 @@ function toRide(
     color: colors.get(`${item.entity}_${item.line}`) ?? null,
     fromAt: fromStop?.at ?? null,
     toAt: toStop?.at ?? null,
+    ref: rideRef(day, item, ride.ritnummer ?? "", start.haltenummer ?? "", end.haltenummer ?? ""),
   };
+}
+
+/**
+ * Een rit terugvinden voor de kaart (`/bus/rit`): dag van de dienstregeling, lijnrichting,
+ * ritnummer, en de halte van in- en uitstappen (leeg: tot de eindhalte).
+ */
+export function rideRef(
+  day: string,
+  item: { entity: string; line: string; direction: string },
+  trip: string,
+  from: string,
+  to: string,
+): string {
+  return [day, item.entity, item.line, item.direction, trip, from, to].join("~");
 }
 
 /**
  * De volledige namen van haltes ("Leuven Station perron 9") en waar ze liggen, een
  * dag in de cache.
  */
-async function stopNames(keys: string[]): Promise<Map<string, { name: string; at: AppPoint | null }>> {
+export async function stopNames(keys: string[]): Promise<Map<string, { name: string; at: AppPoint | null }>> {
   const names = new Map<string, { name: string; at: AppPoint | null }>();
   if (keys.length === 0) return names;
   const body = await dl<{ haltes?: RawStop[] }>(`${KERN}/haltes/lijst/${keys.join("_")}`, DAY);
@@ -478,7 +494,7 @@ type RawLineColorEntry = { lijn?: { entiteitnummer?: string; lijnnummer?: string
  * cache. De lijst heet bij De Lijn `lijnLijnkleurCodesijst`, met een letter te
  * weinig; de juiste spelling staat er ook, voor als ze het ooit rechtzetten.
  */
-async function lineColors(lineKeys: string[]): Promise<Map<string, AppBusLineColor>> {
+export async function lineColors(lineKeys: string[]): Promise<Map<string, AppBusLineColor>> {
   const colors = new Map<string, AppBusLineColor>();
   if (lineKeys.length === 0) return colors;
   type Lists = { lijnLijnkleurCodesijst?: RawLineColorEntry[]; lijnLijnkleurCodesLijst?: RawLineColorEntry[] };

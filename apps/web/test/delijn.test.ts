@@ -172,6 +172,8 @@ describe("De Lijn", () => {
       walk: 3,
     });
     expect(ride.id).toBe("2026-12-11_3_2_TERUG_200");
+    // Om de rit op de kaart terug te vinden: dag, lijnrichting, rit, in- en uitstap.
+    expect(ride.ref).toBe("2026-12-11~3~2~TERUG~200~303227~303135");
   });
 
   it("vraagt een verre halte niet op wanneer een dichtere dezelfde lijnen heeft", async () => {

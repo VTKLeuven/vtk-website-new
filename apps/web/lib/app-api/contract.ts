@@ -3694,7 +3694,74 @@ export type AppBusRide = {
   /** Waar de halte van `from` en `to` ligt, voor de kaart. Optioneel voor een oudere server. */
   fromAt?: AppPoint | null;
   toAt?: AppPoint | null;
+  /**
+   * Om de rit op de kaart te tonen, met al haar haltes (`GET /api/app/v1/bus/rit?ref=`).
+   * Ondoorzichtig; optioneel voor een oudere server.
+   */
+  ref?: string;
 };
+
+/** Een halte van een rit, met wanneer de bus er is. */
+export type AppBusRideStop = {
+  /** `3_307055`. */
+  key: string;
+  name: string;
+  at: AppPoint | null;
+  planned: string;
+  /** Wat De Lijn nu verwacht; zonder realtime gelijk aan `planned`. */
+  expected: string;
+};
+
+/**
+ * Eén rit van de halte waar je instapt tot waar je uitstapt (`GET /api/app/v1/bus/rit`),
+ * december 2026: elke halte ertussen, en de weg die de bus rijdt als lijn (`path`, langs
+ * de straat; zonder router de rechte lijnen tussen de haltes).
+ */
+export type AppBusRideDetail = {
+  line: string;
+  headsign: string;
+  color: AppBusLineColor | null;
+  realtime: boolean;
+  stops: AppBusRideStop[];
+  path: AppPoint[];
+};
+
+/** Te voet van een plek naar een andere, langs de straat (`GET /api/app/v1/bus/wandeling`). */
+export type AppWalkRoute = {
+  path: AppPoint[];
+  meters: number;
+  /** Naar boven afgerond, met een minuut marge, zoals `walk` bij een rit. */
+  minutes: number;
+};
+
+export type AppWalkRouteResult = { route: AppWalkRoute | null };
+
+/** Een halte in de buurt (`GET /api/app/v1/bus/haltes`), met de lijnen die er stoppen. */
+export type AppBusStop = {
+  key: string;
+  name: string;
+  at: AppPoint;
+  /** Minuten stappen langs de straat; `null` als dat niet te rekenen was. */
+  walk: number | null;
+  lines: { line: string; color: AppBusLineColor | null }[];
+};
+
+export type AppBusStops = { stops: AppBusStop[]; unavailable: boolean };
+
+/** Een bus die aan een halte vertrekt (`GET /api/app/v1/bus/halte`). */
+export type AppBusDeparture = {
+  line: string;
+  headsign: string;
+  color: AppBusLineColor | null;
+  planned: string;
+  expected: string;
+  realtime: boolean;
+  cancelled: boolean;
+  /** Om de rit vanaf deze halte op de kaart te tonen. */
+  ref: string | null;
+};
+
+export type AppBusDepartures = { departures: AppBusDeparture[]; unavailable: boolean };
 
 /** Een plek op de kaart. */
 export type AppPoint = { lat: number; lon: number };
