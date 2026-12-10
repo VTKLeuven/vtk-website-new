@@ -6,6 +6,7 @@
  * die bron binnenkwam. Bij Mollie zorgt de berekende wijziging van de dynamische
  * reserve (`reserve.ts`) ervoor dat dat ook gelijk is aan wat Mollie overschreef.
  */
+import { nextBankingDay } from "./bank";
 import { quarterLineKey, type LineRules } from "./lines";
 import { codeKey, REVIEW_DAY_START_HOUR, reviewDay } from "./match";
 import type { CountAndCents, MollieReserve } from "./reserve";
@@ -191,6 +192,8 @@ export type PayoutRow = {
   kind: IncomeKindCode;
   amountCents: number;
   occurredAt: Date;
+  /** De maand waarin de regel telt ("2026-07"); zonder valt ze nergens buiten. */
+  periodMonth?: string | null;
 };
 
 export type PayoutGroup = {
@@ -205,14 +208,26 @@ export type PayoutGroup = {
   reserve: number;
   /** Alles samen, ook wat niet meetelt: dit bedrag kwam op de bank. */
   total: number;
+  /**
+   * Het deel van `total` dat in een maand vóór of na de gekozen periode telt:
+   * een uitbetaling loopt over de rand van een periode, maar staat op het
+   * uittreksel als één bedrag. Het overzicht per code telt dat deel in zijn
+   * eigen maand, niet hier.
+   */
+  before: number;
+  after: number;
 };
 
 /**
  * De regels per uitbetaling. Het totaal telt elke regel, ook een betaling die
  * "telt niet mee" kreeg: het geld kwam toch op de rekening, en dit bedrag moet
  * op het uittreksel staan. Per bron, dan in de volgorde van de uitbetalingen.
+ *
+ * Elke regel met die uitbetaling telt, in welke maand ook; met `period`
+ * ("2026-08" tot "2026-09") zegt `before`/`after` welk deel buiten die periode
+ * valt. Dezelfde som maakt de SQL van `loadIncomeOverview`.
  */
-export function groupPayouts(rows: readonly PayoutRow[]): PayoutGroup[] {
+export function groupPayouts(rows: readonly PayoutRow[], period?: { from: string; to: string }): PayoutGroup[] {
   const payouts = new Map<string, PayoutGroup>();
   for (const row of rows) {
     const key = `${row.source}|${row.reference}`;
@@ -229,6 +244,8 @@ export function groupPayouts(rows: readonly PayoutRow[]): PayoutGroup[] {
         fees: 0,
         reserve: 0,
         total: 0,
+        before: 0,
+        after: 0,
       };
       payouts.set(key, payout);
     }
@@ -238,6 +255,10 @@ export function groupPayouts(rows: readonly PayoutRow[]): PayoutGroup[] {
     else if (row.kind === "REFUND") payout.refunds += row.amountCents;
     else if (row.kind === "FEE") payout.fees += row.amountCents;
     else payout.reserve += row.amountCents;
+    if (period && row.periodMonth) {
+      if (row.periodMonth < period.from) payout.before += row.amountCents;
+      else if (row.periodMonth > period.to) payout.after += row.amountCents;
+    }
     if (row.occurredAt < payout.firstAt) payout.firstAt = row.occurredAt;
     if (row.occurredAt > payout.lastAt) payout.lastAt = row.occurredAt;
   }
@@ -261,6 +282,11 @@ export function groupPayouts(rows: readonly PayoutRow[]): PayoutGroup[] {
  * uittreksel, dus gelijk is klaar (`provider`). Anders (`differs`) hield
  * Mollie iets bij of gaf iets vrij: dat verschil zit in de berekende wijziging
  * van de dynamische reserve, dus ook dat is in orde, als informatie.
+ *
+ * `sameLine` is wat de site volgens `salesOnSameLine` nog op dezelfde bankregel
+ * verwacht: verkopen van hetzelfde SumUp-account zonder dit uitbetalingsnummer.
+ * Is de bankregel de som plus die verkopen, dan is ze ook in orde (`bank`),
+ * zoals de afstemming per rekening ze telt.
  */
 export type PayoutState = "checked" | "bank" | "provider" | "changed" | "bankDiffers" | "differs" | "open";
 
@@ -269,11 +295,103 @@ export function payoutState(
   checkedAmount: number | null,
   providerAmount: number | null,
   bankAmount: number | null = null,
+  sameLine = 0,
 ): PayoutState {
   if (checkedAmount !== null) return checkedAmount === total ? "checked" : "changed";
-  if (bankAmount !== null) return bankAmount === total || bankAmount === providerAmount ? "bank" : "bankDiffers";
+  if (bankAmount !== null) {
+    const fits = bankAmount === total || bankAmount === providerAmount || (sameLine !== 0 && bankAmount === total + sameLine);
+    return fits ? "bank" : "bankDiffers";
+  }
   if (providerAmount !== null) return providerAmount === total ? "provider" : "differs";
   return "open";
+}
+
+/** Verkopen die de site op de bankregel van een uitbetaling verwacht zonder dat ze haar nummer dragen. */
+export type SameLineSales = {
+  cents: number;
+  count: number;
+  /** De eerste en de laatste Brusselse verkoopdag, "2026-07-31". */
+  firstDay: string;
+  lastDay: string;
+  /** Minstens één ervan heeft geen uitbetaling met een dag: de bankdag is de volgende bankdag, geschat. */
+  estimated: boolean;
+};
+
+/**
+ * Wat er volgens de site nog op de bankregel van een SumUp-uitbetaling staat:
+ * verkopen (met hun kosten) van hetzelfde account die dit uitbetalingsnummer
+ * niet dragen, maar wel op de dag van die bankregel op de bank verwacht
+ * worden. Dezelfde dag als de afstemming per rekening (`reconcileAccounts`)
+ * hen geeft: de dag van hun eigen uitbetaling, en zonder uitbetaling de
+ * volgende bankdag na de verkoop, als schatting.
+ *
+ * Zo staat het geld van de laatste dag(en) van een periode die SumUp met de
+ * eerste uitbetaling van de volgende periode overschreef, ook bij die
+ * uitbetaling, als de export van die dagen haar nummer (nog) niet noemde.
+ * Zonder dit zei de uitbetaling "verschil" voor geld dat de afstemming
+ * eronder als "verkocht ervoor, op de bank in de periode" in orde vond.
+ *
+ * Enkel SumUp, om dezelfde reden als `matchBankLines`: SumUp betaalt een
+ * account hoogstens één keer per dag uit. Twee uitbetalingen van één account
+ * met een bankregel op dezelfde dag krijgen niets, en een verkoop waarvan de
+ * eigen uitbetaling op een bankregel staat, hoort bij die regel. Dit verandert
+ * niets aan wat meetelt, aan het totaal van de uitbetaling of aan haar vinkje.
+ *
+ * @param payouts de SumUp-uitbetalingen met een bankregel: `payoutKey`, het
+ *   kanaal (het account) en de dag van de regel.
+ * @param rows de SumUp-regels van die kanalen rond die dagen, per kanaal,
+ *   uitbetaling (`payoutKey` of null) en verkoopdag.
+ * @param payoutDays de dag van een uitbetaling volgens de export, op `payoutKey`.
+ * @param onBank de uitbetalingen met een eigen bankregel, op `payoutKey`.
+ */
+export function salesOnSameLine(input: {
+  payouts: ReadonlyArray<{ key: string; channelId: string | null; bankDay: string }>;
+  rows: ReadonlyArray<{ channelId: string | null; payout: string | null; saleDay: string; amountCents: number; count: number }>;
+  payoutDays: ReadonlyMap<string, string>;
+  onBank: ReadonlySet<string>;
+}): Map<string, SameLineSales> {
+  const byChannelDay = new Map<string, string | null>();
+  for (const payout of input.payouts) {
+    if (!payout.channelId) continue;
+    const slot = `${payout.channelId}|${payout.bankDay}`;
+    // Twee uitbetalingen van één account op één dag: niet te zeggen bij welke.
+    byChannelDay.set(slot, byChannelDay.has(slot) ? null : payout.key);
+  }
+  const result = new Map<string, SameLineSales>();
+  const nextDays = new Map<string, string>();
+  for (const row of input.rows) {
+    if (!row.channelId || row.amountCents === 0) continue;
+    if (row.payout && input.onBank.has(row.payout)) continue;
+    const known = row.payout ? input.payoutDays.get(row.payout) : undefined;
+    let bankDay = known;
+    if (bankDay === undefined) {
+      bankDay = nextDays.get(row.saleDay);
+      if (bankDay === undefined) {
+        bankDay = nextBankingDay(row.saleDay);
+        nextDays.set(row.saleDay, bankDay);
+      }
+    }
+    const key = byChannelDay.get(`${row.channelId}|${bankDay}`);
+    if (!key || key === row.payout) continue;
+    const sales = result.get(key);
+    if (sales) {
+      sales.cents += row.amountCents;
+      sales.count += row.count;
+      if (row.saleDay < sales.firstDay) sales.firstDay = row.saleDay;
+      if (row.saleDay > sales.lastDay) sales.lastDay = row.saleDay;
+      if (known === undefined) sales.estimated = true;
+    } else {
+      result.set(key, {
+        cents: row.amountCents,
+        count: row.count,
+        firstDay: row.saleDay,
+        lastDay: row.saleDay,
+        estimated: known === undefined,
+      });
+    }
+  }
+  for (const [key, sales] of result) if (sales.cents === 0) result.delete(key);
+  return result;
 }
 
 // -----------------------------------------------------------------------------
@@ -345,7 +463,8 @@ export type IncomeCheckInput = {
   mollieFeeMonths: ReadonlySet<string>;
   /** Maanden met kosten uit beide soorten bestanden. */
   mollieFeeMonthsTwice: ReadonlySet<string>;
-  payouts: ReadonlyArray<{ total: number; checkedAmount: number | null; providerAmount: number | null; bankAmount?: number | null }>;
+  /** `sameLine`: wat `salesOnSameLine` nog op dezelfde bankregel verwacht. */
+  payouts: ReadonlyArray<{ total: number; checkedAmount: number | null; providerAmount: number | null; bankAmount?: number | null; sameLine?: number }>;
   open: { count: number; cents: number };
   withoutAccount: { count: number; cents: number };
   hasFees: boolean;
@@ -376,7 +495,9 @@ export function computeIncomeChecks(input: IncomeCheckInput): IncomeCheck[] {
   }
   const feeMonths = input.months.filter((month) => input.molliePaymentMonths.has(month) && !input.mollieFeeMonths.has(month));
   const twice = input.months.filter((month) => input.mollieFeeMonthsTwice.has(month));
-  const states = input.payouts.map((payout) => payoutState(payout.total, payout.checkedAmount, payout.providerAmount, payout.bankAmount ?? null));
+  const states = input.payouts.map((payout) =>
+    payoutState(payout.total, payout.checkedAmount, payout.providerAmount, payout.bankAmount ?? null, payout.sameLine ?? 0),
+  );
   const count = (...wanted: PayoutState[]) => states.filter((state) => wanted.includes(state)).length;
   // Een verschil met de overschrijving van Mollie is in orde: het zit in de reserve.
   // Op het afschrift met hetzelfde bedrag ook.

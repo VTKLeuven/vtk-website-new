@@ -291,7 +291,8 @@ describe("online inkomsten database-aggregaties", () => {
 
     // Uitbetaling over maandgrens: jan 2000 + feb 3000 - 50 fee = 4950, open (niet in afgesloten maand)
     const payout = data.payouts.find((p) => p.reference === payoutRef);
-    expect(payout).toMatchObject({ payments: 5000, fees: -50, total: 4950, count: 3, state: "open", locked: false });
+    // Het deel van januari staat apart, zodat het scherm optelt (Dopl WEBSITE-104).
+    expect(payout).toMatchObject({ payments: 5000, fees: -50, total: 4950, before: 2000, after: 0, count: 3, state: "open", locked: false });
 
     // Export met transactie in afgesloten maand 2038-12 staat als afgesloten gemarkeerd
     const imports = await listIncomeImports();

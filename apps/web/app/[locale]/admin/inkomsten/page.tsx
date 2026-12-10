@@ -52,6 +52,15 @@ export default async function IncomeOverviewPage({
   const { overview } = data;
   const money = (cents: number) => (cents === 0 ? "" : formatEuro(cents, locale));
   const ymdLabel = (value: string) => new Date(`${value}T12:00:00Z`).toLocaleDateString(nl ? "nl-BE" : "en-GB", { timeZone: "UTC" });
+  // Verkopen op dezelfde bankregel zonder het nummer van de uitbetaling (`salesOnSameLine`).
+  const salesDays = (sales: { firstDay: string; lastDay: string; estimated: boolean }) =>
+    `${nl ? "verkocht" : "sold"} ${
+      sales.firstDay === sales.lastDay
+        ? `${nl ? "op" : "on"} ${ymdLabel(sales.firstDay)}`
+        : `${nl ? "van" : "from"} ${ymdLabel(sales.firstDay)} ${nl ? "tot" : "to"} ${ymdLabel(sales.lastDay)}`
+    }`;
+  const estimatedNote = (sales: { estimated: boolean }) =>
+    sales.estimated ? (nl ? " (bankdag geschat)" : " (bank day estimated)") : "";
   const transactionsHref = (extra: Record<string, string>) =>
     `${base}/admin/inkomsten/transacties?${new URLSearchParams({ van: from, tot: to, ...extra }).toString()}`;
   const exportHref = (soort: "boekhouder" | "controle") =>
@@ -444,6 +453,16 @@ export default async function IncomeOverviewPage({
               </p>
               <p>
                 {nl
+                  ? "Over de rand van een periode: een uitbetaling telt elke regel met haar nummer, in welke maand ook, want op het uittreksel is ze één bedrag. Wat in een maand buiten de periode telt, staat onder het totaal; in het overzicht per code telt dat deel in zijn eigen maand."
+                  : "Across the edge of a period: a payout counts every row with its number, in whatever month, because on the statement it is one amount. What counts in a month outside the period is shown under the total; the overview per code counts that part in its own month."}
+              </p>
+              <p>
+                {nl
+                  ? "SumUp, meer op de bank dan het totaal: verwacht de site op diezelfde dag nog verkopen van hetzelfde account zonder dit uitbetalingsnummer (een export die het nummer nog niet noemde), dan staan die erbij, zoals de afstemming hieronder ze telt. Is de bankregel het totaal plus die verkopen, dan is de uitbetaling in orde."
+                  : "SumUp, more on the bank than the total: if the site expects more sales of the same account on that same day without this payout number (an export that did not list the number yet), they are shown with it, as the reconciliation below counts them. If the bank line is the total plus those sales, the payout is fine."}
+              </p>
+              <p>
+                {nl
                   ? "Bankafschrift: staat de uitbetaling op een geüpload afschrift met hetzelfde bedrag, dan is ze in orde zonder vinkje. Bij Mollie volstaat dat de overschrijving zelf op de bank staat. Een vinkje met de hand gaat altijd voor."
                   : "Bank statement: if the payout is on an uploaded statement with the same amount, it is fine without a tick. For Mollie it is enough that the transfer itself is on the bank. A tick by hand always wins."}
               </p>
@@ -516,6 +535,16 @@ export default async function IncomeOverviewPage({
                                     {nl ? "overgeschreven" : "transferred"} {formatEuro(payout.providerAmount, locale)}
                                   </span>
                                 ) : null}
+                                {payout.before ? (
+                                  <span className="block text-xs text-vtk-muted">
+                                    {nl ? "waarvan" : "of which"} {formatEuro(payout.before, locale)} {nl ? "vóór de periode" : "before the period"}
+                                  </span>
+                                ) : null}
+                                {payout.after ? (
+                                  <span className="block text-xs text-vtk-muted">
+                                    {nl ? "waarvan" : "of which"} {formatEuro(payout.after, locale)} {nl ? "na de periode" : "after the period"}
+                                  </span>
+                                ) : null}
                               </td>
                               <td className="px-3 py-2">
                                 <div className="flex items-start gap-2">
@@ -532,6 +561,11 @@ export default async function IncomeOverviewPage({
                                       <>
                                         {nl ? "Op het uittreksel van " : "On the statement of "}
                                         {ymdLabel(payout.bank.bookedOn)}
+                                        {payout.sameLine
+                                          ? nl
+                                            ? `, samen met ${formatEuro(payout.sameLine.cents, locale)} ${salesDays(payout.sameLine)} zonder dit uitbetalingsnummer${estimatedNote(payout.sameLine)}`
+                                            : `, together with ${formatEuro(payout.sameLine.cents, locale)} ${salesDays(payout.sameLine)} without this payout number${estimatedNote(payout.sameLine)}`
+                                          : ""}
                                         {payout.account && payout.bank.account !== payout.account
                                           ? nl
                                             ? `, op ${displayAccount(payout.bank.account)}: een andere rekening dan bij het kanaal`
@@ -544,6 +578,13 @@ export default async function IncomeOverviewPage({
                                       ) : (
                                         `On the bank ${ymdLabel(payout.bank.bookedOn)}: ${formatEuro(payout.bank.amountCents, locale)}, ${formatEuro(payout.bank.amountCents - payout.total, locale)} difference`
                                       )
+                                    ) : null}
+                                    {payout.state === "bankDiffers" && payout.sameLine ? (
+                                      <span className="block">
+                                        {nl
+                                          ? `waarvan ${formatEuro(payout.sameLine.cents, locale)} ${salesDays(payout.sameLine)} zonder dit uitbetalingsnummer${estimatedNote(payout.sameLine)}`
+                                          : `of which ${formatEuro(payout.sameLine.cents, locale)} ${salesDays(payout.sameLine)} without this payout number${estimatedNote(payout.sameLine)}`}
+                                      </span>
                                     ) : null}
                                     {payout.state === "bank" || payout.state === "bankDiffers"
                                       ? null

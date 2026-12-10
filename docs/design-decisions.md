@@ -15181,6 +15181,22 @@ had.
   Payconiq blijft het verboden, want wanneer een dag sluit, hangt daar af van
   de soort winkel. Twee gelijke bedragen laten beide ongekoppeld: liever een
   regel bij "Na te kijken" dan een stil verkeerde koppeling.
+- **Een SumUp-uitbetaling ziet de verkopen zonder haar nummer die op haar
+  bankregel staan (december 2026, Dopl WEBSITE-104).** Beheer zag bij de
+  eerste uitbetaling van augustus "€ 77,15 verschil" met de bank, terwijl de
+  afstemming per rekening eronder net die € 77,15 als "verkocht ervoor, op de
+  bank in de periode" in orde vond: de verkopen van 31 juli, zonder het
+  uitbetalingsnummer in de export van juli. Twee plaatsen op één scherm
+  mogen elkaar niet tegenspreken. Gekozen: bij een SumUp-uitbetaling waarvan
+  de bankregel niet gelijk is aan haar som, staan de verkopen van hetzelfde
+  account zonder dit nummer die de afstemming op die dag op de bank verwacht,
+  en klopt de som plus die verkopen, dan is de uitbetaling in orde. Dat is
+  geen koppeling: de som, het vinkje, de maand en wat meetelt, blijven zoals
+  ze zijn, en een verkoop met een eigen bankregel, een ander account of twee
+  uitbetalingen op één dag laten het weg. Enkel SumUp, om dezelfde reden als
+  de koppeling op bedrag en dag hierboven. Wat van een uitbetaling in een
+  andere maand dan de periode telt, staat er apart onder, zodat ook dat
+  optelt.
 - **De oude en de nieuwe lijst van SumUp mogen door elkaar.** Ze delen hun
   ID's, dus een verkoop telt één keer, en wat al met de oude lijst binnenkwam,
   houdt zijn uitbetalingsnummer. Zo moet Beheer niets opnieuw opladen, en

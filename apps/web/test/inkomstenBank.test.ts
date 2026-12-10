@@ -439,18 +439,51 @@ describe("een uitbetaling op het afschrift", () => {
           fees: -104,
           reserve: 0,
           total: 19896,
+          before: 0,
+          after: 0,
           providerAmount: null,
           bankOn: new Date("2026-08-03T00:00:00Z"),
           bankAmount: 19896,
+          sameLine: null,
           checked: "ja, op het uittreksel",
+        },
+        // Dopl WEBSITE-104: een deel van juli met het nummer, en verkopen zonder nummer op dezelfde regel.
+        {
+          source: "SUMUP" as const,
+          reference: "MDA PID7654321",
+          paidOn: new Date("2026-08-03T00:00:00Z"),
+          firstAt: new Date("2026-07-31T10:00:00Z"),
+          lastAt: new Date("2026-08-02T10:00:00Z"),
+          payments: 12300,
+          refunds: 0,
+          fees: -119,
+          reserve: 0,
+          total: 12181,
+          before: 2000,
+          after: 0,
+          providerAmount: null,
+          bankOn: new Date("2026-08-03T00:00:00Z"),
+          bankAmount: 19896,
+          sameLine: 7715,
+          checked: "ja, op het uittreksel, samen met verkopen op 31/7/2026 zonder dit uitbetalingsnummer (bankdag geschat)",
         },
       ],
       imports: [],
     };
     const sheet = payoutsSheet(model);
     const text = (cell: unknown) => (cell && typeof cell === "object" ? (cell as { value: unknown }).value : cell);
-    expect(sheet.data[0].slice(11).map(text)).toEqual(["Op de bank op", "Bedrag op de bank", "Afgevinkt"]);
-    expect(sheet.data[1].slice(12).map(text)).toEqual([198.96, "ja, op het uittreksel"]);
+    expect(sheet.data[0].slice(9).map(text)).toEqual([
+      "Totaal",
+      "Waarvan vóór de periode",
+      "Waarvan na de periode",
+      "Volgens de provider",
+      "Op de bank op",
+      "Bedrag op de bank",
+      "Ook op die bankregel",
+      "Afgevinkt",
+    ]);
+    expect(sheet.data[1].slice(14).map(text)).toEqual([198.96, "", "ja, op het uittreksel"]);
+    expect([9, 10, 11, 14, 15].map((index) => text(sheet.data[2][index]))).toEqual([121.81, 20, "", 198.96, 77.15]);
     // Het kwartaalblad kent de afschriften niet.
     expect(JSON.stringify(quarterSheet(model, { formulas: false }).data)).not.toMatch(/bank op|uittreksel/);
   });
