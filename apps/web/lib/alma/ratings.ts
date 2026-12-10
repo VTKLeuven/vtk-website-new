@@ -25,8 +25,9 @@ import { loadAlma } from "./index";
  *   dezelfde telt; de ids zijn in beide talen dezelfde, en daarlangs vertalen we.
  * - **Wanneer**: vanaf de dag zelf tot `ALMA_RATING_DAYS` dagen erna. Een menu van
  *   volgende week kan je nog niet gegeten hebben.
- * - Een gemiddelde pas vanaf `ALMA_RATING_MIN` scores; daaronder is één slechte
- *   dag van één student het hele verhaal.
+ * - Een gemiddelde vanaf `ALMA_RATING_MIN` scores, sinds 10 december 2026 vanaf de
+ *   eerste: met vijf stond er onder vijf niets, en vond niemand dat je kon scoren.
+ *   Het aantal staat er altijd naast, zodat "5,0 (1)" leest als wat het is.
  */
 
 /** Een gerecht los van de schrijfwijze: geen hoofdletters, geen maat zoals "(G)". De vegan versie (met een punt) apart. */

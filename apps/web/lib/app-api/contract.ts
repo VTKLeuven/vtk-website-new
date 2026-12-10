@@ -3577,8 +3577,11 @@ export type AppAlmaRating = {
   open: boolean;
 };
 
-/** Vanaf zoveel scores toont een gerecht een gemiddelde. */
-export const ALMA_RATING_MIN = 5;
+/**
+ * Vanaf zoveel scores toont een gerecht een gemiddelde. Sinds 10 december 2026 één:
+ * met vijf zag niemand dat er gescoord kon worden, want onder vijf stond er niets.
+ */
+export const ALMA_RATING_MIN = 1;
 /** Zoveel dagen (de dag zelf inbegrepen) kan je een menu scoren. */
 export const ALMA_RATING_DAYS = 7;
 
