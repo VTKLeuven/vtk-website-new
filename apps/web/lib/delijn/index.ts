@@ -17,7 +17,7 @@ import type { AppBusLineColor, AppBusRide, AppBusRides, AppPoint } from "@/lib/a
  * die allemaal kunnen. De gebruiker geeft dus een adres, en elke halte binnen zijn
  * wandelafstand telt mee, met haar eigen wandeltijd. **Die wandeltijd is die langs de
  * straat** (10 december 2026, `streetWalks`): de voetgangersrouter OSRM op OpenStreetMap
- * (routing.openstreetmap.de, van FOSSGIS), met een minuut marge, zodat ze klopt met
+ * (routing.openstreetmap.de, van FOSSGIS), met drie minuten marge (`WALK_SLACK`), zodat ze klopt met
  * De Lijn en Apple Kaarten. In vogelvlucht met een kwart erbij was rond Arenberg tot de
  * helft te kort (de Dijle, het park, de ring), en dan mis je je bus. Antwoordt de router
  * niet, dan valt het terug op `walkMinutes`, dat bewust ruim rekent. Per rit kiest de server de halte die het
@@ -130,20 +130,24 @@ export async function stationStops(lat: number, lon: number): Promise<string[]> 
 /**
  * Wandelen in vogelvlucht, als de router niet antwoordt: de helft om voor de straten
  * (rond Arenberg is de weg vaak twee keer de rechte lijn), 72 m per minuut, naar boven
- * afgerond en een minuut marge. Liever een minuut te vroeg aan de halte dan de bus missen.
+ * afgerond en de marge van `WALK_SLACK`. Liever te vroeg aan de halte dan de bus missen.
  */
 export function walkMinutes(meters: number): number {
   return Math.ceil((meters * 1.5) / 72) + WALK_SLACK;
 }
 
-/** Een minuut marge bovenop de wandeling: de deur uit, de straat over. */
-export const WALK_SLACK = 1;
+/**
+ * Drie minuten marge bovenop elke wandeling van of naar een halte (10 december 2026, eerst
+ * een): de deur uit, een rood licht, de straat over. Liever wachten aan de halte dan de bus
+ * zien vertrekken.
+ */
+export const WALK_SLACK = 3;
 
 export const FOOT = process.env.FOOT_ROUTER_ORIGIN || "https://routing.openstreetmap.de/routed-foot";
 
 /**
- * De wandeltijd langs de straat van een punt naar elke halte, in minuten, met een minuut
- * marge; `null` voor een halte zonder coördinaten of zonder route. Eén vraag aan OSRM
+ * De wandeltijd langs de straat van een punt naar elke halte, in minuten, met de marge
+ * van `WALK_SLACK`; `null` voor een halte zonder coördinaten of zonder route. Eén vraag aan OSRM
  * (`/table`), een week in de cache: een kot verhuist niet en de straten ook niet. Het
  * punt gaat op vier decimalen mee (zo'n tien meter), zoals bij De Lijn.
  */

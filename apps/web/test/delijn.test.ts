@@ -148,15 +148,15 @@ describe("De Lijn", () => {
   it("neemt per rit de halte waar je het laatst weg moet, met de wandeltijd", async () => {
     const walk = await addressStops(50.86086, 4.6863, 10);
     expect([...walk.entries()]).toEqual([
-      ["3_303227", 3],
-      ["3_303228", 3],
-      ["3_303226", 8],
+      ["3_303227", 5],
+      ["3_303228", 5],
+      ["3_303226", 10],
     ]);
     const result = await busRides({ keys: [...walk.keys()], walk }, { keys: ["3_303135"] }, "2026-12-11");
     expect(result.unavailable).toBe(false);
     expect(result.rides).toHaveLength(1);
     const [ride] = result.rides;
-    // Celestijnenlaan (8 min) heeft geen lijn die Kantineplein (2 min) niet heeft: die valt weg.
+    // Celestijnenlaan (10 min) heeft geen lijn die Kantineplein (5 min) niet heeft: die valt weg.
     expect(ride).toMatchObject({
       line: "2",
       headsign: "Leuven Engels Plein",
@@ -169,7 +169,7 @@ describe("De Lijn", () => {
       arrives: "2026-12-11T15:38:30.000Z",
       realtime: true,
       cancelled: false,
-      walk: 3,
+      walk: 5,
     });
     expect(ride.id).toBe("2026-12-11_3_2_TERUG_200");
     // Om de rit op de kaart terug te vinden: dag, lijnrichting, rit, in- en uitstap.
@@ -183,10 +183,10 @@ describe("De Lijn", () => {
     expect(urls.some((url) => url.includes("/real-time?") && url.includes("303226"))).toBe(false);
   });
 
-  it("rekent zonder router ruim: de helft om, 72 m per minuut, en een minuut marge", () => {
-    expect(walkMinutes(120)).toBe(4);
-    expect(walkMinutes(600)).toBe(14);
-    expect(walkMinutes(10)).toBe(2);
+  it("rekent zonder router ruim: de helft om, 72 m per minuut, en drie minuten marge", () => {
+    expect(walkMinutes(120)).toBe(6);
+    expect(walkMinutes(600)).toBe(16);
+    expect(walkMinutes(10)).toBe(4);
   });
 
   it("valt terug op vogelvlucht als de router niet antwoordt", async () => {
@@ -196,8 +196,8 @@ describe("De Lijn", () => {
     );
     const walk = await addressStops(50.86086, 4.6863, 10);
     expect([...walk.entries()]).toEqual([
-      ["3_303227", 4],
-      ["3_303228", 4],
+      ["3_303227", 6],
+      ["3_303228", 6],
     ]);
   });
 

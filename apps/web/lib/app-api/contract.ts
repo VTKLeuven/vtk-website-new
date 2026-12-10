@@ -3731,7 +3731,7 @@ export type AppBusRideDetail = {
 export type AppWalkRoute = {
   path: AppPoint[];
   meters: number;
-  /** Naar boven afgerond, met een minuut marge, zoals `walk` bij een rit. */
+  /** Naar boven afgerond, met drie minuten marge, zoals `walk` bij een rit. */
   minutes: number;
 };
 
