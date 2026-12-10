@@ -12,22 +12,31 @@ import {
 import { Check, ChevronDown, Search } from "lucide-react";
 import { type PickerPlacement, pickerPlacement } from "./pickerPlacement";
 import {
+  acceptsAccountingCode,
+  accountingCodeKind,
+  codesAccepted,
   filterAccountingCodeGroups,
   groupAccountingCodes,
   subSuffix,
+  type AccountingCodeAccepts,
   type AccountingCodeGroup,
   type AccountingCodeOption,
 } from "@/lib/accounting/codes";
 
-// Gedeelde cache per codes-referentie: pagina's met tientallen of honderden
-// kiezers (zoals Na te kijken) bouwen de boom zo maar één keer.
-const GROUP_CACHE = new WeakMap<readonly AccountingCodeOption[], AccountingCodeGroup[]>();
+// Gedeelde cache per codes-referentie en soort: pagina's met tientallen of
+// honderden kiezers (zoals Na te kijken) bouwen de boom zo maar één keer.
+const GROUP_CACHE = new WeakMap<readonly AccountingCodeOption[], Map<AccountingCodeAccepts, AccountingCodeGroup[]>>();
 
-function cachedGroups(codes: readonly AccountingCodeOption[]): AccountingCodeGroup[] {
-  let groups = GROUP_CACHE.get(codes);
+function cachedGroups(codes: readonly AccountingCodeOption[], accepts: AccountingCodeAccepts): AccountingCodeGroup[] {
+  let perKind = GROUP_CACHE.get(codes);
+  if (!perKind) {
+    perKind = new Map();
+    GROUP_CACHE.set(codes, perKind);
+  }
+  let groups = perKind.get(accepts);
   if (!groups) {
-    groups = groupAccountingCodes(codes);
-    GROUP_CACHE.set(codes, groups);
+    groups = groupAccountingCodes(codesAccepted(codes, accepts));
+    perKind.set(accepts, groups);
   }
   return groups;
 }
@@ -80,9 +89,17 @@ type Row = { key: string; value: string };
  *
  * De waarde gaat als gewoon formulierveld mee (`name`), zodat de server action
  * dezelfde FormData krijgt als bij een native select.
+ *
+ * `accepts` zegt welke codes de lijst aanbiedt: opbrengsten (klasse 7), kosten
+ * (klasse 6) of beide; een code van een andere klasse staat er altijd bij (zie
+ * `acceptsAccountingCode`). De kiezer krijgt toch alle codes: stond er al een
+ * code van de andere soort (een aankoop van voor er kostencodes waren), dan
+ * blijft die gekozen en zichtbaar, met een melding eronder, in plaats van stil
+ * te verdwijnen bij het volgende opslaan.
  */
 export function AccountingCodePicker({
   codes,
+  accepts,
   name,
   id,
   defaultValue = null,
@@ -92,6 +109,8 @@ export function AccountingCodePicker({
   onChange,
 }: {
   codes: AccountingCodeOption[];
+  /** Verplicht: elke nieuwe kiezer beslist of ze een opbrengst, een kost of beide aanbiedt. */
+  accepts: AccountingCodeAccepts;
   name: string;
   id?: string;
   defaultValue?: string | null;
@@ -128,12 +147,15 @@ export function AccountingCodePicker({
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
-  const groups = useMemo(() => (open ? cachedGroups(codes) : []), [open, codes]);
+  const groups = useMemo(() => (open ? cachedGroups(codes, accepts) : []), [open, codes, accepts]);
   const visible = useMemo(() => (open ? filterAccountingCodeGroups(groups, query) : []), [open, groups, query]);
   const selected = value ? (codes.find((code) => code.id === value) ?? null) : null;
   const selectedParent = selected?.parentId
     ? (codes.find((code) => code.id === selected.parentId) ?? null)
     : null;
+  // Een code van de andere soort die er al stond: blijft, maar zegt het.
+  const wrongKind = selected !== null && !acceptsAccountingCode(accepts, selected.code);
+  const wrongKindId = `${triggerId}-kind`;
 
   // De kiesbare rijen in schermvolgorde: daarop lopen de pijltjestoetsen. Enkel
   // opbouwen wanneer de lijst openstaat, anders kost een pagina met veel
@@ -165,7 +187,7 @@ export function AccountingCodePicker({
 
   function openList() {
     setQuery("");
-    const initialRows = buildRows(cachedGroups(codes), noneLabel, "");
+    const initialRows = buildRows(cachedGroups(codes, accepts), noneLabel, "");
     const current = initialRows.findIndex((row) => row.value === value);
     setHighlighted(current >= 0 ? current : 0);
     if (rootRef.current) setLayout(pickerPlacement(rootRef.current));
@@ -272,6 +294,7 @@ export function AccountingCodePicker({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
+        aria-describedby={wrongKind ? wrongKindId : undefined}
         onClick={() => (open ? close(true) : openList())}
         onKeyDown={(event) => {
           if (event.key === "ArrowDown" && !open) {
@@ -296,6 +319,11 @@ export function AccountingCodePicker({
       {invalid && !open ? (
         <span className="vtk-code-picker-error" role="alert">
           {nl ? "Kies een boekhoudcode." : "Choose an accounting code."}
+        </span>
+      ) : null}
+      {wrongKind && selected && !invalid ? (
+        <span id={wrongKindId} className="vtk-code-picker-error">
+          {wrongKindText(selected.code, nl)}
         </span>
       ) : null}
 
@@ -377,7 +405,11 @@ export function AccountingCodePicker({
             ))}
             {visible.length === 0 ? (
               <p className="vtk-code-picker-empty">
-                {nl ? `Geen boekhoudcode gevonden voor “${query.trim()}”.` : `No accounting code found for “${query.trim()}”.`}
+                {query.trim()
+                  ? nl
+                    ? `Geen boekhoudcode gevonden voor “${query.trim()}”.`
+                    : `No accounting code found for “${query.trim()}”.`
+                  : noCodesText(accepts, nl)}
               </p>
             ) : null}
           </div>
@@ -385,4 +417,28 @@ export function AccountingCodePicker({
       ) : null}
     </div>
   );
+}
+
+/** Waarom de gekozen code hier niet past, en wat er wel hoort. */
+function wrongKindText(code: string, nl: boolean): string {
+  const cost = accountingCodeKind(code) === "cost";
+  if (nl) return cost ? `${code} is een kostencode. Kies een opbrengstcode.` : `${code} is een opbrengstcode. Kies een kostencode.`;
+  return cost ? `${code} is a cost code. Choose a revenue code.` : `${code} is a revenue code. Choose a cost code.`;
+}
+
+/** Een lege lijst zonder zoekterm: er staat nog geen code van deze soort in de lijst. */
+function noCodesText(accepts: AccountingCodeAccepts, nl: boolean): string {
+  if (accepts === "cost") {
+    return nl
+      ? "Er staan nog geen kostencodes in de lijst. Beheer voegt ze toe bij Boekhoudcodes."
+      : "There are no cost codes in the list yet. Beheer adds them under Accounting codes.";
+  }
+  if (accepts === "revenue") {
+    return nl
+      ? "Er staan nog geen opbrengstcodes in de lijst. Beheer voegt ze toe bij Boekhoudcodes."
+      : "There are no revenue codes in the list yet. Beheer adds them under Accounting codes.";
+  }
+  return nl
+    ? "Er staan nog geen codes in de lijst. Beheer voegt ze toe bij Boekhoudcodes."
+    : "There are no codes in the list yet. Beheer adds them under Accounting codes.";
 }

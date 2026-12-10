@@ -173,6 +173,7 @@ export function AcceptForm({
       <div className="max-w-md">
         <Label htmlFor={`${uid}-code`}>{nl ? "Boekhoudcode" : "Accounting code"}</Label>
         <AccountingCodePicker
+          accepts="revenue"
           id={`${uid}-code`}
           codes={codes}
           name="accountingCodeId"

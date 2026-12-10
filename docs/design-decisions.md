@@ -10111,7 +10111,9 @@ het rekenblad "Kasboek 25-26" dat de penning tot dan zelf bijhield.
   pagina, nu ook een kassa zonder toestellen; heeft ze toestellen, dan is het
   dezelfde code als in de online inkomsten. Regel 4 daar leest enkel de
   betalingen, dus een code op een kassa met enkel cash verandert er niets. Elke
-  vaste kassa krijgt één code, in de instellingen.
+  vaste kassa krijgt één code, in de instellingen. Sinds de kostencodes erbij
+  kwamen, krijgt een aankoop een kostencode en een ontvangst een van beide; zie
+  "Opbrengsten en kosten in de boekhoudcodes".
 - **STUK** is een vast nummer per boekjaar (augustus tot juli, zoals het
   rekenblad) voor elke eigen regel met een upload: een aankoop met haar factuur,
   een ontvangst met haar bewijs (bv. het ticket van het leeggoed). Een afhaling
@@ -13497,6 +13499,69 @@ gewoon. Techniek: `docs/inkomsten.md`, "Ticketverkopen".
 - **Een eigen tabblad, geen deel van Na te kijken.** Na te kijken gaat over
   transacties zonder code; hier gaat het om een code die al gekozen is, en de
   actie is goedkeuren, niet toewijzen.
+
+## Opbrengsten en kosten in de boekhoudcodes (december 2026)
+
+Beheer vroeg om ook de kostencodes (die met een 6) in `/admin/boekhoudcodes` te
+zetten (Dopl WEBSITE-106), met het rekenblad "Voorstel Analytisch boekhouden"
+erbij. Tot dan stonden er enkel opbrengsten, en elke keuzelijst op de site
+(ticketverkoop, lidgeld, kassa's, online inkomsten, kasboek) kreeg de hele
+lijst. Zonder meer de kosten erbij zetten, liet een ticketverkoop op een
+kostencode boeken.
+
+- **Het eerste cijfer beslist, geen veld.** Klasse 7 is een opbrengst, klasse 6
+  een kost, zoals in het minimumrekeningstelsel dat elke vzw volgt
+  (`accountingCodeKind` in `lib/accounting/codes.ts`). Een veld "soort" kan
+  afwijken van het nummer, moet bij elke code ingevuld worden en heeft een
+  kolom nodig in de oplading; het nummer zegt het al. Een subcode begint met
+  haar hoofdrekening en is dus altijd van dezelfde soort.
+- **Andere klassen staan in elke keuzelijst.** Een balansrekening (een
+  waarborg op 488000, iets op 499000) is geen opbrengst en geen kost. Beheer
+  koos ze overal aan te bieden: wie zo'n code aanmaakt, weet waarvoor, en een
+  code die al gebruikt werd, blijft zo overal werken. Ze staan onder een eigen
+  kop "Overige", enkel wanneer er zijn.
+- **Welke keuzelijst wat aanbiedt** (`accepts` op `AccountingCodePicker`,
+  verplicht, zodat een nieuwe keuzelijst de vraag niet kan overslaan):
+  opbrengsten voor een ticketverkoop en haar sjabloon, het lidgeld, een kassa
+  (aanvaarden en haar pagina), de code per vaste kassa, de standaardcode van
+  een kanaal, een uitlening, een overschrijving, de ticketverkopen bij
+  Inkomsten en het toewijzen bij Na te kijken en Transacties. Alles in de online
+  inkomsten is een inkomst. Kosten voor de kostencode van de online inkomsten
+  en voor een aankoop in het kasboek. Beide voor een ontvangst in het kasboek:
+  statiegeld voor leeggoed gaat vaak terug op de kostencode van de drank, ander
+  geld dat binnenkomt op een opbrengst (zo gekozen in december 2026). Een
+  afhaling of storting heeft geen code.
+- **Een code van de verkeerde soort die er al stond, blijft zichtbaar.** Een
+  aankoop in het kasboek van voor de kostencodes staat op een opbrengstcode. De
+  keuzelijst krijgt daarom alle codes en toont enkel wat past, maar houdt de
+  gekozen code met een rode melding eronder ("700100 is een opbrengstcode. Kies
+  een kostencode."). Viel ze weg, dan verdween ze stil bij het volgende opslaan.
+  Het kasboek weigert een aankoop op een opbrengstcode bij het opslaan, ook een
+  oude (`COST_CODE_REQUIRED`): zo gaat ze naar de boekhouders, dus wie er een
+  aanpast, zet de code meteen recht. Een kassa weigert een kostencode. Het
+  formulier van het kasboek stelt de vorige code van een aankoop enkel voor als
+  ze nog past.
+- **De online inkomsten herkennen geen kostencode in een betaling.** Een
+  "600100" vooraan in een mededeling wordt nooit de code van die inkomst
+  (`incomeCodes` in `lib/inkomsten/server.ts`). Voor de naam en de plaats op het
+  blad naar de boekhouder blijven alle codes gekend, ook de kostencode.
+- **Het beheer toont elke soort onder een eigen kop**, in één tabel zodat de
+  kolommen op één lijn blijven: Opbrengsten, Kosten, Overige. Slepen blijft
+  binnen de eigen soort, en een subcode verhuist via het bewerkveld enkel naar
+  een hoofdrekening van dezelfde soort: onder een kost zou een opbrengst een
+  kostencode worden, en daarmee elke ticketverkoop die haar koos. Een nieuwe
+  code komt tussen de codes van haar soort op de plaats van haar nummer. Bij een
+  kostencode staat wat haar gebruikt: de regels in het kasboek en de kosten van
+  de online inkomsten, en de bevestiging bij verwijderen noemt ze.
+- **Het rekenblad van Beheer gaat erin zoals het is.** Geen CSV met kolomnamen
+  meer nodig: de oplading leest ook een xlsx, en zonder kolomnamen het
+  rekeningstelsel zoals Beheer het bijhoudt, met de opbrengsten en de kosten als
+  twee tabellen naast elkaar (zie `docs/inkomsten.md`, "De boekhoudcodes
+  opladen"). De codes zelf staan niet in de code, een fixture of een seed: Beheer
+  laadt ze op. Heeft het rekenblad meer tabbladen met codes, dan leest de site er
+  één, standaard dat met de meeste codes, en kiest Beheer een ander in de
+  voorvertoning. Samenvoegen zou van twee lijsten één maken die niemand zo
+  opschreef; het voorstel had er twee, waarvan één zonder de meeste subcodes.
 
 ## Afgelopen ticketevents staan standaard niet in de lijst
 

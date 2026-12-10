@@ -12,6 +12,7 @@ import {
   cashBookKindLabel,
   isCashBookKind,
   MAX_OPENING_CENTS,
+  cashBookCodeAccepts,
   needsAccountingCode,
   needsInvoice,
   parseDay,
@@ -76,8 +77,11 @@ export async function saveCashBookEntryAction(_prev: SaveState, formData: FormDa
   const note = text(formData, "note", 2000) || null;
   // Een aankoop of ontvangst krijgt altijd een code; een afhaling of storting
   // nooit, ook niet als het formulier er nog een meestuurde (Dopl WEBSITE-102).
-  const code = needsAccountingCode(kind) ? await readAccountingCodeField(formData) : null;
+  const code = needsAccountingCode(kind) ? await readAccountingCodeField(formData, cashBookCodeAccepts(kind)) : null;
   if (code === "missing") return saveError("CODE_NOT_FOUND");
+  // Een aankoop op een opbrengstcode (van voor de kostencodes er waren) moet
+  // eerst een kostencode krijgen: zo gaat ze naar de boekhouders.
+  if (code === "wrong-kind") return saveError("COST_CODE_REQUIRED");
   if (needsAccountingCode(kind) && !code) return saveError("MISSING_CODE");
 
   // Voor de controles hieronder (de factuur); bij het bewaren wordt de regel

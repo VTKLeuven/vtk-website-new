@@ -1,7 +1,7 @@
 "use client";
 
 import { UNSENT, unsentGuard } from "@/components/ui/unsentGuard";
-import { useId, useMemo, useRef, useState, useTransition, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
+import { Fragment, useId, useMemo, useRef, useState, useTransition, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
 import { Button, ConfirmDialog } from "@vtk/ui";
 import { SaveForm } from "@/components/ui/SaveForm";
 import { DeleteButton } from "@/components/ui/DeleteIconButton";
@@ -15,15 +15,18 @@ import {
   updateAccountingCodeAction,
 } from "@/app/actions/accountingCodes";
 import {
+  accountingCodeKind,
   filterAccountingCodeGroups,
   groupAccountingCodes,
   MAIN_CODE_DIGITS,
   MAX_ACCOUNTING_NAME,
   normalizeCodeInput,
   SUB_CODE_DIGITS,
+  splitByKind,
   subCode,
   subSuffix,
   type AccountingCodeGroup,
+  type AccountingCodeKind,
   type AccountingCodeRow,
 } from "@/lib/accounting/codes";
 import { groupTicketCents, type UnlistedTicketTotal } from "@/lib/accounting/ticketTotals";
@@ -34,8 +37,12 @@ export type AccountingCodeUsageRow = AccountingCodeRow & {
   ticketEvents: number;
   /** Ticketsjablonen die deze code voorstellen. */
   templates: number;
+  /** Regels in het kasboek met deze code (CODERING). */
+  cashBook: number;
   /** Gaat deze code mee met het lidgeld? */
   membership: boolean;
+  /** Is dit de kostencode van de online inkomsten? */
+  fee: boolean;
   /** Netto via de ticketverkoop onder precies deze code; `null`: nog niets verkocht. */
   ticketCents: number | null;
 };
@@ -114,6 +121,27 @@ function copy(locale: Locale) {
     movedTo: (code: string) =>
       nl ? `Verplaatst. De code is nu ${code}.` : `Moved. The code is now ${code}.`,
     membership: nl ? "Lidgeld" : "Membership fee",
+    fee: nl ? "Kosten online inkomsten" : "Online income fees",
+    cashBook: (count: number) =>
+      nl
+        ? `${count} ${count === 1 ? "regel" : "regels"} in het kasboek`
+        : `${count} cash book ${count === 1 ? "line" : "lines"}`,
+    kinds: {
+      revenue: nl ? "Opbrengsten" : "Revenue",
+      cost: nl ? "Kosten" : "Costs",
+      other: nl ? "Overige" : "Other",
+    } satisfies Record<AccountingCodeKind, string>,
+    kindHints: {
+      revenue: nl
+        ? "Begint met 7. Voor een ticketverkoop, het lidgeld, een kassa en de online inkomsten; een ontvangst in het kasboek ook."
+        : "Starts with 7. For a ticket sale, the membership fee, a register and the online income; a cash book receipt too.",
+      cost: nl
+        ? "Begint met 6. Voor de kosten van de online inkomsten en een aankoop of ontvangst in het kasboek."
+        : "Starts with 6. For the fees of the online income and a purchase or receipt in the cash book.",
+      other: nl
+        ? "Begint niet met 6 of 7, bv. een waarborg. Staat in elke keuzelijst."
+        : "Starts with neither 6 nor 7, e.g. a deposit. Offered in every list.",
+    } satisfies Record<AccountingCodeKind, string>,
     templates: (count: number) =>
       nl
         ? `${count} ${count === 1 ? "sjabloon" : "sjablonen"}`
@@ -156,6 +184,8 @@ function usageLabel(row: AccountingCodeUsageRow, locale: Locale): string {
     row.ticketEvents > 0 ? t.sales(row.ticketEvents) : null,
     row.templates > 0 ? t.templates(row.templates) : null,
     row.membership ? t.membership : null,
+    row.fee ? t.fee : null,
+    row.cashBook > 0 ? t.cashBook(row.cashBook) : null,
   ]
     .filter(Boolean)
     .join(", ");
@@ -171,6 +201,8 @@ function deleteDescription(
   const events = row.ticketEvents + children.reduce((sum, child) => sum + child.ticketEvents, 0);
   const membership = row.membership || children.some((child) => child.membership);
   const templates = row.templates + children.reduce((sum, child) => sum + child.templates, 0);
+  const cashBook = row.cashBook + children.reduce((sum, child) => sum + child.cashBook, 0);
+  const fee = row.fee || children.some((child) => child.fee);
   const parts = [
     nl
       ? `${row.code} ${row.name} verdwijnt uit de keuzelijst.`
@@ -194,6 +226,16 @@ function deleteDescription(
       ? nl
         ? "Het lidgeld valt terug op 730000 Lidgelden, of op geen code als je die net verwijdert."
         : "The membership fee falls back to 730000, or to no code if that is the one you delete."
+      : null,
+    cashBook > 0
+      ? nl
+        ? `${cashBook} ${cashBook === 1 ? "regel" : "regels"} in het kasboek ${cashBook === 1 ? "verliest haar" : "verliezen hun"} code; een aankoop of ontvangst vraagt er dan een bij het volgende opslaan.`
+        : `${cashBook} cash book ${cashBook === 1 ? "line loses its" : "lines lose their"} code; a purchase or receipt asks for one at its next save.`
+      : null,
+    fee
+      ? nl
+        ? "De online inkomsten hebben daarna geen kostencode meer tot je er een kiest bij Inkomsten › Instellingen."
+        : "The online income has no cost code afterwards until you choose one under Income › Settings."
       : null,
     nl
       ? "Wat al verkocht is, houdt de code waaronder het betaald werd, ook in de statistieken."
@@ -228,6 +270,12 @@ function CodeFields({
   const t = copy(locale);
   const id = useId();
   const [parentId, setParentId] = useState(initialParentId);
+  // Een subcode verhuist enkel naar een hoofdrekening van dezelfde soort: onder
+  // een kost zou een opbrengst een kostencode worden, met alles wat haar koos.
+  const initialParent = initialParentId ? mains.find((main) => main.id === initialParentId) : undefined;
+  const parentChoices = initialParent
+    ? mains.filter((main) => accountingCodeKind(main.code) === accountingCodeKind(initialParent.code))
+    : mains;
   const [code, setCode] = useState(row ? (initialParentId ? subSuffix(row.code) : row.code) : "");
   const parent = parentId ? (mains.find((main) => main.id === parentId) ?? null) : null;
   const typed = normalizeCodeInput(code);
@@ -246,7 +294,7 @@ function CodeFields({
             value={parentId ?? ""}
             onChange={(event) => setParentId(event.target.value)}
           >
-            {mains.map((main) => (
+            {parentChoices.map((main) => (
               <option key={main.id} value={main.id}>
                 {main.code} {main.name}
               </option>
@@ -406,6 +454,11 @@ function NewRow({
  * in de betaalinfo komt. Dat gebeurt pas na een bevestiging die de nieuwe code
  * noemt. Een hoofdrekening wordt door slepen nooit een subcode: dan zou haar
  * code van lengte veranderen.
+ *
+ * Opbrengsten (7), kosten (6) en overige staan elk onder een eigen kop, in de
+ * volgorde van de lijst (`splitByKind`). Slepen blijft binnen de eigen soort:
+ * een subcode onder een kost zou een kostencode worden, en daarmee ook elke
+ * ticketverkoop die haar koos.
  */
 export function AccountingCodesEditor({
   locale,
@@ -438,13 +491,15 @@ export function AccountingCodesEditor({
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   const [adding, setAdding] = useState<{ parentId: string | null } | null>(null);
-  const [dragging, setDragging] = useState<{ id: string; parentId: string | null } | null>(null);
+  const [dragging, setDragging] = useState<{ id: string; parentId: string | null; kind: AccountingCodeKind } | null>(null);
   const [drop, setDrop] = useState<DropTarget | null>(null);
   const [confirmMove, setConfirmMove] = useState<Move | null>(null);
   const gripRefs = useRef(new Map<string, HTMLButtonElement>());
 
   const groups = useMemo(() => groupAccountingCodes(rows), [rows]);
   const visible = useMemo(() => filterAccountingCodeGroups(groups, query), [groups, query]);
+  // Opbrengsten, kosten en overige elk onder hun eigen kop (Dopl WEBSITE-106).
+  const sections = useMemo(() => splitByKind(visible), [visible]);
   const mains = groups.map((group) => group.main);
   const shown = visible.reduce((sum, group) => sum + 1 + group.children.length, 0);
   const searching = query.trim() !== "";
@@ -510,6 +565,9 @@ export function AccountingCodesEditor({
 
   function onDragOver(event: DragEvent<HTMLTableRowElement>, group: Group, rowId: string | null) {
     if (!dragging) return;
+    // Enkel binnen de eigen soort: een opbrengst tussen de kosten zou er niet
+    // blijven staan, en een subcode onder een kost wordt een kostencode.
+    if (accountingCodeKind(group.main.code) !== dragging.kind) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
     let next: DropTarget;
@@ -582,14 +640,23 @@ export function AccountingCodesEditor({
     if (!canDrag || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
     event.preventDefault();
     const step = event.key === "ArrowUp" ? -1 : 1;
-    const siblings = row.parentId === null
+    const all = row.parentId === null
       ? groups.map((candidate) => candidate.main.id)
       : group.children.map((child) => child.id);
+    // Een hoofdrekening ruilt met de vorige of volgende van haar soort: die
+    // staat op het scherm boven of onder haar, ook al ligt er in de volgorde
+    // van de hele lijst een andere soort tussen.
+    const kind = accountingCodeKind(row.code);
+    const siblings = row.parentId === null
+      ? groups.filter((candidate) => accountingCodeKind(candidate.main.code) === kind).map((candidate) => candidate.main.id)
+      : all;
     const index = siblings.indexOf(row.id);
     const to = index + step;
     if (index === -1 || to < 0 || to >= siblings.length) return;
-    const ids = [...siblings];
-    [ids[index], ids[to]] = [ids[to], ids[index]];
+    const ids = [...all];
+    const from = ids.indexOf(row.id);
+    const target = ids.indexOf(siblings[to]);
+    [ids[from], ids[target]] = [ids[target], ids[from]];
     commit({ parentId: row.parentId, ids });
     // De focus blijft op de greep van de rij die verhuisde.
     requestAnimationFrame(() => gripRefs.current.get(row.id)?.focus());
@@ -603,7 +670,7 @@ export function AccountingCodesEditor({
         // Firefox start geen sleepbeweging zonder gegevens.
         event.dataTransfer.setData("text/plain", row.code);
         event.dataTransfer.effectAllowed = "move";
-        setDragging({ id: row.id, parentId: row.parentId });
+        setDragging({ id: row.id, parentId: row.parentId, kind: accountingCodeKind(row.code) });
       },
       onDragEnd: () => {
         setDragging(null);
@@ -713,130 +780,142 @@ export function AccountingCodesEditor({
               </tr>
             </tbody>
           ) : null}
-          {visible.map((group) => {
-            const main = group.main;
-            const mainDrop =
-              drop?.kind === "main" && drop.groupId === main.id ? drop.place : undefined;
-            const allChildren = rows.filter((row) => row.parentId === main.id);
-            const mainUsage = usageLabel(main, locale);
-            // Over alle subcodes, ook die de zoekterm nu verbergt.
-            const mainCents = groupTicketCents([main.ticketCents, ...allChildren.map((child) => child.ticketCents)]);
-            const mainInline = inlineUsage(mainUsage, mainCents);
-            return (
-              <tbody
-                key={main.id}
-                className="vtk-codes-group"
-                data-drop={mainDrop}
-                data-dragging={dragging?.id === main.id ? "true" : undefined}
-              >
-                {editing === main.id ? (
-                  <EditRow
-                    locale={locale}
-                    row={main}
-                    mains={mains}
-                    childRows={allChildren}
-                    onDone={() => setEditing(null)}
-                  />
-                ) : (
-                  <tr
-                    className="vtk-codes-main"
-                    data-drop={dropMark(group, null)}
-                    onClick={(event) => {
-                      if (!fromControl(event)) setEditing(main.id);
-                    }}
-                    onDragOver={(event) => onDragOver(event, group, null)}
-                    {...dragProps(main)}
-                    onDrop={onDrop}
+          {sections.map((section) => (
+            <Fragment key={section.kind}>
+              <tbody className="vtk-codes-section">
+                <tr>
+                  <th colSpan={6} scope="colgroup">
+                    <span className="vtk-codes-section-title">{t.kinds[section.kind]}</span>
+                    <span className="vtk-codes-section-hint">{t.kindHints[section.kind]}</span>
+                  </th>
+                </tr>
+              </tbody>
+              {section.groups.map((group) => {
+                const main = group.main;
+                const mainDrop =
+                  drop?.kind === "main" && drop.groupId === main.id ? drop.place : undefined;
+                const allChildren = rows.filter((row) => row.parentId === main.id);
+                const mainUsage = usageLabel(main, locale);
+                // Over alle subcodes, ook die de zoekterm nu verbergt.
+                const mainCents = groupTicketCents([main.ticketCents, ...allChildren.map((child) => child.ticketCents)]);
+                const mainInline = inlineUsage(mainUsage, mainCents);
+                return (
+                  <tbody
+                    key={main.id}
+                    className="vtk-codes-group"
+                    data-drop={mainDrop}
+                    data-dragging={dragging?.id === main.id ? "true" : undefined}
                   >
-                    {grip(main, group)}
-                    <td className="vtk-codes-code">{main.code}</td>
-                    <td className="vtk-codes-name">
-                      <button
-                        type="button"
-                        className="vtk-codes-name-button"
-                        aria-label={`${t.edit}: ${main.code} ${main.name}`}
-                        onClick={() => setEditing(main.id)}
-                      >
-                        {main.name}
-                      </button>
-                      {mainInline ? <span className="vtk-codes-usage-inline">{mainInline}</span> : null}
-                    </td>
-                    <td className="vtk-codes-usage">{mainUsage}</td>
-                    <td className="vtk-codes-total">{money(mainCents)}</td>
-                    <td className="vtk-codes-actions">
-                      <IconButton
-                        label={t.addSub}
-                        srLabel={`${t.addSub}: ${main.code} ${main.name}`}
-                        onClick={() => {
-                          setEditing(null);
-                          setAdding({ parentId: main.id });
-                        }}
-                      >
-                        <PlusIcon />
-                      </IconButton>
-                    </td>
-                  </tr>
-                )}
-                {group.children.map((child) => {
-                  if (editing === child.id) {
-                    return (
+                    {editing === main.id ? (
                       <EditRow
-                        key={child.id}
                         locale={locale}
-                        row={child}
+                        row={main}
                         mains={mains}
-                        childRows={[]}
+                        childRows={allChildren}
                         onDone={() => setEditing(null)}
                       />
-                    );
-                  }
-                  const childUsage = usageLabel(child, locale);
-                  const childInline = inlineUsage(childUsage, child.ticketCents);
-                  return (
-                    <tr
-                      key={child.id}
-                      className="vtk-codes-sub"
-                      data-drop={dropMark(group, child.id)}
-                      data-dragging={dragging?.id === child.id ? "true" : undefined}
-                      onClick={(event) => {
-                        if (!fromControl(event)) setEditing(child.id);
-                      }}
-                      onDragOver={(event) => onDragOver(event, group, child.id)}
-                      {...dragProps(child)}
-                      onDrop={onDrop}
-                    >
-                      {grip(child, group)}
-                      <td className="vtk-codes-code">{subSuffix(child.code)}</td>
-                      <td className="vtk-codes-name">
-                        <button
-                          type="button"
-                          className="vtk-codes-name-button"
-                          aria-label={`${t.edit}: ${child.code} ${child.name}`}
-                          onClick={() => setEditing(child.id)}
+                    ) : (
+                      <tr
+                        className="vtk-codes-main"
+                        data-drop={dropMark(group, null)}
+                        onClick={(event) => {
+                          if (!fromControl(event)) setEditing(main.id);
+                        }}
+                        onDragOver={(event) => onDragOver(event, group, null)}
+                        {...dragProps(main)}
+                        onDrop={onDrop}
+                      >
+                        {grip(main, group)}
+                        <td className="vtk-codes-code">{main.code}</td>
+                        <td className="vtk-codes-name">
+                          <button
+                            type="button"
+                            className="vtk-codes-name-button"
+                            aria-label={`${t.edit}: ${main.code} ${main.name}`}
+                            onClick={() => setEditing(main.id)}
+                          >
+                            {main.name}
+                          </button>
+                          {mainInline ? <span className="vtk-codes-usage-inline">{mainInline}</span> : null}
+                        </td>
+                        <td className="vtk-codes-usage">{mainUsage}</td>
+                        <td className="vtk-codes-total">{money(mainCents)}</td>
+                        <td className="vtk-codes-actions">
+                          <IconButton
+                            label={t.addSub}
+                            srLabel={`${t.addSub}: ${main.code} ${main.name}`}
+                            onClick={() => {
+                              setEditing(null);
+                              setAdding({ parentId: main.id });
+                            }}
+                          >
+                            <PlusIcon />
+                          </IconButton>
+                        </td>
+                      </tr>
+                    )}
+                    {group.children.map((child) => {
+                      if (editing === child.id) {
+                        return (
+                          <EditRow
+                            key={child.id}
+                            locale={locale}
+                            row={child}
+                            mains={mains}
+                            childRows={[]}
+                            onDone={() => setEditing(null)}
+                          />
+                        );
+                      }
+                      const childUsage = usageLabel(child, locale);
+                      const childInline = inlineUsage(childUsage, child.ticketCents);
+                      return (
+                        <tr
+                          key={child.id}
+                          className="vtk-codes-sub"
+                          data-drop={dropMark(group, child.id)}
+                          data-dragging={dragging?.id === child.id ? "true" : undefined}
+                          onClick={(event) => {
+                            if (!fromControl(event)) setEditing(child.id);
+                          }}
+                          onDragOver={(event) => onDragOver(event, group, child.id)}
+                          {...dragProps(child)}
+                          onDrop={onDrop}
                         >
-                          {child.name}
-                        </button>
-                        {childInline ? (
-                          <span className="vtk-codes-usage-inline">{childInline}</span>
-                        ) : null}
-                      </td>
-                      <td className="vtk-codes-usage">{childUsage}</td>
-                      <td className="vtk-codes-total">{money(child.ticketCents)}</td>
-                      <td className="vtk-codes-actions" />
-                    </tr>
-                  );
-                })}
-                {adding?.parentId === main.id ? (
-                  <NewRow
-                    locale={locale}
-                    mains={mains}
-                    parentId={main.id}
-                    onDone={() => setAdding(null)}
-                  />
-                ) : null}
-              </tbody>
-            );
-          })}
+                          {grip(child, group)}
+                          <td className="vtk-codes-code">{subSuffix(child.code)}</td>
+                          <td className="vtk-codes-name">
+                            <button
+                              type="button"
+                              className="vtk-codes-name-button"
+                              aria-label={`${t.edit}: ${child.code} ${child.name}`}
+                              onClick={() => setEditing(child.id)}
+                            >
+                              {child.name}
+                            </button>
+                            {childInline ? (
+                              <span className="vtk-codes-usage-inline">{childInline}</span>
+                            ) : null}
+                          </td>
+                          <td className="vtk-codes-usage">{childUsage}</td>
+                          <td className="vtk-codes-total">{money(child.ticketCents)}</td>
+                          <td className="vtk-codes-actions" />
+                        </tr>
+                      );
+                    })}
+                    {adding?.parentId === main.id ? (
+                      <NewRow
+                        locale={locale}
+                        mains={mains}
+                        parentId={main.id}
+                        onDone={() => setAdding(null)}
+                      />
+                    ) : null}
+                  </tbody>
+                );
+              })}
+            </Fragment>
+          ))}
           {!searching && unlisted.length > 0 ? (
             <tbody className="vtk-codes-group">
               <tr className="vtk-codes-unlisted-head">

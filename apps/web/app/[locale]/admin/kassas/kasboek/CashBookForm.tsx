@@ -9,6 +9,7 @@ import type { AccountingCodeOption } from "@/lib/accounting/codes";
 import type { SaveAction } from "@/lib/saveState";
 import {
   CASH_BOOK_KINDS,
+  cashBookCodeAccepts,
   cashBookKindLabel,
   needsAccountingCode,
   needsInvoice,
@@ -189,6 +190,7 @@ export function CashBookForm({
         <div className="max-w-md">
           <Label htmlFor={`${uid}-code`}>{nl ? "Boekhoudcode" : "Accounting code"}</Label>
           <AccountingCodePicker
+            accepts={cashBookCodeAccepts(kind)}
             id={`${uid}-code`}
             codes={codes}
             name="accountingCodeId"
@@ -198,8 +200,8 @@ export function CashBookForm({
           />
           <p className="mt-1 text-xs text-vtk-muted">
             {nl
-              ? "De CODERING in het kasboek voor de boekhouders. Verplicht bij een aankoop of ontvangst; een afhaling of storting heeft er geen."
-              : "The CODERING in the cash book for the accountants. Required for a purchase or receipt; a withdrawal or deposit has none."}
+              ? "De CODERING in het kasboek voor de boekhouders. Een aankoop krijgt een kostencode (6), een ontvangst een opbrengst- of kostencode; een afhaling of storting heeft er geen."
+              : "The CODERING in the cash book for the accountants. A purchase gets a cost code (6), a receipt a revenue or cost code; a withdrawal or deposit has none."}
           </p>
         </div>
       )}

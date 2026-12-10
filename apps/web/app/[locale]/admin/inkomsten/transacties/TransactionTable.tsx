@@ -382,7 +382,7 @@ function BulkForm({
         </>
       )}
       <div className="min-w-[16rem] flex-1">
-        <AccountingCodePicker codes={codes} name="accountingCodeId" locale={locale} onChange={(id) => setHasCode(id !== "")} />
+        <AccountingCodePicker accepts="revenue" codes={codes} name="accountingCodeId" locale={locale} onChange={(id) => setHasCode(id !== "")} />
       </div>
     </SaveForm>
   );
@@ -563,7 +563,7 @@ function TransactionDetail({
               className="space-y-3"
             >
               <input type="hidden" name="id" value={row.id} />
-              <AccountingCodePicker codes={codes} name="accountingCodeId" defaultValue={codeId} locale={locale} />
+              <AccountingCodePicker accepts="revenue" codes={codes} name="accountingCodeId" defaultValue={codeId} locale={locale} />
             </SaveForm>
           </>
         )}

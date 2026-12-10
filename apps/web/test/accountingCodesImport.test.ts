@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { parseAccountingCodesCsv, planAccountingCodeImport, type ExistingCode } from "@/lib/accounting/import";
+import writeXlsxFile from "write-excel-file/node";
+import {
+  cellRef,
+  chooseCodeSheet,
+  parseAccountingCodesCsv,
+  parseAccountingCodesGrid,
+  planAccountingCodeImport,
+  type ExistingCode,
+} from "@/lib/accounting/import";
+import { readCodeSheets } from "@/lib/accounting/importFile";
 
 const existing: ExistingCode[] = [
   { id: "a", code: "700100", name: "Activiteiten opbrengsten", parentId: null },
@@ -71,3 +80,196 @@ describe("boekhoudcodes opladen", () => {
     expect(result.errors.map((error) => error.line)).toEqual([2, 3, 5, 6]);
   });
 });
+
+/*
+ * Het rekeningstelsel zoals Beheer het bijhoudt (Dopl WEBSITE-106): geen
+ * kolomnamen, een tussenkop per klasse, de opbrengsten links en de kosten
+ * rechts, een subcode een kolom verder op de regel onder haar hoofdrekening, en
+ * kolommen ernaast die niet gelezen worden. Nagebouwd met verzonnen namen; het
+ * bestand zelf komt niet in de repo.
+ */
+const CHART: string[][] = [
+  [],
+  [],
+  ["", "70 opbrengsten", "", "", "", "Bestaand/nieuw?", "BTW", "", "", "", "60 Handelsgoederen", "", "", "", "Bestaand/nieuw?"],
+  ["", "700 000", "Verkoop A ", "", "", "", "", "", "", "", "600 000", "Kosten A", "", "", ""],
+  ["", "", "00001", "Printer", "", "", "", "", "", "", "", "00001", "Printer", "", ""],
+  ["", "700 100", "Activiteiten opbrengsten", "", "", "", "1", "", "", "", "600 100", "Activiteiten kosten", "", "", ""],
+  ["", "", "10001", "Cantussen", "", "", "", "", "", "", "", "10001", "Cantussen", "", ""],
+  ["", "", "", "", "", "", "", "", "", "", "", "10002", "Artiesten", "", ""],
+  [],
+  ["", "74 Andere opbrengsten", "", "", "", "", "", "", "", "", "65 Financiële kosten", "", "", "", ""],
+  ["", "740 100 ", "Logistiek opbrengsten", "", "", "", "", "", "", "", "657 000", "Financiële kosten", "", "", ""],
+];
+
+describe("het rekeningstelsel opladen zoals Beheer het bijhoudt", () => {
+  it("leest beide tabellen, links eerst, met hun subcodes en zonder de kolommen ernaast", () => {
+    const result = parseAccountingCodesGrid(CHART);
+    if (!result.ok) throw new Error(result.error);
+    expect(result.errors).toEqual([]);
+    expect(result.rows.map((row) => [row.cell, row.main, row.sub, row.name])).toEqual([
+      ["B4", "700000", null, "Verkoop A"],
+      ["C5", "700000", "00001", "Printer"],
+      ["B6", "700100", null, "Activiteiten opbrengsten"],
+      ["C7", "700100", "10001", "Cantussen"],
+      ["B11", "740100", null, "Logistiek opbrengsten"],
+      ["K4", "600000", null, "Kosten A"],
+      ["L5", "600000", "00001", "Printer"],
+      ["K6", "600100", null, "Activiteiten kosten"],
+      ["L7", "600100", "10001", "Cantussen"],
+      ["L8", "600100", "10002", "Artiesten"],
+      ["K11", "657000", null, "Financiële kosten"],
+    ]);
+  });
+
+  it("voegt de kosten toe naast de opbrengsten die er al zijn, en neemt de volgorde van het bestand", () => {
+    const result = parseAccountingCodesGrid(CHART);
+    if (!result.ok) throw new Error(result.error);
+    const register: ExistingCode[] = [
+      { id: "a", code: "700000", name: "Verkoop A", parentId: null },
+      { id: "b", code: "700000 00001", name: "Printer", parentId: "a" },
+      { id: "c", code: "700100", name: "Activiteiten opbrengsten", parentId: null },
+      { id: "d", code: "700100 10001", name: "Cantussen", parentId: "c" },
+      { id: "e", code: "740100", name: "Logistiek opbrengsten", parentId: null },
+    ];
+    const plan = planAccountingCodeImport(result, register);
+    expect(plan.errors).toEqual([]);
+    expect(plan.unchanged).toBe(5);
+    expect(plan.rename).toEqual([]);
+    expect(plan.create.map((code) => code.code)).toEqual([
+      "600000",
+      "600100",
+      "657000",
+      "600000 00001",
+      "600100 10001",
+      "600100 10002",
+    ]);
+    // De hele lijst staat in het bestand: opbrengsten eerst, dan de kosten.
+    expect(plan.reorder).toBe(true);
+    expect(plan.order.slice(0, 6)).toEqual(["700000", "700000 00001", "700100", "700100 10001", "740100", "600000"]);
+  });
+
+  it("noemt de cel bij een fout, en een subcode zonder hoofdrekening of zonder nullen vooraan", () => {
+    const result = parseAccountingCodesGrid([
+      ["70 opbrengsten", ""],
+      ["", "10001", "Wees"],
+      ["700100", "Activiteiten"],
+      ["", "1", "Zonder nullen"],
+      ["70010", "Te kort"],
+      ["", "10002", "Na een foute code"],
+      ["700200", ""],
+    ]);
+    if (!result.ok) throw new Error(result.error);
+    expect(result.errors).toEqual([
+      { line: 2, cell: "B2", message: 'de subcode "10001" staat niet onder een hoofdrekening' },
+      { line: 4, cell: "B4", message: '"1" is geen subcode van vijf cijfers' },
+      { line: 5, cell: "A5", message: '"70010" is geen hoofdrekening van zes cijfers' },
+      { line: 6, cell: "B6", message: 'de subcode "10002" staat niet onder een hoofdrekening' },
+      { line: 7, cell: "A7", message: "de naam ontbreekt" },
+    ]);
+    expect(result.rows.map((row) => row.main)).toEqual(["700100"]);
+  });
+
+  it("weigert een dubbele code met de cel waar ze eerst stond", () => {
+    const result = parseAccountingCodesGrid([
+      ["700100", "Activiteiten", "", "700100", "Nog eens"],
+    ]);
+    if (!result.ok) throw new Error(result.error);
+    const plan = planAccountingCodeImport(result, []);
+    expect(plan.errors).toEqual([{ line: 1, cell: "D1", message: "700100 staat er al in A1" }]);
+  });
+
+  it("leest een subcode op dezelfde regel als haar hoofdrekening", () => {
+    const result = parseAccountingCodesGrid([["700100", "10001", "Cantussen"], ["", "10002", "TD's"]]);
+    expect(result.ok && result.rows.map((row) => [row.main, row.sub, row.name])).toEqual([
+      ["700100", "10001", "Cantussen"],
+      ["700100", "10002", "TD's"],
+    ]);
+  });
+
+  it("zegt dat er niets herkend is in een tabel zonder codes", () => {
+    expect(parseAccountingCodesGrid([["Naam", "Mail"], ["Jan", "jan@example.com"]])).toEqual({ ok: false, error: "COLUMNS" });
+    expect(parseAccountingCodesGrid([[], ["", ""]])).toEqual({ ok: false, error: "EMPTY" });
+  });
+
+  it("noemt een kolom zoals het rekenblad", () => {
+    expect(cellRef(0, 0)).toBe("A1");
+    expect(cellRef(4, 11)).toBe("L5");
+    expect(cellRef(9, 26)).toBe("AA10");
+  });
+});
+
+describe("een tabblad kiezen", () => {
+  const partial: string[][] = [["700100", "Activiteiten opbrengsten"]];
+
+  it("leest het tabblad met de meeste codes, en noemt de andere", () => {
+    const choice = chooseCodeSheet(
+      [
+        { name: "Accounts", grid: partial },
+        { name: "Leeg", grid: [["Notities"]] },
+        { name: "Blad1", grid: CHART },
+      ],
+      null,
+    );
+    if (!choice.ok) throw new Error(choice.error);
+    expect(choice.sheet).toBe("Blad1");
+    expect(choice.options).toEqual([
+      { name: "Accounts", codes: 1 },
+      { name: "Blad1", codes: 11 },
+    ]);
+  });
+
+  it("leest het gevraagde tabblad", () => {
+    const choice = chooseCodeSheet(
+      [
+        { name: "Accounts", grid: partial },
+        { name: "Blad1", grid: CHART },
+      ],
+      "Accounts",
+    );
+    expect(choice.ok && choice.sheet).toBe("Accounts");
+    expect(choice.ok && choice.file.rows).toHaveLength(1);
+  });
+
+  it("zegt dat er geen codes zijn wanneer geen enkel tabblad er heeft", () => {
+    expect(chooseCodeSheet([{ name: "Leeg", grid: [["Notities"]] }], null)).toEqual({ ok: false, error: "COLUMNS" });
+  });
+});
+
+describe("het bestand openen", () => {
+  it("leest een Excel met meer tabbladen, met een subcode als tekst", async () => {
+    const cells = (rows: string[][]) => rows.map((row) => row.map((value) => (value ? { value } : null)));
+    const buffer = Buffer.from(
+      await writeXlsxFile([
+        { data: cells(partial()), sheet: "Accounts" },
+        { data: cells(CHART), sheet: "Blad1" },
+      ]).toBuffer(),
+    );
+    const read = readCodeSheets(buffer, "Voorstel.xlsx");
+    if (!read.ok) throw new Error(read.error);
+    expect(read.sheets.map((sheet) => sheet.name)).toEqual(["Accounts", "Blad1"]);
+    const choice = chooseCodeSheet(read.sheets, null);
+    if (!choice.ok) throw new Error(choice.error);
+    expect(choice.sheet).toBe("Blad1");
+    expect(choice.file.rows.find((row) => row.cell === "C5")).toMatchObject({ main: "700000", sub: "00001" });
+
+    function partial(): string[][] {
+      return [["700100", "Activiteiten opbrengsten"]];
+    }
+  });
+
+  it("leest een CSV als één tabel, genoemd naar het bestand", () => {
+    const read = readCodeSheets(Buffer.from("\uFEFFBoekhoudcode;Naam\n600100;Kosten\n"), "codes.csv");
+    if (!read.ok) throw new Error(read.error);
+    expect(read.sheets).toHaveLength(1);
+    expect(read.sheets[0].name).toBe("codes.csv");
+    const parsed = parseAccountingCodesGrid(read.sheets[0].grid);
+    expect(parsed.ok && parsed.rows).toEqual([{ line: 2, main: "600100", sub: null, name: "Kosten" }]);
+  });
+
+  it("weigert een kapotte xlsx", () => {
+    const zipHeader = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 0]);
+    expect(readCodeSheets(zipHeader, "kapot.xlsx")).toEqual({ ok: false, error: "UNREADABLE" });
+  });
+});
+

@@ -12,6 +12,7 @@
  * formulier importeert dit bestand, dus geen prisma en niets van de server.
  */
 
+import type { AccountingCodeAccepts } from "@/lib/accounting/codes";
 import { countsTotalCents, normaliseCounts, type CashRegisterStatus } from "./kassa";
 import { entryCashCents, isCheckpoint, resultsPerCheckpoint, sortEntries, type PermanentEntry } from "./permanent";
 
@@ -47,6 +48,15 @@ export function needsInvoice(kind: CashBookKind): boolean {
  */
 export function needsAccountingCode(kind: CashBookKind): boolean {
   return kind === "PURCHASE" || kind === "RECEIPT";
+}
+
+/**
+ * Welke codes een regel aanbiedt: een aankoop een kostencode, een ontvangst
+ * een opbrengst of een kost (statiegeld gaat vaak terug op de kostencode van de
+ * drank). Gekozen in december 2026 (Dopl WEBSITE-106).
+ */
+export function cashBookCodeAccepts(kind: CashBookKind): AccountingCodeAccepts {
+  return kind === "PURCHASE" ? "cost" : "both";
 }
 
 /**

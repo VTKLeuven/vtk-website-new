@@ -116,6 +116,7 @@ export function MembershipSettingsForm({
         <div className="max-w-md">
           <Label htmlFor="membership-accounting-code">{t.code}</Label>
           <AccountingCodePicker
+            accepts="revenue"
             id="membership-accounting-code"
             name="accountingCodeId"
             codes={accountingCodes}

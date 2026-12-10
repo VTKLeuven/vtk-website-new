@@ -92,6 +92,7 @@ export function LendingForm({
       <div className="min-w-[16rem] flex-1">
         <Label htmlFor={`${uid}-code`}>{nl ? "Boekhoudcode" : "Accounting code"}</Label>
         <AccountingCodePicker
+          accepts="revenue"
           id={`${uid}-code`}
           codes={codes}
           name="accountingCodeId"

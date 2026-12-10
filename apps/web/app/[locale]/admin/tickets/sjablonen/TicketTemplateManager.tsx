@@ -388,6 +388,7 @@ function TemplateEditor({
             <div className="ticket-admin-field" data-span="2">
               <label htmlFor={field("accountingCode")}>{nl ? "Boekhoudcode" : "Accounting code"}</label>
               <AccountingCodePicker
+                accepts="revenue"
                 id={field("accountingCode")}
                 name="accountingCodeId"
                 codes={accountingCodes}

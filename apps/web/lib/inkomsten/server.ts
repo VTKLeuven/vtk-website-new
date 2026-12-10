@@ -4,6 +4,7 @@ import { prisma } from "@vtk/db";
 import { Prisma, type IncomeKind, type IncomeRule, type IncomeSource } from "@prisma/client";
 import { brusselsWallClockMinutes, brusselsYMD, parseYMD, shiftYMD, ymdKey } from "@/lib/brussels";
 import { listAccountingCodes } from "@/lib/accounting/server";
+import { codesAccepted } from "@/lib/accounting/codes";
 import {
   KASSA_MARGIN_MINUTES,
   codeKey,
@@ -218,14 +219,25 @@ async function websitePayments(source: IncomeSourceCode, providerIds: readonly s
   return result;
 }
 
+/**
+ * De codes van het register. `codes`, `byId` en `order` hebben ze allemaal
+ * (ook de kostencode, voor haar naam en haar plaats op het blad);
+ * `incomeCodes` enkel wat een betaling kan noemen: geen kostencode, want alles
+ * hier is een inkomst (Dopl WEBSITE-106). Een "600100" vooraan in een
+ * mededeling wordt zo nooit een code.
+ */
 async function codeContext(): Promise<{
   codes: Map<string, CodeSnapshot>;
+  incomeCodes: Map<string, CodeSnapshot>;
   byId: Map<string, CodeSnapshot>;
   order: Map<string, number>;
 }> {
   const list = await listAccountingCodes();
   return {
     codes: new Map(list.map((code) => [codeKey(code.code), { code: code.code, name: code.name }])),
+    incomeCodes: new Map(
+      codesAccepted(list, "revenue").map((code) => [codeKey(code.code), { code: code.code, name: code.name }]),
+    ),
     byId: new Map(list.map((code) => [code.id, { code: code.code, name: code.name }])),
     order: new Map(list.map((code, index) => [codeKey(code.code), index])),
   };
@@ -416,7 +428,7 @@ export type SharedImportContext = {
  * zonder dit vraagt elk bestand opnieuw alle periodes, codes, regels, kassa's en uitleningen op.
  */
 export async function loadImportMatchContext(): Promise<SharedImportContext> {
-  const [closedPeriods, { codes }, nameRules, channelCodes, cashRegisters, channelLendings] = await Promise.all([
+  const [closedPeriods, { incomeCodes: codes }, nameRules, channelCodes, cashRegisters, channelLendings] = await Promise.all([
     listClosedPeriods(),
     codeContext(),
     nameRuleContext(),
@@ -567,7 +579,7 @@ export async function importIncomeExport(
           options.shared.channelLendings,
         ]
       : await Promise.all([
-          codeContext().then((c) => c.codes),
+          codeContext().then((c) => c.incomeCodes),
           nameRuleContext(),
           websitePayments(source, providerIds),
           channelCodeContext(),
@@ -771,7 +783,7 @@ export async function matchContextsFor(
   options: { channelLendings?: Map<string, LendingSpan[]> } = {},
 ): Promise<(row: RematchRow) => MatchContext> {
   const sourcesPresent = [...new Set(rows.map((row) => row.source))];
-  const [{ codes }, nameRules, channelCodes, cashRegisters, channelLendings, websites] = await Promise.all([
+  const [{ incomeCodes: codes }, nameRules, channelCodes, cashRegisters, channelLendings, websites] = await Promise.all([
     codeContext(),
     nameRuleContext(),
     channelCodeContext(),

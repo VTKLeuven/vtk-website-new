@@ -297,6 +297,7 @@ function AccountingCodeField({
           keer als wijziging mee. */}
       {approved !== null ? <input type="hidden" name="accountingCodeIdLoaded" value={value ?? ""} /> : null}
       <AccountingCodePicker
+        accepts="revenue"
         key={value ?? ""}
         id="ticket-accounting-code"
         name="accountingCodeId"
