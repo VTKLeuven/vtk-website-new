@@ -55,6 +55,39 @@
   max-width: 760px;
 }
 
+/* Alleen, zonder carrousel ernaast, werd een bericht met foto een kaart van
+   760px breed met een foto van 430px hoog. Dan staat de foto links, op de
+   breedte die ze naast de carrousel ook heeft, en de tekst ernaast; de pin
+   hangt dan in de hoek van de foto in plaats van eronder. De brief blijft één
+   kolom: die is tekst. */
+@media (min-width: 761px) {
+  .news-grid.is-solo:has(> .news-feat:not(.is-letter, .is-plain)) {
+    max-width: 920px;
+  }
+
+  .news-grid.is-solo > .news-feat:not(.is-letter, .is-plain) {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+
+  .news-grid.is-solo > .news-feat:not(.is-letter, .is-plain) .news-feat-media {
+    min-height: 100%;
+  }
+
+  .vtk-design .news-grid.is-solo > .news-feat:not(.is-letter, .is-plain) .ev-card-pin {
+    bottom: 14px;
+  }
+
+  .news-grid.is-solo > .news-feat:not(.is-letter, .is-plain) .news-feat-body {
+    align-content: center;
+    padding: 24px 26px;
+  }
+
+  .news-grid.is-solo > .news-feat:not(.is-letter, .is-plain) .news-feat-media + .news-feat-body > .news-kick {
+    padding-right: 0;
+    min-height: 0;
+  }
+}
+
 /* ---------- Soort, datum, nieuw ---------- */
 
 .news-kick {
