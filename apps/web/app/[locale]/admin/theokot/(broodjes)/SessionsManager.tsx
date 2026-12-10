@@ -83,10 +83,18 @@ export type AdminMeetingOnlyDay = {
   dateValue: string;
   dateLabel: string;
   shortLabel: string;
+  weekStart: string;
+  weekLabel: string;
+  timeLabel: string;
+  orderWindowLabel: string;
   meetingsLabel: string;
-  sandwichCount: number;
-  drinkCount: number;
+  orderCount: number;
+  past: boolean;
 };
+
+type WeekRow =
+  | { kind: "session"; day: AdminSession }
+  | { kind: "meeting"; day: AdminMeetingOnlyDay };
 
 export type DefaultHours = {
   pickupStart: string;
@@ -137,14 +145,32 @@ export function SessionsManager({
   >(null);
 
   const weeks = useMemo(() => {
-    const groups: Array<{ weekStart: string; label: string; days: AdminSession[] }> = [];
+    const byWeek = new Map<string, { weekStart: string; label: string; rows: WeekRow[] }>();
     for (const session of sessions) {
-      const last = groups.at(-1);
-      if (last && last.weekStart === session.weekStart) last.days.push(session);
-      else groups.push({ weekStart: session.weekStart, label: session.weekLabel, days: [session] });
+      const group = byWeek.get(session.weekStart) ?? {
+        weekStart: session.weekStart,
+        label: session.weekLabel,
+        rows: [],
+      };
+      group.rows.push({ kind: "session", day: session });
+      byWeek.set(session.weekStart, group);
     }
-    return groups;
-  }, [sessions]);
+    for (const meeting of meetingOnlyDays) {
+      const group = byWeek.get(meeting.weekStart) ?? {
+        weekStart: meeting.weekStart,
+        label: meeting.weekLabel,
+        rows: [],
+      };
+      group.rows.push({ kind: "meeting", day: meeting });
+      byWeek.set(meeting.weekStart, group);
+    }
+    return [...byWeek.values()]
+      .sort((a, b) => a.weekStart.localeCompare(b.weekStart))
+      .map((group) => ({
+        ...group,
+        rows: [...group.rows].sort((a, b) => a.day.dateValue.localeCompare(b.day.dateValue)),
+      }));
+  }, [sessions, meetingOnlyDays]);
 
   const creating = open?.kind === "create";
 
@@ -178,61 +204,6 @@ export function SessionsManager({
         />
       )}
 
-      {meetingOnlyDays.length > 0 && (
-        <Card className="overflow-hidden p-0">
-          <div className="border-b border-vtk-blue/10 bg-vtk-blue-soft/35 px-5 py-3">
-            <h2 className="text-base font-semibold text-vtk-ink">
-              {nl
-                ? "Vergaderingsbroodjes zonder verkoopdag"
-                : "Meeting sandwiches without a sale day"}
-            </h2>
-            <p className="mt-0.5 text-sm text-[#5c667f]">
-              {nl
-                ? "Op deze dagen is er geen gewone broodjesverkoop, maar staan er wel broodjes of drankjes voor een vergadering besteld."
-                : "There is no regular sandwich sale on these days, but sandwiches or drinks have been ordered for a meeting."}
-            </p>
-          </div>
-          <div className="relative overflow-x-auto">
-            <table className="w-full min-w-[32rem] text-sm">
-              <thead>
-                <tr className="text-left text-xs font-semibold uppercase tracking-wide text-[#5c667f]">
-                  <th className="px-5 py-2.5">{nl ? "Dag" : "Day"}</th>
-                  <th className="px-3 py-2.5">{nl ? "Vergadering" : "Meeting"}</th>
-                  <th className="px-3 py-2.5 text-right">{nl ? "Broodjes" : "Sandwiches"}</th>
-                  <th className="px-3 py-2.5 text-right">{nl ? "Drankjes" : "Drinks"}</th>
-                  <th className="px-5 py-2.5 text-right">{nl ? "Turflijst" : "Tally sheet"}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {meetingOnlyDays.map((day) => (
-                  <tr key={day.dateValue} className="border-t border-vtk-blue/10">
-                    <td className="px-5 py-3 font-medium text-vtk-ink">{day.shortLabel}</td>
-                    <td className="px-3 py-3 text-[#34405e]">{day.meetingsLabel}</td>
-                    <td className="px-3 py-3 text-right tabular-nums">{day.sandwichCount}</td>
-                    <td className="px-3 py-3 text-right tabular-nums">{day.drinkCount}</td>
-                    <td className="px-5 py-3">
-                      <div className="flex items-center justify-end gap-2">
-                        <IconLink
-                          href={`${base}/admin/theokot/turflijst?date=${day.dateValue}`}
-                          label={nl ? "Lijst bestelde broodjes" : "Ordered sandwiches list"}
-                          srLabel={
-                            nl
-                              ? `Lijst bestelde broodjes: ${day.dateLabel}`
-                              : `Ordered sandwiches list: ${day.dateLabel}`
-                          }
-                        >
-                          <ListCheckIcon />
-                        </IconLink>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-      )}
-
       {weeks.length === 0 && !creating && (
         <div className="vtk-basic-empty">
           {nl
@@ -246,7 +217,7 @@ export function SessionsManager({
           key={week.weekStart}
           nl={nl}
           label={week.label}
-          days={week.days}
+          rows={week.rows}
           editingWeek={open?.kind === "week" && open.weekStart === week.weekStart}
           openDayId={open?.kind === "day" ? open.id : null}
           onToggleWeek={(on) => setOpen(on ? { kind: "week", weekStart: week.weekStart } : null)}
@@ -543,7 +514,7 @@ const STATUS_STYLE: Record<AdminSessionStatus, { nl: string; en: string; classNa
 function WeekCard({
   nl,
   label,
-  days,
+  rows,
   editingWeek,
   openDayId,
   onToggleWeek,
@@ -551,24 +522,38 @@ function WeekCard({
 }: {
   nl: boolean;
   label: string;
-  days: AdminSession[];
+  rows: WeekRow[];
   editingWeek: boolean;
   openDayId: string | null;
   onToggleWeek: (on: boolean) => void;
   onToggleDay: (id: string) => void;
 }) {
   const base = nl ? "" : "/en";
-  const editable = days.filter((day) => day.status !== "past");
-  const orders = days.reduce((sum, day) => sum + day.orderCount, 0);
+  const sessions = rows.filter((row): row is { kind: "session"; day: AdminSession } => row.kind === "session").map((row) => row.day);
+  const meetingCount = rows.length - sessions.length;
+  const editable = sessions.filter((day) => day.status !== "past");
+  const orders = rows.reduce((sum, row) => sum + row.day.orderCount, 0);
+  const summaryParts: string[] = [];
+  if (sessions.length > 0) {
+    summaryParts.push(
+      `${sessions.length} ${nl ? (sessions.length === 1 ? "verkoopdag" : "verkoopdagen") : sessions.length === 1 ? "sale day" : "sale days"}`,
+    );
+  }
+  if (meetingCount > 0) {
+    summaryParts.push(
+      `${meetingCount} ${nl ? (meetingCount === 1 ? "vergadering" : "vergaderingen") : meetingCount === 1 ? "meeting" : "meetings"}`,
+    );
+  }
+  summaryParts.push(
+    `${orders} ${nl ? (orders === 1 ? "bestelling" : "bestellingen") : orders === 1 ? "order" : "orders"}`,
+  );
+
   return (
     <Card className="overflow-hidden p-0">
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4 pb-3">
         <div>
           <h2 className="text-lg font-semibold">{label}</h2>
-          <p className="text-sm text-[#5c667f]">
-            {days.length} {nl ? (days.length === 1 ? "verkoopdag" : "verkoopdagen") : days.length === 1 ? "sale day" : "sale days"} ·{" "}
-            {orders} {nl ? (orders === 1 ? "bestelling" : "bestellingen") : orders === 1 ? "order" : "orders"}
-          </p>
+          <p className="text-sm text-[#5c667f]">{summaryParts.join(" · ")}</p>
         </div>
         {editable.length > 0 && (
           <Button
@@ -594,7 +579,7 @@ function WeekCard({
               <th className="px-5 py-2 font-semibold">{nl ? "Dag" : "Day"}</th>
               <th className="px-3 py-2 font-semibold">{nl ? "Afhalen" : "Pickup"}</th>
               <th className="px-3 py-2 font-semibold">{nl ? "Bestellen" : "Ordering"}</th>
-              <th className="px-3 py-2 text-right font-semibold">{nl ? "Bestellingen" : "Orders"}</th>
+              <th className="px-3 py-2 !text-right font-semibold">{nl ? "Bestellingen" : "Orders"}</th>
               <th className="px-3 py-2 font-semibold">{nl ? "Status" : "Status"}</th>
               <th className="px-5 py-2">
                 <span className="sr-only">{nl ? "Acties" : "Actions"}</span>
@@ -602,7 +587,54 @@ function WeekCard({
             </tr>
           </thead>
           <tbody>
-            {days.map((day) => {
+            {rows.map((row) => {
+              if (row.kind === "meeting") {
+                const day = row.day;
+                const turflijstHref = `${base}/admin/theokot/turflijst?date=${day.dateValue}`;
+                return (
+                  <tr
+                    key={`meeting-${day.dateValue}`}
+                    className="border-t border-vtk-blue/10 hover:bg-vtk-blue-soft/40"
+                  >
+                    <td className="px-5 py-3">
+                      <Link href={turflijstHref} className="font-medium text-vtk-ink hover:underline">
+                        {day.shortLabel}
+                      </Link>
+                    </td>
+                    <td className="px-3 py-3 tabular-nums text-[#34405e]">{day.timeLabel}</td>
+                    <td className="px-3 py-3 tabular-nums text-[#5c667f]">{day.orderWindowLabel}</td>
+                    <td className="px-3 py-3 text-right tabular-nums">{day.orderCount}</td>
+                    <td className="px-3 py-3">
+                      <span
+                        className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                          day.past
+                            ? "bg-[var(--paper-2)] text-[var(--muted)]"
+                            : "bg-vtk-blue-soft text-vtk-ink"
+                        }`}
+                      >
+                        {day.meetingsLabel}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3">
+                      <div className="flex items-center justify-end gap-2">
+                        <IconLink
+                          href={turflijstHref}
+                          label={nl ? "Lijst bestelde broodjes" : "Ordered sandwiches list"}
+                          srLabel={
+                            nl
+                              ? `Lijst bestelde broodjes: ${day.dateLabel}`
+                              : `Ordered sandwiches list: ${day.dateLabel}`
+                          }
+                        >
+                          <ListCheckIcon />
+                        </IconLink>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              }
+
+              const day = row.day;
               const isOpen = openDayId === day.id;
               const status = STATUS_STYLE[day.status];
               return (

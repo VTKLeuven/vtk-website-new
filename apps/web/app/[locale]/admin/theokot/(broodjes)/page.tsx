@@ -246,16 +246,16 @@ export default async function AdminTheokot({ params }: { params: Promise<{ local
   };
 
   // Dagen met vergaderingsbroodjes of -drankjes maar zonder verkoopdag:
-  // gegroepeerd per dag zodat een Theokotter op /admin/theokot meteen ziet dat
-  // er toch broodjes of drankjes klaargezet moeten worden.
+  // gegroepeerd per dag zodat ze gewoon als rij in hun weekkaart verschijnen.
   const sessionDays = new Set(sessions.map((s) => ymd(s.date)));
   const meetingOnlyByDay = new Map<
     string,
     {
       date: Date;
-      meetings: Array<{ label: string; time: string }>;
-      sandwichCount: number;
-      drinkCount: number;
+      latestStart: Date;
+      kinds: Set<"GROCOMEET" | "BUREAU">;
+      times: string[];
+      orderCount: number;
     }
   >();
   for (const meeting of meetingsWithOrders) {
@@ -263,38 +263,59 @@ export default async function AdminTheokot({ params }: { params: Promise<{ local
     if (sessionDays.has(key)) continue;
     const entry = meetingOnlyByDay.get(key) ?? {
       date: meeting.startsAt,
-      meetings: [],
-      sandwichCount: 0,
-      drinkCount: 0,
+      latestStart: meeting.startsAt,
+      kinds: new Set<"GROCOMEET" | "BUREAU">(),
+      times: [],
+      orderCount: 0,
     };
-    entry.meetings.push({
-      label: meeting.kind === "GROCOMEET" ? "Grocomeet" : "VTK Bureau",
-      time: hhmm(meeting.startsAt),
-    });
+    if (meeting.startsAt > entry.latestStart) entry.latestStart = meeting.startsAt;
+    entry.kinds.add(meeting.kind);
+    entry.times.push(hhmm(meeting.startsAt));
     for (const reservation of meeting.reservations) {
-      if (
-        isTheokotMeetingSandwich({
-          itemNameNl: reservation.itemNameNl,
-          external: reservation.external,
-          meeting: { kind: meeting.kind, useTheokot: meeting.useTheokot },
-        })
-      ) {
-        entry.sandwichCount += 1;
+      const hasSandwich = isTheokotMeetingSandwich({
+        itemNameNl: reservation.itemNameNl,
+        external: reservation.external,
+        meeting: { kind: meeting.kind, useTheokot: meeting.useTheokot },
+      });
+      if (hasSandwich || reservation.drinkName) {
+        entry.orderCount += 1;
       }
-      if (reservation.drinkName) entry.drinkCount += 1;
     }
     meetingOnlyByDay.set(key, entry);
   }
   const meetingOnlyDays: AdminMeetingOnlyDay[] = [...meetingOnlyByDay.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([dateValue, entry]) => ({
-      dateValue,
-      dateLabel: dayFmt(entry.date),
-      shortLabel: shortDay(entry.date),
-      meetingsLabel: entry.meetings.map((m) => `${m.label} (${m.time})`).join(" & "),
-      sandwichCount: entry.sandwichCount,
-      drinkCount: entry.drinkCount,
-    }));
+    .map(([dateValue, entry]) => {
+      const monday = mondayOf(entry.date);
+      const hasGm = entry.kinds.has("GROCOMEET");
+      const hasBureau = entry.kinds.has("BUREAU");
+      const meetingsLabel =
+        hasGm && hasBureau
+          ? nl
+            ? "Enkel GM & Bureau"
+            : "GM & Bureau only"
+          : hasGm
+            ? nl
+              ? "Enkel Grocomeet"
+              : "Grocomeet only"
+            : nl
+              ? "Enkel VTK Bureau"
+              : "VTK Bureau only";
+      return {
+        dateValue,
+        dateLabel: dayFmt(entry.date),
+        shortLabel: shortDay(entry.date),
+        weekStart: ymd(monday),
+        weekLabel: nl
+          ? `Week van ${fmt(monday, { day: "numeric", month: "long" })}`
+          : `Week of ${fmt(monday, { day: "numeric", month: "long" })}`,
+        timeLabel: [...new Set(entry.times)].join(" · "),
+        orderWindowLabel: nl ? `tot ${moment(entry.latestStart)}` : `until ${moment(entry.latestStart)}`,
+        meetingsLabel,
+        orderCount: entry.orderCount,
+        past: entry.latestStart <= now,
+      };
+    });
 
   // Eerstvolgende maandag (Brussel) als default voor "week aanmaken".
   const todayYmd = ymd(new Date()).split("-").map(Number);
