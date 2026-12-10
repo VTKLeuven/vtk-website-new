@@ -10,6 +10,7 @@ import { addressStops, busRides, stationStops, walkMinutes } from "@/lib/delijn"
  */
 
 const KERN = "https://api.delijn.be/DLKernOpenData/api/v1";
+const FOOT = "https://routing.openstreetmap.de/routed-foot";
 
 const responses: Record<string, unknown> = {
   [`${KERN}/haltes/3/303227/lijnrichtingen`]: {
@@ -101,13 +102,18 @@ const responses: Record<string, unknown> = {
       { haltenummer: "303135", omschrijving: "Station perron 9", omschrijvingLang: "Leuven Station perron 9" },
     ],
   },
-  [`${KERN}/haltes/indebuurt/50.8609,4.6863?radius=600&maxAantalHaltes=50`]: {
+  [`${KERN}/haltes/indebuurt/50.8609,4.6863?radius=800&maxAantalHaltes=50`]: {
     haltes: [
-      { id: "303227", naam: "Heverlee Kantineplein", afstand: 120, links: [{ url: `${KERN}/haltes/3/303227` }] },
-      { id: "303228", naam: "Heverlee Kantineplein", afstand: 130, links: [{ url: `${KERN}/haltes/3/303228` }] },
-      { id: "303226", naam: "Heverlee Celestijnenlaan", afstand: 470, links: [{ url: `${KERN}/haltes/3/303226` }] },
-      { id: "303999", naam: "Heverlee Ver weg", afstand: 640, links: [{ url: `${KERN}/haltes/3/303999` }] },
+      { id: "303227", naam: "Heverlee Kantineplein", afstand: 120, geoCoordinaat: { latitude: 50.86086, longitude: 4.68635 }, links: [{ url: `${KERN}/haltes/3/303227` }] },
+      { id: "303228", naam: "Heverlee Kantineplein", afstand: 130, geoCoordinaat: { latitude: 50.86075, longitude: 4.68625 }, links: [{ url: `${KERN}/haltes/3/303228` }] },
+      { id: "303226", naam: "Heverlee Celestijnenlaan", afstand: 470, geoCoordinaat: { latitude: 50.86406, longitude: 4.68076 }, links: [{ url: `${KERN}/haltes/3/303226` }] },
+      { id: "303999", naam: "Heverlee Ver weg", afstand: 640, geoCoordinaat: { latitude: 50.86, longitude: 4.67 }, links: [{ url: `${KERN}/haltes/3/303999` }] },
     ],
+  },
+  // De wandeltijd langs de straat, in seconden (OSRM, voetganger).
+  [`${FOOT}/table/v1/foot/4.6863,50.8609;4.68635,50.86086;4.68625,50.86075;4.68076,50.86406;4.67000,50.86000?sources=0&annotations=duration`]: {
+    code: "Ok",
+    durations: [[0, 70, 75, 420, 900]],
   },
   [`${KERN}/haltes/indebuurt/50.8823,4.7159?radius=500&maxAantalHaltes=50`]: {
     haltes: [
@@ -142,8 +148,8 @@ describe("De Lijn", () => {
   it("neemt per rit de halte waar je het laatst weg moet, met de wandeltijd", async () => {
     const walk = await addressStops(50.86086, 4.6863, 10);
     expect([...walk.entries()]).toEqual([
-      ["3_303227", 2],
-      ["3_303228", 2],
+      ["3_303227", 3],
+      ["3_303228", 3],
       ["3_303226", 8],
     ]);
     const result = await busRides({ keys: [...walk.keys()], walk }, { keys: ["3_303135"] }, "2026-12-11");
@@ -163,7 +169,7 @@ describe("De Lijn", () => {
       arrives: "2026-12-11T15:38:30.000Z",
       realtime: true,
       cancelled: false,
-      walk: 2,
+      walk: 3,
     });
     expect(ride.id).toBe("2026-12-11_3_2_TERUG_200");
   });
@@ -175,10 +181,22 @@ describe("De Lijn", () => {
     expect(urls.some((url) => url.includes("/real-time?") && url.includes("303226"))).toBe(false);
   });
 
-  it("rekent de wandeling in vogelvlucht met een kwart erbij", () => {
-    expect(walkMinutes(120)).toBe(2);
-    expect(walkMinutes(600)).toBe(10);
-    expect(walkMinutes(10)).toBe(1);
+  it("rekent zonder router ruim: de helft om, 72 m per minuut, en een minuut marge", () => {
+    expect(walkMinutes(120)).toBe(4);
+    expect(walkMinutes(600)).toBe(14);
+    expect(walkMinutes(10)).toBe(2);
+  });
+
+  it("valt terug op vogelvlucht als de router niet antwoordt", async () => {
+    const real = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url) =>
+      String(url).startsWith(FOOT) ? new Response("{}", { status: 503 }) : real(url),
+    );
+    const walk = await addressStops(50.86086, 4.6863, 10);
+    expect([...walk.entries()]).toEqual([
+      ["3_303227", 4],
+      ["3_303228", 4],
+    ]);
   });
 
   it("geeft unavailable zonder sleutel, zonder De Lijn te vragen", async () => {

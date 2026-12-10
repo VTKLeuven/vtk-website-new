@@ -15,8 +15,12 @@ import type { AppBusLineColor, AppBusRide, AppBusRides, AppPoint } from "@/lib/a
  *
  * **Een adres, geen halte** (december 2026). Rond een kot liggen vaak zes haltes
  * die allemaal kunnen. De gebruiker geeft dus een adres, en elke halte binnen zijn
- * wandelafstand telt mee, met haar eigen wandeltijd (`walkMinutes`: in vogelvlucht,
- * met een kwart erbij voor de straten). Per rit kiest de server de halte die het
+ * wandelafstand telt mee, met haar eigen wandeltijd. **Die wandeltijd is die langs de
+ * straat** (10 december 2026, `streetWalks`): de voetgangersrouter OSRM op OpenStreetMap
+ * (routing.openstreetmap.de, van FOSSGIS), met een minuut marge, zodat ze klopt met
+ * De Lijn en Apple Kaarten. In vogelvlucht met een kwart erbij was rond Arenberg tot de
+ * helft te kort (de Dijle, het park, de ring), en dan mis je je bus. Antwoordt de router
+ * niet, dan valt het terug op `walkMinutes`, dat bewust ruim rekent. Per rit kiest de server de halte die het
  * best uitkomt: aan de kant van het vertrek die waar je het laatst weg moet, aan de
  * kant van de aankomst die waar je het vroegst thuis bent.
  *
@@ -82,19 +86,35 @@ type RawStop = {
   geoCoordinaat?: { latitude?: number; longitude?: number };
 };
 
-type RawNearby = { id?: string; naam?: string; afstand?: number; links?: { rel?: string; url?: string }[] };
+type RawNearby = {
+  id?: string;
+  naam?: string;
+  afstand?: number;
+  geoCoordinaat?: { latitude?: number; longitude?: number };
+  links?: { rel?: string; url?: string }[];
+};
+type NearbyStop = { key: string; name: string; distance: number; lat: number | null; lon: number | null };
 
 /** Haltes binnen een straal, met hun afstand in vogelvlucht. */
-async function nearby(lat: number, lon: number, radius: number): Promise<{ key: string; name: string; distance: number }[]> {
+async function nearby(lat: number, lon: number, radius: number): Promise<NearbyStop[]> {
   const body = await dl<{ haltes?: RawNearby[]; punten?: RawNearby[] }>(
     `${KERN}/haltes/indebuurt/${lat.toFixed(4)},${lon.toFixed(4)}?radius=${radius}&maxAantalHaltes=50`,
     7 * DAY,
   );
-  const stops: { key: string; name: string; distance: number }[] = [];
+  const stops: NearbyStop[] = [];
   for (const stop of body?.haltes ?? body?.punten ?? []) {
     // De entiteit staat enkel in de link: `/haltes/3/303124/...`.
     const match = (stop.links ?? []).map((link) => /\/haltes\/(\d+)\/(\d+)/.exec(link.url ?? "")).find(Boolean);
-    if (match && stop.afstand !== undefined) stops.push({ key: `${match[1]}_${match[2]}`, name: stop.naam ?? "", distance: stop.afstand });
+    if (match && stop.afstand !== undefined) {
+      const at = stop.geoCoordinaat;
+      stops.push({
+        key: `${match[1]}_${match[2]}`,
+        name: stop.naam ?? "",
+        distance: stop.afstand,
+        lat: typeof at?.latitude === "number" ? at.latitude : null,
+        lon: typeof at?.longitude === "number" ? at.longitude : null,
+      });
+    }
   }
   return stops.sort((a, b) => a.distance - b.distance);
 }
@@ -107,9 +127,48 @@ export async function stationStops(lat: number, lon: number): Promise<string[]> 
   return [...new Set(keys)].slice(0, 30);
 }
 
-/** Wandelen: 75 m per minuut, en een kwart om voor de straten die niet recht lopen. */
+/**
+ * Wandelen in vogelvlucht, als de router niet antwoordt: de helft om voor de straten
+ * (rond Arenberg is de weg vaak twee keer de rechte lijn), 72 m per minuut, naar boven
+ * afgerond en een minuut marge. Liever een minuut te vroeg aan de halte dan de bus missen.
+ */
 export function walkMinutes(meters: number): number {
-  return Math.max(1, Math.round((meters * 1.25) / 75));
+  return Math.ceil((meters * 1.5) / 72) + WALK_SLACK;
+}
+
+/** Een minuut marge bovenop de wandeling: de deur uit, de straat over. */
+const WALK_SLACK = 1;
+
+const FOOT = process.env.FOOT_ROUTER_ORIGIN || "https://routing.openstreetmap.de/routed-foot";
+
+/**
+ * De wandeltijd langs de straat van een punt naar elke halte, in minuten, met een minuut
+ * marge; `null` voor een halte zonder coördinaten of zonder route. Eén vraag aan OSRM
+ * (`/table`), een week in de cache: een kot verhuist niet en de straten ook niet. Het
+ * punt gaat op vier decimalen mee (zo'n tien meter), zoals bij De Lijn.
+ */
+async function streetWalks(lat: number, lon: number, stops: NearbyStop[]): Promise<(number | null)[] | null> {
+  const located = stops.filter((stop) => stop.lat !== null && stop.lon !== null);
+  if (located.length === 0) return null;
+  const points = [`${lon.toFixed(4)},${lat.toFixed(4)}`, ...located.map((stop) => `${stop.lon!.toFixed(5)},${stop.lat!.toFixed(5)}`)];
+  try {
+    const response = await fetch(`${FOOT}/table/v1/foot/${points.join(";")}?sources=0&annotations=duration`, {
+      headers: { "User-Agent": "vtk.be (VTK Leuven)", Accept: "application/json" },
+      next: { revalidate: 7 * DAY, tags: ["osrm"] },
+      signal: AbortSignal.timeout(6_000),
+    });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { code?: string; durations?: (number | null)[][] };
+    const row = body.code === "Ok" ? body.durations?.[0] : undefined;
+    if (!row || row.length !== points.length) return null;
+    const byKey = new Map(located.map((stop, index) => [stop, row[index + 1]]));
+    return stops.map((stop) => {
+      const seconds = byKey.get(stop);
+      return typeof seconds === "number" && Number.isFinite(seconds) ? Math.ceil(seconds / 60) + WALK_SLACK : null;
+    });
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -133,13 +192,16 @@ export const WALK_WEIGHT = 2;
  */
 export async function addressStops(lat: number, lon: number, maxWalk: number): Promise<Map<string, number>> {
   const minutes = Math.min(Math.max(1, Math.round(maxWalk)), WALK_LIMIT);
-  const radius = Math.ceil((minutes * 75) / 1.25);
+  // Langs de straat is het nooit korter dan in vogelvlucht: 80 m per minuut is ruim.
+  const radius = minutes * 80;
+  const found = await nearby(lat, lon, radius);
+  const street = await streetWalks(lat, lon, found);
   const stops = new Map<string, number>();
-  for (const stop of await nearby(lat, lon, radius)) {
-    const walk = walkMinutes(stop.distance);
+  found.forEach((stop, index) => {
+    const walk = street?.[index] ?? walkMinutes(stop.distance);
     if (walk <= minutes && !stops.has(stop.key)) stops.set(stop.key, walk);
-  }
-  return stops;
+  });
+  return new Map([...stops.entries()].sort((a, b) => a[1] - b[1]));
 }
 
 type RawLineDirection = { entiteitnummer?: string; lijnnummer?: string; richting?: string };
