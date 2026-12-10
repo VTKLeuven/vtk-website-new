@@ -79,6 +79,15 @@ export type AdminOrder = {
   canRemove: boolean;
 };
 
+export type AdminMeetingOnlyDay = {
+  dateValue: string;
+  dateLabel: string;
+  shortLabel: string;
+  meetingsLabel: string;
+  sandwichCount: number;
+  drinkCount: number;
+};
+
 export type DefaultHours = {
   pickupStart: string;
   pickupEnd: string;
@@ -99,6 +108,7 @@ const DAYS = [
 export function SessionsManager({
   nl,
   sessions,
+  meetingOnlyDays,
   nextMonday,
   defaultProducts,
   defaultHours,
@@ -108,6 +118,8 @@ export function SessionsManager({
 }: {
   nl: boolean;
   sessions: AdminSession[];
+  /** Dagen zonder verkoopdag waarop wel vergaderingsbroodjes of -drankjes besteld zijn. */
+  meetingOnlyDays: AdminMeetingOnlyDay[];
   nextMonday: string;
   defaultProducts: OfferingRow[];
   defaultHours: DefaultHours;
@@ -164,6 +176,61 @@ export function SessionsManager({
           canEditShiftTemplates={canEditShiftTemplates}
           onDone={() => setOpen(null)}
         />
+      )}
+
+      {meetingOnlyDays.length > 0 && (
+        <Card className="overflow-hidden p-0">
+          <div className="border-b border-vtk-blue/10 bg-vtk-blue-soft/35 px-5 py-3">
+            <h2 className="text-base font-semibold text-vtk-ink">
+              {nl
+                ? "Vergaderingsbroodjes zonder verkoopdag"
+                : "Meeting sandwiches without a sale day"}
+            </h2>
+            <p className="mt-0.5 text-sm text-[#5c667f]">
+              {nl
+                ? "Op deze dagen is er geen gewone broodjesverkoop, maar staan er wel broodjes of drankjes voor een vergadering besteld."
+                : "There is no regular sandwich sale on these days, but sandwiches or drinks have been ordered for a meeting."}
+            </p>
+          </div>
+          <div className="relative overflow-x-auto">
+            <table className="w-full min-w-[32rem] text-sm">
+              <thead>
+                <tr className="text-left text-xs font-semibold uppercase tracking-wide text-[#5c667f]">
+                  <th className="px-5 py-2.5">{nl ? "Dag" : "Day"}</th>
+                  <th className="px-3 py-2.5">{nl ? "Vergadering" : "Meeting"}</th>
+                  <th className="px-3 py-2.5 text-right">{nl ? "Broodjes" : "Sandwiches"}</th>
+                  <th className="px-3 py-2.5 text-right">{nl ? "Drankjes" : "Drinks"}</th>
+                  <th className="px-5 py-2.5 text-right">{nl ? "Turflijst" : "Tally sheet"}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {meetingOnlyDays.map((day) => (
+                  <tr key={day.dateValue} className="border-t border-vtk-blue/10">
+                    <td className="px-5 py-3 font-medium text-vtk-ink">{day.shortLabel}</td>
+                    <td className="px-3 py-3 text-[#34405e]">{day.meetingsLabel}</td>
+                    <td className="px-3 py-3 text-right tabular-nums">{day.sandwichCount}</td>
+                    <td className="px-3 py-3 text-right tabular-nums">{day.drinkCount}</td>
+                    <td className="px-5 py-3">
+                      <div className="flex items-center justify-end gap-2">
+                        <IconLink
+                          href={`${base}/admin/theokot/turflijst?date=${day.dateValue}`}
+                          label={nl ? "Lijst bestelde broodjes" : "Ordered sandwiches list"}
+                          srLabel={
+                            nl
+                              ? `Lijst bestelde broodjes: ${day.dateLabel}`
+                              : `Ordered sandwiches list: ${day.dateLabel}`
+                          }
+                        >
+                          <ListCheckIcon />
+                        </IconLink>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
       )}
 
       {weeks.length === 0 && !creating && (

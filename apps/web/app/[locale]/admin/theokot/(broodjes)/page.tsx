@@ -9,8 +9,9 @@ import { usageForSessionItems } from "@/lib/meetings-server";
 import { brusselsWallClock, brusselsYMD, shiftYMD } from "@/lib/brussels";
 import { templateShiftPlan, THEOKOT_TEMPLATE_SLUG } from "@/lib/shift/templates";
 import { getShiftTemplate, theokotPostFilter, theokotShiftPosts } from "@/lib/shift/templateStore";
-import { SessionsManager, type AdminSession } from "./SessionsManager";
+import { SessionsManager, type AdminMeetingOnlyDay, type AdminSession } from "./SessionsManager";
 import type { OfferingRow } from "./OfferingRows";
+import { ACTIVE_THEOKOT_MEETING_WHERE, isTheokotMeetingSandwich } from "@/lib/theokotTurflijst";
 
 import "@/app/design/vtk-basic.css";
 
@@ -52,7 +53,7 @@ export default async function AdminTheokot({ params }: { params: Promise<{ local
   // berekening trok er na het aftrekken van een etmaal nog een dag af).
   const yesterday = shiftYMD(brusselsYMD(new Date()), -1);
   const from = brusselsWallClock(yesterday.year, yesterday.month, yesterday.day, "00:00");
-  const [sessions, config, products, shiftTemplate] = await Promise.all([
+  const [sessions, config, products, shiftTemplate, meetingsWithOrders] = await Promise.all([
     prisma.theokotSession.findMany({
       where: { date: { gte: from } },
       orderBy: { date: "asc" },
@@ -86,6 +87,23 @@ export default async function AdminTheokot({ params }: { params: Promise<{ local
     getTheokotConfig(),
     prisma.theokotProduct.findMany({ where: { active: true }, orderBy: { order: "asc" } }),
     getShiftTemplate(THEOKOT_TEMPLATE_SLUG),
+    // Vergaderingen (grocomeet / VTK Bureau) met actieve Theokot-broodjes of
+    // -drankjes vanaf gisteren: op dagen zonder verkoopdag tonen we ze apart
+    // zodat niemand ze mist.
+    prisma.meeting.findMany({
+      where: { AND: [{ startsAt: { gte: from } }, ACTIVE_THEOKOT_MEETING_WHERE] },
+      orderBy: { startsAt: "asc" },
+      select: {
+        id: true,
+        kind: true,
+        startsAt: true,
+        useTheokot: true,
+        reservations: {
+          where: { status: "ACTIVE" },
+          select: { itemNameNl: true, external: true, drinkName: true },
+        },
+      },
+    }),
   ]);
 
   // Hoeveel er van elk broodje al weg is. De aanbod-editor heeft dat nodig om
@@ -227,6 +245,57 @@ export default async function AdminTheokot({ params }: { params: Promise<{ local
     orderOpenTime: config.orderOpenTime,
   };
 
+  // Dagen met vergaderingsbroodjes of -drankjes maar zonder verkoopdag:
+  // gegroepeerd per dag zodat een Theokotter op /admin/theokot meteen ziet dat
+  // er toch broodjes of drankjes klaargezet moeten worden.
+  const sessionDays = new Set(sessions.map((s) => ymd(s.date)));
+  const meetingOnlyByDay = new Map<
+    string,
+    {
+      date: Date;
+      meetings: Array<{ label: string; time: string }>;
+      sandwichCount: number;
+      drinkCount: number;
+    }
+  >();
+  for (const meeting of meetingsWithOrders) {
+    const key = ymd(meeting.startsAt);
+    if (sessionDays.has(key)) continue;
+    const entry = meetingOnlyByDay.get(key) ?? {
+      date: meeting.startsAt,
+      meetings: [],
+      sandwichCount: 0,
+      drinkCount: 0,
+    };
+    entry.meetings.push({
+      label: meeting.kind === "GROCOMEET" ? "Grocomeet" : "VTK Bureau",
+      time: hhmm(meeting.startsAt),
+    });
+    for (const reservation of meeting.reservations) {
+      if (
+        isTheokotMeetingSandwich({
+          itemNameNl: reservation.itemNameNl,
+          external: reservation.external,
+          meeting: { kind: meeting.kind, useTheokot: meeting.useTheokot },
+        })
+      ) {
+        entry.sandwichCount += 1;
+      }
+      if (reservation.drinkName) entry.drinkCount += 1;
+    }
+    meetingOnlyByDay.set(key, entry);
+  }
+  const meetingOnlyDays: AdminMeetingOnlyDay[] = [...meetingOnlyByDay.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([dateValue, entry]) => ({
+      dateValue,
+      dateLabel: dayFmt(entry.date),
+      shortLabel: shortDay(entry.date),
+      meetingsLabel: entry.meetings.map((m) => `${m.label} (${m.time})`).join(" & "),
+      sandwichCount: entry.sandwichCount,
+      drinkCount: entry.drinkCount,
+    }));
+
   // Eerstvolgende maandag (Brussel) als default voor "week aanmaken".
   const todayYmd = ymd(new Date()).split("-").map(Number);
   const todayNoonUtc = Date.UTC(todayYmd[0], todayYmd[1] - 1, todayYmd[2], 12);
@@ -239,6 +308,7 @@ export default async function AdminTheokot({ params }: { params: Promise<{ local
       <SessionsManager
         nl={nl}
         sessions={adminSessions}
+        meetingOnlyDays={meetingOnlyDays}
         nextMonday={nextMonday}
         defaultProducts={defaultProducts}
         defaultHours={defaultHours}

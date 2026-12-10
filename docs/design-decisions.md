@@ -934,9 +934,14 @@ grocomeet en het bureau hetzelfde.
   reservatiepagina en op `/account`. Er wordt niets stil geschrapt en niets stil
   vervangen door een ander broodje.
 - Blijft Theokot die dag helemaal weg (geen verkoopdag aangemaakt), dan blijft de
-  reservatie staan en zegt het beheerscherm dat er geen verkoopdag is. Er draait
-  bewust geen wachter op "de dag nadert en er is nog steeds niets": dat zou een tweede
-  scheduler vragen voor iets wat het beheer sowieso op zijn scherm ziet.
+  reservatie staan en zegt het beheerscherm dat er geen verkoopdag is. Dagen zonder
+  verkoopdag maar mét actieve vergaderingsbroodjes of -drankjes verschijnen wel
+  gewoon in de dagkiezer van de turflijst (`/admin/theokot/turflijst`, met de
+  melding dat er geen gewone verkoop is) en in een apart blok bovenaan
+  `/admin/theokot`, zodat ook gewone Theokotters (zonder `grocomeet.manage`) ze
+  zien en kunnen afdrukken. Er draait bewust geen wachter op "de dag nadert en er
+  is nog steeds niets": dat zou een tweede scheduler vragen voor iets wat het
+  beheer sowieso op zijn scherm ziet.
 
 ### Een groco die zelf bij Theokot bestelt
 
