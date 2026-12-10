@@ -29,7 +29,7 @@ per rij of voor veel rijen tegelijk.
 | `lib/inkomsten/lending.ts` | De dagen van een uitlening nakijken (`checkLendingDays`, `overlappingLending`). Puur. |
 | `lib/inkomsten/lendingServer.ts` | De uitleningen: lijst, bewaren, verwijderen, overnemen wat met de hand gezet werd. |
 | `lib/inkomsten/columns.ts` | De kolommen die de site leest, per export (`EXPORT_COLUMNS`) en van het afschrift (`BANK_COLUMNS`). Zonder afhankelijkheden: de "i" bij Uploaden toont ze in de browser. |
-| `lib/inkomsten/bank.ts` | Een afschrift van KBC lezen (enkel de regels van providers), een regel aan haar uitbetaling koppelen (`matchBankLine`, en `matchBankLines` met SumUp zonder nummer op bedrag en dag), de volgende bankdag, en per rekening afstemmen (`reconcileAccounts`). Puur. |
+| `lib/inkomsten/bank.ts` | Een afschrift van KBC lezen (enkel de regels van providers), een regel aan haar uitbetaling koppelen (`matchBankLine`, en `matchBankLines` met SumUp zonder nummer en Payconiq zonder payoutId op bedrag en dag), de dag van Payconiq en zijn uitbetalingen per rekening en sluitingsuur (`payconiqPayoutDay`, `combinePayconiqDays`), de volgende bankdag, en per rekening afstemmen (`reconcileAccounts`). Puur. |
 | `lib/inkomsten/bankServer.ts` | De afschriften: opladen (met voorvertoning), de lijst, verwijderen, en wat het overzicht toont (`loadBankLines`, `loadBankOverview`). |
 | `lib/inkomsten/transfer.ts` | Een overschrijving met de hand nakijken (`checkTransfer`, `parseTransferAmount`) en haar moment (`transferMoment`). Puur. |
 | `lib/inkomsten/transferServer.ts` | De overschrijvingen met de hand: lijst, de gekende rekeningen, bewaren, verwijderen. |
@@ -59,9 +59,11 @@ per rij of voor veel rijen tegelijk.
 | `test/integration/inkomsten-ticketverkopen.integration.ts` | Ticketverkopen tegen een echte database: goedkeuren, een tweede klik (ook twee tegelijk), een code die intussen veranderde, een andere code met bestellingen die hun kopie houden (ook wie te laat betaalde, niet de gratis en die met de hand), betalingen in Transacties die wegvallen zodra Beheer ze verbetert, meerdere tegelijk en terugzetten. |
 | `test/integration/inkomsten-uitlening.integration.ts` | Een uitlening tegen een echte database: bewaren, later opladen, aanpassen, overlappen, afgesloten, overnemen en verwijderen. |
 | `test/integration/inkomsten-bankafschrift.integration.ts` | Bankafschriften tegen een echte database: voorvertoning, enkel providers, overlappende afschriften, later koppelen, verwijderen. |
+| `test/integration/inkomsten-payconiq-uitbetaling.integration.ts` | Payconiq zonder payoutId tegen een echte database: de dag van Payconiq in SQL met het sluitingsuur per kanaal, stickers samen per rekening, een webshop apart, een betaling met payoutId die niet meetelt in de berekende som, en de bankdag in de afstemming. |
 | `test/integration/inkomsten-overschrijving.integration.ts` | Een overschrijving tegen een echte database: toevoegen, in het overzicht, niet bij Uploaden, niet terug naar de regels, aanpassen, afgesloten, verwijderen. |
 
-Tabellen: `IncomeImport`, `IncomeChannel`, `IncomeChannelAccount` (de rekening
+Tabellen: `IncomeImport`, `IncomeChannel` (met `payoutCutoffMinutes`, het
+sluitingsuur van een Payconiq-kanaal), `IncomeChannelAccount` (de rekening
 vanaf een dag), `IncomeChannelCode` (de standaardcode vanaf een dag),
 `IncomeChannelLending` (een uitlening van het toestel, van dag tot dag),
 `IncomeBankStatement` en `IncomeBankLine` (een bankafschrift en zijn regels van
@@ -99,15 +101,15 @@ ook het printkrediet van Cudi loopt over dat profiel).
 
 De `payoutId` is de uitbetaling waarin Payconiq de betaling stortte; de site
 bewaart hem als `payoutReference`, zoals het nummer van een SumUp-uitbetaling.
-Enkel die tweede export heeft hem, en enkel hij laat een Payconiq-regel op het
-bankafschrift terugvinden: in de mededeling staat `JJJJMMDD-PA...`. De gewone
-export rekent geen uitbetaling terug, want Payconiq telt een sticker per dag in
-UTC en het ticketsysteem van middag tot middag. Met payoutId staat elke
-Payconiq-uitbetaling in de lijst per uitbetaling en de controlestap
-Uitbetalingen; de export zegt niet op welke dag en voor welk bedrag ze
-vertrok, dus een bankafschrift bevestigt ze (zie "Bankafschriften"). Een bestand dat al opgeladen was,
-opnieuw opladen in de tweede opmaak, vult de `payoutId` aan (behalve in een
-afgesloten maand) en meldt die regels als "nu uitbetaald".
+Enkel die tweede export heeft hem; in de mededeling op het bankafschrift staat
+hij als `JJJJMMDD-PA...`. Met payoutId staat elke Payconiq-uitbetaling in de
+lijst per uitbetaling en de controlestap Uitbetalingen; de export zegt niet op
+welke dag en voor welk bedrag ze vertrok, dus een bankafschrift bevestigt ze
+(zie "Bankafschriften"). Een bestand dat al opgeladen was, opnieuw opladen in
+de tweede opmaak, vult de `payoutId` aan (behalve in een afgesloten maand) en
+meldt die regels als "nu uitbetaald". Voor oudere betalingen geeft Payconiq de
+tweede export niet; die vindt het afschrift op rekening, sluitingsuur en dag
+(Dopl WEBSITE-105, zie "Bankafschriften").
 
 **Mollie**: de betalingenexport, met Engelse of Nederlandse koppen (zoals het
 tabblad van Beheer, dat er drie eigen kolommen voor zet; die worden genegeerd).
@@ -660,20 +662,19 @@ stemt per rekening af.
   rekeningen van de kanalen in Instellingen (`normaliseAccount`: hoofdletters,
   zonder spaties). Een rekening die bij geen kanaal staat, mag; de
   voorvertoning en de lijst zeggen het.
-- **Koppelen op de referentie, nooit op dag en bedrag** (`matchBankLine`):
+- **Koppelen op de referentie, en enkel bij twee uitzonderingen op dag en
+  bedrag** (`matchBankLine`):
   - SumUp: de hele mededeling ("MDA PID1317737") is het Uitbetalingsnummer
     van de oude lijst, en de `ID van uitbetaling` van de lijst sinds december
     2026;
   - Mollie: `REF T<referentie> MOLLIE`, de overschrijving uit het
     balansrapport;
   - Payconiq: `YYYYMMDD-PA...-NONE-...`, de `payoutId` van de export die hem
-    noemt. Met de gewone export (zonder payoutId) kan het niet: wanneer
-    Payconiq een dag afsluit, hangt af van de soort winkel (Ticketsysteem van
-    middag tot middag, de stickers per UTC-dag);
+    noemt. Zonder payoutId, zie de tweede uitzondering hieronder;
   - Europabank: `OV.REF.<n>`, de OV-ref van de export, die sinds deze versie
     de uitbetaling is (één per kaartmerk en dag, het bruto min de commissie,
     op de Boekingsdatum).
-- **Eén uitzondering: SumUp zonder uitbetalingsnummer** (`matchBankLines`,
+- **Uitzondering 1: SumUp zonder uitbetalingsnummer** (`matchBankLines`,
   Dopl WEBSITE-93). De tussenlijst van 1 december 2026 noemt geen nummer,
   dus een regel van SumUp die op de referentie niets vond, zoekt in een tweede
   ronde een uitbetaling van account en dag (`SumUpDayPayout`) die nog geen
@@ -716,6 +717,39 @@ stemt per rekening af.
     Nog niet gezien op een echte export met twee accounts; staan ze daar
     onder verschillende nummers, dan vindt de tweede ronde ze niet (die is
     enkel voor de tussenlijst).
+- **Uitzondering 2: Payconiq zonder payoutId** (Dopl WEBSITE-105). De export met
+  payoutId geeft Payconiq enkel voor recente betalingen, dus een regel van
+  Payconiq die op de referentie niets vond, zoekt in de tweede ronde een
+  uitbetaling die de site zelf uitrekent (`PayconiqDayPayout`):
+  - **Payconiq bundelt per rekening en sluitingsuur.** Een uitbetaling is alles
+    van de kanalen met dezelfde rekening (in Instellingen, op die dag) en
+    hetzelfde sluitingsuur (`IncomeChannel.payoutCutoffMinutes`), van dat uur
+    tot hetzelfde uur de dag erna, en apart per Bulk ID als een betaling er een
+    heeft. De dag van Payconiq is de dag in UTC van het moment min het
+    sluitingsuur (`payconiqPayoutDay`; in SQL in `payconiqDaySql`), en zo staat
+    hij vooraan in de mededeling (`20260917-PA...`).
+  - **Het sluitingsuur is per kanaal, in UTC.** Leeg is de standaard van
+    Payconiq, 00:00 UTC (`PAYCONIQ_DEFAULT_CUTOFF_MINUTES`): zo sluit elke
+    sticker. Het ticketsysteem sloot in september 2026 om 10:00 UTC (12:00 in
+    de Belgische zomer); dat vult Beheer in bij het kanaal. Welk kanaal een
+    webshop is, staat niet in de code.
+  - **Het bedrag is de som van alle regels** (betalingen en terugbetalingen,
+    ook wat niet meetelt): Payconiq houdt geen kosten in. Een betaling met
+    payoutId telt niet mee, want die heeft haar eigen uitbetaling.
+  - **De regel staat op de bankdag na de dag van Payconiq**
+    (`nextBankingDay`), op de rekening van de uitbetaling. Een maandag draagt zo
+    drie regels: vrijdag, zaterdag en zondag.
+  - De regels van WEBSITE-93 blijven: exact het bedrag, precies één kandidaat
+    aan beide kanten, en een payoutId gaat altijd voor. Een kanaal zonder
+    rekening telt niet mee: de site weet dan niet met welke andere kanalen het
+    samen uitbetaald werd.
+
+  De dag uit de mededeling bewaart de site niet: de bankdag zegt hetzelfde (de
+  26 Payconiq-regels van augustus en september 2026 stonden allemaal op de
+  bankdag na hun dag), en zo werkt het ook voor wat al opgeladen was, zonder
+  het afschrift opnieuw op te laden. Nagekeken op die afschriften met de exports
+  van augustus en september: 26 van 26, waarvan drie met twee of drie stickers
+  samen (726,10 + 21,00 + 21,60 = 768,70 op 18 september).
 - **De koppeling wordt bij het lezen berekend**, niet bewaard: een export of
   afschrift dat later komt of weggaat, verandert ze vanzelf.
 - **Overlappende afschriften** houden elk hun eigen regels (uniek per afschrift
@@ -740,15 +774,19 @@ stemt per rekening af.
   is die van de gekoppelde bankregel, anders die van de uitbetaling in de
   export (SumUp, Europabank), en anders de volgende bankdag
   (`nextBankingDay`: geen weekend en geen sluitingsdag van TARGET2), als
-  schatting, schuin op het scherm. Alles telt, ook wat niet meetelt en de
+  schatting, schuin op het scherm. Bij Payconiq is dat de bankdag na de dag
+  van Payconiq (`ReconRow.payoutDay`) en niet na de verkoopdag: een sticker
+  om 01:00 in Brussel of het ticketsysteem om 9:00 hoort bij de dag ervoor. Een
+  Payconiq-regel zonder payoutId krijgt de sleutel van haar berekende
+  uitbetaling, zodat ze de dag van de gekoppelde bankregel krijgt. Alles telt, ook wat niet meetelt en de
   kosten met een aparte factuur: het geld kwam toch op de bank. Een verschil
   staat er enkel voor een rekening waarvan afschriften elke dag van de periode
   dekken. Overschrijvingen met de hand staan er ter info bij.
 - Op de afschriften van het derde kwartaal van 2026 (augustus en september):
   Mollie 9 van 9, SumUp 18 van 19 op de cent (de 19de, 3 augustus bij Fakbar,
   betaalde ook verkopen die niet in de export staan), Theokot afgestemd op
-  € 0,00. Payconiq (26) wacht op de export met payoutId, Europabank (31) op
-  de export van die terminal.
+  € 0,00. Payconiq 26 van 26 zonder payoutId (zie hierboven), Europabank (31)
+  wacht op de export van die terminal.
 
 ## Kanalen en rekeningen
 
@@ -810,6 +848,12 @@ som (zie "Bankafschriften").
   geen verkopen, dus telt het niet mee; betaalt SumUp ze ooit weer apart, dan
   zet Beheer het terug op "Geen". Er wordt niets bewaard of herrekend: de
   koppeling met het afschrift wordt bij het lezen berekend.
+
+Een Payconiq-kanaal heeft daarnaast een **sluitingsuur** (in UTC, leeg is
+00:00 UTC, de standaard van Payconiq). Het verandert niets aan codes, maanden
+of totalen: het dient enkel om een Payconiq-regel op het bankafschrift zonder
+payoutId te koppelen (zie "Bankafschriften"), en de rij toont het dichtgeklapt
+als "sluit om 10:00 UTC" zodra het niet leeg is.
 
 ## De kassacontrole
 
@@ -1324,9 +1368,22 @@ fouten), dan opladen.
   ronde enkel de som en vindt een regel van één account niets meer: die regels
   staan bij "Regels van providers zonder uitbetaling op de site". Zet het
   terug op "Geen". Het verandert geen transactie, code of maand.
-- **Payconiq zonder payoutId** is niet aan de bank te koppelen, en de
-  afstemming schat er de dag van: aan de rand van een periode wijkt ze dan af.
-  Vraag de export met payoutId.
+- **Payconiq zonder payoutId** koppelt enkel met de juiste rekening en het
+  juiste sluitingsuur per kanaal. Een webshop zonder sluitingsuur in
+  Instellingen telt mee met de stickers van 00:00 UTC, en dan klopt geen enkel
+  bedrag van die rekening meer: de regels blijven stil bij "zonder
+  uitbetaling". Hetzelfde met een kanaal zonder rekening, of een sticker die
+  op een andere rekening staat dan in Instellingen. Het uur staat in UTC: wie
+  "12:00" invult voor de Belgische middag in de zomer, zit er twee uur naast.
+  Of Payconiq het uur van een webshop in de winter in UTC houdt of naar 12:00
+  in Brussel schuift, was in december 2026 nog niet nagekeken; blijven de
+  regels van het ticketsysteem vanaf eind oktober ongekoppeld, probeer dan
+  11:00 voor die maanden.
+- **Een sluitingsuur geldt voor de hele geschiedenis van een kanaal.** Er is
+  geen "vanaf" zoals bij de rekening. Verandert Payconiq het uur van een
+  webshop, dan blijven de oude dagen ongekoppeld (of de nieuwe, naargelang wat
+  er staat). Komt dat voor, maak er dan een lijst per startdatum van, zoals
+  `IncomeChannelAccount`.
 - **Een overschrijving is geen export.** Ze heeft een `IncomeImport` om de
   database eenvoudig te houden, maar geen bestand: wie een lijst van imports
   toont, filtert op `format` (`MANUAL_FORMAT`). En een maand zonder

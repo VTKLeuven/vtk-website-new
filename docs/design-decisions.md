@@ -15175,12 +15175,46 @@ had.
   een regel van SumUp die op de referentie niets vindt, koppelt aan de
   uitbetaling van een account en dag wanneer het bedrag exact de som van haar
   regels is, ze op die dag of de bankdag erna staat, de rekening klopt, en er
-  aan beide kanten precies één kandidaat is. Dat is de enige uitzondering op
-  "nooit op dag en bedrag", en ze geldt enkel voor SumUp: dat betaalt een
-  account hoogstens één keer per dag uit en zegt die dag in de export. Bij
-  Payconiq blijft het verboden, want wanneer een dag sluit, hangt daar af van
-  de soort winkel. Twee gelijke bedragen laten beide ongekoppeld: liever een
-  regel bij "Na te kijken" dan een stil verkeerde koppeling.
+  aan beide kanten precies één kandidaat is. Dat was de eerste uitzondering op
+  "nooit op dag en bedrag": SumUp betaalt een account hoogstens één keer per
+  dag uit en zegt die dag in de export. Bij Payconiq was het toen nog
+  verboden, omdat wanneer een dag sluit, afhangt van de soort winkel; zie het
+  punt hieronder voor hoe dat opgelost is. Twee gelijke bedragen laten beide
+  ongekoppeld: liever een regel bij "Na te kijken" dan een stil verkeerde
+  koppeling.
+- **Een Payconiq-uitbetaling zonder payoutId rekent de site zelf uit, per
+  rekening en sluitingsuur (december 2026).** Payconiq geeft de export met
+  payoutId enkel voor recente betalingen, dus de regels van Payconiq op de
+  afschriften van augustus en september 2026 bleven allemaal "zonder
+  uitbetaling" (Dopl WEBSITE-105, Matthijs van Beheer). Payconiq bundelt alle
+  verkopen met dezelfde rekening en hetzelfde sluitingsuur, en betaalt elke dag
+  apart uit. Nagekeken op die afschriften: elke sticker sluit om 00:00 UTC, het
+  ticketsysteem om 10:00 UTC, en wat op één rekening en één uur samenkomt, is
+  één regel (drie stickers samen 768,70 op 18 september). Zo vond de site 26 van
+  de 26 regels. Gekozen:
+  - **Het sluitingsuur is een instelling per kanaal, leeg is de standaard van
+    Payconiq (00:00 UTC).** Uit een transactie of een kanaal valt het niet af
+    te leiden: de export zegt niet welke shop een webshop is. Welk kanaal een
+    webshop is, is kringdata en staat dus niet in de code; het standaarduur is
+    kennis over Payconiq, zoals de sluitingsdagen van TARGET2, en dekt elke
+    sticker zonder dat Beheer er iets voor moet invullen. Een eerste idee was
+    een verplicht uur per kanaal; dat zou Beheer bij elke nieuwe sticker
+    "00:00" laten tikken.
+  - **In UTC, niet in Brusselse tijd.** De stickers sloten in de zomer om 02:00
+    in Brussel en het ticketsysteem om 12:00: in UTC zijn dat ronde uren (00:00
+    en 10:00), in Brusselse tijd zou een sticker in de winter een ander uur
+    krijgen. Payconiq zelf noemt "00:00 CET", wat op de afschriften niet klopt.
+    Of het uur van een webshop in de winter in UTC blijft, kon nog niet
+    nagekeken worden (zie "Vallen" in `docs/inkomsten.md`).
+  - **De regels van WEBSITE-93 blijven**: exact het bedrag, precies één
+    kandidaat aan beide kanten, en een payoutId gaat altijd voor. Een kanaal
+    zonder rekening telt niet mee.
+  - **De dag uit de mededeling wordt niet bewaard.** De bankdag na de dag van
+    Payconiq zegt hetzelfde (op alle 26 regels), en zo koppelen ook de
+    afschriften die al opgeladen waren zonder ze opnieuw op te laden. Een
+    maandag met drie gelijke bedragen van het weekend blijft dan ongekoppeld,
+    wat met de dag uit de mededeling niet zou gebeuren; dat leek zeldzaam
+    genoeg voor een kolom en een nieuwe upload.
 - **Twee SumUp-accounts die SumUp samen stort, blijven twee kanalen
   (december 2026).** Theokot bedient zijn kaartlezers sinds eind 2026 ook
   vanaf een pc en heeft daardoor een tweede SumUp-account, maar SumUp stort

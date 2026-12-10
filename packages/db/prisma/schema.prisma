@@ -10098,6 +10098,13 @@ model IncomeChannel {
   /// per dag samen. Rekening, code en toestel blijven per kanaal. NULL = een
   /// eigen uitbetaling, en zo staat elk kanaal van voor deze kolom.
   payoutWithId String?
+  /// Payconiq: het sluitingsuur van dit kanaal, in minuten na 00:00 UTC. Een
+  /// uitbetaling bundelt alles van één rekening met hetzelfde sluitingsuur, van
+  /// dat uur tot hetzelfde uur de dag erna. NULL = de standaard van Payconiq
+  /// (00:00 UTC, elke sticker). Beheer vult het in voor een webshop. Enkel om
+  /// een regel van Payconiq op het afschrift te koppelen zonder payoutId; zie
+  /// docs/inkomsten.md, "Bankafschriften".
+  payoutCutoffMinutes Int?
   createdAt    DateTime                   @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime                   @updatedAt @db.Timestamptz(3)
 

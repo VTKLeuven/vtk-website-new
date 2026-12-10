@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { decodeUpload, detectDelimiter } from "@/lib/csv";
 import {
   bankProviderOf,
+  combinePayconiqDays,
   coveredFromFileName,
+  formatCutoff,
   isBankingDay,
   isCovered,
   matchBankLine,
@@ -13,9 +15,14 @@ import {
   parseBankStatement,
   payoutGroupPeers,
   payoutGroups,
+  parseCutoff,
+  PAYCONIQ_DEFAULT_CUTOFF_MINUTES,
+  payconiqDayPayoutKey,
+  payconiqPayoutDay,
   payoutKey,
   reconcileAccounts,
   recognisesBankStatement,
+  type PayconiqDayPayout,
   type ReconRow,
   type SumUpDayPayout,
 } from "@/lib/inkomsten/bank";
@@ -475,6 +482,200 @@ describe("SumUp-kanalen die samen uitbetaald worden (Dopl WEBSITE-103)", () => {
     expect(matchBankLines([{ ...line("2026-12-02", 1515), reference: "MDA PID1234567" }], byNumber, true)).toEqual([
       { payoutKey: "SUMUP|MDA PID1234567", reference: "MDA PID1234567" },
     ]);
+  });
+});
+
+describe("een Payconiq-uitbetaling zonder payoutId koppelen op rekening, sluitingsuur en dag", () => {
+  // De bedragen komen van de afschriften en de export van september 2026
+  // (Dopl WEBSITE-105); de namen en rekeningen zijn verzonnen.
+  const A = "BE00000000000001";
+  const B = "BE00000000000002";
+  const START = "2000-01-01";
+  const channels = [
+    { id: "ev1", cutoffMinutes: 0, accounts: [{ from: START, bankAccount: "BE00 0000 0000 0001" }] },
+    { id: "ev3", cutoffMinutes: 0, accounts: [{ from: START, bankAccount: "be00 0000 0000 0001" }] },
+    { id: "ev4", cutoffMinutes: 0, accounts: [{ from: START, bankAccount: A }] },
+    // Het ticketsysteem: zelfde rekening, maar het sluit om 12:00 in de Belgische zomer.
+    { id: "tickets", cutoffMinutes: 600, accounts: [{ from: START, bankAccount: A }] },
+    { id: "theokot", cutoffMinutes: 0, accounts: [{ from: START, bankAccount: B }] },
+    { id: "zonder", cutoffMinutes: 0, accounts: [] },
+    // Wisselt op 20 september van rekening.
+    {
+      id: "wissel",
+      cutoffMinutes: 0,
+      accounts: [
+        { from: START, bankAccount: A },
+        { from: "2026-09-20", bankAccount: B },
+      ],
+    },
+  ];
+  const group = (channelId: string, day: string, amountCents: number, bulkId: string | null = null) => ({ channelId, bulkId, day, amountCents });
+  const payout = (account: string, day: string, amountCents: number, cutoffMinutes = 0, bulkId: string | null = null): PayconiqDayPayout => ({
+    ...payconiqDayPayoutKey({ account, day, cutoffMinutes, bulkId }),
+    day,
+    amountCents,
+    account,
+  });
+  const line = (bookedOn: string, amountCents: number, account = A, reference = "PAONBEKEND000000000000000") => ({
+    provider: "PAYCONIQ" as const,
+    reference,
+    bookedOn,
+    amountCents,
+    account,
+  });
+  const none = new Map<string, string>();
+
+  it("rekent de dag van Payconiq uit het moment en het sluitingsuur", () => {
+    // Een sticker op zondag 16 augustus om 00:52 in Brussel: 15 augustus in UTC,
+    // en zo staat ze op het afschrift ("20260815-PA...") van maandag 17 augustus.
+    expect(payconiqPayoutDay(new Date("2026-08-16T00:52:40+02:00"), 0)).toBe("2026-08-15");
+    expect(payconiqPayoutDay(new Date("2026-08-16T02:00:00+02:00"), 0)).toBe("2026-08-16");
+    // Het ticketsysteem sluit om 10:00 UTC: 11:59 in Brussel hoort nog bij de dag ervoor.
+    expect(payconiqPayoutDay(new Date("2026-09-18T11:59:59+02:00"), 600)).toBe("2026-09-17");
+    expect(payconiqPayoutDay(new Date("2026-09-18T12:00:00+02:00"), 600)).toBe("2026-09-18");
+  });
+
+  it("leest en schrijft een sluitingsuur", () => {
+    expect(parseCutoff("10:00")).toBe(600);
+    expect(parseCutoff(" 9:30 ")).toBe(570);
+    expect(parseCutoff("00:00")).toBe(0);
+    expect(parseCutoff("24:00")).toBeNull();
+    expect(parseCutoff("10:60")).toBeNull();
+    expect(parseCutoff("tien uur")).toBeNull();
+    expect(formatCutoff(600)).toBe("10:00");
+    expect(formatCutoff(570)).toBe("09:30");
+    expect(formatCutoff(PAYCONIQ_DEFAULT_CUTOFF_MINUTES)).toBe("00:00");
+  });
+
+  it("bundelt de kanalen met dezelfde rekening en hetzelfde sluitingsuur, per dag", () => {
+    const payouts = combinePayconiqDays(
+      [
+        // 17 september: drie stickers samen 768,70, het ticketsysteem apart 173,00.
+        group("ev1", "2026-09-17", 72610),
+        group("ev3", "2026-09-17", 2100),
+        group("ev4", "2026-09-17", 2160),
+        group("tickets", "2026-09-17", 17300),
+        group("theokot", "2026-09-17", 200),
+        // Een kanaal zonder rekening telt niet: met welke andere zou het samen gaan?
+        group("zonder", "2026-09-17", 999),
+        // Een Bulk ID gaat apart.
+        group("ev1", "2026-09-18", 1000),
+        group("ev1", "2026-09-18", 500, "FEEST"),
+        // Een wissel van rekening op 20 september.
+        group("wissel", "2026-09-19", 100),
+        group("wissel", "2026-09-20", 300),
+      ],
+      channels,
+    );
+    const summary = payouts.map((entry) => [entry.account, entry.day, entry.reference, entry.amountCents]);
+    expect(summary).toEqual([
+      [A, "2026-09-17", `${A} 2026-09-17 00:00 UTC`, 76870],
+      [A, "2026-09-17", `${A} 2026-09-17 10:00 UTC`, 17300],
+      [B, "2026-09-17", `${B} 2026-09-17 00:00 UTC`, 200],
+      [A, "2026-09-18", `${A} 2026-09-18 00:00 UTC`, 1000],
+      [A, "2026-09-18", `${A} 2026-09-18 00:00 UTC FEEST`, 500],
+      [A, "2026-09-19", `${A} 2026-09-19 00:00 UTC`, 100],
+      [B, "2026-09-20", `${B} 2026-09-20 00:00 UTC`, 300],
+    ]);
+    expect(payouts[0].payoutKey).toBe(payoutKey("PAYCONIQ", `${A} 2026-09-17 00:00 UTC`));
+  });
+
+  it("vindt elke uitbetaling op de bankdag na haar dag, ook drie van een weekend op maandag", () => {
+    const payouts = [
+      payout(A, "2026-09-17", 76870),
+      payout(A, "2026-09-17", 17300, 600),
+      // Vrijdag, zaterdag en zondag: drie regels op maandag 28 september.
+      payout(A, "2026-09-25", 4200, 600),
+      payout(A, "2026-09-25", 9550),
+      payout(A, "2026-09-26", 23000, 600),
+      payout(A, "2026-09-27", 45500, 600),
+      payout(B, "2026-09-28", 200),
+    ];
+    const lines = [
+      line("2026-09-18", 76870),
+      line("2026-09-18", 17300),
+      line("2026-09-28", 4200),
+      line("2026-09-28", 9550),
+      line("2026-09-28", 23000),
+      line("2026-09-28", 45500),
+      line("2026-09-29", 200, B),
+    ];
+    expect(matchBankLines(lines, none, false, [], payouts).map((match) => match.payoutKey && match.reference)).toEqual([
+      `${A} 2026-09-17 00:00 UTC`,
+      `${A} 2026-09-17 10:00 UTC`,
+      `${A} 2026-09-25 10:00 UTC`,
+      `${A} 2026-09-25 00:00 UTC`,
+      `${A} 2026-09-26 10:00 UTC`,
+      `${A} 2026-09-27 10:00 UTC`,
+      `${B} 2026-09-28 00:00 UTC`,
+    ]);
+  });
+
+  it("koppelt niet bij een ander bedrag, een andere rekening of een andere bankdag", () => {
+    const payouts = [payout(A, "2026-09-17", 76870)];
+    const unmatched = { payoutKey: null, reason: "PAYCONIQ_WITHOUT_PAYOUT_ID" };
+    expect(matchBankLines([line("2026-09-18", 76869)], none, false, [], payouts)).toEqual([unmatched]);
+    expect(matchBankLines([line("2026-09-18", 76870, B)], none, false, [], payouts)).toEqual([unmatched]);
+    expect(matchBankLines([line("2026-09-17", 76870)], none, false, [], payouts)).toEqual([unmatched]);
+    expect(matchBankLines([line("2026-09-21", 76870)], none, false, [], payouts)).toEqual([unmatched]);
+    // Een export met payoutId voor andere dagen: de reden wordt "niet gevonden".
+    expect(matchBankLines([line("2026-09-18", 1)], none, true, [], payouts)).toEqual([{ payoutKey: null, reason: "NOT_FOUND" }]);
+  });
+
+  it("laat twee gelijke kandidaten allebei ongekoppeld", () => {
+    // Vrijdag en zaterdag hetzelfde bedrag: op maandag weet de site niet welke welke is.
+    const twins = [payout(A, "2026-09-25", 1920), payout(A, "2026-09-26", 1920)];
+    expect(matchBankLines([line("2026-09-28", 1920), line("2026-09-28", 1920)], none, false, [], twins).map((match) => match.payoutKey)).toEqual([
+      null,
+      null,
+    ]);
+    // En twee regels voor één uitbetaling: ook geen van beide.
+    expect(matchBankLines([line("2026-09-28", 1920), line("2026-09-28", 1920)], none, false, [], [twins[0]]).map((match) => match.payoutKey)).toEqual([
+      null,
+      null,
+    ]);
+  });
+
+  it("laat een payoutId voorgaan en raakt SumUp niet aan", () => {
+    const known = new Map([[payoutKey("PAYCONIQ", "PAKEND00000000000000000000"), "PAKEND00000000000000000000"]]);
+    const payouts = [payout(A, "2026-09-17", 76870)];
+    const matches = matchBankLines(
+      [
+        line("2026-09-18", 76870, A, "PAKEND00000000000000000000"),
+        { ...line("2026-09-18", 76870), provider: "SUMUP" as const, reference: "MDA PID1" },
+      ],
+      known,
+      true,
+      [],
+      payouts,
+    );
+    expect(matches).toEqual([
+      { payoutKey: "PAYCONIQ|PAKEND00000000000000000000", reference: "PAKEND00000000000000000000" },
+      { payoutKey: null, reason: "NOT_FOUND" },
+    ]);
+  });
+
+  it("schat de bankdag in de afstemming vanaf de dag van Payconiq, en neemt die van de gekoppelde regel", () => {
+    const key = payout(A, "2026-09-29", 1000).payoutKey;
+    const recon = reconcileAccounts({
+      from: "2026-07-01",
+      to: "2026-09-30",
+      rows: [
+        // 30 september om 01:00 in Brussel valt op 29 september van Payconiq:
+        // op de bank op 30 september, dus niet "op de bank erna".
+        { source: "PAYCONIQ", account: A, saleDay: "2026-09-30", payoutDay: "2026-09-29", amountCents: 1000, payout: key },
+        // Zonder dag van Payconiq blijft het de bankdag na de verkoop.
+        { source: "PAYCONIQ", account: A, saleDay: "2026-09-30", amountCents: 500, payout: null },
+        // Een berekende uitbetaling die op het afschrift staat, krijgt de dag van die regel.
+        { source: "PAYCONIQ", account: A, saleDay: "2026-09-30", payoutDay: "2026-09-30", amountCents: 700, payout: payout(A, "2026-09-30", 700).payoutKey },
+      ],
+      transfers: [],
+      payoutDays: new Map(),
+      lines: [{ account: A, bookedOn: "2026-10-01", amountCents: 700, payout: payout(A, "2026-09-30", 700).payoutKey }],
+      coverage: new Map([[A, [{ from: "2026-07-01", to: "2026-10-31" }]]]),
+      byHand: new Map(),
+    });
+    expect(recon[0].laterOut).toEqual({ cents: 1200, count: 2, estimated: 1 });
   });
 });
 

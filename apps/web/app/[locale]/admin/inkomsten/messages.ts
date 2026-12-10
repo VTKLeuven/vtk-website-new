@@ -37,6 +37,7 @@ export function incomeErrorMessages(locale: Locale): Record<string, string> {
       "Dat toestel staat niet (meer) in de instellingen van de kassa's, of past niet bij dit kanaal; ververs de pagina.",
     PAYOUT_WITH_INVALID:
       "Dat kanaal kan je hier niet kiezen: het is geen SumUp-kanaal, het wordt zelf al samen met een ander uitbetaald, of er wordt al een ander kanaal samen met dit uitbetaald. Ververs de pagina.",
+    BAD_CUTOFF: "Dat sluitingsuur is geen uur. Tik het als 10:00, of laat het leeg voor de standaard van Payconiq (00:00 UTC).",
     FILTER_CHANGED:
       "Sinds de pagina laadde, voldoen er meer of minder transacties aan de filter (een import, of iemand anders die toewees). Er is niets veranderd; ververs de pagina en kijk opnieuw.",
     NOTHING_SELECTED: "Vink eerst een of meer transacties aan.",
@@ -67,6 +68,7 @@ export function incomeErrorMessages(locale: Locale): Record<string, string> {
     DEVICE_NOT_FOUND: "That device is not (or no longer) in the cash register settings, or does not fit this channel; refresh the page.",
     PAYOUT_WITH_INVALID:
       "You cannot choose that channel here: it is not a SumUp channel, it is already paid out together with another one, or another channel is already paid out together with this one. Refresh the page.",
+    BAD_CUTOFF: "That closing time is not a time. Type it as 10:00, or leave it empty for the Payconiq default (00:00 UTC).",
     FILTER_CHANGED:
       "Since the page loaded, more or fewer transactions match the filter (an import, or someone else assigning). Nothing was changed; refresh the page and look again.",
     NOTHING_SELECTED: "Tick one or more transactions first.",

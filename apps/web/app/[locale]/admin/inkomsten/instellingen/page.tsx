@@ -12,7 +12,7 @@ import { getCashRegisterConfig } from "@/lib/kassas/server";
 import { brusselsYMD, ymdKey } from "@/lib/brussels";
 import { channelCodeOn } from "@/lib/inkomsten/match";
 import { accountOn, CHANNEL_FROM_START } from "@/lib/inkomsten/overview";
-import { payoutGroupPeers } from "@/lib/inkomsten/bank";
+import { formatCutoff, payoutGroupPeers } from "@/lib/inkomsten/bank";
 import {
   getIncomeConfig,
   listClosedPeriods,
@@ -175,6 +175,11 @@ export default async function IncomeSettingsPage({ params }: { params: Promise<{
             </p>
             <p>
               {nl
+                ? "Payconiq betaalt per rekening en per dag uit: alles van de kanalen met dezelfde rekening en hetzelfde sluitingsuur samen, van dat uur tot hetzelfde uur de dag erna. Zo vindt de site een Payconiq-regel op het bankafschrift ook zonder payoutId in de export. Een sticker sluit om 00:00 UTC (02:00 in de Belgische zomer, 01:00 in de winter), de standaard; een webshop zoals het ticketsysteem kan een ander uur hebben, en dat vul je dan in UTC in (12:00 in de Belgische zomer is 10:00 UTC)."
+                : "Payconiq pays out per account and per day: everything of the channels with the same account and the same closing time together, from that time to the same time the next day. That is how the site finds a Payconiq line on the bank statement without a payoutId in the export. A sticker closes at 00:00 UTC (02:00 in the Belgian summer, 01:00 in winter), the default; a web shop such as the ticket system can have another time, which you then fill in in UTC (12:00 in the Belgian summer is 10:00 UTC)."}
+            </p>
+            <p>
+              {nl
                 ? "Met een standaardcode krijgt wat erop binnenkomt en geen andere regel koppelt die code, in plaats van bij Na te kijken te staan. Gebruikt een andere post het toestel tijdelijk voor één of meer dagen, registreer dat dan onder Uitleningen bij Na te kijken; een blijvende wissel stel je hier in met een startdatum."
                 : "With a default code, what comes in on it and no other rule matches gets that code instead of waiting under To review. If another post uses the device temporarily for one or more days, record that under Lendings in To review; for a permanent change, add a start date here."}
             </p>
@@ -208,6 +213,8 @@ export default async function IncomeSettingsPage({ params }: { params: Promise<{
               const peers = peersOf.get(channel.id);
               const together = (peers?.peers ?? []).map((id) => nameOf.get(id) ?? id);
               const otherAccount = (peers?.otherAccount ?? []).map((id) => nameOf.get(id) ?? id);
+              const cutoff =
+                channel.source === "PAYCONIQ" && channel.payoutCutoffMinutes !== null ? formatCutoff(channel.payoutCutoffMinutes) : null;
               return (
                 <li key={channel.id}>
                   {/* Dicht tot je er iets aan wil doen; open zolang de rekening nog ontbreekt. */}
@@ -246,13 +253,14 @@ export default async function IncomeSettingsPage({ params }: { params: Promise<{
                               {` · ${nl ? "niet dezelfde rekening als" : "not the same account as"} ${otherAccount.join(", ")}`}
                             </span>
                           ) : null}
+                          {cutoff ? ` · ${nl ? "sluit om" : "closes at"} ${cutoff} UTC` : ""}
                         </span>
                       </>
                     }
                   >
                     <div className="space-y-4">
                       <ChannelBasicsForm
-                        key={`${channel.label ?? ""}|${channel.accounts.length}|${channel.accounts[0]?.bankAccount ?? ""}|${channel.codes.length}|${channel.codes[0]?.accountingCode?.id ?? ""}|${channel.cashMethod ?? ""}|${channel.cashTerminal ?? ""}|${channel.payoutWithId ?? ""}`}
+                        key={`${channel.label ?? ""}|${channel.accounts.length}|${channel.accounts[0]?.bankAccount ?? ""}|${channel.codes.length}|${channel.codes[0]?.accountingCode?.id ?? ""}|${channel.cashMethod ?? ""}|${channel.cashTerminal ?? ""}|${channel.payoutWithId ?? ""}|${channel.payoutCutoffMinutes ?? ""}`}
                         {...common}
                         action={saveIncomeChannelAction}
                         channelId={channel.id}
@@ -267,6 +275,7 @@ export default async function IncomeSettingsPage({ params }: { params: Promise<{
                         device={channel.cashMethod && channel.cashTerminal ? `${channel.cashMethod}|${channel.cashTerminal}` : ""}
                         deviceOptions={deviceOptions(channel)}
                         payoutWith={payoutWithField(channel)}
+                        payoutCutoff={channel.source === "PAYCONIQ" ? (cutoff ?? "") : undefined}
                       />
 
                       <details

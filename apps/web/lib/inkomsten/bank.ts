@@ -13,6 +13,7 @@
  */
 import { parseYMD, shiftYMD, ymdKey } from "@/lib/brussels";
 import { BANK_COLUMNS } from "./columns";
+import { accountOn } from "./overview";
 import {
   columnsOf,
   detectDelimiter,
@@ -211,7 +212,10 @@ export function parseBankStatement(text: string, fileName = ""): BankParseResult
 export type UnmatchedReason =
   /** De mededeling heeft geen referentie die de site herkent. */
   | "NO_REFERENCE"
-  /** Payconiq: de export op de site noemt geen enkele payoutId. Die export moet opnieuw. */
+  /**
+   * Payconiq: de export op de site noemt geen enkele payoutId, en geen
+   * berekende uitbetaling (rekening, sluitingsuur, dag) komt exact op het bedrag.
+   */
   | "PAYCONIQ_WITHOUT_PAYOUT_ID"
   /** Geen uitbetaling met die referentie: de export van die periode staat er (nog) niet. */
   | "NOT_FOUND";
@@ -240,11 +244,11 @@ export function paidPayouts(match: BankMatch, amountCents: number): PayoutShare[
 
 /**
  * Een regel van een provider aan een uitbetaling van de site koppelen, op de
- * referentie en nooit op dag en bedrag: wanneer Payconiq een dag afsluit,
- * hangt af van de soort winkel (Ticketsysteem van middag tot middag, de
- * stickers per dag in UTC), en twee gelijke bedragen op een dag zijn geen
- * uitzondering. `known` zijn de uitbetalingen van de site, op `payoutKey`, met
- * hun referentie zoals ze op de site staat.
+ * referentie: twee gelijke bedragen op een dag zijn geen uitzondering. Wat zo
+ * niets vindt, krijgt in `matchBankLines` nog een tweede ronde op bedrag en dag
+ * (SumUp zonder nummer, Payconiq zonder payoutId). `known` zijn de
+ * uitbetalingen van de site, op `payoutKey`, met hun referentie zoals ze op de
+ * site staat.
  */
 export function matchBankLine(
   line: Pick<ParsedBankLine, "provider" | "reference">,
@@ -356,22 +360,111 @@ function sumUpDayTransfers(payouts: readonly SumUpDayPayout[]): Map<string, SumU
 }
 
 /**
+ * Het sluitingsuur van Payconiq wanneer een kanaal er in Instellingen geen
+ * heeft, in minuten na 00:00 UTC. Kennis over Payconiq, niet over de kring:
+ * Payconiq sluit de dag standaard om middernacht af (in de documentatie "CET",
+ * maar op de afschriften van augustus en september 2026 viel elke sticker exact
+ * op 00:00 UTC, 02:00 in de Belgische zomer). Een webshop kan een ander uur
+ * hebben; dat vult Beheer per kanaal in (`IncomeChannel.payoutCutoffMinutes`).
+ */
+export const PAYCONIQ_DEFAULT_CUTOFF_MINUTES = 0;
+
+/** Een sluitingsuur als "10:00" (UTC). */
+export function formatCutoff(minutes: number): string {
+  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+}
+
+/** "10:00" als minuten na middernacht, of null als het geen uur is. */
+export function parseCutoff(raw: string): number | null {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(raw.trim());
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  return hours < 24 && minutes < 60 ? hours * 60 + minutes : null;
+}
+
+/**
+ * De dag van Payconiq waarin een betaling valt: de dag in UTC van het moment
+ * min het sluitingsuur. De dag "2026-09-17" loopt van het sluitingsuur op 17
+ * september tot het sluitingsuur op 18 september, en staat zo vooraan in de
+ * mededeling ("20260917-PA..."). `loadPayconiqDayPayouts` rekent hetzelfde in
+ * SQL.
+ */
+export function payconiqPayoutDay(occurredAt: Date, cutoffMinutes: number): string {
+  return new Date(occurredAt.getTime() - cutoffMinutes * 60_000).toISOString().slice(0, 10);
+}
+
+/**
+ * Een Payconiq-uitbetaling zonder payoutId, zoals de site ze uitrekent: alles
+ * op één rekening met hetzelfde sluitingsuur, op één dag van Payconiq. Zo
+ * bundelt Payconiq ze (en apart per Bulk ID, als een betaling er een heeft).
+ */
+export type PayconiqDayPayout = {
+  payoutKey: string;
+  reference: string;
+  /** De dag van Payconiq, "2026-09-17"; op de bank de bankdag erna. */
+  day: string;
+  /** De som van alle regels: Payconiq houdt geen kosten in. */
+  amountCents: number;
+  /** De rekening van de kanalen op die dag, genormaliseerd. */
+  account: string;
+};
+
+/** De sleutel van zo'n uitbetaling; ze staat op geen enkele transactie. */
+export function payconiqDayPayoutKey(input: { account: string; day: string; cutoffMinutes: number; bulkId: string | null }): {
+  payoutKey: string;
+  reference: string;
+} {
+  const reference = `${input.account} ${input.day} ${formatCutoff(input.cutoffMinutes)} UTC${input.bulkId ? ` ${input.bulkId}` : ""}`;
+  return { payoutKey: payoutKey("PAYCONIQ", reference), reference };
+}
+
+/**
+ * De Payconiq-uitbetalingen zonder payoutId, uit de som per kanaal, Bulk ID en
+ * dag van Payconiq: de kanalen met dezelfde rekening op die dag en hetzelfde
+ * sluitingsuur samen. Een kanaal zonder rekening telt niet: de site weet dan
+ * niet met welke andere het samen uitbetaald werd.
+ */
+export function combinePayconiqDays(
+  groups: ReadonlyArray<{ channelId: string; bulkId: string | null; day: string; amountCents: number }>,
+  channels: ReadonlyArray<{ id: string; cutoffMinutes: number; accounts: ReadonlyArray<{ from: string; bankAccount: string }> }>,
+): PayconiqDayPayout[] {
+  const byId = new Map(channels.map((channel) => [channel.id, channel]));
+  const payouts = new Map<string, PayconiqDayPayout>();
+  for (const group of groups) {
+    const channel = byId.get(group.channelId);
+    if (!channel) continue;
+    const found = accountOn(channel.accounts, group.day);
+    if (!found) continue;
+    const account = normaliseAccount(found);
+    const { payoutKey: key, reference } = payconiqDayPayoutKey({ account, day: group.day, cutoffMinutes: channel.cutoffMinutes, bulkId: group.bulkId });
+    const known = payouts.get(key);
+    if (known) known.amountCents += group.amountCents;
+    else payouts.set(key, { payoutKey: key, reference, day: group.day, amountCents: group.amountCents, account });
+  }
+  return [...payouts.values()];
+}
+
+/**
  * Elke regel aan een uitbetaling koppelen, in twee rondes.
  *
  * 1. Op de referentie (`matchBankLine`), zoals voor elke provider.
- * 2. Een regel van SumUp die zo niets vond, op bedrag en dag, tegen de
- *    SumUp-uitbetalingen zonder nummer die nog geen regel hebben. Het bedrag
- *    moet exact gelijk zijn, de regel staat op de dag van de uitbetaling of de
- *    bankdag erna, en heeft het kanaal een rekening, dan moet het die van het
- *    afschrift zijn. Enkel wanneer de regel precies één uitbetaling vindt én
- *    die uitbetaling precies die ene regel: twee gelijke bedragen laten beide
- *    ongekoppeld. Kanalen die SumUp samen uitbetaalt (dezelfde `group`), tellen
- *    per dag samen als één uitbetaling, met dezelfde regels; zo'n regel betaalt
- *    ze allemaal (`shares`).
+ * 2. Een regel van SumUp of Payconiq die zo niets vond, op bedrag en dag, tegen
+ *    de uitbetalingen die de site zelf uitrekent en die nog geen regel hebben:
+ *    - SumUp zonder nummer (de tussenlijst): de regel staat op de dag van de
+ *      uitbetaling of de bankdag erna, en heeft het kanaal een rekening, dan
+ *      moet het die van het afschrift zijn. Kanalen die SumUp samen
+ *      uitbetaalt (dezelfde `group`), tellen per dag samen als één
+ *      uitbetaling; zo'n regel betaalt ze allemaal (`shares`);
+ *    - Payconiq zonder payoutId: de regel staat op de rekening van de
+ *      uitbetaling, op de bankdag na haar dag van Payconiq.
+ *    Het bedrag moet exact gelijk zijn, en enkel wanneer de regel precies één
+ *    uitbetaling vindt én die uitbetaling precies die ene regel: twee gelijke
+ *    bedragen laten beide ongekoppeld.
  *
- * Dat is de enige uitzondering op "nooit op dag en bedrag": SumUp betaalt een
- * account hoogstens één keer per dag uit, en de export zegt die dag. Bij
- * Payconiq kan het niet (wanneer een dag sluit, hangt af van de soort winkel).
+ * Dat zijn de enige uitzonderingen op "op de referentie": SumUp betaalt een
+ * account hoogstens één keer per dag uit en zegt die dag in de export, en
+ * Payconiq bundelt per rekening en sluitingsuur, en betaalt elke dag apart uit.
  * Zie docs/design-decisions.md, "Online inkomsten".
  */
 export function matchBankLines(
@@ -379,8 +472,10 @@ export function matchBankLines(
   known: ReadonlyMap<string, string>,
   payconiqHasPayoutIds: boolean,
   sumUpDayPayouts: readonly SumUpDayPayout[] = [],
+  payconiqDayPayouts: readonly PayconiqDayPayout[] = [],
 ): BankMatch[] {
   const matches = lines.map((line) => matchBankLine(line, known, payconiqHasPayoutIds));
+  if (payconiqDayPayouts.length > 0) matchPayconiqDays(lines, matches, payconiqDayPayouts);
   if (sumUpDayPayouts.length === 0) return matches;
 
   const taken = new Set(matches.flatMap((match) => (match.payoutKey ? [match.payoutKey] : [])));
@@ -410,6 +505,45 @@ export function matchBankLines(
       : { payoutKey: first.payoutKey, reference: first.reference };
   }
   return matches;
+}
+
+/**
+ * De tweede ronde voor Payconiq (zie `matchBankLines`): een regel zonder
+ * koppeling tegen de berekende uitbetalingen op dezelfde rekening, met exact
+ * hetzelfde bedrag, op de bankdag na hun dag van Payconiq. Een maandag vindt zo
+ * de uitbetalingen van vrijdag, zaterdag en zondag, die elk een eigen regel
+ * zijn. Vult `matches` aan.
+ */
+function matchPayconiqDays(
+  lines: ReadonlyArray<Pick<ParsedBankLine, "provider" | "bookedOn" | "amountCents"> & { account: string }>,
+  matches: BankMatch[],
+  payouts: readonly PayconiqDayPayout[],
+): void {
+  const taken = new Set(matches.flatMap((match) => (match.payoutKey ? [match.payoutKey] : [])));
+  const bankDays = new Map<string, string>();
+  const open = new Map<string, PayconiqDayPayout[]>();
+  for (const payout of payouts) {
+    if (taken.has(payout.payoutKey)) continue;
+    let bankDay = bankDays.get(payout.day);
+    if (bankDay === undefined) {
+      bankDay = nextBankingDay(payout.day);
+      bankDays.set(payout.day, bankDay);
+    }
+    const key = `${payout.account}|${bankDay}|${payout.amountCents}`;
+    open.set(key, [...(open.get(key) ?? []), payout]);
+  }
+  const candidates = new Map<number, PayconiqDayPayout[]>();
+  const linesPerPayout = new Map<string, number>();
+  lines.forEach((line, index) => {
+    if (line.provider !== "PAYCONIQ" || matches[index].payoutKey !== null) return;
+    const found = open.get(`${line.account}|${line.bookedOn}|${line.amountCents}`) ?? [];
+    candidates.set(index, found);
+    for (const payout of found) linesPerPayout.set(payout.payoutKey, (linesPerPayout.get(payout.payoutKey) ?? 0) + 1);
+  });
+  for (const [index, found] of candidates) {
+    if (found.length !== 1 || linesPerPayout.get(found[0].payoutKey) !== 1) continue;
+    matches[index] = { payoutKey: found[0].payoutKey, reference: found[0].reference };
+  }
 }
 
 // -----------------------------------------------------------------------------
@@ -477,6 +611,12 @@ export type ReconRow = {
   amountCents: number;
   /** De sleutel van haar uitbetaling (`payoutKey`), of null. */
   payout: string | null;
+  /**
+   * Payconiq: de dag van Payconiq waarin ze valt (`payconiqPayoutDay`). De
+   * schatting is dan de bankdag daarna, en niet die na de verkoopdag: een
+   * sticker om 01:00 of het ticketsysteem om 9:00 hoort bij de dag ervoor.
+   */
+  payoutDay?: string;
   /** Aantal onderliggende transacties wanneer de rijen al per dag/uitbetaling gegroepeerd zijn. */
   count?: number;
 };
@@ -531,7 +671,8 @@ export type AccountRecon = {
  *
  * De dag waarop een regel op de bank komt: die van de bankregel van haar
  * uitbetaling, anders de dag van de uitbetaling zelf (SumUp, Europabank), en
- * anders de volgende bankdag, als schatting (`estimated`).
+ * anders de volgende bankdag (na de dag van Payconiq, of na de verkoopdag), als
+ * schatting (`estimated`).
  */
 export function reconcileAccounts(input: {
   /** "2026-07-01" en "2026-09-30" */
@@ -596,7 +737,7 @@ export function reconcileAccounts(input: {
   for (const row of input.rows) {
     if (!row.account) continue;
     const real = row.payout ? (lineDay.get(row.payout) ?? input.payoutDays.get(row.payout)) : undefined;
-    const bankDay = real ?? cachedNextBankingDay(row.saleDay);
+    const bankDay = real ?? cachedNextBankingDay(row.payoutDay ?? row.saleDay);
     const estimated = real === undefined;
     const sold = inPeriod(row.saleDay);
     const banked = inPeriod(bankDay);

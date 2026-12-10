@@ -56,7 +56,7 @@ import { isSeparateFee, quarterLineKey, type LineRules } from "./lines";
 import { computeMollieReserve, type MollieCompleteness, type MollieReserve } from "./reserve";
 import { MANUAL_FORMAT } from "./transfer";
 import { normaliseAccount, payoutKey, type BankProvider } from "./bank";
-import { coveredOn, expectedBankDay, loadBankCoverage, loadBankLines, loadBankOverview, type BankOverview } from "./bankServer";
+import { BANK_CHANNEL_SELECT, coveredOn, expectedBankDay, loadBankCoverage, loadBankLines, loadBankOverview, type BankOverview } from "./bankServer";
 import type { WorkbookGroup, WorkbookModel, WorkbookTransaction } from "./workbook";
 import { ASSIGNABLE_KINDS, transactionWhere, type TransactionFilter } from "./transactionFilter";
 import {
@@ -1520,9 +1520,7 @@ export async function loadIncomeOverview(from: string, to: string): Promise<Inco
       GROUP BY t."source", t."payoutReference"
     `,
     mollieCompleteness(from, to),
-    prisma.incomeChannel.findMany({
-      select: { id: true, source: true, identifier: true, payoutWithId: true, accounts: { select: { from: true, bankAccount: true } } },
-    }),
+    prisma.incomeChannel.findMany({ select: BANK_CHANNEL_SELECT }),
     codeContext(),
     getIncomeConfig(),
     listClosedPeriods(),
@@ -2280,6 +2278,7 @@ export async function listIncomeChannels(options: { transfers?: boolean } = {}) 
       cashMethod: true,
       cashTerminal: true,
       payoutWithId: true,
+      payoutCutoffMinutes: true,
       accounts: { orderBy: { from: "asc" }, select: { from: true, bankAccount: true } },
       codes: { orderBy: { from: "asc" }, select: { from: true, accountingCode: { select: { id: true, code: true, name: true } } } },
       _count: { select: { transactions: true } },

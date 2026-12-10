@@ -125,6 +125,7 @@ export function ChannelBasicsForm({
   device,
   deviceOptions,
   payoutWith,
+  payoutCutoff,
 }: Common & {
   channelId: string;
   isMollie: boolean;
@@ -138,6 +139,8 @@ export function ChannelBasicsForm({
   device: string;
   deviceOptions: Array<{ value: string; label: string }>;
   payoutWith: PayoutWithField | null;
+  /** Enkel bij Payconiq: het sluitingsuur als "10:00" (UTC), of "" voor de standaard. */
+  payoutCutoff?: string;
 }) {
   const nl = locale === "nl";
   const t = texts(nl);
@@ -256,6 +259,25 @@ export function ChannelBasicsForm({
                 : nl
                   ? "Dat pas je aan bij dat kanaal."
                   : "You change that on that channel."}
+            </p>
+          </div>
+        ) : payoutCutoff !== undefined ? (
+          <div className="text-sm">
+            <label htmlFor={`${uid}-cutoff`} className="mb-1 block text-xs font-medium text-vtk-muted">
+              {nl ? "Sluitingsuur bij Payconiq (UTC)" : "Payconiq closing time (UTC)"}
+            </label>
+            <Input
+              id={`${uid}-cutoff`}
+              name="payoutCutoff"
+              type="time"
+              defaultValue={payoutCutoff}
+              className="w-full tabular-nums"
+              aria-describedby={`${uid}-cutoff-hint`}
+            />
+            <p id={`${uid}-cutoff-hint`} className="mt-1 text-xs text-vtk-muted">
+              {nl
+                ? "Leeg: 00:00 UTC, de standaard van Payconiq. Enkel een webshop heeft soms een ander uur."
+                : "Empty: 00:00 UTC, the Payconiq default. Only a web shop sometimes has another time."}
             </p>
           </div>
         ) : null}

@@ -24,7 +24,7 @@ import {
 import { paramGetter, parseTransactionFilter } from "@/lib/inkomsten/transactionFilter";
 import { deleteChannelLending, saveChannelLending, takeOverChannelLending } from "@/lib/inkomsten/lendingServer";
 import { deleteTransfer, saveTransfer } from "@/lib/inkomsten/transferServer";
-import { parseBankStatement, recognisesBankStatement } from "@/lib/inkomsten/bank";
+import { formatCutoff, parseBankStatement, parseCutoff, recognisesBankStatement } from "@/lib/inkomsten/bank";
 import { deleteBankStatement, importBankStatement, type BankImportSummary } from "@/lib/inkomsten/bankServer";
 import { displayAccount } from "@/lib/inkomsten/labels";
 import { formatEuro } from "@/lib/rekeningen/expenses";
@@ -56,6 +56,7 @@ export type IncomeErrorCode =
   | "ACCOUNT_REQUIRED"
   | "DEVICE_NOT_FOUND"
   | "PAYOUT_WITH_INVALID"
+  | "BAD_CUTOFF"
   | "FILTER_CHANGED"
   | "NOTHING_SELECTED";
 
@@ -609,6 +610,8 @@ export async function saveIncomeChannelAction(_prev: SaveState, formData: FormDa
   const deviceRaw = String(formData.get("device") ?? "");
   const hasPayoutWith = formData.has("payoutWithId");
   const payoutWithId = String(formData.get("payoutWithId") ?? "") || null;
+  const hasCutoff = formData.has("payoutCutoff");
+  const cutoffRaw = String(formData.get("payoutCutoff") ?? "").trim();
 
   // Het kanaal van een overschrijving heeft een vaste rekening: dat past enkel Overschrijvingen aan.
   const channel = await prisma.incomeChannel.findUnique({
@@ -634,6 +637,11 @@ export async function saveIncomeChannelAction(_prev: SaveState, formData: FormDa
   const editingCode = hasCode && channel.source !== "MOLLIE" && channel.codes.length <= 1;
 
   if (editingAccount && !bankAccount) return saveError("ACCOUNT_REQUIRED");
+
+  // Het sluitingsuur bestaat enkel bij Payconiq; leeg is de standaard van Payconiq.
+  const editingCutoff = hasCutoff && channel.source === "PAYCONIQ";
+  const cutoff = editingCutoff && cutoffRaw ? parseCutoff(cutoffRaw) : null;
+  if (editingCutoff && cutoffRaw && cutoff === null) return saveError("BAD_CUTOFF");
 
   let code: { code: string; name: string } | null = null;
   if (editingCode && codeId) {
@@ -690,6 +698,7 @@ export async function saveIncomeChannelAction(_prev: SaveState, formData: FormDa
         label: label || null,
         ...(channel.source !== "MOLLIE" ? { cashMethod, cashTerminal } : {}),
         ...(editingPayoutWith ? { payoutWithId } : {}),
+        ...(editingCutoff ? { payoutCutoffMinutes: cutoff } : {}),
       },
     });
     if (editingAccount) {
@@ -731,6 +740,11 @@ export async function saveIncomeChannelAction(_prev: SaveState, formData: FormDa
     editingCode ? (code ? `standaardcode ${code.code} ${code.name}` : "geen standaardcode") : null,
     cashTerminal ? `toestel ${cashMethod === "BANCONTACT" ? "Bancontact" : "Payconiq"} ${cashTerminal}` : null,
     editingPayoutWith ? (payoutWith ? `samen uitbetaald met ${payoutWith.label || payoutWith.identifier}` : "eigen uitbetaling") : null,
+    editingCutoff && cutoff !== channel.payoutCutoffMinutes
+      ? cutoff === null
+        ? "sluitingsuur standaard"
+        : `sluitingsuur ${formatCutoff(cutoff)} UTC`
+      : null,
   ].filter(Boolean);
   await logAudit({
     action: "update",
