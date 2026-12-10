@@ -1272,8 +1272,18 @@ export type PayoutWithCheck = PayoutGroup & {
   paidOn: Date | null;
   /** Wat de provider zegt dat hij overschreef (de overschrijving van Mollie). */
   providerAmount: number | null;
-  /** De regel(s) op een opgeladen bankafschrift: de eerste dag, en het bedrag samen. */
-  bank: { bookedOn: string; amountCents: number; account: string } | null;
+  /**
+   * De regel(s) op een opgeladen bankafschrift: de eerste dag, en het bedrag
+   * samen. Betaalt een regel ook andere uitbetalingen (kanalen die SumUp samen
+   * uitbetaalt), dan is `amountCents` het deel van deze, en zegt `together`
+   * welke andere en hoeveel de regel(s) zelf waren.
+   */
+  bank: {
+    bookedOn: string;
+    amountCents: number;
+    account: string;
+    together: { references: string[]; lineCents: number } | null;
+  } | null;
   /** De rekening waarop de uitbetaling verwacht wordt (van het kanaal), genormaliseerd. */
   account: string | null;
   /** Of een afschrift van die rekening de dag dekt waarop ze verwacht wordt, zonder dat ze erop staat. */
@@ -1511,7 +1521,7 @@ export async function loadIncomeOverview(from: string, to: string): Promise<Inco
     `,
     mollieCompleteness(from, to),
     prisma.incomeChannel.findMany({
-      select: { id: true, source: true, identifier: true, accounts: { select: { from: true, bankAccount: true } } },
+      select: { id: true, source: true, identifier: true, payoutWithId: true, accounts: { select: { from: true, bankAccount: true } } },
     }),
     codeContext(),
     getIncomeConfig(),
@@ -1647,17 +1657,30 @@ export async function loadIncomeOverview(from: string, to: string): Promise<Inco
 
   const checksByReference = new Map(checkRows.map((check) => [check.payoutReference, check]));
   const providerByKey = new Map(providerRows.map((payout) => [`${payout.source}|${payout.reference}`, payout]));
-  const bankByPayout = new Map<string, { bookedOn: string; amountCents: number; account: string }>();
+  // Per uitbetaling haar deel van de regel(s) die haar betalen, en welke andere uitbetalingen die regel(s) ook betalen.
+  const onBankByPayout = new Map<string, { bookedOn: string; amountCents: number; account: string; lineCents: number; others: Set<string> }>();
   for (const line of bankLines) {
-    if (!line.payoutKey) continue;
-    const known = bankByPayout.get(line.payoutKey);
-    if (known) {
-      known.amountCents += line.amountCents;
-      if (line.bookedOn < known.bookedOn) known.bookedOn = line.bookedOn;
-    } else {
-      bankByPayout.set(line.payoutKey, { bookedOn: line.bookedOn, amountCents: line.amountCents, account: line.account });
+    for (const share of line.shares) {
+      const known = onBankByPayout.get(share.payoutKey);
+      const entry = known ?? { bookedOn: line.bookedOn, amountCents: 0, account: line.account, lineCents: 0, others: new Set<string>() };
+      entry.amountCents += share.amountCents;
+      entry.lineCents += line.amountCents;
+      if (line.bookedOn < entry.bookedOn) entry.bookedOn = line.bookedOn;
+      for (const other of line.shares) if (other.payoutKey !== share.payoutKey) entry.others.add(other.reference);
+      onBankByPayout.set(share.payoutKey, entry);
     }
   }
+  const bankByPayout = new Map<string, NonNullable<PayoutWithCheck["bank"]>>(
+    [...onBankByPayout].map(([key, entry]) => [
+      key,
+      {
+        bookedOn: entry.bookedOn,
+        amountCents: entry.amountCents,
+        account: entry.account,
+        together: entry.others.size ? { references: [...entry.others], lineCents: entry.lineCents } : null,
+      },
+    ]),
+  );
   const normalisedAccounts = new Map(
     [...accountsByChannel].map(([id, entries]) => [id, entries.map((entry) => ({ from: entry.from, bankAccount: normaliseAccount(entry.bankAccount) }))]),
   );
@@ -2256,6 +2279,7 @@ export async function listIncomeChannels(options: { transfers?: boolean } = {}) 
       label: true,
       cashMethod: true,
       cashTerminal: true,
+      payoutWithId: true,
       accounts: { orderBy: { from: "asc" }, select: { from: true, bankAccount: true } },
       codes: { orderBy: { from: "asc" }, select: { from: true, accountingCode: { select: { id: true, code: true, name: true } } } },
       _count: { select: { transactions: true } },

@@ -30,7 +30,7 @@ import {
 } from "@/app/actions/inkomsten";
 import { incomeErrorMessages } from "../messages";
 import { periodLabel, sourceLabel } from "../shared";
-import { ChannelAccountForm, ChannelBasicsForm, ChannelCodeForm, FeeCodeForm } from "./SettingsForms";
+import { ChannelAccountForm, ChannelBasicsForm, ChannelCodeForm, FeeCodeForm, type PayoutWithField } from "./SettingsForms";
 
 /**
  * Alles over VTK zelf, ingevuld door Beheer: de kostencode, op welke rekening
@@ -75,6 +75,24 @@ export default async function IncomeSettingsPage({ params }: { params: Promise<{
       value: `${method}|${name}`,
       label: `${method === "PAYCONIQ" ? "Payconiq" : "Bancontact"}: ${name}`,
     }));
+  };
+  // SumUp-kanalen die SumUp in één overschrijving uitbetaalt: elk kanaal wijst
+  // naar één kanaal dat zelf naar geen ander wijst (zie saveIncomeChannelAction).
+  const sumUpChannels = channels.filter((channel) => channel.source === "SUMUP");
+  const channelName = (channel: (typeof channels)[number]) => channel.label || channel.identifier;
+  const payoutWithField = (channel: (typeof channels)[number]): PayoutWithField | null => {
+    if (channel.source !== "SUMUP") return null;
+    const linkedFrom = sumUpChannels.filter((other) => other.payoutWithId === channel.id);
+    if (linkedFrom.length > 0) return { kind: "linkedFrom", names: linkedFrom.map(channelName) };
+    const options = sumUpChannels
+      .filter((other) => other.id !== channel.id && (!other.payoutWithId || other.id === channel.payoutWithId))
+      .map((other) => ({ value: other.id, label: channelName(other) }));
+    return options.length > 0 ? { kind: "choose", value: channel.payoutWithId ?? "", options } : null;
+  };
+  const paidOutWithNames = (channel: (typeof channels)[number]): string[] => {
+    if (channel.source !== "SUMUP") return [];
+    const target = channel.payoutWithId ? sumUpChannels.find((other) => other.id === channel.payoutWithId) : undefined;
+    return target ? [channelName(target)] : sumUpChannels.filter((other) => other.payoutWithId === channel.id).map(channelName);
   };
 
   return (
@@ -148,6 +166,11 @@ export default async function IncomeSettingsPage({ params }: { params: Promise<{
                 ? "Met een standaardcode krijgt wat erop binnenkomt en geen andere regel koppelt die code, in plaats van bij Na te kijken te staan. Gebruikt een andere post het toestel tijdelijk voor één of meer dagen, registreer dat dan onder Uitleningen bij Na te kijken; een blijvende wissel stel je hier in met een startdatum."
                 : "With a default code, what comes in on it and no other rule matches gets that code instead of waiting under To review. If another post uses the device temporarily for one or more days, record that under Lendings in To review; for a permanent change, add a start date here."}
             </p>
+            <p>
+              {nl
+                ? "Stort SumUp de verkopen van twee accounts in één overschrijving, kies dan bij het ene account het andere onder \"Samen uitbetaald met\". Elk account houdt zijn eigen rekening, standaardcode en toestel; enkel het afschrift zoekt dan per dag hun som. Dat is nodig voor de SumUp-lijst zonder uitbetalingsnummer."
+                : "If SumUp pays the sales of two accounts in one transfer, choose the other account under \"Paid out together with\" on one of them. Each account keeps its own bank account, default code and device; only the statement then looks for their sum per day. This is needed for the SumUp list without payout number."}
+            </p>
           </InfoTip>
         </div>
         {channels.length === 0 ? (
@@ -166,6 +189,7 @@ export default async function IncomeSettingsPage({ params }: { params: Promise<{
                 today,
               );
               const device = channel.cashMethod && channel.cashTerminal ? `${channel.cashMethod === "PAYCONIQ" ? "Payconiq" : "Bancontact"}: ${channel.cashTerminal}` : null;
+              const together = paidOutWithNames(channel);
               return (
                 <li key={channel.id}>
                   {/* Dicht tot je er iets aan wil doen; open zolang de rekening nog ontbreekt. */}
@@ -198,13 +222,14 @@ export default async function IncomeSettingsPage({ params }: { params: Promise<{
                               : ` · ${nl ? "geen standaardcode" : "no default code"}`
                             : ""}
                           {device ? ` · ${device}` : ""}
+                          {together.length ? ` · ${nl ? "samen uitbetaald met" : "paid out together with"} ${together.join(", ")}` : ""}
                         </span>
                       </>
                     }
                   >
                     <div className="space-y-4">
                       <ChannelBasicsForm
-                        key={`${channel.label ?? ""}|${channel.accounts.length}|${channel.accounts[0]?.bankAccount ?? ""}|${channel.codes.length}|${channel.codes[0]?.accountingCode?.id ?? ""}|${channel.cashMethod ?? ""}|${channel.cashTerminal ?? ""}`}
+                        key={`${channel.label ?? ""}|${channel.accounts.length}|${channel.accounts[0]?.bankAccount ?? ""}|${channel.codes.length}|${channel.codes[0]?.accountingCode?.id ?? ""}|${channel.cashMethod ?? ""}|${channel.cashTerminal ?? ""}|${channel.payoutWithId ?? ""}`}
                         {...common}
                         action={saveIncomeChannelAction}
                         channelId={channel.id}
@@ -218,6 +243,7 @@ export default async function IncomeSettingsPage({ params }: { params: Promise<{
                         codes={codes}
                         device={channel.cashMethod && channel.cashTerminal ? `${channel.cashMethod}|${channel.cashTerminal}` : ""}
                         deviceOptions={deviceOptions(channel)}
+                        payoutWith={payoutWithField(channel)}
                       />
 
                       <details

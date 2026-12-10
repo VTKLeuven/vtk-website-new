@@ -94,10 +94,20 @@ export function FeeCodeForm({
 }
 
 /**
+ * Met welk ander SumUp-kanaal SumUp dit kanaal in één overschrijving uitbetaalt:
+ * een keuze (`choose`), of, wanneer andere kanalen al met dit kanaal samen
+ * uitbetaald worden, hun namen (`linkedFrom`); dat pas je bij dat kanaal aan.
+ */
+export type PayoutWithField =
+  | { kind: "choose"; value: string; options: Array<{ value: string; label: string }> }
+  | { kind: "linkedFrom"; names: string[] };
+
+/**
  * De basisinstellingen van één kanaal in één formulier: rekening, standaardcode,
- * gekoppeld kassatoestel en eigen naam, met één Opslaan-knop. Zodra een kanaal
- * meerdere rekeningen of standaardcodes per startdatum heeft, verdwijnt dat
- * veld hier en past Beheer het in de lijst per startdatum eronder aan.
+ * gekoppeld kassatoestel, eigen naam en (SumUp) met welk kanaal het samen
+ * uitbetaald wordt, met één Opslaan-knop. Zodra een kanaal meerdere rekeningen
+ * of standaardcodes per startdatum heeft, verdwijnt dat veld hier en past
+ * Beheer het in de lijst per startdatum eronder aan.
  */
 export function ChannelBasicsForm({
   locale,
@@ -114,6 +124,7 @@ export function ChannelBasicsForm({
   codes,
   device,
   deviceOptions,
+  payoutWith,
 }: Common & {
   channelId: string;
   isMollie: boolean;
@@ -126,6 +137,7 @@ export function ChannelBasicsForm({
   codes: AccountingCodeOption[];
   device: string;
   deviceOptions: Array<{ value: string; label: string }>;
+  payoutWith: PayoutWithField | null;
 }) {
   const nl = locale === "nl";
   const t = texts(nl);
@@ -211,6 +223,34 @@ export function ChannelBasicsForm({
                 </option>
               ))}
             </Select>
+          </div>
+        ) : null}
+        {payoutWith?.kind === "choose" ? (
+          <div className="text-sm">
+            <label htmlFor={`${uid}-payout-with`} className="mb-1 block text-xs font-medium text-vtk-muted">
+              {nl ? "Samen uitbetaald met" : "Paid out together with"}
+            </label>
+            <Select id={`${uid}-payout-with`} name="payoutWithId" defaultValue={payoutWith.value} aria-describedby={`${uid}-payout-with-hint`}>
+              <option value="">{nl ? "Geen: een eigen uitbetaling" : "None: a payout of its own"}</option>
+              {payoutWith.options.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </Select>
+            <p id={`${uid}-payout-with-hint`} className="mt-1 text-xs text-vtk-muted">
+              {nl
+                ? "Enkel als SumUp de verkopen van beide accounts in één overschrijving stort: dan zoekt het afschrift hun som."
+                : "Only if SumUp pays the sales of both accounts in one transfer: the statement then looks for their sum."}
+            </p>
+          </div>
+        ) : payoutWith?.kind === "linkedFrom" ? (
+          <div className="text-sm">
+            <p className="mb-1 text-xs font-medium text-vtk-muted">{nl ? "Samen uitbetaald met" : "Paid out together with"}</p>
+            <p>{payoutWith.names.join(", ")}</p>
+            <p className="mt-1 text-xs text-vtk-muted">
+              {nl ? "Dat pas je aan bij dat kanaal." : "You change that on that channel."}
+            </p>
           </div>
         ) : null}
       </div>

@@ -7,11 +7,14 @@ import {
   matchBankLines,
   nextBankingDay,
   normaliseAccount,
+  paidPayouts,
   parseBankStatement,
+  payoutGroups,
   payoutKey,
   reconcileAccounts,
   type AccountRecon,
   type BankProvider,
+  type PayoutShare,
   type ReconLine,
   type ReconRow,
   type SumUpDayPayout,
@@ -47,6 +50,8 @@ export type BankChannelAccountInfo = {
   id: string;
   source: IncomeSource;
   identifier: string;
+  /** SumUp: het kanaal waarmee SumUp dit kanaal samen uitbetaalt (`payoutGroups`). */
+  payoutWithId: string | null;
   accounts: ReadonlyArray<{ from: Date; bankAccount: string }>;
 };
 
@@ -89,8 +94,9 @@ async function knownPayouts(
 
 /**
  * De SumUp-uitbetalingen zonder nummer (account plus dag, uit de
- * tussenlijst van 1 december 2026), met de som van hun regels en de rekening
- * van hun kanaal op die dag: wat `matchBankLines` op bedrag en dag zoekt.
+ * tussenlijst van 1 december 2026), met de som van hun regels, de rekening
+ * van hun kanaal op die dag en de groep van kanalen die SumUp samen uitbetaalt
+ * (Instellingen): wat `matchBankLines` op bedrag en dag zoekt.
  */
 async function loadSumUpDayPayouts(preloadedChannels?: readonly BankChannelAccountInfo[]): Promise<SumUpDayPayout[]> {
   const groups = await prisma.incomeTransaction.groupBy({
@@ -104,18 +110,17 @@ async function loadSumUpDayPayouts(preloadedChannels?: readonly BankChannelAccou
     return reference && paidOn ? [{ reference, paidOn, channelId: group.channelId, amountCents: group._sum.amountCents ?? 0 }] : [];
   });
   if (days.length === 0) return [];
-  const channelIds = [...new Set(days.flatMap((day) => (day.channelId ? [day.channelId] : [])))];
+  // Elk SumUp-kanaal, ook zonder uitbetaling van een dag: een koppeling kan via een ander kanaal lopen.
   const channels = preloadedChannels
-    ? preloadedChannels.filter((channel) => channelIds.includes(channel.id))
-    : channelIds.length
-      ? await prisma.incomeChannel.findMany({
-          where: { id: { in: channelIds } },
-          select: { id: true, accounts: { select: { from: true, bankAccount: true } } },
-        })
-      : [];
+    ? preloadedChannels.filter((channel) => channel.source === "SUMUP")
+    : await prisma.incomeChannel.findMany({
+        where: { source: "SUMUP" },
+        select: { id: true, payoutWithId: true, accounts: { select: { from: true, bankAccount: true } } },
+      });
   const accountsOf = new Map(
     channels.map((channel) => [channel.id, channel.accounts.map((entry) => ({ from: ymdOf(entry.from), bankAccount: normaliseAccount(entry.bankAccount) }))]),
   );
+  const groupOf = payoutGroups(channels);
   // Een uitbetaling hoort bij één account, dus bij één kanaal; per referentie samen voor de zekerheid.
   const byReference = new Map<string, SumUpDayPayout>();
   for (const day of days) {
@@ -131,6 +136,7 @@ async function loadSumUpDayPayouts(preloadedChannels?: readonly BankChannelAccou
         paidOn: day.paidOn,
         amountCents: day.amountCents,
         account,
+        group: day.channelId ? (groupOf.get(day.channelId) ?? null) : null,
       });
     }
   }
@@ -347,6 +353,8 @@ export type BankLineView = {
   reference: string | null;
   payoutKey: string | null;
   reason: UnmatchedReason | null;
+  /** Wat de regel betaalt (`paidPayouts`): leeg zonder koppeling, meer dan één bij kanalen die SumUp samen uitbetaalt. */
+  shares: PayoutShare[];
 };
 
 /** De regels van providers van `from` tot en met `to` ("2026-07-01"), elke regel één keer. */
@@ -391,6 +399,7 @@ export async function loadBankLines(
       reference: row.reference,
       payoutKey: match.payoutKey,
       reason: match.payoutKey === null ? match.reason : null,
+      shares: paidPayouts(match, row.amountCents),
     };
   });
 }
@@ -463,7 +472,9 @@ export async function loadBankOverview(
     preloaded?.coverage ? Promise.resolve(preloaded.coverage) : loadBankCoverage(),
     preloaded?.channels
       ? Promise.resolve(preloaded.channels)
-      : prisma.incomeChannel.findMany({ select: { id: true, source: true, identifier: true, accounts: { select: { from: true, bankAccount: true } } } }),
+      : prisma.incomeChannel.findMany({
+          select: { id: true, source: true, identifier: true, payoutWithId: true, accounts: { select: { from: true, bankAccount: true } } },
+        }),
     prisma.$queryRaw<BankReconSqlRow[]>`
       SELECT
         "source",
@@ -520,7 +531,13 @@ export async function loadBankOverview(
       payoutDays.set(key, paidOn);
     }
   }
-  const reconLines: ReconLine[] = lines.map((line) => ({ account: line.account, bookedOn: line.bookedOn, amountCents: line.amountCents, payout: line.payoutKey }));
+  const reconLines: ReconLine[] = lines.map((line) => ({
+    account: line.account,
+    bookedOn: line.bookedOn,
+    amountCents: line.amountCents,
+    payout: line.payoutKey,
+    alsoPays: line.shares.slice(1).map((share) => share.payoutKey),
+  }));
   const recon = reconcileAccounts({ from, to, rows: reconRows, transfers, payoutDays, lines: reconLines, coverage, byHand });
   return {
     accounts: recon.map((entry) => ({ ...entry, display: displayAccount(entry.account), known: accounts.has(entry.account) })),

@@ -9,13 +9,16 @@ import {
   matchBankLines,
   nextBankingDay,
   normaliseAccount,
+  paidPayouts,
   parseBankStatement,
+  payoutGroups,
   payoutKey,
   reconcileAccounts,
   recognisesBankStatement,
   type ReconRow,
   type SumUpDayPayout,
 } from "@/lib/inkomsten/bank";
+import { groupPayouts } from "@/lib/inkomsten/overview";
 import { parseIncomeExport } from "@/lib/inkomsten/parse";
 
 // Verzonnen gegevens in de vorm van een CSV-afschrift van KBC: geen echte
@@ -281,6 +284,155 @@ describe("een SumUp-uitbetaling zonder nummer koppelen op bedrag en dag", () => 
   it("koppelt een regel met een gekend nummer zoals voorheen", () => {
     const payouts = [dayPayout("kassa@voorbeeld.be 2026-10-02", "2026-10-02", 1525)];
     expect(matchBankLines([line("2026-10-02", 1525, "MDA PID1234567")], known, true, payouts)).toEqual([
+      { payoutKey: "SUMUP|MDA PID1234567", reference: "MDA PID1234567" },
+    ]);
+  });
+});
+
+describe("SumUp-kanalen die samen uitbetaald worden (Dopl WEBSITE-103)", () => {
+  const ACCOUNT = "BE00000000000001";
+  const OTHER = "BE00000000000002";
+  const dayPayout = (
+    reference: string,
+    paidOn: string,
+    amountCents: number,
+    group: string | null = "kassa",
+    account: string | null = ACCOUNT,
+  ): SumUpDayPayout => ({ payoutKey: payoutKey("SUMUP", reference), reference, paidOn, amountCents, account, group });
+  const line = (bookedOn: string, amountCents: number, account = ACCOUNT) => ({
+    provider: "SUMUP" as const,
+    reference: "MDA PID7654321",
+    bookedOn,
+    amountCents,
+    account,
+  });
+  const known = new Map<string, string>();
+
+  it("maakt groepen van gekoppelde kanalen, ook via een ander kanaal en met een lus", () => {
+    const groups = payoutGroups([
+      { id: "c", payoutWithId: "b" },
+      { id: "b", payoutWithId: null },
+      { id: "d", payoutWithId: "b" },
+      { id: "e", payoutWithId: null },
+      { id: "f", payoutWithId: "g" },
+      { id: "g", payoutWithId: "f" },
+      { id: "h", payoutWithId: "weg" },
+    ]);
+    expect(Object.fromEntries(groups)).toEqual({ b: "b", c: "b", d: "b", e: "e", f: "f", g: "f", h: "h" });
+  });
+
+  it("koppelt de som van beide accounts per dag aan één regel, die ze allebei betaalt", () => {
+    const payouts = [dayPayout("pc@voorbeeld.be 2026-10-02", "2026-10-02", 525), dayPayout("kassa@voorbeeld.be 2026-10-02", "2026-10-02", 1000)];
+    const [match] = matchBankLines([line("2026-10-05", 1525)], known, true, payouts);
+    expect(match).toEqual({
+      payoutKey: "SUMUP|KASSA@VOORBEELD.BE 2026-10-02",
+      reference: "kassa@voorbeeld.be 2026-10-02",
+      shares: [
+        { payoutKey: "SUMUP|KASSA@VOORBEELD.BE 2026-10-02", reference: "kassa@voorbeeld.be 2026-10-02", amountCents: 1000 },
+        { payoutKey: "SUMUP|PC@VOORBEELD.BE 2026-10-02", reference: "pc@voorbeeld.be 2026-10-02", amountCents: 525 },
+      ],
+    });
+    expect(paidPayouts(match, 1525).map((share) => share.amountCents)).toEqual([1000, 525]);
+  });
+
+  it("zoekt dan enkel de som: een deel alleen vindt niets", () => {
+    const payouts = [dayPayout("kassa@voorbeeld.be 2026-10-02", "2026-10-02", 1000), dayPayout("pc@voorbeeld.be 2026-10-02", "2026-10-02", 525)];
+    expect(matchBankLines([line("2026-10-02", 1000), line("2026-10-02", 525)], known, true, payouts)).toEqual([
+      { payoutKey: null, reason: "NOT_FOUND" },
+      { payoutKey: null, reason: "NOT_FOUND" },
+    ]);
+  });
+
+  it("zonder koppeling vindt de som niets, zoals voor deze wijziging", () => {
+    const payouts = [
+      dayPayout("kassa@voorbeeld.be 2026-10-02", "2026-10-02", 1000, null),
+      dayPayout("pc@voorbeeld.be 2026-10-02", "2026-10-02", 525, null),
+    ];
+    expect(matchBankLines([line("2026-10-02", 1525)], known, true, payouts)).toEqual([{ payoutKey: null, reason: "NOT_FOUND" }]);
+  });
+
+  it("een dag waarop maar één account verkocht, koppelt zoals een gewone uitbetaling", () => {
+    const payouts = [dayPayout("kassa@voorbeeld.be 2026-10-02", "2026-10-02", 1000), dayPayout("pc@voorbeeld.be 2026-10-09", "2026-10-09", 525)];
+    expect(matchBankLines([line("2026-10-02", 1000), line("2026-10-12", 525)], known, true, payouts)).toEqual([
+      { payoutKey: "SUMUP|KASSA@VOORBEELD.BE 2026-10-02", reference: "kassa@voorbeeld.be 2026-10-02" },
+      { payoutKey: "SUMUP|PC@VOORBEELD.BE 2026-10-09", reference: "pc@voorbeeld.be 2026-10-09" },
+    ]);
+  });
+
+  it("houdt de regels van elk kanaal apart: rekening, dag en uniek", () => {
+    // Het ene account heeft een andere rekening dan het afschrift.
+    const otherAccount = [dayPayout("kassa@voorbeeld.be 2026-10-02", "2026-10-02", 1000), dayPayout("pc@voorbeeld.be 2026-10-02", "2026-10-02", 525, "kassa", OTHER)];
+    expect(matchBankLines([line("2026-10-02", 1525)], known, true, otherAccount)[0].payoutKey).toBeNull();
+    // Zonder rekening bij een kanaal mag het wel.
+    const noAccount = [dayPayout("kassa@voorbeeld.be 2026-10-02", "2026-10-02", 1000), dayPayout("pc@voorbeeld.be 2026-10-02", "2026-10-02", 525, "kassa", null)];
+    expect(matchBankLines([line("2026-10-02", 1525)], known, true, noAccount)[0].payoutKey).not.toBeNull();
+    // Een dag te laat, of twee regels met dezelfde som: niets.
+    expect(matchBankLines([line("2026-10-06", 1525)], known, true, noAccount)[0].payoutKey).toBeNull();
+    expect(matchBankLines([line("2026-10-02", 1525), line("2026-10-05", 1525)], known, true, noAccount).map((match) => match.payoutKey)).toEqual([null, null]);
+    // Een andere groep op dezelfde dag telt niet mee.
+    const twoGroups = [dayPayout("kassa@voorbeeld.be 2026-10-02", "2026-10-02", 1000), dayPayout("bar@voorbeeld.be 2026-10-02", "2026-10-02", 525, "bar")];
+    expect(matchBankLines([line("2026-10-02", 1525)], known, true, twoGroups)[0].payoutKey).toBeNull();
+  });
+
+  it("zet de dag op de bank voor elke uitbetaling die de regel betaalt", () => {
+    // Vrijdag 30 oktober verkocht, maandag 2 november op de bank: in oktober
+    // verkocht en erna op de bank, voor beide accounts op de echte dag.
+    const reconRow = (amountCents: number, reference: string): ReconRow => ({
+      source: "SUMUP",
+      account: ACCOUNT,
+      saleDay: "2026-10-30",
+      amountCents,
+      payout: payoutKey("SUMUP", reference),
+    });
+    const recon = (alsoPays?: string[]) =>
+      reconcileAccounts({
+        from: "2026-10-01",
+        to: "2026-10-31",
+        rows: [reconRow(1000, "kassa@voorbeeld.be 2026-10-30"), reconRow(525, "pc@voorbeeld.be 2026-10-30")],
+        transfers: [],
+        payoutDays: new Map(),
+        lines: [{ account: ACCOUNT, bookedOn: "2026-11-02", amountCents: 1525, payout: payoutKey("SUMUP", "kassa@voorbeeld.be 2026-10-30"), alsoPays }],
+        coverage: new Map([[ACCOUNT, [{ from: "2026-10-01", to: "2026-11-30" }]]]),
+        byHand: new Map(),
+      })[0];
+    expect(recon([payoutKey("SUMUP", "pc@voorbeeld.be 2026-10-30")]).laterOut).toEqual({ cents: 1525, count: 2, estimated: 0 });
+    expect(recon().laterOut).toEqual({ cents: 1525, count: 2, estimated: 1 });
+  });
+
+  it("met de tussenlijst: twee accounts, één regel op het afschrift", () => {
+    const exported = parseIncomeExport(
+      [
+        "E-mail,Datum,Transactiecode,Status,Kaarttype,Betaalmethode,Beschrijving,Totaal bedrag,Netto verkoop,Belasting totaal,Kostenbedrag,Uitbetaling,Uitbetaling datum",
+        "kassa@voorbeeld.be,2026-10-01 12:00:00 +0200,TTEST000030,Uitbetaald,VISA,Kaartlezer,,10.00,10.00,0.0,0.10,9.90,2026-10-02",
+        "pc@voorbeeld.be,2026-10-01 13:00:00 +0200,TTEST000031,Uitbetaald,VISA,Kaartlezer,,5.30,5.30,0.0,0.05,5.25,2026-10-02",
+      ].join("\n"),
+    );
+    if (!exported.ok) throw new Error(exported.error);
+    // Zoals `loadSumUpDayPayouts`: per referentie de som, met de groep van het kanaal.
+    const sums = new Map<string, number>();
+    for (const row of exported.rows) sums.set(row.payoutReference!, (sums.get(row.payoutReference!) ?? 0) + row.amountCents);
+    const payouts = [...sums].map(([reference, amountCents]) => dayPayout(reference, "2026-10-02", amountCents));
+    expect(payouts.map((payout) => payout.amountCents)).toEqual([990, 525]);
+    const matches = matchBankLines([line("2026-10-05", 1515)], known, true, payouts);
+    expect(paidPayouts(matches[0], 1515).map((share) => share.reference)).toEqual(["kassa@voorbeeld.be 2026-10-02", "pc@voorbeeld.be 2026-10-02"]);
+  });
+
+  it("met een uitbetalingsnummer is er niets in te stellen: twee accounts met hetzelfde nummer zijn één uitbetaling", () => {
+    const exported = parseIncomeExport(
+      [
+        "Rekening;Tijdstempel;Richting;Kenmerk;Transactietype;Status;Bedrag;Kostenbedrag;ID van uitbetaling",
+        "kassa@voorbeeld.be;2026-12-01 10:00:00;CREDIT;TTEST000040;Betaling;Gelukt;10.00;0.10;MDA PID1234567",
+        "pc@voorbeeld.be;2026-12-01 11:00:00;CREDIT;TTEST000041;Betaling;Gelukt;5.30;0.05;MDA PID1234567",
+      ].join("\n"),
+    );
+    if (!exported.ok) throw new Error(exported.error);
+    expect(new Set(exported.rows.map((row) => row.channel))).toEqual(new Set(["kassa@voorbeeld.be", "pc@voorbeeld.be"]));
+    const grouped = groupPayouts(
+      exported.rows.map((row) => ({ source: row.source, reference: row.payoutReference!, kind: row.kind, amountCents: row.amountCents, occurredAt: row.occurredAt })),
+    );
+    expect(grouped.map((payout) => [payout.reference, payout.total])).toEqual([["MDA PID1234567", 1515]]);
+    const byNumber = new Map([[payoutKey("SUMUP", "MDA PID1234567"), "MDA PID1234567"]]);
+    expect(matchBankLines([{ ...line("2026-12-02", 1515), reference: "MDA PID1234567" }], byNumber, true)).toEqual([
       { payoutKey: "SUMUP|MDA PID1234567", reference: "MDA PID1234567" },
     ]);
   });

@@ -691,6 +691,29 @@ stemt per rekening af.
   en de export die dag zegt. De drie plekken die een koppeling tonen (de
   voorvertoning, de lijst van afschriften en het overzicht) gaan langs
   `matchBankLines`, zodat ze hetzelfde zeggen. Zie `docs/design-decisions.md`.
+- **Twee accounts in één overschrijving** (Dopl WEBSITE-103). Theokot heeft
+  sinds eind 2026 twee SumUp-accounts (de kaartlezers worden ook vanaf een pc
+  bediend), maar SumUp stort ze samen. In de tussenlijst is de uitbetaling
+  account plus dag, dus zag de tweede ronde twee halve uitbetalingen en vond de
+  regel op het afschrift geen van beide. Beheer zet daarom bij een kanaal
+  "Samen uitbetaald met" (`IncomeChannel.payoutWithId`, zie "Kanalen en
+  rekeningen"); de tweede ronde telt de uitbetalingen van zo'n groep per dag
+  op (`payoutGroups`, `SumUpDayPayout.group`) en zoekt enkel die som, met
+  dezelfde regels: exact bedrag, de dag of de bankdag erna, de rekening van
+  elk kanaal dat er een heeft, en aan beide kanten precies één kandidaat. Een
+  dag waarop maar één account verkocht, is gewoon die ene uitbetaling.
+  - Zo'n regel betaalt elke uitbetaling van de groep (`BankMatch.shares`,
+    `paidPayouts`): per uitbetaling haar deel, dus de som van haar regels. Per
+    uitbetaling staat ze dan in orde, met "samen met ..." en het bedrag op het
+    afschrift erbij; het Excel-bestand toont bij "Bedrag op de bank" het deel.
+    De afstemming per rekening telt de regel één keer en geeft elke
+    uitbetaling de dag van die regel (`ReconLine.alsoPays`).
+  - Met een uitbetalingsnummer (de oude lijst en die van december 2026) is er
+    niets in te stellen, zolang SumUp beide accounts hetzelfde nummer geeft:
+    het overzicht groepeert per nummer, niet per kanaal (`groupPayouts`).
+    Nog niet gezien op een echte export met twee accounts; staan ze daar
+    onder verschillende nummers, dan vindt de tweede ronde ze niet (die is
+    enkel voor de tussenlijst).
 - **De koppeling wordt bij het lezen berekend**, niet bewaard: een export of
   afschrift dat later komt of weggaat, verandert ze vanzelf.
 - **Overlappende afschriften** houden elk hun eigen regels (uniek per afschrift
@@ -699,7 +722,8 @@ stemt per rekening af.
   heeft. Verwijderen mag ook in een afgesloten periode: het verandert geen
   transactie, code of maand.
 - **Per uitbetaling** toont het overzicht de dag op het afschrift, of een
-  verschil. Een uitbetaling die op een gedekte dag van haar rekening
+  verschil, en bij kanalen die samen uitbetaald worden met welke andere
+  uitbetaling de regel gedeeld is. Een uitbetaling die op een gedekte dag van haar rekening
   verwacht werd maar er niet staat, krijgt "Niet op het afschrift".
 - **Tegen de bankafschriften** (`reconcileAccounts`): per rekening wat de site
   in de periode op de bank verwacht, naast de regels van providers:
@@ -748,6 +772,24 @@ Europabank. De rekening van een transactie is die van de laatste wissel op of
 voor haar Brusselse dag (`accountOn`); ze bepaalt de kolom in het kwartaalblad,
 niet of de transactie meetelt. De standaardcode zoekt de site op dezelfde
 manier op (`channelCodeOn`). Niets daarvan staat in de code of in een seed.
+
+**Samen uitbetaald met** (enkel SumUp, `IncomeChannel.payoutWithId`): stort
+SumUp de verkopen van twee accounts in één overschrijving, dan kiest Beheer bij
+het ene account het andere. Het zijn geen samengevoegde kanalen: rekening,
+standaardcode en toestel blijven per kanaal, en elk kanaal blijft zijn eigen
+uitbetalingen hebben. Enkel de koppeling met het afschrift zoekt per dag hun
+som (zie "Bankafschriften").
+
+- Een kanaal wijst naar één kanaal dat zelf naar geen ander wijst, en een
+  kanaal waar al een ander naar wijst, krijgt geen keuze maar ziet de naam
+  ("Dat pas je aan bij dat kanaal"). `saveIncomeChannelAction` dwingt dat af
+  (`PAYOUT_WITH_INVALID`); zo is elke groep één kanaal met de andere eraan.
+  `payoutGroups` rekent toch met elke verbinding, in welke richting ook, zodat
+  een keten of lus de uitkomst niet verandert.
+- De koppeling heeft geen begindag. Voor het tweede account bestond, had het
+  geen verkopen, dus telt het niet mee; betaalt SumUp ze ooit weer apart, dan
+  zet Beheer het terug op "Geen". Er wordt niets bewaard of herrekend: de
+  koppeling met het afschrift wordt bij het lezen berekend.
 
 ## De kassacontrole
 
@@ -1258,6 +1300,10 @@ fouten), dan opladen.
 - **`node:crypto` hoort niet in de browser.** De "i" bij Uploaden toont de
   kolommen in een clientcomponent; daarom staan ze in `columns.ts`, zonder
   afhankelijkheden, en niet in `parse.ts` of `bank.ts`.
+- **"Samen uitbetaald met" zonder dat SumUp samen stort.** Dan zoekt de tweede
+  ronde enkel de som en vindt een regel van één account niets meer: die regels
+  staan bij "Regels van providers zonder uitbetaling op de site". Zet het
+  terug op "Geen". Het verandert geen transactie, code of maand.
 - **Payconiq zonder payoutId** is niet aan de bank te koppelen, en de
   afstemming schat er de dag van: aan de rand van een periode wijkt ze dan af.
   Vraag de export met payoutId.

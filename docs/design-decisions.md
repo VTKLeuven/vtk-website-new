@@ -15181,6 +15181,21 @@ had.
   Payconiq blijft het verboden, want wanneer een dag sluit, hangt daar af van
   de soort winkel. Twee gelijke bedragen laten beide ongekoppeld: liever een
   regel bij "Na te kijken" dan een stil verkeerde koppeling.
+- **Twee SumUp-accounts die SumUp samen stort, blijven twee kanalen
+  (december 2026).** Theokot bedient zijn kaartlezers sinds eind 2026 ook
+  vanaf een pc en heeft daardoor een tweede SumUp-account, maar SumUp stort
+  beide in één overschrijving, en die vond geen uitbetaling meer (Dopl
+  WEBSITE-103). Beheer vroeg om te kunnen zeggen dat het "eigenlijk hetzelfde
+  kanaal is". We voegen de kanalen niet samen: rekening, standaardcode en
+  kassatoestel blijven per account, en een samengevoegd kanaal zou bij een
+  volgende export toch weer als twee verschijnen. Beheer zet in Instellingen
+  bij het ene account "Samen uitbetaald met" het andere, en enkel de koppeling
+  met het afschrift telt hun uitbetalingen per dag op, met dezelfde strenge
+  regels als voor één account. Een uitdrukkelijke keuze van Beheer, geen
+  automatisch proberen van sommen: twee accounts die toevallig samen een
+  bedrag maken, zouden anders stil aan een verkeerde regel hangen. Geen
+  begindag: een account zonder verkopen telt niet mee, en betaalt SumUp ze
+  weer apart, dan zet Beheer het terug op "Geen".
 - **De oude en de nieuwe lijst van SumUp mogen door elkaar.** Ze delen hun
   ID's, dus een verkoop telt één keer, en wat al met de oude lijst binnenkwam,
   houdt zijn uitbetalingsnummer. Zo moet Beheer niets opnieuw opladen, en

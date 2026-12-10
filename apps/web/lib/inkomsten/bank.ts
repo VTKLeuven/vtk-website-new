@@ -216,7 +216,27 @@ export type UnmatchedReason =
   /** Geen uitbetaling met die referentie: de export van die periode staat er (nog) niet. */
   | "NOT_FOUND";
 
-export type BankMatch = { payoutKey: string; reference: string } | { payoutKey: null; reason: UnmatchedReason };
+/** Een uitbetaling die een bankregel (mee) betaalt, met haar deel van het bedrag. */
+export type PayoutShare = { payoutKey: string; reference: string; amountCents: number };
+
+export type BankMatch =
+  | {
+      payoutKey: string;
+      reference: string;
+      /**
+       * Enkel wanneer de regel meer dan één uitbetaling betaalt (kanalen die
+       * SumUp samen uitbetaalt): elke uitbetaling met haar deel, de eerste is
+       * `payoutKey`. Zonder betaalt de regel enkel `payoutKey`, helemaal.
+       */
+      shares?: readonly PayoutShare[];
+    }
+  | { payoutKey: null; reason: UnmatchedReason };
+
+/** Wat een regel betaalt: geen, één uitbetaling voor het hele bedrag, of elk haar deel. */
+export function paidPayouts(match: BankMatch, amountCents: number): PayoutShare[] {
+  if (match.payoutKey === null) return [];
+  return match.shares ? [...match.shares] : [{ payoutKey: match.payoutKey, reference: match.reference, amountCents }];
+}
 
 /**
  * Een regel van een provider aan een uitbetaling van de site koppelen, op de
@@ -252,7 +272,59 @@ export type SumUpDayPayout = {
   amountCents: number;
   /** De rekening van het kanaal op die dag, genormaliseerd; null = niet ingesteld. */
   account: string | null;
+  /**
+   * De groep van het kanaal (`payoutGroups`): kanalen die SumUp samen
+   * uitbetaalt, delen er een. Uitbetalingen van één groep en dag zijn één
+   * overschrijving. Zonder groep staat de uitbetaling alleen.
+   */
+  group?: string | null;
 };
+
+/**
+ * De kanalen die SumUp samen uitbetaalt, als groepen: elk kanaal krijgt de
+ * kleinste id van de kanalen waarmee het (via `payoutWithId`, in welke
+ * richting ook) verbonden is. Een kanaal zonder koppeling is zijn eigen groep.
+ * Ketens en lussen mogen: Instellingen laat ze niet toe, maar zo hangt de
+ * uitkomst er niet van af.
+ */
+export function payoutGroups(channels: ReadonlyArray<{ id: string; payoutWithId: string | null }>): Map<string, string> {
+  const parent = new Map<string, string>(channels.map((channel) => [channel.id, channel.id]));
+  const find = (id: string): string => {
+    let root = id;
+    while (parent.get(root) !== root) root = parent.get(root)!;
+    parent.set(id, root);
+    return root;
+  };
+  for (const channel of channels) {
+    if (!channel.payoutWithId || !parent.has(channel.payoutWithId)) continue;
+    const [a, b] = [find(channel.id), find(channel.payoutWithId)];
+    if (a !== b) parent.set(a < b ? b : a, a < b ? a : b);
+  }
+  return new Map(channels.map((channel) => [channel.id, find(channel.id)]));
+}
+
+/**
+ * Wat de tweede ronde van `matchBankLines` op de bank verwacht: per groep en
+ * dag één overschrijving, met de uitbetalingen erin. Zonder groep is elke
+ * uitbetaling er een.
+ */
+type SumUpDayTransfer = { paidOn: string; amountCents: number; accounts: Array<string | null>; payouts: SumUpDayPayout[] };
+
+function sumUpDayTransfers(payouts: readonly SumUpDayPayout[]): Map<string, SumUpDayTransfer> {
+  const transfers = new Map<string, SumUpDayTransfer>();
+  for (const payout of [...payouts].sort((a, b) => a.reference.localeCompare(b.reference))) {
+    const key = payout.group ? `${payout.group}|${payout.paidOn}` : payout.payoutKey;
+    const transfer = transfers.get(key);
+    if (transfer) {
+      transfer.amountCents += payout.amountCents;
+      transfer.payouts.push(payout);
+      transfer.accounts.push(payout.account);
+    } else {
+      transfers.set(key, { paidOn: payout.paidOn, amountCents: payout.amountCents, accounts: [payout.account], payouts: [payout] });
+    }
+  }
+  return transfers;
+}
 
 /**
  * Elke regel aan een uitbetaling koppelen, in twee rondes.
@@ -264,7 +336,9 @@ export type SumUpDayPayout = {
  *    bankdag erna, en heeft het kanaal een rekening, dan moet het die van het
  *    afschrift zijn. Enkel wanneer de regel precies één uitbetaling vindt én
  *    die uitbetaling precies die ene regel: twee gelijke bedragen laten beide
- *    ongekoppeld.
+ *    ongekoppeld. Kanalen die SumUp samen uitbetaalt (dezelfde `group`), tellen
+ *    per dag samen als één uitbetaling, met dezelfde regels; zo'n regel betaalt
+ *    ze allemaal (`shares`).
  *
  * Dat is de enige uitzondering op "nooit op dag en bedrag": SumUp betaalt een
  * account hoogstens één keer per dag uit, en de export zegt die dag. Bij
@@ -281,23 +355,30 @@ export function matchBankLines(
   if (sumUpDayPayouts.length === 0) return matches;
 
   const taken = new Set(matches.flatMap((match) => (match.payoutKey ? [match.payoutKey] : [])));
-  const open = sumUpDayPayouts.filter((payout) => !taken.has(payout.payoutKey));
-  const candidates = new Map<number, SumUpDayPayout[]>();
-  const linesPerPayout = new Map<string, number>();
+  const open = [...sumUpDayTransfers(sumUpDayPayouts.filter((payout) => !taken.has(payout.payoutKey)))];
+  const candidates = new Map<number, Array<[string, SumUpDayTransfer]>>();
+  const linesPerTransfer = new Map<string, number>();
   lines.forEach((line, index) => {
     if (line.provider !== "SUMUP" || matches[index].payoutKey !== null) return;
     const found = open.filter(
-      (payout) =>
-        payout.amountCents === line.amountCents &&
-        (payout.account === null || payout.account === line.account) &&
-        (line.bookedOn === payout.paidOn || line.bookedOn === nextBankingDay(payout.paidOn)),
+      ([, transfer]) =>
+        transfer.amountCents === line.amountCents &&
+        transfer.accounts.every((account) => account === null || account === line.account) &&
+        (line.bookedOn === transfer.paidOn || line.bookedOn === nextBankingDay(transfer.paidOn)),
     );
     candidates.set(index, found);
-    for (const payout of found) linesPerPayout.set(payout.payoutKey, (linesPerPayout.get(payout.payoutKey) ?? 0) + 1);
+    for (const [key] of found) linesPerTransfer.set(key, (linesPerTransfer.get(key) ?? 0) + 1);
   });
   for (const [index, found] of candidates) {
-    if (found.length !== 1 || linesPerPayout.get(found[0].payoutKey) !== 1) continue;
-    matches[index] = { payoutKey: found[0].payoutKey, reference: found[0].reference };
+    if (found.length !== 1 || linesPerTransfer.get(found[0][0]) !== 1) continue;
+    const [first, ...others] = found[0][1].payouts;
+    matches[index] = others.length
+      ? {
+          payoutKey: first.payoutKey,
+          reference: first.reference,
+          shares: [first, ...others].map(({ payoutKey, reference, amountCents }) => ({ payoutKey, reference, amountCents })),
+        }
+      : { payoutKey: first.payoutKey, reference: first.reference };
   }
   return matches;
 }
@@ -374,8 +455,11 @@ export type ReconRow = {
 /** Een overschrijving van Mollie: die vergelijkt de afstemming, niet de betalingen erachter. */
 export type ReconTransfer = { account: string | null; paidOn: string; amountCents: number; payout: string };
 
-/** Een bankregel, zonder dubbels, met haar koppeling. */
-export type ReconLine = { account: string; bookedOn: string; amountCents: number; payout: string | null };
+/**
+ * Een bankregel, zonder dubbels, met haar koppeling. `alsoPays`: de andere
+ * uitbetalingen die dezelfde regel betaalt (kanalen die SumUp samen uitbetaalt).
+ */
+export type ReconLine = { account: string; bookedOn: string; amountCents: number; payout: string | null; alsoPays?: readonly string[] };
 
 export type ReconPart = { cents: number; count: number; estimated: number };
 
@@ -437,8 +521,10 @@ export function reconcileAccounts(input: {
   const lineDay = new Map<string, string>();
   for (const line of input.lines) {
     if (!line.payout) continue;
-    const known = lineDay.get(line.payout);
-    if (!known || line.bookedOn < known) lineDay.set(line.payout, line.bookedOn);
+    for (const payout of [line.payout, ...(line.alsoPays ?? [])]) {
+      const known = lineDay.get(payout);
+      if (!known || line.bookedOn < known) lineDay.set(payout, line.bookedOn);
+    }
   }
   const inPeriod = (day: string) => input.from <= day && day <= input.to;
   const empty = (): ReconPart => ({ cents: 0, count: 0, estimated: 0 });

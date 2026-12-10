@@ -55,6 +55,7 @@ export type IncomeErrorCode =
   | "MIXED_ACCOUNTS"
   | "ACCOUNT_REQUIRED"
   | "DEVICE_NOT_FOUND"
+  | "PAYOUT_WITH_INVALID"
   | "FILTER_CHANGED"
   | "NOTHING_SELECTED";
 
@@ -606,6 +607,8 @@ export async function saveIncomeChannelAction(_prev: SaveState, formData: FormDa
   const hasCode = formData.has("accountingCodeId");
   const codeId = String(formData.get("accountingCodeId") ?? "") || null;
   const deviceRaw = String(formData.get("device") ?? "");
+  const hasPayoutWith = formData.has("payoutWithId");
+  const payoutWithId = String(formData.get("payoutWithId") ?? "") || null;
 
   // Het kanaal van een overschrijving heeft een vaste rekening: dat past enkel Overschrijvingen aan.
   const channel = await prisma.incomeChannel.findUnique({
@@ -613,9 +616,26 @@ export async function saveIncomeChannelAction(_prev: SaveState, formData: FormDa
     include: {
       accounts: { orderBy: { from: "asc" } },
       codes: { orderBy: { from: "asc" } },
+      _count: { select: { paidOutWith: true } },
     },
   });
   if (!channel) return saveError("NOT_FOUND");
+
+  // Samen uitbetaald met (enkel SumUp): een kanaal wijst naar een kanaal dat zelf
+  // naar geen ander wijst, en een kanaal waar andere naar wijzen, wijst nergens
+  // naar. Zo blijft elke groep één kanaal met de andere eraan, zonder ketens.
+  const editingPayoutWith = hasPayoutWith && channel.source === "SUMUP" && payoutWithId !== channel.payoutWithId;
+  let payoutWith: { label: string | null; identifier: string } | null = null;
+  if (editingPayoutWith && payoutWithId) {
+    const target = await prisma.incomeChannel.findUnique({
+      where: { id: payoutWithId },
+      select: { source: true, label: true, identifier: true, payoutWithId: true },
+    });
+    if (!target || target.source !== "SUMUP" || payoutWithId === id || target.payoutWithId || channel._count.paidOutWith > 0) {
+      return saveError("PAYOUT_WITH_INVALID");
+    }
+    payoutWith = target;
+  }
 
   // Zodra een kanaal meerdere rekeningen of standaardcodes per startdatum heeft,
   // wijzigt enkel de gedateerde lijst eronder die regels (anders overschrijft
@@ -659,6 +679,7 @@ export async function saveIncomeChannelAction(_prev: SaveState, formData: FormDa
       data: {
         label: label || null,
         ...(channel.source !== "MOLLIE" ? { cashMethod, cashTerminal } : {}),
+        ...(editingPayoutWith ? { payoutWithId } : {}),
       },
     });
     if (editingAccount) {
@@ -696,6 +717,7 @@ export async function saveIncomeChannelAction(_prev: SaveState, formData: FormDa
     editingAccount ? `rekening ${bankAccount}` : null,
     editingCode ? (code ? `standaardcode ${code.code} ${code.name}` : "geen standaardcode") : null,
     cashTerminal ? `toestel ${cashMethod === "BANCONTACT" ? "Bancontact" : "Payconiq"} ${cashTerminal}` : null,
+    editingPayoutWith ? (payoutWith ? `samen uitbetaald met ${payoutWith.label || payoutWith.identifier}` : "eigen uitbetaling") : null,
   ].filter(Boolean);
   await logAudit({
     action: "update",

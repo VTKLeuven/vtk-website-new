@@ -537,6 +537,14 @@ export default async function IncomeOverviewPage({
                                             ? `, op ${displayAccount(payout.bank.account)}: een andere rekening dan bij het kanaal`
                                             : `, on ${displayAccount(payout.bank.account)}: another account than the channel's`
                                           : ""}
+                                        {/* Kanalen die SumUp samen uitbetaalt: op het afschrift staat de som. */}
+                                        {payout.bank.together ? (
+                                          <span className="block">
+                                            {nl
+                                              ? `samen met ${payout.bank.together.references.join(", ")}: ${formatEuro(payout.bank.together.lineCents, locale)}`
+                                              : `together with ${payout.bank.together.references.join(", ")}: ${formatEuro(payout.bank.together.lineCents, locale)}`}
+                                          </span>
+                                        ) : null}
                                       </>
                                     ) : payout.state === "bankDiffers" && payout.bank ? (
                                       nl ? (

@@ -10092,9 +10092,17 @@ model IncomeChannel {
   /// in; meerdere kanalen kunnen één toestel zijn (de twee terminals van Cudi).
   cashMethod   CashRegisterPaymentMethod?
   cashTerminal String?
+  /// SumUp: het kanaal waarmee SumUp dit kanaal in één overschrijving
+  /// uitbetaalt (twee accounts van één verkooppunt, Dopl WEBSITE-103). Beheer
+  /// zet het in Instellingen; de koppeling op bedrag en dag telt zulke kanalen
+  /// per dag samen. Rekening, code en toestel blijven per kanaal. NULL = een
+  /// eigen uitbetaling, en zo staat elk kanaal van voor deze kolom.
+  payoutWithId String?
   createdAt    DateTime                   @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime                   @updatedAt @db.Timestamptz(3)
 
+  payoutWith   IncomeChannel?         @relation("IncomeChannelPayoutWith", fields: [payoutWithId], references: [id], onDelete: SetNull)
+  paidOutWith  IncomeChannel[]        @relation("IncomeChannelPayoutWith")
   accounts     IncomeChannelAccount[]
   codes        IncomeChannelCode[]
   lendings     IncomeChannelLending[]
