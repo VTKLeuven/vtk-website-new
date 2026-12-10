@@ -301,12 +301,191 @@ export async function exportUserData(userId: string) {
       })
     : [];
 
+  const app = await exportAppData(userId);
+
   return {
     generatedAt: new Date().toISOString(),
     controller: "VTK — it@vtk.be",
     notice:
       "Credentials, secrets, session tokens and ticket access tokens are excluded. Structured third-party attendee details are redacted; contact it@vtk.be for a reviewed access response covering unstructured records.",
-    user: { ...user, ticketOrders, urenloopLaps },
+    user: { ...user, ticketOrders, urenloopLaps, app },
+  };
+}
+
+/**
+ * Wat de app over dit lid bewaart: samen blokken, Spelen, vrienden en de planning,
+ * meldingen en het toestel. Pushtokens staan er niet in, net zoals de andere
+ * tokens. Van een vriend of een tegenstander enkel de naam die je in de app ook
+ * ziet.
+ */
+async function exportAppData(userId: string) {
+  const own = { where: { userId } };
+  const [
+    studyProfile,
+    studySessions,
+    studyBuilds,
+    studyItems,
+    studyFreeDays,
+    studyAchievements,
+    studyVisitorFinds,
+    studyGroups,
+    studyNudges,
+    quizAttempts,
+    gameScores,
+    gameDuels,
+    friendships,
+    friendLessons,
+    personalItems,
+    pushDevices,
+    notificationPreferences,
+    installs,
+  ] = await Promise.all([
+    prisma.studyProfile.findUnique({
+      where: { userId },
+      select: {
+        dailyGoalMinutes: true,
+        weeklyGoalMinutes: true,
+        subjects: true,
+        coins: true,
+        avatar: true,
+        theme: true,
+        landmark: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    }),
+    prisma.studySession.findMany({
+      ...own,
+      select: {
+        subject: true,
+        subjectHidden: true,
+        startedAt: true,
+        endedAt: true,
+        pausedSeconds: true,
+        seconds: true,
+        endedReason: true,
+        locked: true,
+        focusSeconds: true,
+        breakSeconds: true,
+        landmark: true,
+      },
+      orderBy: { startedAt: "asc" },
+    }),
+    prisma.studyBuild.findMany({
+      ...own,
+      select: {
+        building: true,
+        mode: true,
+        startedAt: true,
+        endedAt: true,
+        seconds: true,
+        completed: true,
+        coins: true,
+        tasks: true,
+      },
+      orderBy: { startedAt: "asc" },
+    }),
+    prisma.studyItem.findMany({ ...own, select: { item: true, price: true, createdAt: true } }),
+    prisma.studyFreeDay.findMany({ ...own, select: { date: true, price: true, createdAt: true } }),
+    prisma.studyAchievement.findMany({ ...own, select: { key: true, achievedAt: true } }),
+    prisma.studyVisitorFind.findMany({ ...own, select: { key: true, date: true, coins: true } }),
+    prisma.studyGroupMember.findMany({
+      ...own,
+      select: { role: true, joinedAt: true, group: { select: { name: true, weeklyGoalMinutes: true } } },
+    }),
+    prisma.studyNudge.findMany({
+      where: { OR: [{ fromId: userId }, { toId: userId }] },
+      select: { kind: true, fromId: true, createdAt: true },
+      orderBy: { createdAt: "asc" },
+    }),
+    prisma.spelQuizAttempt.findMany({
+      ...own,
+      select: { date: true, correct: true, startedAt: true, finishedAt: true },
+      orderBy: { date: "asc" },
+    }),
+    prisma.spelScore.findMany({ ...own, select: { game: true, week: true, score: true, achievedAt: true } }),
+    prisma.spelDuel.findMany({
+      where: { OR: [{ challengerId: userId }, { opponentId: userId }] },
+      select: {
+        game: true,
+        challengerId: true,
+        challengerScore: true,
+        opponentScore: true,
+        createdAt: true,
+        playedAt: true,
+        challenger: { select: { name: true } },
+        opponent: { select: { name: true } },
+      },
+      orderBy: { createdAt: "asc" },
+    }),
+    prisma.planningFriendship.findMany({
+      where: { OR: [{ userAId: userId }, { userBId: userId }] },
+      select: {
+        userAId: true,
+        createdAt: true,
+        userA: { select: { name: true } },
+        userB: { select: { name: true } },
+      },
+    }),
+    prisma.planningFriendLesson.findMany({
+      ...own,
+      select: { course: true, weekday: true, start: true, location: true, weekly: true, createdAt: true },
+    }),
+    prisma.planningPersonalItem.findMany({
+      ...own,
+      select: { title: true, location: true, note: true, date: true, allDay: true, start: true, end: true },
+      orderBy: { date: "asc" },
+    }),
+    prisma.appPushDevice.findMany({
+      ...own,
+      select: { platform: true, appVersion: true, createdAt: true, lastSeenAt: true },
+    }),
+    prisma.appNotificationPreference.findMany({ ...own, select: { topic: true, enabled: true, updatedAt: true } }),
+    prisma.appInstall.findMany({
+      ...own,
+      select: {
+        platform: true,
+        osVersion: true,
+        deviceModel: true,
+        appVersion: true,
+        locale: true,
+        pushEnabled: true,
+        firstSeenAt: true,
+        lastSeenAt: true,
+      },
+    }),
+  ]);
+
+  return {
+    study: {
+      profile: studyProfile,
+      sessions: studySessions,
+      buildings: studyBuilds,
+      purchases: studyItems,
+      freeDays: studyFreeDays,
+      achievements: studyAchievements,
+      visitorFinds: studyVisitorFinds,
+      groups: studyGroups.map(({ group, ...membership }) => ({ ...membership, ...group })),
+      messages: studyNudges.map(({ fromId, ...nudge }) => ({
+        ...nudge,
+        direction: fromId === userId ? "sent" : "received",
+      })),
+    },
+    games: {
+      quizzes: quizAttempts,
+      scores: gameScores,
+      challenges: gameDuels.map(({ challengerId, challenger, opponent, ...duel }) => ({
+        ...duel,
+        role: challengerId === userId ? "challenger" : "opponent",
+        against: (challengerId === userId ? opponent : challenger).name,
+      })),
+    },
+    friends: friendships.map((friendship) => ({
+      name: (friendship.userAId === userId ? friendship.userB : friendship.userA).name,
+      since: friendship.createdAt,
+    })),
+    planning: { personalItems, friendLessons },
+    devices: { installs, pushDevices, notificationPreferences },
   };
 }
 
@@ -448,6 +627,56 @@ export async function eraseUserData(userId: string) {
       // een tombstone hoort die niet meer te hangen. De tellingen van die rondes
       // zakken daardoor met één, en dat is de prijs van een echte verwijdering.
       await tx.studyConfirmation.deleteMany({ where: { userId } });
+
+      // De app (december 2026): samen blokken, Spelen, vrienden, de eigen planning,
+      // meldingen en toestellen. Ook hier doet de cascade niets, want de rij blijft
+      // staan. Een groep gaat zoals bij uitstappen: wie er als laatste in zat, neemt
+      // ze mee, en anders gaat ze naar wie er het langst in zit.
+      const groups = await tx.studyGroupMember.findMany({ where: { userId }, select: { groupId: true } });
+      await tx.studyGroupMember.deleteMany({ where: { userId } });
+      for (const { groupId } of groups) {
+        const next = await tx.studyGroupMember.findFirst({
+          where: { groupId },
+          orderBy: { joinedAt: "asc" },
+          select: { userId: true },
+        });
+        if (!next) {
+          await tx.studyGroup.delete({ where: { id: groupId } });
+        } else {
+          const moved = await tx.studyGroup.updateMany({
+            where: { id: groupId, ownerId: userId },
+            data: { ownerId: next.userId },
+          });
+          if (moved.count > 0) {
+            await tx.studyGroupMember.updateMany({ where: { groupId, userId: next.userId }, data: { role: "owner" } });
+          }
+        }
+      }
+      await tx.studyGroup.updateMany({ where: { ownerId: userId }, data: { ownerId: null } });
+      await tx.studyNudge.deleteMany({ where: { OR: [{ fromId: userId }, { toId: userId }] } });
+      await tx.studySession.deleteMany({ where: { userId } });
+      await tx.studyBuild.deleteMany({ where: { userId } });
+      await tx.studyItem.deleteMany({ where: { userId } });
+      await tx.studyFreeDay.deleteMany({ where: { userId } });
+      await tx.studyAchievement.deleteMany({ where: { userId } });
+      await tx.studyVisitorFind.deleteMany({ where: { userId } });
+      await tx.studyProfile.deleteMany({ where: { userId } });
+      await tx.spelQuizAttempt.deleteMany({ where: { userId } });
+      await tx.spelScore.deleteMany({ where: { userId } });
+      await tx.spelDuel.deleteMany({ where: { OR: [{ challengerId: userId }, { opponentId: userId }] } });
+      // De lessen die vrienden van dit lid overnamen, gaan mee met de vriendschap.
+      await tx.planningFriendLesson.deleteMany({ where: { userId } });
+      await tx.planningFriendship.deleteMany({ where: { OR: [{ userAId: userId }, { userBId: userId }] } });
+      await tx.planningPersonalItem.deleteMany({ where: { userId } });
+      await tx.appPushDevice.deleteMany({ where: { userId } });
+      await tx.appNotificationPreference.deleteMany({ where: { userId } });
+      await tx.calendarCategoryFollow.deleteMany({ where: { userId } });
+      await tx.calendarWeekMail.deleteMany({ where: { userId } });
+      // Het gebruik van de app blijft meetellen in de statistieken, maar niet meer
+      // onder deze persoon.
+      await tx.appInstall.updateMany({ where: { userId }, data: { userId: null } });
+      await tx.appSession.updateMany({ where: { userId }, data: { userId: null } });
+      await tx.appAction.updateMany({ where: { userId }, data: { userId: null } });
 
       // De rondes blijven tellen voor de ploeg en de plaatsen van de anderen,
       // maar niet meer onder dit r-nummer: een nieuwe account met hetzelfde
