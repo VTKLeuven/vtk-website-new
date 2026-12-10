@@ -856,6 +856,7 @@ model User {
   studyVisitorFinds       StudyVisitorFind[]          @relation("StudyVisitorFindUser")
   studyNudgesSent         StudyNudge[]                @relation("StudyNudgeFrom")
   studyNudgesReceived     StudyNudge[]                @relation("StudyNudgeTo")
+  almaRatings             AlmaRating[]
   studyNotesSent          StudyNote[]                 @relation("StudyNoteFrom")
   studyNotesReceived      StudyNote[]                 @relation("StudyNoteTo")
   planningFriendLink      PlanningFriendLink?         @relation("PlanningFriendLinkUser")
@@ -9455,6 +9456,25 @@ model StudyNudge {
 /// tekening op een muur of een briefje aan de deur. Eén per dag van dezelfde persoon
 /// (`@@unique` op het paar en de dag); het verdwijnt vanzelf op `expiresAt`, of eerder
 /// wanneer wie het kreeg het weghaalt (`removedAt`).
+/// Hoe een student een Alma-gerecht vond, op vijf (december 2026, de app). Herkend aan de
+/// Nederlandse naam zonder schrijfwijze (`almaDishKey` in `apps/web/lib/alma/ratings.ts`), want
+/// de id van alma.be geldt maar voor één menu. Eén score per student per gerecht; opnieuw scoren
+/// vervangt ze, 0 wist ze.
+model AlmaRating {
+  id        String   @id @default(cuid())
+  userId    String
+  dishKey   String
+  /// 1 tot 5.
+  score     Int
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dishKey])
+  @@index([dishKey])
+}
+
 model StudyNote {
   id        String    @id @default(cuid())
   fromId    String

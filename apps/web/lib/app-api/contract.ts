@@ -3553,6 +3553,42 @@ export type AppAlmaDish = {
   /** De klimaatimpact die Alma bij een gerecht zet. */
   climate: "very-low" | "low" | "medium" | "high" | null;
   imageUrl: string | null;
+  /**
+   * Hoe studenten het vonden (december 2026). Enkel bij wat wisselt: de warme
+   * maaltijden en de soep, geen gratis extra. Ontbreekt bij een oudere server.
+   */
+  rating?: AppAlmaRating | null;
+};
+
+/**
+ * De score van een Alma-gerecht, op vijf. Herkend aan de Nederlandse naam
+ * (`key`), want de id van alma.be geldt maar voor één menu op één dag; zo telt
+ * "Spaghetti bolognaise" van vorige week mee, ook voor wie de app in het Engels
+ * heeft.
+ */
+export type AppAlmaRating = {
+  key: string;
+  /** Het gemiddelde, of `null` zolang er minder dan `ALMA_RATING_MIN` scores zijn. */
+  average: number | null;
+  count: number;
+  /** Jouw score, 1 tot 5; `null` zonder score of zonder login. */
+  mine: number | null;
+  /** Of dit menu nu te scoren valt: vanaf de dag zelf tot `ALMA_RATING_DAYS` dagen erna. */
+  open: boolean;
+};
+
+/** Vanaf zoveel scores toont een gerecht een gemiddelde. */
+export const ALMA_RATING_MIN = 5;
+/** Zoveel dagen (de dag zelf inbegrepen) kan je een menu scoren. */
+export const ALMA_RATING_DAYS = 7;
+
+/** `POST /api/app/v1/alma/score`. Score 0 wist je score. */
+export type AppAlmaRatingInput = {
+  restaurant: AppAlmaRestaurant["slug"];
+  /** De dag van het menu, `YYYY-MM-DD`. */
+  date: string;
+  dishId: string;
+  score: number;
 };
 
 export type AppAlmaMenuSection = {

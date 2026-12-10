@@ -99,6 +99,14 @@ export const appPollAnswerSchema = z.object({
   answers: z.record(z.string().min(1).max(64), z.string().max(4000)),
 });
 
+/** Een Alma-gerecht scoren (`/api/app/v1/alma/score`); 0 wist je score. */
+export const appAlmaRatingSchema = z.object({
+  restaurant: z.enum(["alma-3", "alma-quadrivium", "de-moete", "esat2", "alma-1", "alma-2", "alma-gasthuisberg"]),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  dishId: z.string().min(1).max(32),
+  score: z.number().int().min(0).max(5),
+});
+
 // -----------------------------------------------------------------------------
 // Samen blokken
 // -----------------------------------------------------------------------------
