@@ -210,8 +210,12 @@ export type CashBookLine =
       createdByName: string | null;
       hasInvoice: boolean;
     })
-  /** Een kassa voor een activiteit: eindkassa min startkassa. */
-  | (LineBase & { source: "REGISTER" })
+  /**
+   * Een kassa voor een activiteit: eindkassa min startkassa. Met de post die
+   * ze aanvroeg, voor de filter op een post (`lib/kassas/cashBookFilter.ts`):
+   * `groupId` is `null` bij Jaarwerking en bij een post die verwijderd werd.
+   */
+  | (LineBase & { source: "REGISTER"; groupId: string | null; postLabel: string })
   /** Een telling van een vaste kassa: de winst sinds de vorige. */
   | (LineBase & { source: "PERMANENT"; groupId: string });
 
@@ -257,6 +261,7 @@ export type CashBookRegisterInput = {
   date: Date;
   createdAt: Date;
   activity: string;
+  groupId: string | null;
   postLabel: string;
   /** JSON uit de database; `null` bij `endCounts` = nog niet geteld. */
   startCounts: unknown;
@@ -292,6 +297,8 @@ export function registerLine(register: CashBookRegisterInput, nl: boolean): Cash
     source: "REGISTER",
     key: `kassa:${register.id}`,
     id: register.id,
+    groupId: register.groupId,
+    postLabel: register.postLabel,
     date: register.date,
     createdAt: register.createdAt,
     piece: null,

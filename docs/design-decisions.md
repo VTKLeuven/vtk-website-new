@@ -10208,6 +10208,52 @@ het rekenblad "Kasboek 25-26" dat de penning tot dan zelf bijhield.
   de hand recht. Vragen de boekhouders er een eigen regel en code voor, dan
   komt er een vijfde soort bij, zonder factuur of bewijs.
 
+## Een filter op het kasboek (december 2026)
+
+Beheer vroeg om het kasboek te kunnen filteren op een boekhoudcode of een post,
+over een periode naar keuze, om voor een audit te zien hoeveel cash er voor een
+post binnenkwam (Dopl WEBSITE-107). Het kasboek heeft daarvoor een filterrij
+onder de jaartabs (`lib/kassas/cashBookFilter.ts`), met alles in de URL
+(`?code=`, `?post=`, `?van=`, `?tot=`): een gefilterd kasboek is een link.
+
+- **Een hoofdrekening neemt haar subcodes mee.** Wie 700110 kiest, ziet ook de
+  regels op een subcode eronder; een subcode is enkel zichzelf. In het
+  rekeningstelsel van de kring is een hoofdrekening meestal een post en een
+  subcode een activiteit ervan.
+- **Een post is exact voor de kassa's en zegt niets over een eigen regel.** Een
+  kassa weet welke post haar aanvroeg (of Jaarwerking), een vaste kassa hoort bij
+  haar post. Een afhaling, storting, aankoop of ontvangst van Beheer heeft enkel
+  een code, en een code hangt in de database niet aan een post. Gokken langs de
+  code (de codes van de kassa's van die post) zou een aankoop op een gedeelde
+  code bij de verkeerde post zetten, zonder dat iemand het ziet. Een filter op
+  een post laat de eigen regels daarom weg, en het scherm zegt hoeveel aankopen
+  en ontvangsten er in de periode weggelaten zijn (een afhaling of storting
+  hoort bij geen enkele post en telt niet mee), met de code van wat er wel staat
+  als link: daarop filteren toont ook de aankopen en ontvangsten. Bewust niet gebouwd: een post
+  op een eigen regel. Dat is een veld meer bij elke aankoop, het herhaalt
+  meestal de code, en de regels van daarvoor hebben er geen; vraagt Beheer het
+  toch, dan past `matchesPost` er zonder meer bij.
+- **Met een code of een post is er geen saldo.** Totaal Kas telt elke regel; op
+  een lijst waar regels uit weggelaten zijn, zegt het niets. Het scherm toont
+  dan de inkomsten, de uitgaven en het verschil, elk met wat ze samenstelt
+  (kassa's, ontvangsten, aankopen), en de kolom Saldo valt weg. Een kassa met
+  verlies is een uitgave, zoals in de Excel. Een periode alleen laat niets weg:
+  daar blijft het saldo, met het saldo bij het begin van de periode.
+- **De periode mag over boekjaren heen lopen.** Zonder datums is ze het
+  boekjaar van de jaartab; de datumvelden staan op dat jaar ingevuld, en een
+  leeg gemaakt veld krijgt het begin of het einde ervan terug. Kies je met de
+  datums precies 1 augustus tot 31 juli, dan is dat gewoon dat boekjaar.
+- **Een selectie is geen stuk voor de boekhouders.** De Excel per periode van
+  het boekjaar (met Totaal Kas, het saldo en de controle) staat enkel bij een
+  heel boekjaar zonder filter. Al de rest downloadt als "Excel van deze
+  selectie" (`cashBookSelectionWorkbook`): één tabblad met dezelfde kolommen en
+  opmaak, zonder Totaal Kas, met bovenaan de filter en onderaan het totaal van
+  de inkomsten en uitgaven en het netto. Bij een post staat er onder de tabel
+  dat de eigen regels van Beheer er niet in staan.
+- **De posten in de keuzelijst** zijn de posten die ooit een kassa aanvroegen of
+  een vaste kassa hebben, met Jaarwerking erbij zoals op het overzicht van de
+  kassa's. Een post zonder kassa gaf altijd een lege lijst.
+
 ## Het boekjaar van Beheer (december 2026)
 
 De geldkant van de site rekent in het boekjaar van Beheer, niet in het
