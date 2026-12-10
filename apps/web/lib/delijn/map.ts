@@ -35,12 +35,12 @@ import {
  * halte vertrekt. Zo hoeft wie de bus neemt de app van De Lijn niet meer open te doen.
  *
  * De haltes en tijden komen van De Lijn (zie `index.ts`). De Lijn geeft geen vorm van
- * een rit, dus de weg van de bus is de route van OSRM voor de auto langs elke halte, en
- * de wandeling die van OSRM voor voetgangers (routing.openstreetmap.de, van FOSSGIS).
+ * een rit, dus de weg van de bus zijn rechte lijnen van halte tot halte, zoals op hun
+ * eigen kaart (een autoroute langs de haltes maakte in Leuven omwegen die geen bus rijdt).
+ * De wandeling komt van OSRM voor voetgangers (routing.openstreetmap.de, van FOSSGIS).
  * Alles een week in de cache, behalve de tijden: een rit zes uur, realtime dertig seconden.
  */
 
-const CAR = process.env.CAR_ROUTER_ORIGIN || "https://routing.openstreetmap.de/routed-car";
 const HEADERS = { "User-Agent": "vtk.be (VTK Leuven)", Accept: "application/json" };
 
 const REF = /^(\d{4}-\d{2}-\d{2})~(\d{1,2})~(\d{1,6})~(HEEN|TERUG)~(\d{1,8})~(\d{1,7})~(\d{0,7})$/;
@@ -168,11 +168,10 @@ export async function rideDetail(ref: string): Promise<AppBusRideDetail | null> 
     ];
   });
 
+  // De weg van de bus: rechte lijnen van halte tot halte, zoals op de kaart van De Lijn.
+  // Een route voor de auto langs de haltes was fout in Leuven: de bus rijdt over busstroken
+  // door het centrum, waar een auto (het circulatieplan) grote omwegen moet maken.
   const located = stops.flatMap((stop) => (stop.at ? [stop.at] : []));
-  // De router neemt elke halte als tussenpunt; meer dan veertig is een lange streekbus.
-  const step = Math.max(1, Math.ceil(located.length / 40));
-  const via = located.filter((_, index) => index % step === 0 || index === located.length - 1);
-  const routed = await osrmPath(CAR, "driving", via);
 
   return {
     line: numbers.get(lineKey) ?? line,
@@ -180,7 +179,7 @@ export async function rideDetail(ref: string): Promise<AppBusRideDetail | null> 
     color: colors.get(lineKey) ?? null,
     realtime: Boolean(startLive?.realtime),
     stops,
-    path: routed?.path ?? located,
+    path: located,
   };
 }
 
