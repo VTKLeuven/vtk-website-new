@@ -1960,7 +1960,7 @@ export async function saveAttendeeRNumberAction(
   if (!item) return saveError("ATTENDEE_NOT_FOUND");
 
   const raw = value(formData, "rNumber").trim().toLowerCase();
-  if (raw && !/^[ru]\d{7}$/.test(raw)) return saveError("INVALID_R_NUMBER");
+  if (raw && !/^[rsu]\d{7}$/.test(raw)) return saveError("INVALID_R_NUMBER");
   const rNumber = raw || null;
   if (rNumber === item.rNumber) return saveOk();
 

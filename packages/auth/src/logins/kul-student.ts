@@ -23,7 +23,7 @@ export const KUL_STUDENT_EMAIL_DOMAIN = "student.kuleuven.be";
 
 /** Een KU Leuven-accountnaam: een letter en zeven cijfers (r0123456, u0012345). */
 const KUL_ACCOUNT_NAME = /^[a-z]\d{7}$/i;
-const STUDENT_ACCOUNT_NAME = /^r\d{7}$/i;
+const STUDENT_ACCOUNT_NAME = /^[rs]\d{7}$/i;
 
 /** De claims die de accountnaam van de login dragen; `sub` is `r0123456@kuleuven.be`. */
 const ACCOUNT_CLAIMS = ["sub", "uid", "preferred_username"] as const;

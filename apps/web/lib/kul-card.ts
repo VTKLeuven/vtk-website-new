@@ -162,7 +162,7 @@ async function postToKul(
   }
 }
 
-const R_NUMBER_IN_TEXT = /\b([ru]\d{7})\b/i;
+const R_NUMBER_IN_TEXT = /\b([rsu]\d{7})\b/i;
 
 /**
  * Haalt het r- of u-nummer uit de KU Leuven-respons: eerst uit `userName`, anders

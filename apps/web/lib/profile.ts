@@ -30,7 +30,7 @@ export type AcademicStaffRoleValue = (typeof ACADEMIC_STAFF_ROLES)[number];
 // KU Leuven studentennummer: een `r` gevolgd door exact 7 cijfers. Als string
 // gehouden zodat hij zowel als HTML `pattern`-attribuut (client-side hint) als
 // in een `RegExp` (server-side validatie) gebruikt kan worden.
-export const R_NUMBER_PATTERN = "r[0-9]{7}";
+export const R_NUMBER_PATTERN = "[rs][0-9]{7}";
 export const R_NUMBER_REGEX = new RegExp(`^${R_NUMBER_PATTERN}$`);
 
 // Een afstudeerjaar dat een mens kan hebben. De ondergrens is het stichtingsjaar
