@@ -358,9 +358,10 @@ export type ImportSummary = {
    */
   lockedPayouts: number;
   /**
-   * SumUp-verkopen en -terugbetalingen in het bestand zonder uitbetalingsnummer:
-   * SumUp had ze nog niet uitbetaald toen de export gemaakt werd. Een nieuwere
-   * export vult het nummer aan (Dopl WEBSITE-104).
+   * SumUp-verkopen en -terugbetalingen zonder uitbetalingsnummer (ook al
+   * gekende die nog geen nummer hebben, niet in een afgesloten periode): SumUp
+   * had ze nog niet uitbetaald toen de export gemaakt werd. Een nieuwere export
+   * vult het nummer aan (Dopl WEBSITE-104).
    */
   unpaid: number;
   rules: ImportRuleCounts;
@@ -486,6 +487,9 @@ export async function importIncomeExport(
   const payoutUpdates: Array<{ id: string; row: ParsedIncomeRow }> = [];
   let locked = 0;
   let lockedPayouts = 0;
+  let unpaid = 0;
+  const isUnpaidSumUp = (row: ParsedIncomeRow) =>
+    source === "SUMUP" && !row.derived && (row.kind === "PAYMENT" || row.kind === "REFUND") && !row.payoutReference;
   for (const row of rows) {
     if (row.kind === "FEE" && row.periodMonth && feesElsewhere.has(row.periodMonth)) {
       ignored++;
@@ -497,8 +501,22 @@ export async function importIncomeExport(
       // Eerst opgeladen voor ze uitbetaald was, nu met de uitbetaling erbij.
       // Niet in een afgesloten periode, maar dat zegt de voorvertoning dan wel.
       if (!known.payoutReference && row.payoutReference) {
-        if (!isLocked(row.periodMonth)) payoutUpdates.push({ id: known.id, row });
-        else if (!row.derived) lockedPayouts++;
+        if (!isLocked(row.periodMonth)) {
+          payoutUpdates.push({ id: known.id, row });
+          options.seen?.add(`unpaid:${source}:${row.externalKey}`);
+        } else if (!row.derived) {
+          lockedPayouts++;
+        }
+      } else if (
+        !known.payoutReference &&
+        isUnpaidSumUp(row) &&
+        !isLocked(row.periodMonth) &&
+        !options.seen?.has(`unpaid:${source}:${row.externalKey}`)
+      ) {
+        // Nog steeds zonder uitbetalingsnummer in een open periode: blijft
+        // melden tot een nieuwere export het aanvult, één keer per keuze.
+        unpaid++;
+        options.seen?.add(`unpaid:${source}:${row.externalKey}`);
       }
       continue;
     }
@@ -511,6 +529,7 @@ export async function importIncomeExport(
       continue;
     }
     fresh.push(row);
+    if (isUnpaidSumUp(row)) unpaid++;
   }
   for (const row of fresh) options.seen?.add(`${source}:${row.externalKey}`);
 
@@ -632,10 +651,7 @@ export async function importIncomeExport(
     updated: payoutUpdates.filter((update) => !update.row.derived).length,
     locked,
     lockedPayouts,
-    unpaid:
-      source === "SUMUP"
-        ? rows.filter((row) => !row.derived && (row.kind === "PAYMENT" || row.kind === "REFUND") && !row.payoutReference).length
-        : 0,
+    unpaid,
     rules,
     feeRows: fresh.filter((row) => (row.kind === "FEE" || row.kind === "RESERVE") && !row.derived).length,
     firstAt,

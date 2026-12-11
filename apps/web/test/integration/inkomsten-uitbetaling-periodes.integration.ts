@@ -74,8 +74,8 @@ describe("een SumUp-uitbetaling over de rand van een periode", () => {
     [`"${account}"`, '"Zicht"', '"KRING"', '"EUR"', '"2037001"', '"03/08/2037"', '"OVERSCHRIJVING"', '"03/08/2037"', '"198,96"', '"0"', "", "", '"BE00 9999 9999 9998"', '""', '"SumUp Limited"', '""', '""', `"${payout}"`, ""].join(";"),
   ].join("\r");
 
-  const upload = async (text: string, name: string, dryRun = false): Promise<ImportSummary> => {
-    const outcome = await importIncomeExport(text, name, { dryRun, userId: null });
+  const upload = async (text: string, name: string, dryRun = false, seen?: Set<string>): Promise<ImportSummary> => {
+    const outcome = await importIncomeExport(text, name, { dryRun, userId: null, seen });
     if (!outcome.ok) throw new Error(outcome.error);
     if (outcome.importId) importIds.push(outcome.importId);
     return outcome.summary;
@@ -135,21 +135,51 @@ describe("een SumUp-uitbetaling over de rand van een periode", () => {
     expect(row).toMatchObject({ total: 12181, before: 0, bankAmount: 19896, checked: "nee, ander bedrag op de bank" });
   });
 
-  it("vult het nummer niet aan in een afgesloten periode, en zegt dat", async () => {
+  it("vult het nummer niet aan in een afgesloten periode, en telt daar ook niets als nog niet uitbetaald", async () => {
+    const unpaidInJuly = [
+      SUMUP_HEADER,
+      `${email},2037-07-31 23:00:00,T${tag}L,Omzet,Succesvol,VISA,4321,DEBIT,POS,CONTACTLESS,A3,,12.00,12.00,0.0,0.0,0.13,11.87,,,`,
+      `${email},2037-07-31 23:00:03,T${tag}L,Uitbetaling,Gepland,VISA,4321,DEBIT,POS,CONTACTLESS,A3,,12.00,12.00,0.0,0.0,0.13,11.87,,,`,
+    ].join("\n");
     const period = await prisma.incomePeriod.create({
       data: { fromMonth: new Date("2037-07-01T00:00:00Z"), toMonth: new Date("2037-07-01T00:00:00Z") },
     });
     try {
       const preview = await upload(julyLate, "sumup-juli-later.csv", true);
       expect(preview).toMatchObject({ created: 0, updated: 0, lockedPayouts: 1, unpaid: 0 });
+      // Nieuwe én al gekende onbetaalde verkopen in een afgesloten periode tellen niet bij unpaid.
+      expect(await upload(unpaidInJuly, "sumup-juli-nieuw.csv", true)).toMatchObject({ created: 0, locked: 1, unpaid: 0 });
+      expect(await upload(julyEarly, "sumup-juli-vroeg.csv", true)).toMatchObject({ created: 0, duplicates: 2, unpaid: 0 });
     } finally {
       await prisma.incomePeriod.delete({ where: { id: period.id } });
     }
   });
 
+  it("telt een nog niet uitbetaalde verkoop maar één keer in een keuze van meerdere bestanden", async () => {
+    const unpaidNew = [
+      SUMUP_HEADER,
+      `${email},2037-07-31 23:05:00,T${tag}N,Omzet,Succesvol,VISA,4321,DEBIT,POS,CONTACTLESS,A4,,15.00,15.00,0.0,0.0,0.16,14.84,,,`,
+      `${email},2037-07-31 23:05:03,T${tag}N,Uitbetaling,Gepland,VISA,4321,DEBIT,POS,CONTACTLESS,A4,,15.00,15.00,0.0,0.0,0.16,14.84,,,`,
+    ].join("\n");
+    const seenFresh = new Set<string>();
+    expect(await upload(unpaidNew, "sumup-nieuw-1.csv", true, seenFresh)).toMatchObject({ created: 1, unpaid: 1 });
+    expect(await upload(unpaidNew, "sumup-nieuw-2.csv", true, seenFresh)).toMatchObject({ created: 0, duplicates: 1, unpaid: 0 });
+
+    const seenKnown = new Set<string>();
+    expect(await upload(julyEarly, "sumup-juli-1.csv", true, seenKnown)).toMatchObject({ created: 0, duplicates: 2, unpaid: 1 });
+    expect(await upload(julyEarly, "sumup-juli-2.csv", true, seenKnown)).toMatchObject({ created: 0, duplicates: 2, unpaid: 0 });
+
+    const seenUpdated = new Set<string>();
+    expect(await upload(julyLate, "sumup-juli-later.csv", true, seenUpdated)).toMatchObject({ created: 0, updated: 1, unpaid: 0 });
+    expect(await upload(julyEarly, "sumup-juli-vroeg.csv", true, seenUpdated)).toMatchObject({ created: 0, duplicates: 2, unpaid: 0 });
+  });
+
   it("is in orde zodra een export van na de uitbetaling het nummer aanvult, zonder iets van maand te veranderen", async () => {
     const summary = await upload(julyLate, "sumup-juli-later.csv");
     expect(summary).toMatchObject({ created: 0, updated: 1, lockedPayouts: 0, unpaid: 0 });
+
+    // De vroege export opnieuw kiezen nadat het nummer al aangevuld is, meldt niets meer als onbetaald.
+    expect(await upload(julyEarly, "sumup-juli-vroeg.csv", true)).toMatchObject({ created: 0, duplicates: 2, updated: 0, unpaid: 0 });
 
     expect(await fakbarPayout()).toMatchObject({
       payments: 20100,
