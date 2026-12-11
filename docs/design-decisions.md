@@ -9548,6 +9548,15 @@ tekening naast de rest past. De server bewaart enkel kleurnummers en geen beeld:
 valt niets anders in te stoppen dan pixels. Wat iemand tekent, zien enkel zijn
 groepsgenoten, net als zijn foto.
 
+**Pauzeren, hervatten en stoppen lukken in de app ook zonder netwerk** (december 2026,
+uit de feedback: wie zijn apps op slot zette en in een bib zonder bereik zat, kreeg ze niet
+meer los). De app doet het meteen op het toestel en stuurt het later door met het moment
+waarop het gebeurde en het gebouw (`at` en `build` op `/studeren/sessie`). De server legt
+dat moment tussen het laatste levensteken en nu (`actionMoment`): zonder bericht telt een
+sessie gewoon door, dus zo'n moment levert nooit meer op dan niets doen. Begon je intussen
+op een ander toestel aan een ander gebouw, dan laat een oude stap dat staan
+(`actionApplies`). Beginnen vraagt netwerk, want daar maakt de server het gebouw.
+
 **Berichten tussen groepsgenoten zijn begrensd** (`lib/app-api/studyNudges.ts`). Wie
 bezig is, kan de groep vragen om pauze te nemen, één keer per halfuur. In de
 praesidiumgroep gaat dat enkel naar wie nu zelf bezig is. Iemand aanmoedigen, of vragen

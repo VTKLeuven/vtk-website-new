@@ -266,6 +266,9 @@ export const appStudyActionSchema = z.object({
   subjectHidden: z.boolean().optional(),
   locked: z.boolean().optional(),
   lockLostAt: z.string().datetime().optional(),
+  /** Wanneer het gebeurde en aan welk gebouw, als de app het zonder netwerk deed (`actionMoment`). */
+  at: z.string().datetime().optional(),
+  build: z.string().max(60).optional(),
   ...studyAllowedAppsSchema,
 });
 

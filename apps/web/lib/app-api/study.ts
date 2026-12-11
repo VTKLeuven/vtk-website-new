@@ -511,6 +511,34 @@ async function splitOnLock(session: StudySessionRow, locked: boolean, at: Date):
   return next;
 }
 
+/**
+ * Wanneer een actie echt gebeurde die de app zonder netwerk deed en later doorstuurt
+ * (december 2026): pauzeren, hervatten of stoppen in een bib zonder bereik. De app zegt
+ * wanneer, maar nooit vroeger dan het laatste levensteken (toen liep het nog zoals de
+ * server het kende) en nooit in de toekomst, zoals `lockChangePoint`.
+ *
+ * Dat maakt de app niet soepeler dan de server: zonder bericht telt de sessie gewoon
+ * door, dus een moment binnen die grenzen levert nooit meer tijd op dan niets doen.
+ */
+export async function actionMoment(userId: string, at: string | null | undefined, now: Date): Promise<Date> {
+  const reported = at ? new Date(at) : null;
+  if (!reported || Number.isNaN(reported.getTime())) return now;
+  const open = await openSessionOf(userId);
+  if (!open) return now;
+  return new Date(Math.min(now.getTime(), Math.max(open.lastSeenAt.getTime(), reported.getTime())));
+}
+
+/**
+ * Of een later doorgestuurde actie nog over de open sessie gaat. De app geeft het gebouw
+ * mee; begon je intussen op een ander toestel aan een ander, dan stopt of pauzeert een
+ * oude stap dat niet. Zonder gebouw (een gewone aanvraag) altijd.
+ */
+export async function actionApplies(userId: string, build: string | null | undefined): Promise<boolean> {
+  if (!build) return true;
+  const open = await openSessionOf(userId);
+  return open?.buildId === build;
+}
+
 /** De open sessie van dit lid, of `null`. */
 export async function openSessionOf(userId: string): Promise<StudySessionRow | null> {
   return prisma.studySession.findFirst({

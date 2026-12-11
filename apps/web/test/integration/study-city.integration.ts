@@ -8,7 +8,7 @@ vi.mock('@/lib/app-api/push', () => ({
 }));
 
 const { sendPushToUsers } = await import('@/lib/app-api/push');
-const { chooseLandmark, landmarkGain, landmarkStates, setStudyTasks, settleBuilds, startStudySession, stopStudySession, updateStudySession } = await import('@/lib/app-api/study');
+const { actionMoment, chooseLandmark, landmarkGain, landmarkStates, setStudyTasks, settleBuilds, startStudySession, stopStudySession, updateStudySession } = await import('@/lib/app-api/study');
 const { StudyShopError, buyFreeDay, buyStudyItem, newAchievements, saveStudyLook, studyCity, studyShop, wearStudyAvatar } =
   await import('@/lib/app-api/studyCity');
 const { PRAESIDIUM_GROUP_PREFIX, createStudyGroup, inPraesidiumGroup, joinStudyGroup, studyOverview } = await import('@/lib/app-api/studyGroups');
@@ -101,6 +101,23 @@ describe('samen blokken als pixelstad', () => {
     const settled = await Promise.all([1, 2, 3, 4].map(() => settleBuilds(lotte, after(26))));
     expect(settled.flat()).toHaveLength(1);
     expect((await studyShop(lotte)).coins).toBe(5);
+  });
+
+  it('telt een pauze en een stop zonder netwerk vanaf wanneer ze echt gebeurden', async () => {
+    const [lotte] = people;
+    await startStudySession(lotte, { mode: 'timer', building: 'hal' }, START);
+    await updateStudySession(lotte, { action: 'heartbeat' }, after(10));
+    // Zonder netwerk gepauzeerd op 20 en hervat op 30, gestopt op 50; pas op 90 weer bereik.
+    const at = async (minutes: number) => actionMoment(lotte, after(minutes).toISOString(), after(90));
+    await updateStudySession(lotte, { action: 'pause' }, await at(20));
+    await updateStudySession(lotte, { action: 'resume' }, await at(30));
+    const stopped = await stopStudySession(lotte, await at(50));
+    // 50 minuten min een pauze van 10, waarvan de eerste minuut marge is.
+    expect(stopped?.seconds).toBe(41 * 60);
+    // Een moment voor het laatste levensteken telt niet.
+    await startStudySession(lotte, { mode: 'timer', building: 'hal' }, after(100));
+    await updateStudySession(lotte, { action: 'heartbeat' }, after(120));
+    expect(await actionMoment(lotte, after(105).toISOString(), after(130))).toEqual(after(120));
   });
 
   it('laat een werf staan, en bewaart niets van een paar minuten', async () => {

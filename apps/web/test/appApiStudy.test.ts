@@ -11,11 +11,14 @@ import { describe, expect, it, vi } from "vitest";
  * plek waar iemand anders' groep binnen handbereik ligt.
  */
 
-vi.mock("@vtk/db", () => ({ prisma: {} }));
+const findFirst = vi.hoisted(() => vi.fn());
+vi.mock("@vtk/db", () => ({ prisma: { studySession: { findFirst } } }));
 
 import {
   STUDY_AWAY_SECONDS,
   STUDY_MAX_SECONDS,
+  actionApplies,
+  actionMoment,
   closesAt,
   countsOnBoard,
   isLive,
@@ -87,6 +90,36 @@ describe("de apps op slot", () => {
     expect(closesAt(session(), NOW).getTime()).toBe(NOW.getTime() + STUDY_AWAY_SECONDS * 1000);
     const long = session({ startedAt: new Date("2026-08-25T05:00:00.000Z") });
     expect(closesAt(long, NOW).getTime()).toBe(NOW.getTime() + 60 * 60 * 1000);
+  });
+});
+
+/**
+ * Pauzeren of stoppen zonder netwerk, later doorgestuurd. Het moment mag de sessie enkel
+ * korter maken dan doortellen: nooit voor het laatste levensteken, nooit in de toekomst.
+ */
+describe("een actie die de app zonder netwerk deed", () => {
+  const at = async (iso: string | null) => (await actionMoment("u1", iso, NOW)).toISOString();
+
+  it("valt tussen het laatste levensteken en nu", async () => {
+    findFirst.mockResolvedValue(session({ lastSeenAt: new Date("2026-08-25T11:00:00.000Z") }));
+    expect(await at("2026-08-25T11:20:00.000Z")).toBe("2026-08-25T11:20:00.000Z");
+    expect(await at("2026-08-25T10:30:00.000Z")).toBe("2026-08-25T11:00:00.000Z");
+    expect(await at("2026-08-25T13:00:00.000Z")).toBe(NOW.toISOString());
+  });
+
+  it("is nu zonder moment, met een onzinnig moment of zonder open sessie", async () => {
+    findFirst.mockResolvedValue(session({ lastSeenAt: new Date("2026-08-25T11:00:00.000Z") }));
+    expect(await at(null)).toBe(NOW.toISOString());
+    expect(await at("gisteren")).toBe(NOW.toISOString());
+    findFirst.mockResolvedValue(null);
+    expect(await at("2026-08-25T11:20:00.000Z")).toBe(NOW.toISOString());
+  });
+
+  it("laat een sessie aan een ander gebouw staan", async () => {
+    findFirst.mockResolvedValue(session({ buildId: "b2" }));
+    expect(await actionApplies("u1", "b1")).toBe(false);
+    expect(await actionApplies("u1", "b2")).toBe(true);
+    expect(await actionApplies("u1", null)).toBe(true);
   });
 });
 

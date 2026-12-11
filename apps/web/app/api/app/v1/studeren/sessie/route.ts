@@ -3,7 +3,7 @@ import { requireStudyMember } from "@/lib/burgieclan/member";
 import type { AppStudyStopResult } from "@/lib/app-api/contract";
 import { appError, appErrorResponse, appJson, readAppJson } from "@/lib/app-api/respond";
 import { appStudyActionSchema, appStudyStartSchema } from "@/lib/app-api/schemas";
-import { landmarkGain, startStudySession, stopStudySession, updateStudySession } from "@/lib/app-api/study";
+import { actionApplies, actionMoment, landmarkGain, startStudySession, stopStudySession, updateStudySession } from "@/lib/app-api/study";
 import { StudyBuildingLockedError } from "@/lib/app-api/studyLocks";
 import { newAchievements, studyBuild } from "@/lib/app-api/studyCity";
 import { studyOverview } from "@/lib/app-api/studyGroups";
@@ -18,6 +18,10 @@ export const dynamic = "force-dynamic";
  * veranderde. Dat scheelt de app een tweede aanvraag op precies het moment dat ze
  * iets moet tonen, en het houdt de zaal meteen actueel: wie start, ziet zichzelf
  * er staan.
+ *
+ * Pauzeren, hervatten en stoppen kunnen een moment en een gebouw meekrijgen (`at` en
+ * `build`, bij stoppen in de query): de app deed ze dan zonder netwerk en stuurt ze nu
+ * door (`actionMoment`, `actionApplies`). Beginnen vraagt altijd netwerk.
  */
 export async function POST(request: Request) {
   try {
@@ -38,7 +42,9 @@ export async function PATCH(request: Request) {
   try {
     const session = await requireStudyMember(request);
     const input = appStudyActionSchema.parse(await readAppJson(request));
-    await updateStudySession(session.user.id, input);
+    if (await actionApplies(session.user.id, input.build)) {
+      await updateStudySession(session.user.id, input, await actionMoment(session.user.id, input.at, new Date()));
+    }
     return appJson(request, await studyOverview(request, session.user.id));
   } catch (error) {
     return appErrorResponse(request, error);
@@ -49,7 +55,10 @@ export async function DELETE(request: Request) {
   try {
     const session = await requireStudyMember(request);
     const now = new Date();
-    const finished = await stopStudySession(session.user.id, now);
+    const query = new URL(request.url).searchParams;
+    const finished = (await actionApplies(session.user.id, query.get("build")))
+      ? await stopStudySession(session.user.id, await actionMoment(session.user.id, query.get("at"), now))
+      : null;
     const settled = finished?.settled ?? null;
     const build = settled ? await studyBuild(session.user.id, settled.id) : null;
     const fresh = build ? await newAchievements(session.user.id, now) : null;
