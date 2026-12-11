@@ -10226,11 +10226,13 @@ onder de jaartabs (`lib/kassas/cashBookFilter.ts`), met alles in de URL
   een code, en een code hangt in de database niet aan een post. Gokken langs de
   code (de codes van de kassa's van die post) zou een aankoop op een gedeelde
   code bij de verkeerde post zetten, zonder dat iemand het ziet. Een filter op
-  een post laat de eigen regels daarom weg, en het scherm zegt hoeveel aankopen
-  en ontvangsten er in de periode weggelaten zijn (een afhaling of storting
-  hoort bij geen enkele post en telt niet mee), met de code van wat er wel staat
-  als link: daarop filteren toont ook de aankopen en ontvangsten. Bewust niet gebouwd: een post
-  op een eigen regel. Dat is een veld meer bij elke aankoop, het herhaalt
+  een post laat de eigen regels daarom weg, en zegt dat ook. Daaronder staan de
+  codes van wat er wel staat (of de gekozen code), elk als link en met hoeveel
+  eigen regels er in de periode op die code en haar subcodes staan: daarop
+  filteren toont ze. Een eerste versie telde alle aankopen en ontvangsten in de
+  periode, ook die op de code van een andere post, en zei dus iets wat voor
+  deze post niet klopte. Een afhaling of storting heeft geen code en telt niet
+  mee. Bewust niet gebouwd: een post op een eigen regel. Dat is een veld meer bij elke aankoop, het herhaalt
   meestal de code, en de regels van daarvoor hebben er geen; vraagt Beheer het
   toch, dan past `matchesPost` er zonder meer bij.
 - **Met een code of een post is er geen saldo.** Totaal Kas telt elke regel; op
@@ -10243,6 +10245,20 @@ onder de jaartabs (`lib/kassas/cashBookFilter.ts`), met alles in de URL
   boekjaar van de jaartab; de datumvelden staan op dat jaar ingevuld, en een
   leeg gemaakt veld krijgt het begin of het einde ervan terug. Kies je met de
   datums precies 1 augustus tot 31 juli, dan is dat gewoon dat boekjaar.
+- **Een selectie begint ten vroegste op de startdag van het kasboek.** Wat
+  daarvoor gebeurde, staat in het rekenblad van Beheer en niet op de site.
+  Begint de periode vroeger, dan telt het scherm vanaf de startdag en zegt het
+  dat; de Excel noemt de ingekorte periode bovenaan en zegt eronder waarom. Een
+  periode die helemaal voor de startdag valt, geeft geen lege Excel van €0,00
+  maar een 404 (`BEFORE_START`), zoals de Excel per maand al deed.
+- **Een code of post die niet (meer) bestaat, filtert niet stil niets.** Het
+  scherm zegt in rood dat er niet op gefilterd is (een oude link naar een
+  verwijderde code), en de export weigert met een 400 (`UNKNOWN_CODE`,
+  `UNKNOWN_POST`) in plaats van het hele kasboek als selectie te geven.
+- **Geen filter "zonder code".** Een kassa zonder code staat al op het
+  overzicht van de kassa's (status Doorgegeven), en een aankoop of ontvangst
+  kan sinds december 2026 niet meer zonder code bewaard worden. Het zou ook een
+  keuze in de gedeelde codekiezer vragen; komt de vraag toch, dan hoort ze daar.
 - **Een selectie is geen stuk voor de boekhouders.** De Excel per periode van
   het boekjaar (met Totaal Kas, het saldo en de controle) staat enkel bij een
   heel boekjaar zonder filter. Al de rest downloadt als "Excel van deze
@@ -10252,7 +10268,9 @@ onder de jaartabs (`lib/kassas/cashBookFilter.ts`), met alles in de URL
   dat de eigen regels van Beheer er niet in staan.
 - **De posten in de keuzelijst** zijn de posten die ooit een kassa aanvroegen of
   een vaste kassa hebben, met Jaarwerking erbij zoals op het overzicht van de
-  kassa's. Een post zonder kassa gaf altijd een lege lijst.
+  kassa's. Een post zonder kassa gaf altijd een lege lijst. In het Engels heet
+  Jaarwerking "Yearly event (jaarwerking)", zodat wie het overzicht van de
+  kassa's kent, het herkent.
 
 ## Het boekjaar van Beheer (december 2026)
 

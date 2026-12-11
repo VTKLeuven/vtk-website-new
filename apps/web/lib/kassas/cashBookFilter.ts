@@ -12,8 +12,8 @@
  *   een eigen regel.** Een kassa weet welke post haar aanvroeg (`groupId`, of
  *   Jaarwerking), een vaste kassa hoort bij haar post. Een afhaling, storting,
  *   aankoop of ontvangst van Beheer heeft enkel een code. Een filter op een
- *   post laat ze daarom weg, en het scherm zegt hoeveel; wie ze wil zien,
- *   filtert op hun code. Zie docs/design-decisions.md, "Een filter op het
+ *   post laat ze daarom weg, en het scherm zegt per code hoeveel er op die code
+ *   niet bij staan; wie ze wil zien, filtert op hun code. Zie docs/design-decisions.md, "Een filter op het
  *   kasboek".
  * - **Met een code of een post is er geen saldo.** Totaal Kas telt elke regel;
  *   op een lijst waar regels uit weggelaten zijn, zegt het niets. Het scherm
@@ -85,6 +85,22 @@ export function inPeriod(line: Pick<CashBookLine, "date">, period: Pick<CashBook
   return time >= period.from.getTime() && time <= period.to.getTime();
 }
 
+/**
+ * Het deel van de periode waarover het kasboek van de site iets zegt: vanaf de
+ * startdag (`ledger()` laat weg wat ervoor ligt), met `clipped` wanneer de
+ * gekozen periode vroeger begon. `null` wanneer ze helemaal voor de startdag
+ * ligt: daar staat alles in het oude rekenblad, en een selectie van € 0,00 zou
+ * zeggen dat er niets gebeurde.
+ */
+export function effectivePeriod(
+  period: Pick<CashBookPeriod, "from" | "to">,
+  startDate: Date | null,
+): { from: Date; to: Date; clipped: boolean } | null {
+  if (!startDate || startDate.getTime() <= period.from.getTime()) return { from: period.from, to: period.to, clipped: false };
+  if (startDate.getTime() > period.to.getTime()) return null;
+  return { from: startDate, to: period.to, clipped: true };
+}
+
 // -----------------------------------------------------------------------------
 // Code en post
 // -----------------------------------------------------------------------------
@@ -128,6 +144,26 @@ export function isFiltered(filter: CashBookFilter): boolean {
   return filter.code !== null || filter.post !== null;
 }
 
+/**
+ * De filter uit de URL, en of er een code of post in stond die niet (meer)
+ * bestaat: een verwijderde code of een oude link. Het scherm zegt dat, en de
+ * Excel weigert: een audit die zonder filter vertrekt terwijl er een gevraagd
+ * werd, lijkt op het antwoord en is het niet.
+ */
+export function resolveCashBookFilter(
+  params: Pick<CashBookSearchParams, "code" | "post">,
+  codes: readonly AccountingCodeRow[],
+  postChoices: readonly string[],
+): { filter: CashBookFilter; unknownCode: boolean; unknownPost: boolean } {
+  const code = codeFilter(params.code, codes);
+  const post = postFilter(params.post, postChoices);
+  return {
+    filter: { code, post },
+    unknownCode: Boolean(params.code) && code === null,
+    unknownPost: Boolean(params.post) && post === null,
+  };
+}
+
 export function matchesCode(line: Pick<CashBookLine, "code">, code: CashBookCodeFilter | null): boolean {
   return !code || (line.code !== null && code.codes.has(line.code.code));
 }
@@ -156,21 +192,33 @@ export function filterCashBookLines<T extends CashBookLine>(
 }
 
 /**
- * Hoeveel eigen regels de filter op een post weglaat: de regels in de periode
- * met een code (die van de filter, of elke code zonder), want die konden bij
- * de post horen. Een afhaling of storting heeft geen code en hoort bij geen
- * enkele post: die telt niet mee. Het scherm zegt dat getal, zodat niemand
- * denkt dat de post geen aankopen had.
+ * Wat een filter op een post weglaat, per code: de eigen regels in de periode
+ * op de code van de filter, of zonder code op de codes van de getoonde regels
+ * (een subcode telt mee onder haar hoofdrekening). Enkel codes met minstens één
+ * weggelaten regel. Bewust per code en niet één getal voor de post: een eigen
+ * regel hoort bij geen post, dus "zoveel regels van deze post ontbreken" kan de
+ * site niet weten; "zoveel regels op deze code staan er niet bij" wel.
  */
-export function entriesWithoutPost(
+export function hiddenEntriesByCode<T extends AccountingCodeRow>(
   lines: readonly CashBookLine[],
+  shown: readonly Pick<CashBookLine, "code">[],
   period: Pick<CashBookPeriod, "from" | "to">,
   filter: CashBookFilter,
-): number {
-  if (!filter.post) return 0;
-  return lines.filter(
-    (line) => line.source === "ENTRY" && line.code !== null && inPeriod(line, period) && matchesCode(line, filter.code),
-  ).length;
+  all: readonly T[],
+): Array<{ code: T; count: number }> {
+  if (!filter.post) return [];
+  const candidates = filter.code
+    ? all.filter((code) => code.id === filter.code!.selected.id)
+    : codesOfLines(shown, all);
+  return candidates
+    .map((code) => {
+      const scope = codeFilter(code.id, all)!;
+      const count = lines.filter(
+        (line) => line.source === "ENTRY" && inPeriod(line, period) && matchesCode(line, scope),
+      ).length;
+      return { code, count };
+    })
+    .filter((entry) => entry.count > 0);
 }
 
 /**
@@ -253,4 +301,20 @@ export function cashBookQuery(params: CashBookSearchParams): string {
 /** De parameters van de filter (code en post), om mee te geven aan een link naar een ander jaar. */
 export function filterParams(filter: CashBookFilter): Pick<CashBookSearchParams, "code" | "post"> {
   return { code: filter.code?.selected.id, post: filter.post ?? undefined };
+}
+
+/**
+ * De naam van de Excel van een selectie: "Kasboek", de code, de post en de
+ * periode. Tekens die een bestandsnaam op Windows of macOS niet verdraagt (een
+ * "/" of ":" in de naam van een post), worden een spatie, zoals bij
+ * `invoiceFileName`.
+ */
+export function selectionFileName(input: { code: string | null; post: string | null; from: Date; to: Date }): string {
+  const label = [input.code, input.post, `${dayKey(input.from)} tot ${dayKey(input.to)}`]
+    .filter(Boolean)
+    .join(" ")
+    .replace(/[\u0000-\u001f\u007f/\\:*?"<>|]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return `Kasboek ${label}.xlsx`;
 }

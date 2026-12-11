@@ -27,16 +27,14 @@ import { cashBookDownloads, type CashBookDownload } from "@/lib/kassas/cashBookW
 import {
   cashBookPeriod,
   cashBookQuery,
-  codeFilter,
-  codesOfLines,
   dayKey,
-  entriesWithoutPost,
+  effectivePeriod,
   filterCashBookLines,
   filterParams,
   filterTotals,
+  hiddenEntriesByCode,
   isFiltered,
-  postFilter,
-  type CashBookFilter,
+  resolveCashBookFilter,
   type CashBookPart,
   type CashBookSearchParams,
 } from "@/lib/kassas/cashBookFilter";
@@ -108,17 +106,19 @@ export default async function Kasboek({
   const signed = (cents: number) => (cents > 0 ? `+${euro(cents)}` : cents < 0 ? `−${euro(-cents)}` : euro(0));
   // Een saldo onder nul (zonder startdag, of een vergeten regel) in hetzelfde teken als de kolom ernaast.
   const balance = (cents: number) => (cents < 0 ? `−${euro(-cents)}` : euro(cents));
-  const filter: CashBookFilter = {
-    code: codeFilter(sp.code, codes),
-    post: postFilter(
-      sp.post,
-      postChoices.map((choice) => choice.value),
-    ),
-  };
+  const { filter, unknownCode, unknownPost } = resolveCashBookFilter(
+    sp,
+    codes,
+    postChoices.map((choice) => choice.value),
+  );
   // Met een code of een post laat de filter regels weg, en dan zegt het saldo niets.
   const filtered = isFiltered(filter);
-  // Het saldo na elke regel komt uit het hele kasboek, ook wanneer enkel de periode anders is.
-  const shown = filterCashBookLines(ledger(lines, start), period, filter);
+  // Vanaf de startdag, met het saldo na elke regel uit het hele kasboek, ook
+  // wanneer enkel de periode anders is.
+  const counted = ledger(lines, start);
+  const shown = filterCashBookLines(counted, period, filter);
+  // Waarover de site iets zegt: vanaf de startdag, of niets als de periode ervoor ligt.
+  const effective = effectivePeriod(period, start.date);
   const beforeStart = start.date !== null && start.date.getTime() > to.getTime();
   // Begint het kasboek in de loop van de periode, dan is het saldo bij haar
   // begin niet gekend: enkel dat op de startdag.
@@ -203,10 +203,9 @@ export default async function Kasboek({
   ];
   const stats = filtered ? filteredStats : unfilteredStats;
 
-  // Wat de filter op een post weglaat: eigen regels hebben enkel een code. De
-  // codes van wat er wel staat, om er met één klik op te filteren.
-  const withoutPost = entriesWithoutPost(lines, period, filter);
-  const shownCodeIds = filter.post && !filter.code ? codesOfLines(shown, codes).slice(0, 4) : [];
+  // Wat de filter op een post weglaat: eigen regels hebben enkel een code. Per
+  // code hoeveel er op staan, met een link om er zonder de post op te filteren.
+  const hidden = hiddenEntriesByCode(counted, shown, period, filter, codes).slice(0, 4);
   const pageHref = (params: CashBookSearchParams) => `${base}/admin/kassas/kasboek${cashBookQuery(params)}`;
 
   // De Excel voor de boekhouders hoort bij een heel boekjaar zonder filter; al
@@ -215,8 +214,9 @@ export default async function Kasboek({
     !filtered && period.bookYear !== null
       ? cashBookDownloads(period.bookYear, start.date, todayDate, nl)
       : { periods: [], wholeYear: null };
+  // Een periode helemaal voor de startdag is geen selectie: de Excel zou € 0,00 zeggen.
   const selectionHref =
-    filtered || period.bookYear === null
+    (filtered || period.bookYear === null) && effective
       ? `/api/admin/kassas/kasboek/export${cashBookQuery({ ...filterParams(filter), van: dayKey(from), tot: dayKey(to) })}`
       : null;
   const exportHref = (download: CashBookDownload) =>
@@ -364,7 +364,7 @@ export default async function Kasboek({
             {nl ? "Filteren" : "Filter"}
           </button>
         </div>
-        {(filtered || period.bookYear === null) && (
+        {(filtered || period.bookYear === null || unknownCode || unknownPost) && (
           <div className="mt-3 space-y-2 border-t border-vtk-blue/10 pt-3">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-vtk-muted">
@@ -401,16 +401,40 @@ export default async function Kasboek({
                   : "No balance: total cash counts every line, and this filter leaves some out. Below are the income and expenses of the selection."}
               </p>
             )}
-            {withoutPost > 0 && (
+            {(unknownCode || unknownPost) && (
+              <p role="status" className="max-w-3xl text-xs font-medium text-vtk-danger">
+                {nl
+                  ? `${unknownCode && unknownPost ? "De code en de post" : unknownCode ? "De code" : "De post"} in deze link ${unknownCode && unknownPost ? "bestaan" : "bestaat"} niet (meer): daarop is niet gefilterd.`
+                  : `The ${unknownCode && unknownPost ? "code and the post" : unknownCode ? "code" : "post"} in this link no longer ${unknownCode && unknownPost ? "exist" : "exists"}: nothing was filtered on ${unknownCode && unknownPost ? "them" : "it"}.`}
+              </p>
+            )}
+            {filtered && start.date && (!effective || effective.clipped) && (
+              <p className="max-w-3xl text-xs text-vtk-body">
+                {!effective
+                  ? nl
+                    ? `Deze periode ligt helemaal voor de start van het kasboek op ${formatSpentOn(start.date, locale)}: wat toen gebeurde, staat in het rekenblad van daarvoor.`
+                    : `This period lies entirely before the cash book starts on ${formatSpentOn(start.date, locale)}: what happened then is in the spreadsheet from before.`
+                  : nl
+                    ? `Het kasboek begint op ${formatSpentOn(start.date, locale)}: de selectie telt vanaf die dag, wat ervoor ligt staat in het rekenblad van daarvoor.`
+                    : `The cash book starts on ${formatSpentOn(start.date, locale)}: the selection counts from that day, what lies before is in the spreadsheet from before.`}
+              </p>
+            )}
+            {filter.post && (
               <p className="max-w-3xl text-xs text-vtk-body">
                 {nl
-                  ? `Een aankoop of ontvangst van Beheer heeft geen post, enkel een code: ${withoutPost === 1 ? "één in deze periode staat" : `${withoutPost} in deze periode staan`} er daarom niet bij. Filter op hun boekhoudcode om ze te zien.`
-                  : `A purchase or receipt by Administration has no post, only a code: ${withoutPost === 1 ? "one in this period is" : `${withoutPost} in this period are`} therefore left out. Filter on their accounting code to see them.`}
-                {shownCodeIds.length > 0 && (
+                  ? "Een aankoop of ontvangst van Beheer heeft geen post, enkel een code, en staat er daarom niet bij."
+                  : "A purchase or receipt by Administration has no post, only a code, so it is not listed."}
+                {hidden.length > 0 && (
                   <>
                     {" "}
-                    {nl ? "De code van wat hier staat:" : "The code of what is listed here:"}{" "}
-                    {shownCodeIds.map((code, index) => (
+                    {filter.code
+                      ? nl
+                        ? "Eigen regels in deze periode op deze code:"
+                        : "Own entries this period on this code:"
+                      : nl
+                        ? "Eigen regels in deze periode op de code van wat hier staat:"
+                        : "Own entries this period on the code of what is listed:"}{" "}
+                    {hidden.map(({ code, count }, index) => (
                       <span key={code.id}>
                         {index > 0 && ", "}
                         <Link
@@ -418,7 +442,8 @@ export default async function Kasboek({
                           className="vtk-link"
                         >
                           {accountingCodeLabel(code)}
-                        </Link>
+                        </Link>{" "}
+                        <span className="tabular-nums">({count})</span>
                       </span>
                     ))}
                     .

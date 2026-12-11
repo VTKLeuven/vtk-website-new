@@ -5,7 +5,12 @@ import { contentDisposition } from "@/lib/contentDisposition";
 import { requireCashRegisterAccess } from "@/lib/kassas/server";
 import { cashBookPostChoices, loadCashBook } from "@/lib/kassas/cashBookServer";
 import { cashBookMonths, ledger, MAX_EXPORT_MONTHS, monthStart, parseDay, parseMonthKey } from "@/lib/kassas/cashBook";
-import { codeFilter, dayKey, filterCashBookLines, postFilter, type CashBookFilter } from "@/lib/kassas/cashBookFilter";
+import {
+  effectivePeriod,
+  filterCashBookLines,
+  resolveCashBookFilter,
+  selectionFileName,
+} from "@/lib/kassas/cashBookFilter";
 import {
   CASH_BOOK_SHEET_STYLE,
   cashBookFileLabel,
@@ -27,6 +32,8 @@ const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
  * - `?van=2026-09-01&tot=2026-12-31` (dagen), met `&code=` en `&post=` zoals op
  *   het scherm: de selectie op één tabblad, zonder saldo (Dopl WEBSITE-107; zie
  *   `cashBookSelectionWorkbook`). De periode mag over boekjaren heen lopen.
+ *   Een code of post die niet bestaat, geeft 400 in plaats van een Excel
+ *   zonder filter; een periode helemaal voor de startdag 404, zoals per maand.
  *
  * Enkel voor wie de kassa's beheert, net als het kasboek zelf.
  */
@@ -80,30 +87,41 @@ function sheetDay(date: Date): string {
 
 /** De selectie van het scherm, op één tabblad: dezelfde filter, dezelfde regels. */
 async function selection(url: URL, first: Date, last: Date) {
-  const [from, to] = first.getTime() <= last.getTime() ? [first, last] : [last, first];
   const [codes, posts] = await Promise.all([listAccountingCodes(), cashBookPostChoices("nl")]);
-  const filter: CashBookFilter = {
-    code: codeFilter(url.searchParams.get("code") ?? undefined, codes),
-    post: postFilter(
-      url.searchParams.get("post") ?? undefined,
-      posts.map((post) => post.value),
-    ),
-  };
+  const { filter, unknownCode, unknownPost } = resolveCashBookFilter(
+    { code: url.searchParams.get("code") ?? undefined, post: url.searchParams.get("post") ?? undefined },
+    codes,
+    posts.map((post) => post.value),
+  );
+  if (unknownCode) return NextResponse.json({ error: "UNKNOWN_CODE" }, { status: 400 });
+  if (unknownPost) return NextResponse.json({ error: "UNKNOWN_POST" }, { status: 400 });
 
+  const [requestedFrom, to] = first.getTime() <= last.getTime() ? [first, last] : [last, first];
   const { lines, start } = await loadCashBook({ until: to, locale: "nl" });
+  // Wat voor de startdag ligt, staat in het oude rekenblad: de Excel zegt vanaf
+  // wanneer ze telt, en een periode die er helemaal voor ligt, is geen selectie.
+  const period = effectivePeriod({ from: requestedFrom, to }, start.date);
+  if (!period) return NextResponse.json({ error: "BEFORE_START" }, { status: 404 });
+
   // `ledger` laat weg wat voor de startdag ligt en zet de regels op volgorde.
-  const shown = filterCashBookLines(ledger(lines, start), { from, to }, filter);
+  const shown = filterCashBookLines(ledger(lines, start), period, filter);
   const code = filter.code
     ? `${accountingCodeLabel(filter.code.selected)}${filter.code.codes.size > 1 ? ", met subcodes" : ""}`
     : null;
   const post = filter.post ? (posts.find((choice) => choice.value === filter.post)?.label ?? null) : null;
-  const sheet = cashBookSelectionWorkbook(shown, {
-    period: `${sheetDay(from)} tot ${sheetDay(to)}`,
-    code,
-    post,
-    note: post
+  const notes = [
+    period.clipped
+      ? `Het kasboek van de site begint op ${sheetDay(period.from)}: wat van ${sheetDay(requestedFrom)} tot dan gebeurde, staat in het rekenblad van daarvoor.`
+      : null,
+    post
       ? "Enkel kassa's en vaste kassa's: afhalingen, stortingen, aankopen en ontvangsten van Beheer hebben geen post en staan hier niet in."
       : null,
+  ].filter(Boolean);
+  const sheet = cashBookSelectionWorkbook(shown, {
+    period: `${sheetDay(period.from)} tot ${sheetDay(period.to)}`,
+    code,
+    post,
+    note: notes.length > 0 ? notes.join(" ") : null,
   });
 
   const file = await writeXlsxFile([sheet], {
@@ -111,11 +129,11 @@ async function selection(url: URL, first: Date, last: Date) {
     fontSize: CASH_BOOK_SHEET_STYLE.fontSize,
   }).toBuffer();
 
-  const label = [filter.code?.selected.code, post, `${dayKey(from)} tot ${dayKey(to)}`].filter(Boolean).join(" ");
+  const fileName = selectionFileName({ code: filter.code?.selected.code ?? null, post, from: period.from, to: period.to });
   return new NextResponse(new Uint8Array(file), {
     headers: {
       "Content-Type": XLSX,
-      "Content-Disposition": contentDisposition("attachment", `Kasboek ${label}.xlsx`),
+      "Content-Disposition": contentDisposition("attachment", fileName),
       "Cache-Control": "no-store",
     },
   });

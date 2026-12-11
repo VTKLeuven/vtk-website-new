@@ -188,7 +188,8 @@ export async function cashBookPostChoices(locale: Locale): Promise<CashBookPostC
     select: { id: true, nameNl: true, nameEn: true },
   });
   return [
-    { value: YEARLY_EVENT_CHOICE, label: YEARLY_EVENT_LABEL },
+    // In het Engels zoals op het overzicht van de kassa's; de Excel vraagt altijd Nederlands.
+    { value: YEARLY_EVENT_CHOICE, label: locale === "nl" ? YEARLY_EVENT_LABEL : "Yearly event (jaarwerking)" },
     ...groups.map((group) => ({ value: group.id, label: pick(group.nameNl, group.nameEn, locale) })),
   ];
 }

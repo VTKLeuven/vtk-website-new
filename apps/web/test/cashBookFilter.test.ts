@@ -17,15 +17,18 @@ import {
   codeFilter,
   codesOfLines,
   dayKey,
-  entriesWithoutPost,
+  effectivePeriod,
   exactBookYear,
   filterCashBookLines,
   filterParams,
   filterTotals,
+  hiddenEntriesByCode,
   isFiltered,
   matchesCode,
   matchesPost,
   postFilter,
+  resolveCashBookFilter,
+  selectionFileName,
   type CashBookFilter,
 } from '@/lib/kassas/cashBookFilter';
 import { CASH_BOOK_SHEET_STYLE, cashBookSelectionWorkbook } from '@/lib/kassas/cashBookWorkbook';
@@ -248,17 +251,29 @@ describe('een gefilterd kasboek', () => {
     const filter: CashBookFilter = { code: null, post: 'g-post' };
     const shown = filterCashBookLines(lines, twoYears, filter);
     expect(shown.map((line) => line.source)).toEqual(['REGISTER', 'REGISTER', 'PERMANENT']);
-    // De aankoop en de ontvangst hebben geen post; een afhaling of storting hoort bij geen enkele.
-    expect(entriesWithoutPost(lines, twoYears, filter)).toBe(2);
-    expect(entriesWithoutPost(lines, twoYears, none)).toBe(0);
   });
 
-  it('combineert code en post, en telt enkel de weggelaten eigen regels met die code', () => {
+  it('zegt per code hoeveel eigen regels een post weglaat, niet over alle posten heen', () => {
+    // Een aankoop op een code waar geen enkele kassa van deze post op staat.
+    const extra = [...lines, entry('2026-10-20', 'PURCHASE', 900, 'c-cost')];
+    const filter: CashBookFilter = { code: null, post: 'g-post' };
+    const shown = filterCashBookLines(extra, twoYears, filter);
+    const hidden = hiddenEntriesByCode(extra, shown, twoYears, filter, CODES);
+    // De kassa's van de post staan op c-sub1 en c-other. Enkel de aankoop op
+    // c-sub1 telt: de ontvangst op de hoofdrekening, de aankoop op c-cost en de
+    // afhaling en storting zonder code staan op geen code van deze post.
+    expect(hidden.map(({ code, count }) => [code.id, count])).toEqual([['c-sub1', 1]]);
+    expect(hiddenEntriesByCode(extra, shown, twoYears, none, CODES)).toEqual([]);
+  });
+
+  it('combineert code en post, en telt de eigen regels op die code en haar subcodes', () => {
     const filter: CashBookFilter = { code: codeFilter('c-main', CODES), post: 'g-post' };
     const shown = filterCashBookLines(lines, twoYears, filter);
     expect(shown.map((line) => line.date)).toEqual([day('2025-10-10'), day('2026-10-02')]);
-    expect(entriesWithoutPost(lines, twoYears, filter)).toBe(2);
-    expect(entriesWithoutPost(lines, year, filter)).toBe(1);
+    const count = (period: typeof year) =>
+      hiddenEntriesByCode(lines, shown, period, filter, CODES).map(({ code, count }) => [code.id, count]);
+    expect(count(twoYears)).toEqual([['c-main', 2]]);
+    expect(count(year)).toEqual([['c-main', 1]]);
   });
 
   it('houdt het saldo van het hele kasboek bij een periode alleen', () => {
@@ -278,6 +293,65 @@ describe('een gefilterd kasboek', () => {
       outByPart: { REGISTER: 500, DEPOSIT: 40_000 },
     });
     expect(filterTotals([])).toMatchObject({ inCents: 0, outCents: 0, netCents: 0, count: 0 });
+  });
+});
+
+describe('de startdag van het kasboek', () => {
+  const period = { from: day('2026-08-01'), to: day('2026-12-31') };
+
+  it('laat de periode zoals ze is zonder startdag of met een startdag ervoor', () => {
+    expect(effectivePeriod(period, null)).toEqual({ ...period, clipped: false });
+    expect(effectivePeriod(period, day('2026-08-01'))).toEqual({ ...period, clipped: false });
+    expect(effectivePeriod(period, day('2025-01-01'))).toEqual({ ...period, clipped: false });
+  });
+
+  it('begint de periode op de startdag als die erin valt', () => {
+    expect(effectivePeriod(period, day('2026-10-01'))).toEqual({ from: day('2026-10-01'), to: day('2026-12-31'), clipped: true });
+    expect(effectivePeriod(period, day('2026-12-31'))).toMatchObject({ from: day('2026-12-31'), clipped: true });
+  });
+
+  it('geeft niets voor een periode helemaal voor de startdag', () => {
+    expect(effectivePeriod(period, day('2027-01-01'))).toBeNull();
+  });
+});
+
+describe('de filter uit de URL', () => {
+  it('zegt welke code of post niet (meer) bestaat', () => {
+    expect(resolveCashBookFilter({ code: 'c-main', post: 'g-post' }, CODES, ['g-post'])).toMatchObject({
+      filter: { post: 'g-post' },
+      unknownCode: false,
+      unknownPost: false,
+    });
+    expect(resolveCashBookFilter({ code: 'weg', post: 'g-weg' }, CODES, ['g-post'])).toEqual({
+      filter: { code: null, post: null },
+      unknownCode: true,
+      unknownPost: true,
+    });
+  });
+
+  it('ziet een leeg veld van het formulier niet als een onbekende code', () => {
+    expect(resolveCashBookFilter({ code: '', post: '' }, CODES, [])).toEqual({
+      filter: { code: null, post: null },
+      unknownCode: false,
+      unknownPost: false,
+    });
+  });
+});
+
+describe('de naam van de Excel van een selectie', () => {
+  it('noemt code, post en periode', () => {
+    expect(selectionFileName({ code: '700900', post: 'Post', from: day('2026-09-01'), to: day('2026-12-31') })).toBe(
+      'Kasboek 700900 Post 2026-09-01 tot 2026-12-31.xlsx',
+    );
+    expect(selectionFileName({ code: null, post: null, from: day('2026-09-01'), to: day('2026-12-31') })).toBe(
+      'Kasboek 2026-09-01 tot 2026-12-31.xlsx',
+    );
+  });
+
+  it('haalt tekens weg die een bestandsnaam niet verdraagt', () => {
+    expect(
+      selectionFileName({ code: '700900 19001', post: 'Vice: intern/extern', from: day('2026-09-01'), to: day('2026-09-30') }),
+    ).toBe('Kasboek 700900 19001 Vice intern extern 2026-09-01 tot 2026-09-30.xlsx');
   });
 });
 
