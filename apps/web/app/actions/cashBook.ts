@@ -12,6 +12,7 @@ import {
   cashBookKindLabel,
   isCashBookKind,
   MAX_OPENING_CENTS,
+  cashBookCodeAccepts,
   needsAccountingCode,
   needsInvoice,
   parseDay,
@@ -21,6 +22,7 @@ import {
 import { CASH_BOOK_CONFIG_KEY } from "@/lib/kassas/cashBookServer";
 import { raisePieceCounter, writeCashBookEntry, type CashBookEntryFields } from "@/lib/kassas/cashBookEntries";
 import { readAccountingCodeField } from "@/lib/accounting/server";
+import { acceptsAccountingCode } from "@/lib/accounting/codes";
 import {
   formatEuro,
   parseAmountToCents,
@@ -76,8 +78,11 @@ export async function saveCashBookEntryAction(_prev: SaveState, formData: FormDa
   const note = text(formData, "note", 2000) || null;
   // Een aankoop of ontvangst krijgt altijd een code; een afhaling of storting
   // nooit, ook niet als het formulier er nog een meestuurde (Dopl WEBSITE-102).
-  const code = needsAccountingCode(kind) ? await readAccountingCodeField(formData) : null;
+  const code = needsAccountingCode(kind) ? await readAccountingCodeField(formData, cashBookCodeAccepts(kind)) : null;
   if (code === "missing") return saveError("CODE_NOT_FOUND");
+  // Een aankoop op een opbrengstcode (van voor de kostencodes er waren) moet
+  // eerst een kostencode krijgen: zo gaat ze naar de boekhouders.
+  if (code === "wrong-kind") return saveError("COST_CODE_REQUIRED");
   if (needsAccountingCode(kind) && !code) return saveError("MISSING_CODE");
 
   // Voor de controles hieronder (de factuur); bij het bewaren wordt de regel
@@ -238,9 +243,14 @@ export async function saveCashBookSettingsAction(_prev: SaveState, formData: For
     return codeId ? [[post.id, codeId] as const] : [];
   });
   const found = chosen.length
-    ? await prisma.accountingCode.findMany({ where: { id: { in: chosen.map(([, codeId]) => codeId) } }, select: { id: true } })
+    ? await prisma.accountingCode.findMany({
+        where: { id: { in: chosen.map(([, codeId]) => codeId) } },
+        select: { id: true, code: true },
+      })
     : [];
   if (found.length !== new Set(chosen.map(([, codeId]) => codeId)).size) return saveError("CODE_NOT_FOUND");
+  // Wat een vaste kassa opbrengt, is een opbrengst.
+  if (found.some((row) => !acceptsAccountingCode("revenue", row.code))) return saveError("REVENUE_CODE_REQUIRED");
 
   const value: CashBookConfig = {
     startDate: start ? rawStart : null,

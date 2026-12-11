@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requirePermission } from "@/lib/session";
+import { accountingCodesFit } from "@/lib/accounting/server";
 import { logAudit } from "@/lib/audit";
 import { saveError, saveOk, type SaveState } from "@/lib/saveState";
 import { parseApprovalItems } from "@/lib/inkomsten/ticketCodes";
@@ -62,6 +63,7 @@ export async function approveTicketCodeAction(_prev: SaveState, formData: FormDa
   const expectedCodeId = field(formData, "expectedCodeId") || null;
   if (!eventId) return saveError("NOT_FOUND");
   if (!codeId) return saveError("CODE_REQUIRED");
+  if (!(await accountingCodesFit([codeId], "revenue"))) return saveError("REVENUE_CODE_REQUIRED");
 
   const result = await approveTicketCode({ eventId, expectedCodeId, codeId, userId: session.user.id });
   if (!result.ok) return saveError(result.error);
@@ -103,6 +105,7 @@ export async function approveTicketCodesAction(_prev: SaveState, formData: FormD
   const en = isEnglish(formData);
   const items = parseApprovalItems(formData.getAll("item"));
   if (items.length === 0) return saveError("NOTHING_SELECTED");
+  if (!(await accountingCodesFit(items.map((item) => item.codeId), "revenue"))) return saveError("REVENUE_CODE_REQUIRED");
 
   const { approved, already, changed } = await approveTicketCodes(items, session.user.id);
   // Enkel een code die veranderde, is iets om na te kijken. Stond alles al

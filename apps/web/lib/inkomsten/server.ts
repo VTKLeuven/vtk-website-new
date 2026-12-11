@@ -4,6 +4,7 @@ import { prisma } from "@vtk/db";
 import { Prisma, type IncomeKind, type IncomeRule, type IncomeSource } from "@prisma/client";
 import { brusselsWallClockMinutes, brusselsYMD, parseYMD, shiftYMD, ymdKey } from "@/lib/brussels";
 import { listAccountingCodes } from "@/lib/accounting/server";
+import { codesAccepted } from "@/lib/accounting/codes";
 import {
   KASSA_MARGIN_MINUTES,
   codeKey,
@@ -37,6 +38,9 @@ import {
   type OverviewTransaction,
   type PayoutGroup,
   type PayoutState,
+  type UnnumberedSales,
+  unnumberedBefore,
+  UNNUMBERED_WINDOW_DAYS,
 } from "./overview";
 import { periodLabel, postName } from "./labels";
 import { groupOverviewCodes, type OverviewCodeGroup } from "./codeGroups";
@@ -56,7 +60,7 @@ import { isSeparateFee, quarterLineKey, type LineRules } from "./lines";
 import { computeMollieReserve, type MollieCompleteness, type MollieReserve } from "./reserve";
 import { MANUAL_FORMAT } from "./transfer";
 import { normaliseAccount, payoutKey, type BankProvider } from "./bank";
-import { coveredOn, expectedBankDay, loadBankCoverage, loadBankLines, loadBankOverview, type BankOverview } from "./bankServer";
+import { BANK_CHANNEL_SELECT, coveredOn, expectedBankDay, loadBankCoverage, loadBankLines, loadBankOverview, type BankOverview } from "./bankServer";
 import type { WorkbookGroup, WorkbookModel, WorkbookTransaction } from "./workbook";
 import { ASSIGNABLE_KINDS, transactionWhere, type TransactionFilter } from "./transactionFilter";
 import {
@@ -218,14 +222,25 @@ async function websitePayments(source: IncomeSourceCode, providerIds: readonly s
   return result;
 }
 
+/**
+ * De codes van het register. `codes`, `byId` en `order` hebben ze allemaal
+ * (ook de kostencode, voor haar naam en haar plaats op het blad);
+ * `incomeCodes` enkel wat een betaling kan noemen: geen kostencode, want alles
+ * hier is een inkomst (Dopl WEBSITE-106). Een "600100" vooraan in een
+ * mededeling wordt zo nooit een code.
+ */
 async function codeContext(): Promise<{
   codes: Map<string, CodeSnapshot>;
+  incomeCodes: Map<string, CodeSnapshot>;
   byId: Map<string, CodeSnapshot>;
   order: Map<string, number>;
 }> {
   const list = await listAccountingCodes();
   return {
     codes: new Map(list.map((code) => [codeKey(code.code), { code: code.code, name: code.name }])),
+    incomeCodes: new Map(
+      codesAccepted(list, "revenue").map((code) => [codeKey(code.code), { code: code.code, name: code.name }]),
+    ),
     byId: new Map(list.map((code) => [code.id, { code: code.code, name: code.name }])),
     order: new Map(list.map((code, index) => [codeKey(code.code), index])),
   };
@@ -348,6 +363,19 @@ export type ImportSummary = {
   updated: number;
   /** In een afgesloten periode: niet bewaard. */
   locked: number;
+  /**
+   * Al eerder opgeladen zonder uitbetaling, en nu met een, maar in een
+   * afgesloten periode: het nummer wordt niet aangevuld (telt ook bij
+   * `duplicates`).
+   */
+  lockedPayouts: number;
+  /**
+   * SumUp-verkopen en -terugbetalingen zonder uitbetalingsnummer (ook al
+   * gekende die nog geen nummer hebben, niet in een afgesloten periode): SumUp
+   * had ze nog niet uitbetaald toen de export gemaakt werd. Een nieuwere export
+   * vult het nummer aan (Dopl WEBSITE-104).
+   */
+  unpaid: number;
   rules: ImportRuleCounts;
   /**
    * Kosten- en reserveregels die als eigen regel in het bestand stonden
@@ -416,7 +444,7 @@ export type SharedImportContext = {
  * zonder dit vraagt elk bestand opnieuw alle periodes, codes, regels, kassa's en uitleningen op.
  */
 export async function loadImportMatchContext(): Promise<SharedImportContext> {
-  const [closedPeriods, { codes }, nameRules, channelCodes, cashRegisters, channelLendings] = await Promise.all([
+  const [closedPeriods, { incomeCodes: codes }, nameRules, channelCodes, cashRegisters, channelLendings] = await Promise.all([
     listClosedPeriods(),
     codeContext(),
     nameRuleContext(),
@@ -470,6 +498,10 @@ export async function importIncomeExport(
   const fresh: ParsedIncomeRow[] = [];
   const payoutUpdates: Array<{ id: string; row: ParsedIncomeRow }> = [];
   let locked = 0;
+  let lockedPayouts = 0;
+  let unpaid = 0;
+  const isUnpaidSumUp = (row: ParsedIncomeRow) =>
+    source === "SUMUP" && !row.derived && (row.kind === "PAYMENT" || row.kind === "REFUND") && !row.payoutReference;
   for (const row of rows) {
     if (row.kind === "FEE" && row.periodMonth && feesElsewhere.has(row.periodMonth)) {
       ignored++;
@@ -479,8 +511,24 @@ export async function importIncomeExport(
     if (known) {
       if (!row.derived) duplicates++;
       // Eerst opgeladen voor ze uitbetaald was, nu met de uitbetaling erbij.
-      if (!known.payoutReference && row.payoutReference && !isLocked(row.periodMonth)) {
-        payoutUpdates.push({ id: known.id, row });
+      // Niet in een afgesloten periode, maar dat zegt de voorvertoning dan wel.
+      if (!known.payoutReference && row.payoutReference) {
+        if (!isLocked(row.periodMonth)) {
+          payoutUpdates.push({ id: known.id, row });
+          options.seen?.add(`unpaid:${source}:${row.externalKey}`);
+        } else if (!row.derived) {
+          lockedPayouts++;
+        }
+      } else if (
+        !known.payoutReference &&
+        isUnpaidSumUp(row) &&
+        !isLocked(row.periodMonth) &&
+        !options.seen?.has(`unpaid:${source}:${row.externalKey}`)
+      ) {
+        // Nog steeds zonder uitbetalingsnummer in een open periode: blijft
+        // melden tot een nieuwere export het aanvult, één keer per keuze.
+        unpaid++;
+        options.seen?.add(`unpaid:${source}:${row.externalKey}`);
       }
       continue;
     }
@@ -493,6 +541,7 @@ export async function importIncomeExport(
       continue;
     }
     fresh.push(row);
+    if (isUnpaidSumUp(row)) unpaid++;
   }
   for (const row of fresh) options.seen?.add(`${source}:${row.externalKey}`);
 
@@ -567,7 +616,7 @@ export async function importIncomeExport(
           options.shared.channelLendings,
         ]
       : await Promise.all([
-          codeContext().then((c) => c.codes),
+          codeContext().then((c) => c.incomeCodes),
           nameRuleContext(),
           websitePayments(source, providerIds),
           channelCodeContext(),
@@ -613,6 +662,8 @@ export async function importIncomeExport(
     duplicates,
     updated: payoutUpdates.filter((update) => !update.row.derived).length,
     locked,
+    lockedPayouts,
+    unpaid,
     rules,
     feeRows: fresh.filter((row) => (row.kind === "FEE" || row.kind === "RESERVE") && !row.derived).length,
     firstAt,
@@ -771,7 +822,7 @@ export async function matchContextsFor(
   options: { channelLendings?: Map<string, LendingSpan[]> } = {},
 ): Promise<(row: RematchRow) => MatchContext> {
   const sourcesPresent = [...new Set(rows.map((row) => row.source))];
-  const [{ codes }, nameRules, channelCodes, cashRegisters, channelLendings, websites] = await Promise.all([
+  const [{ incomeCodes: codes }, nameRules, channelCodes, cashRegisters, channelLendings, websites] = await Promise.all([
     codeContext(),
     nameRuleContext(),
     channelCodeContext(),
@@ -1272,14 +1323,30 @@ export type PayoutWithCheck = PayoutGroup & {
   paidOn: Date | null;
   /** Wat de provider zegt dat hij overschreef (de overschrijving van Mollie). */
   providerAmount: number | null;
-  /** De regel(s) op een opgeladen bankafschrift: de eerste dag, en het bedrag samen. */
-  bank: { bookedOn: string; amountCents: number; account: string } | null;
+  /**
+   * De regel(s) op een opgeladen bankafschrift: de eerste dag, en het bedrag
+   * samen. Betaalt een regel ook andere uitbetalingen (kanalen die SumUp samen
+   * uitbetaalt), dan is `amountCents` het deel van deze, en zegt `together`
+   * welke andere en hoeveel de regel(s) zelf waren.
+   */
+  bank: {
+    bookedOn: string;
+    amountCents: number;
+    account: string;
+    together: { references: string[]; lineCents: number } | null;
+  } | null;
   /** De rekening waarop de uitbetaling verwacht wordt (van het kanaal), genormaliseerd. */
   account: string | null;
   /** Of een afschrift van die rekening de dag dekt waarop ze verwacht wordt, zonder dat ze erop staat. */
   missingOnStatement: boolean;
   /** Minstens één transactie van deze uitbetaling valt in een afgesloten maand. */
   locked: boolean;
+  /**
+   * SumUp, enkel bij `bankDiffers`: wat hetzelfde account in de week voor de
+   * bankregel zonder uitbetalingsnummer heeft (`unnumberedBefore`). Ter info:
+   * het verandert de toestand niet.
+   */
+  unnumbered: UnnumberedSales | null;
   state: PayoutState;
 };
 
@@ -1416,7 +1483,17 @@ type PayoutGroupSqlRow = {
   fees: bigint;
   reserve: bigint;
   total: bigint;
+  before: bigint;
+  after: bigint;
   months: string[];
+};
+
+type UnnumberedSqlRow = {
+  channelId: string | null;
+  utcDay: string;
+  firstDay: string;
+  lastDay: string;
+  cents: bigint;
 };
 
 export async function loadIncomeOverview(from: string, to: string): Promise<IncomeOverviewData> {
@@ -1501,6 +1578,9 @@ export async function loadIncomeOverview(from: string, to: string): Promise<Inco
         COALESCE(SUM(CASE WHEN t."kind" = 'FEE' THEN t."amountCents" ELSE 0 END), 0)::bigint AS fees,
         COALESCE(SUM(CASE WHEN t."kind" = 'RESERVE' THEN t."amountCents" ELSE 0 END), 0)::bigint AS reserve,
         COALESCE(SUM(t."amountCents"), 0)::bigint AS total,
+        -- Het deel in een maand buiten de periode: dat telt in het overzicht in zijn eigen maand.
+        COALESCE(SUM(CASE WHEN t."periodMonth" < ${fromDate}::date THEN t."amountCents" ELSE 0 END), 0)::bigint AS "before",
+        COALESCE(SUM(CASE WHEN t."periodMonth" > ${toDate}::date THEN t."amountCents" ELSE 0 END), 0)::bigint AS "after",
         COALESCE(
           ARRAY_AGG(DISTINCT to_char(t."periodMonth", 'YYYY-MM')) FILTER (WHERE t."periodMonth" IS NOT NULL),
           ARRAY[]::text[]
@@ -1510,9 +1590,7 @@ export async function loadIncomeOverview(from: string, to: string): Promise<Inco
       GROUP BY t."source", t."payoutReference"
     `,
     mollieCompleteness(from, to),
-    prisma.incomeChannel.findMany({
-      select: { id: true, source: true, identifier: true, accounts: { select: { from: true, bankAccount: true } } },
-    }),
+    prisma.incomeChannel.findMany({ select: BANK_CHANNEL_SELECT }),
     codeContext(),
     getIncomeConfig(),
     listClosedPeriods(),
@@ -1647,28 +1725,43 @@ export async function loadIncomeOverview(from: string, to: string): Promise<Inco
 
   const checksByReference = new Map(checkRows.map((check) => [check.payoutReference, check]));
   const providerByKey = new Map(providerRows.map((payout) => [`${payout.source}|${payout.reference}`, payout]));
-  const bankByPayout = new Map<string, { bookedOn: string; amountCents: number; account: string }>();
+  // Per uitbetaling haar deel van de regel(s) die haar betalen, en welke andere uitbetalingen die regel(s) ook betalen.
+  const onBankByPayout = new Map<string, { bookedOn: string; amountCents: number; account: string; lineCents: number; others: Set<string> }>();
   for (const line of bankLines) {
-    if (!line.payoutKey) continue;
-    const known = bankByPayout.get(line.payoutKey);
-    if (known) {
-      known.amountCents += line.amountCents;
-      if (line.bookedOn < known.bookedOn) known.bookedOn = line.bookedOn;
-    } else {
-      bankByPayout.set(line.payoutKey, { bookedOn: line.bookedOn, amountCents: line.amountCents, account: line.account });
+    for (const share of line.shares) {
+      const known = onBankByPayout.get(share.payoutKey);
+      const entry = known ?? { bookedOn: line.bookedOn, amountCents: 0, account: line.account, lineCents: 0, others: new Set<string>() };
+      entry.amountCents += share.amountCents;
+      entry.lineCents += line.amountCents;
+      if (line.bookedOn < entry.bookedOn) entry.bookedOn = line.bookedOn;
+      for (const other of line.shares) if (other.payoutKey !== share.payoutKey) entry.others.add(other.reference);
+      onBankByPayout.set(share.payoutKey, entry);
     }
   }
+  const bankByPayout = new Map<string, NonNullable<PayoutWithCheck["bank"]>>(
+    [...onBankByPayout].map(([key, entry]) => [
+      key,
+      {
+        bookedOn: entry.bookedOn,
+        amountCents: entry.amountCents,
+        account: entry.account,
+        together: entry.others.size ? { references: [...entry.others], lineCents: entry.lineCents } : null,
+      },
+    ]),
+  );
   const normalisedAccounts = new Map(
     [...accountsByChannel].map(([id, entries]) => [id, entries.map((entry) => ({ from: entry.from, bankAccount: normaliseAccount(entry.bankAccount) }))]),
   );
   const mollieNormalisedAccounts = mollieAccounts.map((entry) => ({ from: entry.from, bankAccount: normaliseAccount(entry.bankAccount) }));
   const isLockedMonth = lockedMonthTest(closedPeriods);
+  const unnumbered = await loadUnnumberedSales(payoutAggRows, bankByPayout, checksByReference);
   const payoutsWithCheck: PayoutWithCheck[] = payoutAggRows.map((row) => {
     const total = Number(row.total);
     const check = checksByReference.get(row.reference);
     const provider = providerByKey.get(`${row.source}|${row.reference}`);
     const providerAmount = provider?.amountCents ?? null;
-    const onBank = bankByPayout.get(payoutKey(row.source as BankProvider, row.reference)) ?? null;
+    const key = payoutKey(row.source as BankProvider, row.reference);
+    const onBank = bankByPayout.get(key) ?? null;
     const expected = expectedBankDay(provider?.paidOn ?? null, row.lastAt);
     const account =
       row.source === "MOLLIE"
@@ -1687,6 +1780,8 @@ export async function loadIncomeOverview(from: string, to: string): Promise<Inco
       fees: Number(row.fees),
       reserve: Number(row.reserve),
       total,
+      before: Number(row.before),
+      after: Number(row.after),
       check: check ? { amountCents: check.amountCents, checkedAt: check.checkedAt, checkedByName: check.checkedBy?.name ?? null } : null,
       paidOn: provider?.paidOn ?? null,
       providerAmount,
@@ -1694,6 +1789,7 @@ export async function loadIncomeOverview(from: string, to: string): Promise<Inco
       account,
       missingOnStatement: !onBank && coveredOn(coverage, account, expected.day),
       locked: row.months.some((month) => isLockedMonth(month)),
+      unnumbered: unnumbered.get(key) ?? null,
       state: payoutState(total, check?.amountCents ?? null, providerAmount, onBank?.amountCents ?? null),
     };
   });
@@ -1771,6 +1867,47 @@ export async function loadIncomeOverview(from: string, to: string): Promise<Inco
     checks,
     bank,
   };
+}
+
+/**
+ * Wat een SumUp-account zonder uitbetalingsnummer heeft in de week voor de
+ * bankregel van een uitbetaling (`unnumberedBefore`). Enkel voor de
+ * uitbetalingen die `bankDiffers` worden: met een bankregel die niet gelijk is
+ * aan het totaal en zonder vinkje. De UTC-grenzen zijn die van SumUp zelf.
+ */
+async function loadUnnumberedSales(
+  payouts: readonly PayoutGroupSqlRow[],
+  bankByPayout: ReadonlyMap<string, { bookedOn: string; amountCents: number }>,
+  checks: ReadonlyMap<string, unknown>,
+): Promise<Map<string, UnnumberedSales>> {
+  const differing = payouts.flatMap((row) => {
+    if (row.source !== "SUMUP" || !row.firstChannelId || checks.has(row.reference)) return [];
+    const key = payoutKey("SUMUP", row.reference);
+    const onBank = bankByPayout.get(key);
+    if (!onBank || onBank.amountCents === Number(row.total)) return [];
+    return [{ key, channelId: row.firstChannelId, bankDay: onBank.bookedOn }];
+  });
+  if (differing.length === 0) return new Map();
+  const days = differing.map((payout) => payout.bankDay).sort();
+  const rows = await prisma.$queryRaw<UnnumberedSqlRow[]>`
+    SELECT
+      "channelId",
+      to_char(("occurredAt" AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD') AS "utcDay",
+      to_char(MIN("occurredAt" AT TIME ZONE 'Europe/Brussels')::date, 'YYYY-MM-DD') AS "firstDay",
+      to_char(MAX("occurredAt" AT TIME ZONE 'Europe/Brussels')::date, 'YYYY-MM-DD') AS "lastDay",
+      COALESCE(SUM("amountCents"), 0)::bigint AS cents
+    FROM "IncomeTransaction"
+    WHERE "source" = 'SUMUP'
+      AND "payoutReference" IS NULL
+      AND "channelId" IN (${Prisma.join([...new Set(differing.map((payout) => payout.channelId))])})
+      AND "occurredAt" >= ${new Date(`${ymdKey(shiftYMD(parseYMD(days[0])!, -UNNUMBERED_WINDOW_DAYS))}T00:00:00Z`)}
+      AND "occurredAt" < ${new Date(`${days[days.length - 1]}T00:00:00Z`)}
+    GROUP BY 1, 2
+  `;
+  return unnumberedBefore({
+    payouts: differing,
+    rows: rows.map((row) => ({ ...row, amountCents: Number(row.cents) })),
+  });
 }
 
 /**
@@ -2256,6 +2393,8 @@ export async function listIncomeChannels(options: { transfers?: boolean } = {}) 
       label: true,
       cashMethod: true,
       cashTerminal: true,
+      payoutWithId: true,
+      payoutCutoffMinutes: true,
       accounts: { orderBy: { from: "asc" }, select: { from: true, bankAccount: true } },
       codes: { orderBy: { from: "asc" }, select: { from: true, accountingCode: { select: { id: true, code: true, name: true } } } },
       _count: { select: { transactions: true } },
@@ -2534,9 +2673,12 @@ export async function loadIncomeWorkbookModel(from: string, to: string, nl: bool
       fees: payout.fees,
       reserve: payout.reserve,
       total: payout.total,
+      before: payout.before,
+      after: payout.after,
       providerAmount: payout.providerAmount,
       bankOn: payout.bank ? new Date(`${payout.bank.bookedOn}T00:00:00Z`) : null,
       bankAmount: payout.bank?.amountCents ?? null,
+      bankTogether: payout.bank?.together ?? null,
       checked:
         payout.state === "bank"
           ? nl

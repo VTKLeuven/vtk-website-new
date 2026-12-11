@@ -31,7 +31,7 @@
  * Altijd in het Nederlands: het is een stuk voor de boekhouders.
  */
 import type { CellObject, Row, SheetData, SheetOptions } from "write-excel-file/node";
-import { monthKeyText, type BalancedLine, type CashBookMonth } from "./cashBook";
+import { monthKeyText, type BalancedLine, type CashBookLine, type CashBookMonth } from "./cashBook";
 import {
   BOOK_YEAR_FIRST_MONTH,
   bookPeriodEnd,
@@ -115,7 +115,8 @@ export type CashBookSheet = {
   sheet: string;
   data: SheetData;
   columns: Array<{ width: number }>;
-  conditionalFormatting: NonNullable<SheetOptions<never>["conditionalFormatting"]>;
+  /** Weglaten in plaats van leeg: een lege lijst laat `write-excel-file` struikelen. */
+  conditionalFormatting?: NonNullable<SheetOptions<never>["conditionalFormatting"]>;
 };
 
 /** Een tabbladnaam tussen enkele aanhalingstekens, voor een verwijzing in een formule. */
@@ -160,7 +161,7 @@ function withLineBorders(row: Row, last: boolean): Row {
  * CODERING zoals in het rekenblad: een hoofdrekening als getal (700100). Een
  * subcode ("700120 12002") blijft tekst, want als getal verloor ze de spatie.
  */
-function codeCell(line: BalancedLine): CellObject | null {
+function codeCell(line: CashBookLine): CellObject | null {
   if (!line.code) return null;
   const code = line.code.code;
   return /^\d+$/.test(code)
@@ -184,7 +185,7 @@ function spareRow(row: number, openingRow: number): Row {
  * H) krijgt enkel boven en onder, anders tekent `write-excel-file` verticale
  * lijnen op de verborgen cellen E tot H; links en rechts komen van C en I.
  */
-function headRow(): Row {
+function headRow(withBalance = true): Row {
   const head = (value: string, extra: CellObject = {}): CellObject => ({ ...HEAD, ...BOX, value, type: String, ...extra });
   return [
     head("DATUM"),
@@ -197,11 +198,12 @@ function headRow(): Row {
     null,
     head("Inkomsten"),
     head("Uitgaven"),
-    head("Totaal Kas"),
+    ...(withBalance ? [head("Totaal Kas")] : []),
   ];
 }
 
-function lineRow(line: BalancedLine, row: number, openingRow: number): Row {
+/** De vakken van een regel tot en met Uitgaven: alles behalve Totaal Kas. */
+function lineCells(line: CashBookLine): Row {
   return [
     { value: line.date, type: Date, format: CASH_BOOK_SHEET_STYLE.date, align: "right" },
     line.piece === null ? null : { value: line.piece, type: Number, align: "center" },
@@ -213,8 +215,11 @@ function lineRow(line: BalancedLine, row: number, openingRow: number): Row {
     null,
     line.cents > 0 ? euro(line.cents) : null,
     line.cents < 0 ? euro(-line.cents) : null,
-    runningBalance(row, openingRow),
   ];
+}
+
+function lineRow(line: BalancedLine, row: number, openingRow: number): Row {
+  return [...lineCells(line), runningBalance(row, openingRow)];
 }
 
 /**
@@ -355,6 +360,81 @@ export function cashBookWorkbook(months: readonly CashBookMonth[]): CashBookShee
       ],
     };
   });
+}
+
+/** Wat bovenaan de Excel van een selectie staat: de filter, in woorden. */
+export type CashBookSelectionHeader = {
+  /** "1-9-2026 tot 31-12-2026". */
+  period: string;
+  /** "700110 Cultuur opbrengsten, met subcodes", of `null` zonder code. */
+  code: string | null;
+  /** "Cultuur", of `null` zonder post. */
+  post: string | null;
+  /** Een zin onder de tabel, bv. dat de eigen regels er bij een post niet in staan. */
+  note: string | null;
+};
+
+/** "PERIODE:" in D en de waarde vet in F, zoals de periode bovenaan een maand. */
+function metaRow(label: string, value: string): Row {
+  return [null, null, null, { value: label, type: String }, null, { value, type: String, fontWeight: "bold" }];
+}
+
+/**
+ * Een selectie van het kasboek als Excel (Dopl WEBSITE-107): de regels van een
+ * code, een post of een periode op één tabblad, met dezelfde kolommen en
+ * opmaak als het kasboek voor de boekhouders, maar zonder Totaal Kas en zonder
+ * saldo. Een selectie op code of post laat regels weg, en dan zegt een saldo
+ * niets; ze is een stuk voor een audit, niet voor de boekhouders. Bovenaan
+ * staat wat geselecteerd is, onderaan het totaal van de inkomsten en de
+ * uitgaven en het verschil (Netto).
+ */
+export function cashBookSelectionWorkbook(
+  lines: readonly CashBookLine[],
+  header: CashBookSelectionHeader,
+): CashBookSheet {
+  const meta: Row[] = [
+    metaRow("PERIODE:", header.period),
+    ...(header.code ? [metaRow("CODE:", header.code)] : []),
+    ...(header.post ? [metaRow("POST:", header.post)] : []),
+  ];
+  // Rijnummers in Excel tellen vanaf 1: de meta, een lege rij, de kop, de regels.
+  const firstLineRow = meta.length + 3;
+  const lastLineRow = firstLineRow + lines.length - 1;
+  const totalRow = lastLineRow + 1;
+  const sum = (column: "I" | "J") =>
+    lines.length > 0 ? formula(`SUM(${column}${firstLineRow}:${column}${lastLineRow})`) : euro(0);
+
+  const data: SheetData = [
+    ...meta,
+    [],
+    headRow(false),
+    ...lines.map((line, index) => withLineBorders(lineCells(line), index === lines.length - 1)),
+    footRow("Totaal", sum("I"), { ...sum("J"), ...TOTAL_BOX }, "first"),
+    footRow(
+      "Netto",
+      formula(`I${totalRow}-J${totalRow}`, { fontWeight: "bold", backgroundColor: CASH_BOOK_SHEET_STYLE.saldoFill }),
+      null,
+      "last",
+    ),
+    ...(header.note ? [[], [{ value: header.note, type: String }] as Row] : []),
+  ];
+
+  return {
+    sheet: "Selectie",
+    data,
+    columns: [
+      { width: 12 },
+      { width: 8 },
+      { width: 14 },
+      { width: 16 },
+      { width: 8 },
+      { width: 13 },
+      { width: 13 },
+      { width: 13 },
+      { width: 14 },
+      { width: 14 },
+    ],
+  };
 }
 
 /**

@@ -2,6 +2,7 @@
  * De voorvertoning van meerdere gekozen bestanden samen, voor het opladen op
  * /admin/inkomsten. Puur, zodat het formulier en de tests dezelfde som maken.
  */
+import type { BankImportSummary } from "./bankServer";
 import type { ImportSummary } from "./server";
 
 export type CombinedImportSummary = {
@@ -13,6 +14,8 @@ export type CombinedImportSummary = {
   duplicates: number;
   updated: number;
   locked: number;
+  lockedPayouts: number;
+  unpaid: number;
   feeRows: number;
   rules: ImportSummary["rules"];
   firstAt: Date | null;
@@ -44,6 +47,8 @@ export function combineImportSummaries(summaries: readonly ImportSummary[]): Com
     duplicates: 0,
     updated: 0,
     locked: 0,
+    lockedPayouts: 0,
+    unpaid: 0,
     feeRows: 0,
     rules: { WEBSITE: 0, CODE_IN_TEXT: 0, CASH_REGISTER: 0, NAME_RULE: 0, CHANNEL_LENDING: 0, CHANNEL_DEFAULT: 0, OPEN: 0 },
     firstAt: null,
@@ -62,6 +67,8 @@ export function combineImportSummaries(summaries: readonly ImportSummary[]): Com
     totals.duplicates += summary.duplicates;
     totals.updated += summary.updated;
     totals.locked += summary.locked;
+    totals.lockedPayouts += summary.lockedPayouts ?? 0;
+    totals.unpaid += summary.unpaid ?? 0;
     totals.feeRows += summary.feeRows;
     totals.payouts += summary.payouts;
     totals.balancePayments += summary.balancePayments ?? 0;
@@ -75,4 +82,13 @@ export function combineImportSummaries(summaries: readonly ImportSummary[]): Com
   }
   if (summaries.some((summary) => summary.format === "mollie-balance")) totals.mollieWithoutFees = false;
   return totals;
+}
+
+/**
+ * Of een bankafschrift iets toevoegt bij het opladen: nieuwe regels, dagen die
+ * nog geen afschrift van die rekening dekte, of bestaande Payconiq-regels die
+ * hun dag uit de mededeling ingevuld krijgen.
+ */
+export function bankImportHasNews(bank: Pick<BankImportSummary, "created" | "updated" | "newCoverage">): boolean {
+  return bank.created > 0 || bank.updated > 0 || bank.newCoverage;
 }

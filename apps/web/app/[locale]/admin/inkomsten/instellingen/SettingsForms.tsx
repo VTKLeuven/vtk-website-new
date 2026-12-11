@@ -63,6 +63,7 @@ export function FeeCodeForm({
     >
       <div className="max-w-md">
         <AccountingCodePicker
+          accepts="cost"
           codes={codes}
           name="feeAccountingCodeId"
           defaultValue={value}
@@ -94,10 +95,20 @@ export function FeeCodeForm({
 }
 
 /**
+ * Met welk ander SumUp-kanaal SumUp dit kanaal in één overschrijving uitbetaalt:
+ * een keuze (`choose`), of, wanneer andere kanalen al met dit kanaal samen
+ * uitbetaald worden, hun namen (`linkedFrom`); dat pas je bij die kanalen aan.
+ */
+export type PayoutWithField =
+  | { kind: "choose"; value: string; options: Array<{ value: string; label: string }> }
+  | { kind: "linkedFrom"; names: string[] };
+
+/**
  * De basisinstellingen van één kanaal in één formulier: rekening, standaardcode,
- * gekoppeld kassatoestel en eigen naam, met één Opslaan-knop. Zodra een kanaal
- * meerdere rekeningen of standaardcodes per startdatum heeft, verdwijnt dat
- * veld hier en past Beheer het in de lijst per startdatum eronder aan.
+ * gekoppeld kassatoestel, eigen naam en (SumUp) met welk kanaal het samen
+ * uitbetaald wordt, met één Opslaan-knop. Zodra een kanaal meerdere rekeningen
+ * of standaardcodes per startdatum heeft, verdwijnt dat veld hier en past
+ * Beheer het in de lijst per startdatum eronder aan.
  */
 export function ChannelBasicsForm({
   locale,
@@ -114,6 +125,8 @@ export function ChannelBasicsForm({
   codes,
   device,
   deviceOptions,
+  payoutWith,
+  payoutCutoff,
 }: Common & {
   channelId: string;
   isMollie: boolean;
@@ -126,6 +139,9 @@ export function ChannelBasicsForm({
   codes: AccountingCodeOption[];
   device: string;
   deviceOptions: Array<{ value: string; label: string }>;
+  payoutWith: PayoutWithField | null;
+  /** Enkel bij Payconiq: het sluitingsuur als "10:00" (UTC), of "" voor de standaard. */
+  payoutCutoff?: string;
 }) {
   const nl = locale === "nl";
   const t = texts(nl);
@@ -189,6 +205,7 @@ export function ChannelBasicsForm({
               {nl ? "Standaard boekhoudcode" : "Default accounting code"}
             </label>
             <AccountingCodePicker
+              accepts="revenue"
               id={`${uid}-code`}
               codes={codes}
               name="accountingCodeId"
@@ -211,6 +228,59 @@ export function ChannelBasicsForm({
                 </option>
               ))}
             </Select>
+          </div>
+        ) : null}
+        {payoutWith?.kind === "choose" ? (
+          <div className="text-sm">
+            <label htmlFor={`${uid}-payout-with`} className="mb-1 block text-xs font-medium text-vtk-muted">
+              {nl ? "Samen uitbetaald met" : "Paid out together with"}
+            </label>
+            <Select id={`${uid}-payout-with`} name="payoutWithId" defaultValue={payoutWith.value} aria-describedby={`${uid}-payout-with-hint`}>
+              <option value="">{nl ? "Geen: een eigen uitbetaling" : "None: a payout of its own"}</option>
+              {payoutWith.options.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </Select>
+            <p id={`${uid}-payout-with-hint`} className="mt-1 text-xs text-vtk-muted">
+              {nl
+                ? "Enkel als SumUp de verkopen van beide accounts in één overschrijving stort: dan zoekt het afschrift hun som."
+                : "Only if SumUp pays the sales of both accounts in one transfer: the statement then looks for their sum."}
+            </p>
+          </div>
+        ) : payoutWith?.kind === "linkedFrom" ? (
+          <div className="text-sm">
+            <p className="mb-1 text-xs font-medium text-vtk-muted">{nl ? "Samen uitbetaald met" : "Paid out together with"}</p>
+            <p>{payoutWith.names.join(", ")}</p>
+            <p className="mt-1 text-xs text-vtk-muted">
+              {payoutWith.names.length > 1
+                ? nl
+                  ? "Dat pas je aan bij die kanalen."
+                  : "You change that on those channels."
+                : nl
+                  ? "Dat pas je aan bij dat kanaal."
+                  : "You change that on that channel."}
+            </p>
+          </div>
+        ) : payoutCutoff !== undefined ? (
+          <div className="text-sm">
+            <label htmlFor={`${uid}-cutoff`} className="mb-1 block text-xs font-medium text-vtk-muted">
+              {nl ? "Sluitingsuur bij Payconiq (UTC)" : "Payconiq closing time (UTC)"}
+            </label>
+            <Input
+              id={`${uid}-cutoff`}
+              name="payoutCutoff"
+              type="time"
+              defaultValue={payoutCutoff}
+              className="w-full tabular-nums"
+              aria-describedby={`${uid}-cutoff-hint`}
+            />
+            <p id={`${uid}-cutoff-hint`} className="mt-1 text-xs text-vtk-muted">
+              {nl
+                ? "Leeg: 00:00 UTC, de standaard van Payconiq. Enkel een webshop heeft soms een ander uur."
+                : "Empty: 00:00 UTC, the Payconiq default. Only a web shop sometimes has another time."}
+            </p>
           </div>
         ) : null}
       </div>
@@ -256,6 +326,7 @@ export function ChannelCodeForm({
           {nl ? "Standaardcode" : "Default code"}
         </label>
         <AccountingCodePicker
+          accepts="revenue"
           key={round}
           id={pickerId}
           codes={codes}

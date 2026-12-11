@@ -395,6 +395,7 @@ function ChangeCodeForm({
             nieuwe code van de post, dan volgt `expectedCodeId` die al; zonder
             `key` keurde opslaan dan de oude code uit de kiezer goed. */}
         <AccountingCodePicker
+          accepts="revenue"
           key={item.codeId ?? ""}
           id={`${uid}-code`}
           codes={codes}

@@ -2798,6 +2798,37 @@ a.vtk-shortcut-tile:hover {
   border-top: 1px solid var(--line);
 }
 
+/* Opbrengsten, kosten en overige elk onder een eigen kop (Dopl WEBSITE-106):
+   een gewone kop in de tabel, met een regel uitleg eronder, zodat de kolommen
+   van de twee lijsten op één lijn blijven. */
+.vtk-admin-main .vtk-codes-table tbody.vtk-codes-section th {
+  padding: 18px 10px 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  text-align: left;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.vtk-admin-main .vtk-codes-table .vtk-codes-group + tbody.vtk-codes-section th {
+  border-top: 1px solid var(--line-2);
+}
+
+.vtk-codes-section-title {
+  display: block;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.vtk-codes-section-hint {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+
 .vtk-admin-main .vtk-codes-table tr.vtk-codes-main {
   background: var(--paper-2);
   cursor: pointer;

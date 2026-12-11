@@ -11,8 +11,12 @@ import { sourceLabel } from "./shared";
 const REASONS: Record<UnmatchedReason, { nl: string; en: string }> = {
   NO_REFERENCE: { nl: "Geen referentie in de mededeling", en: "No reference in the message" },
   PAYCONIQ_WITHOUT_PAYOUT_ID: {
-    nl: "De Payconiq-export op de site noemt geen payoutId: upload de export met payoutId",
-    en: "The Payconiq export on the site has no payoutId: upload the export with payoutId",
+    nl: "De Payconiq-export noemt voor die dag geen payoutId, en geen uitbetaling op deze rekening komt exact op dit bedrag: kijk de rekening en het sluitingsuur van de kanalen na bij Instellingen, of upload de export met payoutId",
+    en: "The Payconiq export names no payoutId for that day, and no payout on this account adds up to exactly this amount: check the account and closing time of the channels under Settings, or upload the export with payoutId",
+  },
+  PAYCONIQ_AMBIGUOUS: {
+    nl: "Geen payoutId in de Payconiq-export, en meer dan één uitbetaling op deze rekening komt exact op dit bedrag, dus de site kiest er geen: upload de export met payoutId",
+    en: "No payoutId in the Payconiq export, and more than one payout on this account adds up to exactly this amount, so the site picks none: upload the export with payoutId",
   },
   NOT_FOUND: {
     nl: "Geen uitbetaling met die referentie: staat de export van die dagen er al?",

@@ -44,6 +44,7 @@ export function MembershipSettingsForm({
         codeDefault: fallback ? `Standaard: ${accountingCodeLabel(fallback)}` : "Geen code",
         codeHint: "Staat vooraan in de betaalinfo bij Mollie, zodat het lidgeld in een uitbetaling herkenbaar is.",
         invalidCode: "Die boekhoudcode bestaat niet meer. Kies een andere.",
+        revenueCode: "Het lidgeld krijgt een opbrengstcode, een code die met 7 begint. Kies er een of laat het veld leeg.",
         submit: "Opslaan",
         saving: "Opslaan...",
         saved: "Instellingen opgeslagen.",
@@ -64,6 +65,7 @@ export function MembershipSettingsForm({
         codeDefault: fallback ? `Default: ${accountingCodeLabel(fallback)}` : "No code",
         codeHint: "Leads the payment details at Mollie, so the fee is recognisable in a payout.",
         invalidCode: "That accounting code no longer exists. Choose another one.",
+        revenueCode: "The membership fee gets a revenue code, one that starts with 7. Choose one or leave the field empty.",
         submit: "Save",
         saving: "Saving...",
         saved: "Settings saved.",
@@ -85,6 +87,7 @@ export function MembershipSettingsForm({
           INVALID_PRICE: t.invalid,
           INVALID_HONORARY_PRICE: t.invalidHonorary,
           INVALID_ACCOUNTING_CODE: t.invalidCode,
+          REVENUE_CODE_REQUIRED: t.revenueCode,
         }}
         fallbackErrorMessage={t.failed}
         className="space-y-4"
@@ -116,6 +119,7 @@ export function MembershipSettingsForm({
         <div className="max-w-md">
           <Label htmlFor="membership-accounting-code">{t.code}</Label>
           <AccountingCodePicker
+            accepts="revenue"
             id="membership-accounting-code"
             name="accountingCodeId"
             codes={accountingCodes}

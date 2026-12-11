@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { prisma } from "@vtk/db";
 import { requirePermission, requireSession } from "@/lib/session";
+import { acceptsAccountingCode } from "@/lib/accounting/codes";
 import { logAudit } from "@/lib/audit";
 import { saveError, saveOk, type SaveState } from "@/lib/saveState";
 import { currentStudyYear, formatWorkingYear } from "@/lib/workingYear";
@@ -23,6 +24,7 @@ export type MembershipErrorCode =
   | "INVALID_PRICE"
   | "INVALID_HONORARY_PRICE"
   | "INVALID_ACCOUNTING_CODE"
+  | "REVENUE_CODE_REQUIRED"
   | "INVALID_USER"
   | "ALREADY_MEMBER"
   | "ALREADY_HONORARY"
@@ -78,6 +80,9 @@ export async function saveMembershipConfigAction(
     : null;
   if (accountingCodeId && !accountingCode) {
     return saveError("INVALID_ACCOUNTING_CODE" satisfies MembershipErrorCode);
+  }
+  if (accountingCode && !acceptsAccountingCode("revenue", accountingCode.code)) {
+    return saveError("REVENUE_CODE_REQUIRED" satisfies MembershipErrorCode);
   }
 
   const config = {

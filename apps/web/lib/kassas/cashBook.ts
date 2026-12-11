@@ -12,6 +12,7 @@
  * formulier importeert dit bestand, dus geen prisma en niets van de server.
  */
 
+import type { AccountingCodeAccepts } from "@/lib/accounting/codes";
 import { countsTotalCents, normaliseCounts, type CashRegisterStatus } from "./kassa";
 import { entryCashCents, isCheckpoint, resultsPerCheckpoint, sortEntries, type PermanentEntry } from "./permanent";
 
@@ -47,6 +48,15 @@ export function needsInvoice(kind: CashBookKind): boolean {
  */
 export function needsAccountingCode(kind: CashBookKind): boolean {
   return kind === "PURCHASE" || kind === "RECEIPT";
+}
+
+/**
+ * Welke codes een regel aanbiedt: een aankoop een kostencode, een ontvangst
+ * een opbrengst of een kost (statiegeld gaat vaak terug op de kostencode van de
+ * drank). Gekozen in december 2026 (Dopl WEBSITE-106).
+ */
+export function cashBookCodeAccepts(kind: CashBookKind): AccountingCodeAccepts {
+  return kind === "PURCHASE" ? "cost" : "both";
 }
 
 /**
@@ -200,8 +210,12 @@ export type CashBookLine =
       createdByName: string | null;
       hasInvoice: boolean;
     })
-  /** Een kassa voor een activiteit: eindkassa min startkassa. */
-  | (LineBase & { source: "REGISTER" })
+  /**
+   * Een kassa voor een activiteit: eindkassa min startkassa. Met de post die
+   * ze aanvroeg, voor de filter op een post (`lib/kassas/cashBookFilter.ts`):
+   * `groupId` is `null` bij Jaarwerking en bij een post die verwijderd werd.
+   */
+  | (LineBase & { source: "REGISTER"; groupId: string | null; postLabel: string })
   /** Een telling van een vaste kassa: de winst sinds de vorige. */
   | (LineBase & { source: "PERMANENT"; groupId: string });
 
@@ -247,6 +261,7 @@ export type CashBookRegisterInput = {
   date: Date;
   createdAt: Date;
   activity: string;
+  groupId: string | null;
   postLabel: string;
   /** JSON uit de database; `null` bij `endCounts` = nog niet geteld. */
   startCounts: unknown;
@@ -282,6 +297,8 @@ export function registerLine(register: CashBookRegisterInput, nl: boolean): Cash
     source: "REGISTER",
     key: `kassa:${register.id}`,
     id: register.id,
+    groupId: register.groupId,
+    postLabel: register.postLabel,
     date: register.date,
     createdAt: register.createdAt,
     piece: null,

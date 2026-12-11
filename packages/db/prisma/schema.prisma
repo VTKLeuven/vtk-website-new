@@ -10092,9 +10092,24 @@ model IncomeChannel {
   /// in; meerdere kanalen kunnen één toestel zijn (de twee terminals van Cudi).
   cashMethod   CashRegisterPaymentMethod?
   cashTerminal String?
+  /// SumUp: het kanaal waarmee SumUp dit kanaal in één overschrijving
+  /// uitbetaalt (twee accounts van één verkooppunt, Dopl WEBSITE-103). Beheer
+  /// zet het in Instellingen; de koppeling op bedrag en dag telt zulke kanalen
+  /// per dag samen. Rekening, code en toestel blijven per kanaal. NULL = een
+  /// eigen uitbetaling, en zo staat elk kanaal van voor deze kolom.
+  payoutWithId String?
+  /// Payconiq: het sluitingsuur van dit kanaal, in minuten na 00:00 UTC. Een
+  /// uitbetaling bundelt alles van één rekening met hetzelfde sluitingsuur, van
+  /// dat uur tot hetzelfde uur de dag erna. NULL = de standaard van Payconiq
+  /// (00:00 UTC, elke sticker). Beheer vult het in voor een webshop. Enkel om
+  /// een regel van Payconiq op het afschrift te koppelen zonder payoutId; zie
+  /// docs/inkomsten.md, "Bankafschriften".
+  payoutCutoffMinutes Int?
   createdAt    DateTime                   @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime                   @updatedAt @db.Timestamptz(3)
 
+  payoutWith   IncomeChannel?         @relation("IncomeChannelPayoutWith", fields: [payoutWithId], references: [id], onDelete: SetNull)
+  paidOutWith  IncomeChannel[]        @relation("IncomeChannelPayoutWith")
   accounts     IncomeChannelAccount[]
   codes        IncomeChannelCode[]
   lendings     IncomeChannelLending[]
@@ -10317,6 +10332,15 @@ model IncomeBankLine {
   amountCents Int
   provider    IncomeSource
   reference   String?
+  /// Payconiq: de dag vooraan in de mededeling ("20260917-PA..."), de dag van
+  /// Payconiq waarvan dit de uitbetaling is. Daarop koppelt een regel zonder
+  /// payoutId in de export. NULL bij andere providers, en bij een regel die
+  /// opgeladen werd voor die dag bewaard werd (dan geldt de verwachte bankdag);
+  /// hetzelfde afschrift opnieuw opladen vult hem in.
+  payoutDay   DateTime?    @db.Date
+  /// Payconiq: de Bulk ID in de mededeling, "NONE" wanneer de betalingen er
+  /// geen hadden. NULL als de mededeling ze niet noemt (zie payoutDay).
+  bulkId      String?
   externalKey String
   createdAt   DateTime     @default(now()) @db.Timestamptz(3)
 

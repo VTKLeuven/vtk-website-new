@@ -408,8 +408,9 @@ export async function acceptCashRegisterAction(
   const conflict = await terminalConflict(id, registerInterval(current), chosen);
   if (conflict) return saveError("TERMINAL_BUSY", `Niet aanvaard: ${conflict}.`);
   // De code voor de online inkomsten: Beheer kiest ze hier, de post niet.
-  const code = await readAccountingCodeField(formData);
+  const code = await readAccountingCodeField(formData, "revenue");
   if (code === "missing") return saveError("CODE_NOT_FOUND");
+  if (code === "wrong-kind") return saveError("REVENUE_CODE_REQUIRED");
 
   // Voorwaardelijk op de status: twee beheerders die tegelijk klikken, sturen
   // samen één mail en zetten de toestellen er één keer op.
@@ -524,8 +525,9 @@ export async function setCashRegisterCodeAction(_prev: SaveState, formData: Form
   });
   if (!register) return saveError("NOT_FOUND");
   if (register.status === "REQUESTED") return saveError("NOT_ACCEPTED");
-  const code = await readAccountingCodeField(formData);
+  const code = await readAccountingCodeField(formData, "revenue");
   if (code === "missing") return saveError("CODE_NOT_FOUND");
+  if (code === "wrong-kind") return saveError("REVENUE_CODE_REQUIRED");
 
   await prisma.cashRegister.update({ where: { id }, data: { accountingCodeId: code?.id ?? null } });
   const changed = await rematchIncome();

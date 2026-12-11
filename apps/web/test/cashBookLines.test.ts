@@ -61,6 +61,7 @@ function register(extra: Partial<CashBookRegisterInput> = {}): CashBookRegisterI
     date: day('2026-10-08'),
     createdAt: new Date('2026-09-20T09:00:00.000Z'),
     activity: 'Quiz',
+    groupId: 'g-cultuur',
     postLabel: 'Cultuur',
     // € 100 wisselgeld: tien briefjes van € 10.
     startCounts: { '1000': 10 },

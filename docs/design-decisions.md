@@ -10111,7 +10111,9 @@ het rekenblad "Kasboek 25-26" dat de penning tot dan zelf bijhield.
   pagina, nu ook een kassa zonder toestellen; heeft ze toestellen, dan is het
   dezelfde code als in de online inkomsten. Regel 4 daar leest enkel de
   betalingen, dus een code op een kassa met enkel cash verandert er niets. Elke
-  vaste kassa krijgt één code, in de instellingen.
+  vaste kassa krijgt één code, in de instellingen. Sinds de kostencodes erbij
+  kwamen, krijgt een aankoop een kostencode en een ontvangst een van beide; zie
+  "Opbrengsten en kosten in de boekhoudcodes".
 - **STUK** is een vast nummer per boekjaar (augustus tot juli, zoals het
   rekenblad) voor elke eigen regel met een upload: een aankoop met haar factuur,
   een ontvangst met haar bewijs (bv. het ticket van het leeggoed). Een afhaling
@@ -10205,6 +10207,82 @@ het rekenblad "Kasboek 25-26" dat de penning tot dan zelf bijhield.
   verbeteren verbetert het kasboek mee. Wat dan nog overblijft, zet Beheer met
   de hand recht. Vragen de boekhouders er een eigen regel en code voor, dan
   komt er een vijfde soort bij, zonder factuur of bewijs.
+
+## Een filter op het kasboek (december 2026)
+
+Beheer vroeg om het kasboek te kunnen filteren op een boekhoudcode of een post,
+over een periode naar keuze, om voor een audit te zien hoeveel cash er voor een
+post binnenkwam (Dopl WEBSITE-107). Het kasboek heeft daarvoor een filterrij
+onder de jaartabs (`lib/kassas/cashBookFilter.ts`), met alles in de URL
+(`?code=`, `?post=`, `?van=`, `?tot=`): een gefilterd kasboek is een link.
+
+- **Een hoofdrekening neemt haar subcodes mee.** Wie 700110 kiest, ziet ook de
+  regels op een subcode eronder; een subcode is enkel zichzelf. In het
+  rekeningstelsel van de kring is een hoofdrekening meestal een post en een
+  subcode een activiteit ervan.
+- **Een post is exact voor de kassa's en zegt niets over een eigen regel.** Een
+  kassa weet welke post haar aanvroeg (of Jaarwerking), een vaste kassa hoort bij
+  haar post. Een afhaling, storting, aankoop of ontvangst van Beheer heeft enkel
+  een code, en een code hangt in de database niet aan een post. Gokken langs de
+  code (de codes van de kassa's van die post) zou een aankoop op een gedeelde
+  code bij de verkeerde post zetten, zonder dat iemand het ziet. Een filter op
+  een post laat de eigen regels daarom weg, en zegt dat ook. Daaronder staan de
+  codes van wat er wel staat (of de gekozen code), elk als link en met hoeveel
+  aankopen en hoeveel ontvangsten er in de periode op die code en haar
+  subcodes staan: daarop filteren toont ze. Een eerste versie telde alle
+  aankopen en ontvangsten in de periode, ook die op de code van een andere
+  post, en zei dus iets wat voor deze post niet klopte. Een afhaling of storting
+  heeft geen code en telt niet mee.
+- **Een aankoop vind je langs haar kostencode, niet langs de post.** De codes
+  van een kassa zijn opbrengsten (klasse 7) en een aankoop krijgt een
+  kostencode (klasse 6, zie "Opbrengsten en kosten in de boekhoudcodes"). Een
+  kostencode hangt aan geen post en aan geen kassa, dus de codes van wat er
+  onder een post staat, wijzen hoogstens naar ontvangsten en naar een aankoop
+  van voor die splitsing. Het scherm telt aankopen en ontvangsten daarom apart,
+  en zegt bij een filter op een post dat je een aankoop ziet door haar
+  kostencode te kiezen, zonder post. Een post koppelen aan haar kostencodes is
+  bewust niet gebouwd: het rekeningstelsel legt dat verband niet, en de site
+  zou het moeten gokken.
+- **Bewust niet gebouwd: een post op een eigen regel.** Dat is een veld meer
+  bij elke aankoop, het herhaalt meestal de code, en de regels van daarvoor
+  hebben er geen; vraagt Beheer het toch, dan past `matchesPost` er zonder meer
+  bij.
+- **Met een code of een post is er geen saldo.** Totaal Kas telt elke regel; op
+  een lijst waar regels uit weggelaten zijn, zegt het niets. Het scherm toont
+  dan de inkomsten, de uitgaven en het verschil, elk met wat ze samenstelt
+  (kassa's, ontvangsten, aankopen), en de kolom Saldo valt weg. Een kassa met
+  verlies is een uitgave, zoals in de Excel. Een periode alleen laat niets weg:
+  daar blijft het saldo, met het saldo bij het begin van de periode.
+- **De periode mag over boekjaren heen lopen.** Zonder datums is ze het
+  boekjaar van de jaartab; de datumvelden staan op dat jaar ingevuld, en een
+  leeg gemaakt veld krijgt het begin of het einde ervan terug. Kies je met de
+  datums precies 1 augustus tot 31 juli, dan is dat gewoon dat boekjaar.
+- **Een selectie begint ten vroegste op de startdag van het kasboek.** Wat
+  daarvoor gebeurde, staat in het rekenblad van Beheer en niet op de site.
+  Begint de periode vroeger, dan telt het scherm vanaf de startdag en zegt het
+  dat; de Excel noemt de ingekorte periode bovenaan en zegt eronder waarom. Een
+  periode die helemaal voor de startdag valt, geeft geen lege Excel van €0,00
+  maar een 404 (`BEFORE_START`), zoals de Excel per maand al deed.
+- **Een code of post die niet (meer) bestaat, filtert niet stil niets.** Het
+  scherm zegt in rood dat er niet op gefilterd is (een oude link naar een
+  verwijderde code), en de export weigert met een 400 (`UNKNOWN_CODE`,
+  `UNKNOWN_POST`) in plaats van het hele kasboek als selectie te geven.
+- **Geen filter "zonder code".** Een kassa zonder code staat al op het
+  overzicht van de kassa's (status Doorgegeven), en een aankoop of ontvangst
+  kan sinds december 2026 niet meer zonder code bewaard worden. Het zou ook een
+  keuze in de gedeelde codekiezer vragen; komt de vraag toch, dan hoort ze daar.
+- **Een selectie is geen stuk voor de boekhouders.** De Excel per periode van
+  het boekjaar (met Totaal Kas, het saldo en de controle) staat enkel bij een
+  heel boekjaar zonder filter. Al de rest downloadt als "Excel van deze
+  selectie" (`cashBookSelectionWorkbook`): één tabblad met dezelfde kolommen en
+  opmaak, zonder Totaal Kas, met bovenaan de filter en onderaan het totaal van
+  de inkomsten en uitgaven en het netto. Bij een post staat er onder de tabel
+  dat de eigen regels van Beheer er niet in staan.
+- **De posten in de keuzelijst** zijn de posten die ooit een kassa aanvroegen of
+  een vaste kassa hebben, met Jaarwerking erbij zoals op het overzicht van de
+  kassa's. Een post zonder kassa gaf altijd een lege lijst. In het Engels heet
+  Jaarwerking "Yearly event (jaarwerking)", zodat wie het overzicht van de
+  kassa's kent, het herkent.
 
 ## Het boekjaar van Beheer (december 2026)
 
@@ -13498,6 +13576,75 @@ gewoon. Techniek: `docs/inkomsten.md`, "Ticketverkopen".
   transacties zonder code; hier gaat het om een code die al gekozen is, en de
   actie is goedkeuren, niet toewijzen.
 
+## Opbrengsten en kosten in de boekhoudcodes (december 2026)
+
+Beheer vroeg om ook de kostencodes (die met een 6) in `/admin/boekhoudcodes` te
+zetten (Dopl WEBSITE-106), met het rekenblad "Voorstel Analytisch boekhouden"
+erbij. Tot dan stonden er enkel opbrengsten, en elke keuzelijst op de site
+(ticketverkoop, lidgeld, kassa's, online inkomsten, kasboek) kreeg de hele
+lijst. Zonder meer de kosten erbij zetten, liet een ticketverkoop op een
+kostencode boeken.
+
+- **Het eerste cijfer beslist, geen veld.** Klasse 7 is een opbrengst, klasse 6
+  een kost, zoals in het minimumrekeningstelsel dat elke vzw volgt
+  (`accountingCodeKind` in `lib/accounting/codes.ts`). Een veld "soort" kan
+  afwijken van het nummer, moet bij elke code ingevuld worden en heeft een
+  kolom nodig in de oplading; het nummer zegt het al. Een subcode begint met
+  haar hoofdrekening en is dus altijd van dezelfde soort.
+- **Andere klassen staan in elke keuzelijst.** Een balansrekening (een
+  waarborg op 488000, iets op 499000) is geen opbrengst en geen kost. Beheer
+  koos ze overal aan te bieden: wie zo'n code aanmaakt, weet waarvoor, en een
+  code die al gebruikt werd, blijft zo overal werken. Ze staan onder een eigen
+  kop "Overige", enkel wanneer er zijn.
+- **Welke keuzelijst wat aanbiedt** (`accepts` op `AccountingCodePicker`,
+  verplicht, zodat een nieuwe keuzelijst de vraag niet kan overslaan):
+  opbrengsten voor een ticketverkoop en haar sjabloon, het lidgeld, een kassa
+  (aanvaarden en haar pagina), de code per vaste kassa, de standaardcode van
+  een kanaal, een uitlening, een overschrijving, de ticketverkopen bij
+  Inkomsten en het toewijzen bij Na te kijken en Transacties. Alles in de online
+  inkomsten is een inkomst. Kosten voor de kostencode van de online inkomsten
+  en voor een aankoop in het kasboek. Beide voor een ontvangst in het kasboek:
+  statiegeld voor leeggoed gaat vaak terug op de kostencode van de drank, ander
+  geld dat binnenkomt op een opbrengst (zo gekozen in december 2026). Een
+  afhaling of storting heeft geen code.
+- **Een code van de verkeerde soort die er al stond, blijft zichtbaar.** Een
+  aankoop in het kasboek van voor de kostencodes staat op een opbrengstcode. De
+  keuzelijst krijgt daarom alle codes en toont enkel wat past, maar houdt de
+  gekozen code met een rode melding eronder ("700100 is een opbrengstcode. Kies
+  een kostencode."). Viel ze weg, dan verdween ze stil bij het volgende opslaan.
+  Elk formulier weigert zo'n code bij het opslaan, ook een die er al stond
+  (`REVENUE_CODE_REQUIRED` of `COST_CODE_REQUIRED`): een rode melding in de
+  keuzelijst en daarna een groene "opgeslagen" spraken elkaar tegen. Wie een
+  oude aankoop in het kasboek aanpast, zet de code dus meteen recht; zo gaat
+  ze naar de boekhouders. De server kijkt het na met `readAccountingCodeField`
+  of `accountingCodesFit` (`lib/accounting/server.ts`), niet enkel de
+  keuzelijst. Het formulier van het kasboek stelt de vorige code van een
+  aankoop enkel voor als ze nog past.
+- **De online inkomsten herkennen geen kostencode in een betaling.** Een
+  "600100" vooraan in een mededeling wordt nooit de code van die inkomst
+  (`incomeCodes` in `lib/inkomsten/server.ts`). Voor de naam en de plaats op het
+  blad naar de boekhouder blijven alle codes gekend, ook de kostencode.
+- **Het beheer toont elke soort onder een eigen kop**, in één tabel zodat de
+  kolommen op één lijn blijven: Opbrengsten, Kosten, Overige. Een code verandert
+  nooit van soort (`KIND_CHANGE`, ook op de server): niet door haar nummer van
+  7 naar 6 te zetten, en niet door een subcode onder een hoofdrekening van de
+  andere soort te slepen of te kiezen. Haar subcodes, en elke ticketverkoop,
+  kassa en regel in het kasboek die een ervan koos, zouden anders stil mee van
+  soort veranderen. Wie een code van de verkeerde soort aanmaakte, voegt de
+  juiste toe als nieuwe code. Een nieuwe
+  code komt tussen de codes van haar soort op de plaats van haar nummer. Bij een
+  kostencode staat wat haar gebruikt: de regels in het kasboek en de kosten van
+  de online inkomsten, en de bevestiging bij verwijderen noemt ze.
+- **Het rekenblad van Beheer gaat erin zoals het is.** Geen CSV met kolomnamen
+  meer nodig: de oplading leest ook een xlsx, en zonder kolomnamen het
+  rekeningstelsel zoals Beheer het bijhoudt, met de opbrengsten en de kosten als
+  twee tabellen naast elkaar (zie `docs/inkomsten.md`, "De boekhoudcodes
+  opladen"). De codes zelf staan niet in de code, een fixture of een seed: Beheer
+  laadt ze op. Heeft het rekenblad meer tabbladen met codes, dan leest de site er
+  één, standaard dat met de meeste codes, en kiest Beheer een ander in de
+  voorvertoning. Samenvoegen zou van twee lijsten één maken die niemand zo
+  opschreef; het voorstel had er twee, waarvan één zonder de meeste subcodes.
+
 ## Afgelopen ticketevents staan standaard niet in de lijst
 
 `/admin/tickets` toont standaard enkel wat nog moet komen of nu loopt. Na een
@@ -15175,12 +15322,96 @@ had.
   een regel van SumUp die op de referentie niets vindt, koppelt aan de
   uitbetaling van een account en dag wanneer het bedrag exact de som van haar
   regels is, ze op die dag of de bankdag erna staat, de rekening klopt, en er
-  aan beide kanten precies één kandidaat is. Dat is de enige uitzondering op
-  "nooit op dag en bedrag", en ze geldt enkel voor SumUp: dat betaalt een
-  account hoogstens één keer per dag uit en zegt die dag in de export. Bij
-  Payconiq blijft het verboden, want wanneer een dag sluit, hangt daar af van
-  de soort winkel. Twee gelijke bedragen laten beide ongekoppeld: liever een
-  regel bij "Na te kijken" dan een stil verkeerde koppeling.
+  aan beide kanten precies één kandidaat is. Dat was de eerste uitzondering op
+  "nooit op dag en bedrag": SumUp betaalt een account hoogstens één keer per
+  dag uit en zegt die dag in de export. Bij Payconiq was het toen nog
+  verboden, omdat wanneer een dag sluit, afhangt van de soort winkel; zie het
+  punt hieronder voor hoe dat opgelost is. Twee gelijke bedragen laten beide
+  ongekoppeld: liever een regel bij "Na te kijken" dan een stil verkeerde
+  koppeling.
+- **Een Payconiq-uitbetaling zonder payoutId rekent de site zelf uit, per
+  rekening en sluitingsuur (december 2026).** Payconiq geeft de export met
+  payoutId enkel voor recente betalingen, dus de regels van Payconiq op de
+  afschriften van augustus en september 2026 bleven allemaal "zonder
+  uitbetaling" (Dopl WEBSITE-105, Matthijs van Beheer). Payconiq bundelt alle
+  verkopen met dezelfde rekening en hetzelfde sluitingsuur, en betaalt elke dag
+  apart uit. Nagekeken op die afschriften: elke sticker sluit om 00:00 UTC, het
+  ticketsysteem om 10:00 UTC, en wat op één rekening en één uur samenkomt, is
+  één regel (drie stickers samen 768,70 op 18 september). Zo vond de site 26 van
+  de 26 regels. Gekozen:
+  - **Het sluitingsuur is een instelling per kanaal, leeg is de standaard van
+    Payconiq (00:00 UTC).** Uit een transactie of een kanaal valt het niet af
+    te leiden: de export zegt niet welke shop een webshop is. Welk kanaal een
+    webshop is, is kringdata en staat dus niet in de code; het standaarduur is
+    kennis over Payconiq, zoals de sluitingsdagen van TARGET2, en dekt elke
+    sticker zonder dat Beheer er iets voor moet invullen. Een eerste idee was
+    een verplicht uur per kanaal; dat zou Beheer bij elke nieuwe sticker
+    "00:00" laten tikken.
+  - **In UTC, niet in Brusselse tijd.** De stickers sloten in de zomer om 02:00
+    in Brussel en het ticketsysteem om 12:00: in UTC zijn dat ronde uren (00:00
+    en 10:00), in Brusselse tijd zou een sticker in de winter een ander uur
+    krijgen. Payconiq zelf noemt "00:00 CET", wat op de afschriften niet klopt.
+    Of het uur van een webshop in de winter in UTC blijft, kon nog niet
+    nagekeken worden (zie "Vallen" in `docs/inkomsten.md`).
+  - **De regels van WEBSITE-93 blijven**: exact het bedrag, precies één
+    kandidaat aan beide kanten, en een payoutId gaat altijd voor. Een kanaal
+    zonder rekening telt niet mee.
+  - **Koppelen op de dag in de mededeling, niet op de bankdag.** Eerst koppelde
+    de site op de bankdag na de dag van Payconiq, zonder iets nieuws te
+    bewaren. Een review wees op wat dat mist: een overschrijving die een dag
+    later komt, drie gelijke bedragen van een weekend op één maandag, en een
+    sluitingsuur zo laat dat het in Brussel al de dag erna is. De mededeling
+    noemt de dag van Payconiq zelf (op alle 26 regels exact de berekende), dus
+    die bewaart de site nu bij de regel, met de Bulk ID. Wat al opgeladen was,
+    heeft die dag niet en koppelt nog op de bankdag; opnieuw opladen vult hem
+    in. Liever dat dan de mededeling zelf bewaren: daar mag geen tekst van een
+    lid in terechtkomen, en bij een provider zegt enkel die dag iets.
+  - **Een dag met een payoutId rekent de site niet uit**, ook niet het deel
+    zonder: Payconiq betaalt een dag in één keer, dus dat deel hoort bij de
+    uitbetaling met payoutId. Een berekende deelsom zou als eigen uitbetaling
+    blijven staan.
+  - **De reden per regel, niet voor heel de site.** Eerst zei een regel enkel
+    "kijk de rekening en het sluitingsuur na" zolang geen enkele export een
+    payoutId had. Precies in de toestand van Beheer (oude exports zonder,
+    nieuwe met) zou dan elke oude regel "staat de export er al?" zeggen. Nu
+    kijkt de site per regel of ze die dag verkopen zonder payoutId heeft.
+  - **Een verkoop van Payconiq telt in de afstemming op de rekening van haar dag
+    van Payconiq**, niet van haar verkoopdag: op de dag dat een kanaal van
+    rekening wisselt, stond een verkoop na middernacht anders op de nieuwe
+    rekening en haar uitbetaling op de oude, met twee tegengestelde verschillen.
+- **Twee SumUp-accounts die SumUp samen stort, blijven twee kanalen
+  (december 2026).** Theokot bedient zijn kaartlezers sinds eind 2026 ook
+  vanaf een pc en heeft daardoor een tweede SumUp-account, maar SumUp stort
+  beide in één overschrijving, en die vond geen uitbetaling meer (Dopl
+  WEBSITE-103). Beheer vroeg om te kunnen zeggen dat het "eigenlijk hetzelfde
+  kanaal is". We voegen de kanalen niet samen: rekening, standaardcode en
+  kassatoestel blijven per account, en een samengevoegd kanaal zou bij een
+  volgende export toch weer als twee verschijnen. Beheer zet in Instellingen
+  bij het ene account "Samen uitbetaald met" het andere, en enkel de koppeling
+  met het afschrift telt hun uitbetalingen per dag op, met dezelfde strenge
+  regels als voor één account. Een uitdrukkelijke keuze van Beheer, geen
+  automatisch proberen van sommen: twee accounts die toevallig samen een
+  bedrag maken, zouden anders stil aan een verkeerde regel hangen. Geen
+  begindag: een account zonder verkopen telt niet mee, en betaalt SumUp ze
+  weer apart, dan zet Beheer het terug op "Geen".
+- **Een SumUp-uitbetaling raadt niet welke verkopen zonder nummer op haar
+  bankregel staan (december 2026, Dopl WEBSITE-104).** Beheer zag bij de
+  eerste uitbetaling van augustus "€ 77,15 verschil" met de bank, terwijl de
+  afstemming per rekening eronder net die € 77,15 als "verkocht ervoor, op de
+  bank in de periode" telde: de verkopen van 31 juli, zonder
+  uitbetalingsnummer. SumUp zet dat nummer pas na de uitbetaling op een
+  verkoop, en de export van juli was van daarvoor. Een eerste versie telde
+  zulke verkopen bij de uitbetaling op de dag waarop de afstemming ze
+  verwacht, en maakte de uitbetaling zo in orde. De review vond dat dat ook
+  een verkoop van een andere uitbetaling kon meetellen en een echt verschil
+  wegpoetsen. Gekozen: de uitbetaling blijft een verschil tot de gegevens
+  kloppen, en zegt eronder hoeveel hetzelfde account in de week ervoor zonder
+  nummer heeft, met de oplossing: een nieuwere export, die het nummer
+  aanvult. De voorvertoning van het opladen zegt al wanneer een export
+  SumUp-verkopen brengt die nog niet uitbetaald waren, en wanneer een
+  afgesloten periode het nummer tegenhoudt. Wat van een uitbetaling in een
+  andere maand dan de periode telt, staat er apart onder, zodat ook dat
+  optelt.
 - **De oude en de nieuwe lijst van SumUp mogen door elkaar.** Ze delen hun
   ID's, dus een verkoop telt één keer, en wat al met de oude lijst binnenkwam,
   houdt zijn uitbetalingsnummer. Zo moet Beheer niets opnieuw opladen, en

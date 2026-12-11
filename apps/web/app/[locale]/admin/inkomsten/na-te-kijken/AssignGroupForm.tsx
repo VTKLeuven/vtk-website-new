@@ -45,7 +45,7 @@ export function AssignGroupForm({
         <label htmlFor={pickerId} className="sr-only">
           {nl ? "Boekhoudcode" : "Accounting code"}
         </label>
-        <AccountingCodePicker id={pickerId} codes={codes} name="accountingCodeId" locale={locale} />
+        <AccountingCodePicker accepts="revenue" id={pickerId} codes={codes} name="accountingCodeId" locale={locale} />
       </div>
       {canRemember ? (
         <label className="flex items-center gap-2 text-sm">

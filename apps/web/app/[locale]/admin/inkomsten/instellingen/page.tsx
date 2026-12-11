@@ -12,6 +12,7 @@ import { getCashRegisterConfig } from "@/lib/kassas/server";
 import { brusselsYMD, ymdKey } from "@/lib/brussels";
 import { channelCodeOn } from "@/lib/inkomsten/match";
 import { accountOn, CHANNEL_FROM_START } from "@/lib/inkomsten/overview";
+import { formatCutoff, payoutGroupPeers } from "@/lib/inkomsten/bank";
 import {
   getIncomeConfig,
   listClosedPeriods,
@@ -30,7 +31,7 @@ import {
 } from "@/app/actions/inkomsten";
 import { incomeErrorMessages } from "../messages";
 import { periodLabel, sourceLabel } from "../shared";
-import { ChannelAccountForm, ChannelBasicsForm, ChannelCodeForm, FeeCodeForm } from "./SettingsForms";
+import { ChannelAccountForm, ChannelBasicsForm, ChannelCodeForm, FeeCodeForm, type PayoutWithField } from "./SettingsForms";
 
 /**
  * Alles over VTK zelf, ingevuld door Beheer: de kostencode, op welke rekening
@@ -75,6 +76,35 @@ export default async function IncomeSettingsPage({ params }: { params: Promise<{
       value: `${method}|${name}`,
       label: `${method === "PAYCONIQ" ? "Payconiq" : "Bancontact"}: ${name}`,
     }));
+  };
+  // De rekening van elk kanaal vandaag, zoals in de samenvatting.
+  const accountToday = (channel: (typeof channels)[number]) =>
+    accountOn(
+      channel.accounts.map((entry) => ({ from: day(entry.from), bankAccount: entry.bankAccount })),
+      today,
+    );
+  // SumUp-kanalen die SumUp in één overschrijving uitbetaalt: elk kanaal wijst
+  // naar één kanaal dat zelf naar geen ander wijst (zie saveIncomeChannelAction).
+  const sumUpChannels = channels.filter((channel) => channel.source === "SUMUP");
+  const channelName = (channel: { label: string | null; identifier: string }) => channel.label || channel.identifier;
+  const nameOf = new Map(channels.map((channel) => [channel.id, channelName(channel)]));
+  const peersOf = payoutGroupPeers(
+    sumUpChannels.map((channel) => ({ id: channel.id, payoutWithId: channel.payoutWithId, account: accountToday(channel) })),
+  );
+  const payoutWithField = (channel: (typeof channels)[number]): PayoutWithField | null => {
+    if (channel.source !== "SUMUP") return null;
+    const linkedFrom = sumUpChannels.filter((other) => other.payoutWithId === channel.id);
+    // Wat ergens naar wijst, kan altijd terug los, ook in een lus die er toch
+    // kwam (en dan wijzen er ook andere naar dit kanaal).
+    if (linkedFrom.length > 0 && !channel.payoutWithId) return { kind: "linkedFrom", names: linkedFrom.map(channelName) };
+    const options = sumUpChannels
+      .filter(
+        (other) =>
+          other.id !== channel.id &&
+          (other.id === channel.payoutWithId || (!other.payoutWithId && linkedFrom.length === 0)),
+      )
+      .map((other) => ({ value: other.id, label: channelName(other) }));
+    return options.length > 0 ? { kind: "choose", value: channel.payoutWithId ?? "", options } : null;
   };
 
   return (
@@ -145,8 +175,23 @@ export default async function IncomeSettingsPage({ params }: { params: Promise<{
             </p>
             <p>
               {nl
+                ? "Payconiq betaalt per rekening en per dag uit: alles van de kanalen met dezelfde rekening en hetzelfde sluitingsuur samen, van dat uur tot hetzelfde uur de dag erna. Zo vindt de site een Payconiq-regel op het bankafschrift ook zonder payoutId in de export. Een sticker sluit om 00:00 UTC (02:00 in de Belgische zomer, 01:00 in de winter), de standaard; een webshop zoals het ticketsysteem kan een ander uur hebben, en dat vul je dan in UTC in (12:00 in de Belgische zomer is 10:00 UTC)."
+                : "Payconiq pays out per account and per day: everything of the channels with the same account and the same closing time together, from that time to the same time the next day. That is how the site finds a Payconiq line on the bank statement without a payoutId in the export. A sticker closes at 00:00 UTC (02:00 in the Belgian summer, 01:00 in winter), the default; a web shop such as the ticket system can have another time, which you then fill in in UTC (12:00 in the Belgian summer is 10:00 UTC)."}
+            </p>
+            <p>
+              {nl
                 ? "Met een standaardcode krijgt wat erop binnenkomt en geen andere regel koppelt die code, in plaats van bij Na te kijken te staan. Gebruikt een andere post het toestel tijdelijk voor één of meer dagen, registreer dat dan onder Uitleningen bij Na te kijken; een blijvende wissel stel je hier in met een startdatum."
                 : "With a default code, what comes in on it and no other rule matches gets that code instead of waiting under To review. If another post uses the device temporarily for one or more days, record that under Lendings in To review; for a permanent change, add a start date here."}
+            </p>
+            <p>
+              {nl
+                ? "Stort SumUp de verkopen van twee accounts in één overschrijving, kies dan bij het ene account het andere onder \"Samen uitbetaald met\". Elk account houdt zijn eigen rekening, standaardcode en toestel; enkel het afschrift zoekt dan per dag hun som. Dat is nodig voor de SumUp-lijst zonder uitbetalingsnummer."
+                : "If SumUp pays the sales of two accounts in one transfer, choose the other account under \"Paid out together with\" on one of them. Each account keeps its own bank account, default code and device; only the statement then looks for their sum per day. This is needed for the SumUp list without payout number."}
+            </p>
+            <p>
+              {nl
+                ? "Geef die accounts dezelfde rekening: één overschrijving komt op één rekening. Met twee verschillende vindt het afschrift hun som niet, en een account zonder rekening telt in de aansluiting op geen enkele rekening mee. Een kanaal waar dat niet klopt, meldt hier \"niet dezelfde rekening als\"."
+                : "Give those accounts the same bank account: one transfer lands on one account. With two different ones the statement does not find their sum, and an account without one counts on no account in the reconciliation. A channel where that is off says \"not the same account as\" here."}
             </p>
           </InfoTip>
         </div>
@@ -157,15 +202,19 @@ export default async function IncomeSettingsPage({ params }: { params: Promise<{
         ) : (
           <ul className="mt-4 space-y-2">
             {channels.map((channel) => {
-              const account = accountOn(
-                channel.accounts.map((entry) => ({ from: day(entry.from), bankAccount: entry.bankAccount })),
-                today,
-              );
+              const account = accountToday(channel);
               const code = channelCodeOn(
                 channel.codes.map((entry) => ({ from: day(entry.from), code: entry.accountingCode })),
                 today,
               );
               const device = channel.cashMethod && channel.cashTerminal ? `${channel.cashMethod === "PAYCONIQ" ? "Payconiq" : "Bancontact"}: ${channel.cashTerminal}` : null;
+              // Met wie SumUp dit kanaal samen stort: de hele groep, ook een
+              // kanaal dat naar hetzelfde kanaal wijst als dit.
+              const peers = peersOf.get(channel.id);
+              const together = (peers?.peers ?? []).map((id) => nameOf.get(id) ?? id);
+              const otherAccount = (peers?.otherAccount ?? []).map((id) => nameOf.get(id) ?? id);
+              const cutoff =
+                channel.source === "PAYCONIQ" && channel.payoutCutoffMinutes !== null ? formatCutoff(channel.payoutCutoffMinutes) : null;
               return (
                 <li key={channel.id}>
                   {/* Dicht tot je er iets aan wil doen; open zolang de rekening nog ontbreekt. */}
@@ -198,13 +247,20 @@ export default async function IncomeSettingsPage({ params }: { params: Promise<{
                               : ` · ${nl ? "geen standaardcode" : "no default code"}`
                             : ""}
                           {device ? ` · ${device}` : ""}
+                          {together.length ? ` · ${nl ? "samen uitbetaald met" : "paid out together with"} ${together.join(", ")}` : ""}
+                          {otherAccount.length ? (
+                            <span className="text-vtk-warn">
+                              {` · ${nl ? "niet dezelfde rekening als" : "not the same account as"} ${otherAccount.join(", ")}`}
+                            </span>
+                          ) : null}
+                          {cutoff ? ` · ${nl ? "sluit om" : "closes at"} ${cutoff} UTC` : ""}
                         </span>
                       </>
                     }
                   >
                     <div className="space-y-4">
                       <ChannelBasicsForm
-                        key={`${channel.label ?? ""}|${channel.accounts.length}|${channel.accounts[0]?.bankAccount ?? ""}|${channel.codes.length}|${channel.codes[0]?.accountingCode?.id ?? ""}|${channel.cashMethod ?? ""}|${channel.cashTerminal ?? ""}`}
+                        key={`${channel.label ?? ""}|${channel.accounts.length}|${channel.accounts[0]?.bankAccount ?? ""}|${channel.codes.length}|${channel.codes[0]?.accountingCode?.id ?? ""}|${channel.cashMethod ?? ""}|${channel.cashTerminal ?? ""}|${channel.payoutWithId ?? ""}|${channel.payoutCutoffMinutes ?? ""}`}
                         {...common}
                         action={saveIncomeChannelAction}
                         channelId={channel.id}
@@ -218,6 +274,8 @@ export default async function IncomeSettingsPage({ params }: { params: Promise<{
                         codes={codes}
                         device={channel.cashMethod && channel.cashTerminal ? `${channel.cashMethod}|${channel.cashTerminal}` : ""}
                         deviceOptions={deviceOptions(channel)}
+                        payoutWith={payoutWithField(channel)}
+                        payoutCutoff={channel.source === "PAYCONIQ" ? (cutoff ?? "") : undefined}
                       />
 
                       <details
