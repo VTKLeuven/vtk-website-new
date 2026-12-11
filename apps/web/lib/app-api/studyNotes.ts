@@ -27,9 +27,11 @@ import { brusselsYMD, ymdKey } from "@/lib/brussels";
  *
  * Wat een ander op jouw scherm zet, moet begrensd zijn:
  *
- * - enkel wie een groep met je deelt, ook de praesidiumgroep (sinds december 2026); daar
- *   zit je vanzelf in met zestig man, dus een melding komt er enkel voor wie
- *   `study.praesidium` aanzette;
+ * - enkel wie een groep met je deelt, ook de praesidiumgroep (sinds december 2026);
+ * - de melding volgt enkel `study.visit`, ook uit de praesidiumgroep (sinds 11 december
+ *   2026; daarvoor ook `study.praesidium`, en dan kwam bijna niets aan): één persoon die
+ *   bewust bij jou langskwam, hoogstens één keer per dag, is iets anders dan zestig man
+ *   die pauze vragen;
  * - één per dag van dezelfde persoon (de unieke sleutel op het paar en de dag);
  * - een briefje is één regel, en enkel wie het schreef en wie het kreeg, lezen het;
  * - een tekening (sinds december 2026 zelf getekend, 20 bij 20 zoals een getekende avatar)
@@ -154,11 +156,15 @@ export async function studyMemberIsland(
   };
 }
 
-function visitMessage(kind: AppStudyNoteKind, sender: string, text: string | null): PushMessage {
+/** In de taal van de app van wie het krijgt, niet van wie het achterliet. */
+export function visitMessage(kind: AppStudyNoteKind, sender: string, text: string | null, locale: AppLocale): PushMessage {
   const path = "/leuven";
-  if (kind === "briefje") return { title: `${sender} was op bezoek`, body: `Briefje aan je deur: "${text}"`, path };
-  if (kind === "tekening") return { title: `${sender} was op bezoek`, body: "Er staat een tekening op een muur van je eiland.", path };
-  return { title: `${sender} was op bezoek`, body: "Er staat een bloem op je eiland.", path };
+  const en = locale === "en";
+  const title = en ? `${sender} came by` : `${sender} was op bezoek`;
+  if (kind === "briefje") return { title, body: en ? `A note on your door: "${text}"` : `Briefje aan je deur: "${text}"`, path };
+  if (kind === "tekening")
+    return { title, body: en ? "There's a drawing on a wall of your island." : "Er staat een tekening op een muur van je eiland.", path };
+  return { title, body: en ? "There's a flower on your island." : "Er staat een bloem op je eiland.", path };
 }
 
 /** Een blad in één kleur: daar staat niets op. */
@@ -180,7 +186,7 @@ export async function leaveStudyNote(
   now: Date = new Date(),
 ): Promise<{ id: string }> {
   if (memberId === userId) throw new StudyNoteError("SELF");
-  const { praesidium } = await requireFriend(userId, groupId, memberId, locale);
+  await requireFriend(userId, groupId, memberId, locale);
   const text = input.kind === "briefje" ? cleanNoteText(input.text) : null;
   if (input.kind === "briefje" && !text) throw new StudyNoteError("EMPTY_TEXT");
   // Een tekening van een oudere app komt zonder; die blijft het muurtje met het hart.
@@ -221,10 +227,10 @@ export async function leaveStudyNote(
     throw error;
   }
 
-  // Uit de praesidiumgroep enkel een melding voor wie dat zelf aanzette, zoals bij porren (`studyNudges.ts`).
-  const asked = praesidium ? await usersWantingTopic([memberId], "study.praesidium") : [memberId];
-  const wanting = await usersWantingTopic(asked, "study.visit");
-  await sendPushToUsers(wanting, visitMessage(input.kind, firstName(sender?.name ?? ""), text));
+  // Ook uit de praesidiumgroep enkel `study.visit`, en niet `study.praesidium` (zie boven).
+  const wanting = await usersWantingTopic([memberId], "study.visit");
+  const name = firstName(sender?.name ?? "");
+  await sendPushToUsers(wanting, (receiverLocale) => visitMessage(input.kind, name, text, receiverLocale));
   return { id };
 }
 

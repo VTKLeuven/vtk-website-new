@@ -169,6 +169,11 @@ export type AppPushRegisterInput = {
   platform: AppPushPlatform;
   /** De versie van de app, puur om later te kunnen zien wie waarop zit. */
   appVersion?: string;
+  /**
+   * De taal van de app, zodat een bericht in die taal vertrekt (sinds december 2026).
+   * Een oudere app stuurt ze niet; dan geldt de taal van de site.
+   */
+  locale?: AppLocale;
 };
 
 /**
@@ -1308,8 +1313,10 @@ export const APP_NOTIFICATION_TOPICS = [
   { topic: "study.nudge", defaultOn: true },
   // Iemand liet iets achter op je eiland (`lib/app-api/studyNotes.ts`).
   { topic: "study.visit", defaultOn: true },
-  // Of die drie ook uit de praesidiumgroep mogen komen: daar zit je vanzelf in, met
-  // zestig man, dus enkel wie het zelf aanzet. Enkel het praesidium krijgt deze te zien.
+  // Of pauze, aanmoedigen en porren ook uit de praesidiumgroep mogen komen: daar zit je
+  // vanzelf in, met zestig man, dus enkel wie het zelf aanzet. Enkel het praesidium krijgt
+  // deze te zien. Een bezoek valt er niet onder: dat is één persoon die bewust bij jou
+  // langskwam, dus dat volgt enkel `study.visit`, ook uit de praesidiumgroep.
   { topic: "study.praesidium", defaultOn: false },
   // Een vriend daagt je uit, of speelde jouw uitdaging (`lib/spel/duels.ts`).
   { topic: "spel.duel", defaultOn: true },

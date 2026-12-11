@@ -39,6 +39,7 @@ export const appPushRegisterSchema = z.object({
   token: appPushTokenSchema,
   platform: appPushPlatformSchema,
   appVersion: z.string().trim().max(32).optional(),
+  locale: z.enum(["nl", "en"]).optional(),
 });
 
 export const appPushUnregisterSchema = z.object({ token: appPushTokenSchema });

@@ -149,4 +149,30 @@ describe("pushberichten versturen", () => {
     expect(await sendPushToUsers(["user-1"], MESSAGE)).toEqual({ sent: 150, removed: 0, failed: 0 });
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
+
+  /**
+   * Een bericht per taal: elk toestel in de taal van zijn app, en een toestel van een
+   * oudere app (zonder taal) in die van de site.
+   */
+  it("stuurt elk toestel het bericht in zijn taal", async () => {
+    mocks.findMany.mockResolvedValue([
+      { token: "ExponentPushToken[nl]", locale: "NL", user: { locale: "EN" } },
+      { token: "ExponentPushToken[en]", locale: "EN", user: { locale: "NL" } },
+      { token: "ExponentPushToken[oud]", locale: null, user: { locale: "EN" } },
+    ]);
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      const count = (JSON.parse(String(init?.body)) as unknown[]).length;
+      return new Response(JSON.stringify({ data: Array.from({ length: count }, () => ({ status: "ok" })) }), { status: 200 });
+    });
+
+    const outcome = await sendPushToUsers(["user-1"], (locale) => ({ title: locale === "en" ? "Hi" : "Hoi", body: "" }));
+
+    expect(outcome).toEqual({ sent: 3, removed: 0, failed: 0 });
+    const sent = fetchSpy.mock.calls.flatMap(([, init]) => JSON.parse(String(init?.body)) as { to: string; title: string }[]);
+    expect(Object.fromEntries(sent.map((entry) => [entry.to, entry.title]))).toEqual({
+      "ExponentPushToken[nl]": "Hoi",
+      "ExponentPushToken[en]": "Hi",
+      "ExponentPushToken[oud]": "Hi",
+    });
+  });
 });

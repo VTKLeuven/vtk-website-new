@@ -9554,7 +9554,12 @@ praesidiumgroep gaat dat enkel naar wie nu zelf bezig is. Iemand aanmoedigen, of
 of hij niet moet studeren, kan één keer per dag per persoon. Dat tweede komt hoogstens
 drie keer per dag aan, en enkel tussen 9 en 21 uur. Elk soort kan je uitzetten onder
 Meldingen. Uit de praesidiumgroep komen ze standaard niet aan (`study.praesidium`): daar
-zit je vanzelf in, dus wie ze wil, zet ze zelf aan. Ze halen de drempel van "Wanneer de app een pushbericht stuurt" niet; ze
+zit je vanzelf in, dus wie ze wil, zet ze zelf aan. Een bezoek (een bloem, tekening of
+briefje op je eiland) valt daar sinds 11 december 2026 niet meer onder: dat is één
+persoon die bewust bij jou langskwam, hoogstens één keer per dag, en wie de rest van het
+praesidium stil wou, wou dat meestal wel weten. Het volgt enkel "Iemand was op bezoek"
+(`study.visit`), en de melding vertrekt in de taal van de app van wie ze krijgt (de app
+meldt die bij het aanmelden van haar pushtoken; een oudere app krijgt die van de site). Ze halen de drempel van "Wanneer de app een pushbericht stuurt" niet; ze
 mogen omdat een vriend ze stuurt en niet VTK.
 
 **Een groep toont ook vorige weken en maanden, maar niet van voor ze bestond.** Wie in een

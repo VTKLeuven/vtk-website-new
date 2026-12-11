@@ -18,6 +18,7 @@ const { deleteStudySitting, shortenStudySitting } = await import('@/lib/app-api/
 const { setNotificationPreference } = await import('@/lib/app-api/notificationPrefs');
 const { currentWorkingYear } = await import('@/lib/workingYear');
 const { sendStudyNudge } = await import('@/lib/app-api/studyNudges');
+const { leaveStudyNote } = await import('@/lib/app-api/studyNotes');
 const { addFriend, createFriendLink, friendInvite, friendLink } = await import('@/lib/burgieclan/friends');
 
 /**
@@ -433,7 +434,7 @@ describe('samen blokken als pixelstad', () => {
     await expect(studyMemberStats(lotte, groupId, noor, 'dag', 0, 'nl', after(60))).rejects.toThrow('NOT_FOUND');
   });
 
-  it('stuurt uit de praesidiumgroep niets, tenzij je het aanzet', async () => {
+  it('stuurt uit de praesidiumgroep niets, tenzij je het aanzet; een bezoek wel', async () => {
     const [lotte, daan, noor] = people;
     const year = currentWorkingYear();
     const post = await prisma.group.create({
@@ -448,6 +449,15 @@ describe('samen blokken als pixelstad', () => {
 
       expect(await send()).toEqual({ sent: 0 });
       expect(sendPushToUsers).not.toHaveBeenCalled();
+
+      // Een bezoek wel: dat volgt enkel `study.visit`, ook uit de praesidiumgroep.
+      await leaveStudyNote(lotte, `${PRAESIDIUM_GROUP_PREFIX}${year}`, noor, { kind: 'bloem', flower: 3 }, 'nl', START);
+      expect(sendPushToUsers).toHaveBeenCalledWith([noor], expect.any(Function));
+      const message = vi.mocked(sendPushToUsers).mock.calls[0][1] as (locale: 'nl' | 'en') => { title: string };
+      expect(message('en').title).toBe('Lotte came by');
+      expect(message('nl').title).toBe('Lotte was op bezoek');
+      vi.mocked(sendPushToUsers).mockClear();
+
       // Het telde ook niet mee voor de grens van één per dag.
       await setNotificationPreference(noor, 'study.praesidium', true);
       expect(await send()).toEqual({ sent: 1 });

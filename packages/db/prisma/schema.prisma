@@ -8624,6 +8624,10 @@ model AppPushDevice {
   /// Versie van de app die dit token registreerde; enkel om te kunnen zien wie
   /// waarop zit wanneer er iets misgaat.
   appVersion String?
+  /// De taal van de app op dit toestel, zodat een bericht in die taal vertrekt. Leeg
+  /// bij een app van voor december 2026 (die stuurde ze niet mee); dan geldt de
+  /// taal van de site (`User.locale`).
+  locale     Locale?
 
   createdAt  DateTime @default(now()) @db.Timestamptz(3)
   /// Wordt bijgewerkt bij elke registratie, dus feitelijk bij elke start van de
