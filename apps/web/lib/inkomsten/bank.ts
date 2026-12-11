@@ -906,7 +906,7 @@ export function reconcileAccounts(input: {
     const estimated = real === undefined;
     const sold = inPeriod(row.saleDay);
     const banked = inPeriod(bankDay);
-    if (!sold && !banked) continue;
+    if (!sold && !(banked && row.saleDay < input.from)) continue;
     const recon = accountOf(row.account);
     const count = row.count ?? 1;
     if (sold) add(recon.sold, row.amountCents, false, count);

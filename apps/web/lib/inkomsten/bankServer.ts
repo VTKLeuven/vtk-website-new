@@ -246,6 +246,8 @@ export type BankImportSummary = {
   created: number;
   /** Regels van providers die al in een ander afschrift stonden. */
   duplicates: number;
+  /** Bestaande Payconiq-regels zonder dag die hun dag uit de mededeling ingevuld krijgen. */
+  updated: number;
   /** Regels van providers met een uitbetaling op de site. */
   matched: number;
   /** Dagen die nog geen afschrift van deze rekening dekte. */
@@ -286,12 +288,20 @@ export async function importBankStatement(
   }
   const isNew = (key: string) => !existing.has(key) && !options.seen?.has(`bank:${account}:${key}`);
   const created = parsed.lines.filter((line) => isNew(line.externalKey)).length;
+  const toUpdate = new Map<string, { payoutDay: string; bulkId: string | null }>();
+  for (const line of parsed.lines) {
+    if (!line.payoutDay || !withoutDay.has(line.externalKey)) continue;
+    if (options.seen?.has(`bank-day:${account}:${line.externalKey}`)) continue;
+    if (!toUpdate.has(line.externalKey)) toUpdate.set(line.externalKey, { payoutDay: line.payoutDay, bulkId: line.bulkId });
+  }
+  const updated = toUpdate.size;
   const covering = await prisma.incomeBankStatement.findFirst({
     where: { account, coveredFrom: { lte: dateOf(parsed.coveredFrom) }, coveredTo: { gte: dateOf(parsed.coveredTo) } },
     select: { id: true },
   });
   const seenCoverage = options.seen?.has(`bank:${account}:${parsed.coveredFrom}:${parsed.coveredTo}`) ?? false;
   for (const line of parsed.lines) options.seen?.add(`bank:${account}:${line.externalKey}`);
+  for (const key of toUpdate.keys()) options.seen?.add(`bank-day:${account}:${key}`);
   options.seen?.add(`bank:${account}:${parsed.coveredFrom}:${parsed.coveredTo}`);
 
   const [accounts, { known, sumUpDayPayouts, payconiqDayPayouts }] = await Promise.all([knownAccounts(), knownPayouts()]);
@@ -311,10 +321,25 @@ export async function importBankStatement(
     providerLines: parsed.lines.length,
     created,
     duplicates: parsed.lines.length - created,
+    updated,
     matched: matches.filter((match) => match.payoutKey !== null).length,
     newCoverage: !covering && !seenCoverage,
   };
   if (options.dryRun) return { ok: true, summary, statementId: null };
+
+  // Enkel de dag in de mededeling invullen op regels die al in een bestaand
+  // afschrift staan: geen dubbel afschrift erbij in de lijst.
+  if (created === 0 && !summary.newCoverage && updated > 0) {
+    await prisma.$transaction(async (tx) => {
+      for (const [externalKey, { payoutDay, bulkId }] of toUpdate) {
+        await tx.incomeBankLine.updateMany({
+          where: { account, externalKey, payoutDay: null },
+          data: { payoutDay: dateOf(payoutDay), bulkId },
+        });
+      }
+    });
+    return { ok: true, summary, statementId: null };
+  }
 
   const statement = await prisma.$transaction(async (tx) => {
     const row = await tx.incomeBankStatement.create({
@@ -346,11 +371,10 @@ export async function importBankStatement(
     }
     // Dezelfde regel uit een afschrift van vóór de dag in de mededeling krijgt
     // die er nu bij: anders koppelt hij enkel op de geschatte bankdag.
-    for (const line of parsed.lines) {
-      if (!line.payoutDay || !withoutDay.has(line.externalKey)) continue;
+    for (const [externalKey, { payoutDay, bulkId }] of toUpdate) {
       await tx.incomeBankLine.updateMany({
-        where: { account, externalKey: line.externalKey, payoutDay: null },
-        data: { payoutDay: dateOf(line.payoutDay), bulkId: line.bulkId },
+        where: { account, externalKey, payoutDay: null },
+        data: { payoutDay: dateOf(payoutDay), bulkId },
       });
     }
     return row;
@@ -588,7 +612,10 @@ export async function loadBankOverview(
       : loadBankLines(windowFrom, windowTo, { channels }),
     preloaded?.coverage ? Promise.resolve(preloaded.coverage) : loadBankCoverage(),
     // Payconiq ook per dag van Payconiq en Bulk ID: zo krijgt een regel zonder
-    // payoutId de berekende uitbetaling, en de bankdag van haar regel.
+    // payoutId de berekende uitbetaling, en de bankdag van haar regel. Tot twee
+    // dagen na `to`: een kanaal met een sluitingsuur na 00:00 UTC sluit de dag
+    // van `to` pas op `to + 1` af, en een betaling met payoutId daarvoor hoort
+    // nog bij dezelfde uitbetaling.
     prisma.$queryRaw<BankReconSqlRow[]>`
       SELECT
         t."source",
@@ -602,7 +629,7 @@ export async function loadBankOverview(
       FROM "IncomeTransaction" t
       WHERE t."source" IN ('SUMUP', 'PAYCONIQ', 'EUROPABANK', 'TRANSFER')
         AND t."occurredAt" >= ${dateOf(windowFrom)}
-        AND t."occurredAt" < ${dateOf(shiftDay(to, 1))}
+        AND t."occurredAt" < ${dateOf(shiftDay(to, 2))}
       GROUP BY 1, 2, 3, 4, 5, 6
     `,
     prisma.incomePayout.findMany({

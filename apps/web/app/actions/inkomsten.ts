@@ -154,21 +154,29 @@ export async function importIncomeAction(_prev: SaveState, formData: FormData): 
   let duplicates = 0;
   let updated = 0;
   let open = 0;
-  let statements = 0;
+  let bankFiles = 0;
+  let savedStatements = 0;
   let bankLines = 0;
+  let bankUpdated = 0;
   for (const [index, file] of files.entries()) {
     if (isBank[index]) {
       const bank = await importBankStatement(file.text, file.name, { dryRun: false, userId: session.user.id });
       if (!bank.ok) return saveError(bank.error, bank.detail);
+      const backfillOnly = bank.statementId === null && bank.summary.updated > 0;
+      const updatedText = `${bank.summary.updated} ${bank.summary.updated === 1 ? "Payconiq-regel" : "Payconiq-regels"} aangevuld met transactiedag`;
       await logAudit({
-        action: "import",
+        action: backfillOnly ? "update" : "import",
         entity: "incomeBankStatement",
         entityId: bank.statementId ?? undefined,
         target: `${displayAccount(bank.summary.account)} · ${bank.summary.coveredFrom} tot ${bank.summary.coveredTo}`,
-        summary: `${bank.summary.providerLines} regels van providers, ${bank.summary.lineCount - bank.summary.providerLines} andere niet bewaard`,
+        summary: backfillOnly
+          ? updatedText
+          : `${bank.summary.providerLines} regels van providers${bank.summary.updated > 0 ? `, ${updatedText}` : ""}, ${bank.summary.lineCount - bank.summary.providerLines} andere niet bewaard`,
       });
-      statements += 1;
+      bankFiles += 1;
+      if (bank.statementId) savedStatements += 1;
       bankLines += bank.summary.created;
+      bankUpdated += bank.summary.updated;
       continue;
     }
     const outcome = await importIncomeExport(file.text, file.name, { dryRun: false, userId: session.user.id, shared });
@@ -188,11 +196,21 @@ export async function importIncomeAction(_prev: SaveState, formData: FormData): 
   }
   revalidate();
   const parts: string[] = [];
-  if (statements < files.length) parts.push(`${transactions(created)} nieuw`);
+  if (bankFiles < files.length) parts.push(`${transactions(created)} nieuw`);
   if (duplicates) parts.push(`${duplicates} al gekend`);
   if (updated) parts.push(`${updated} nu uitbetaald`);
   if (open) parts.push(`${open} na te kijken`);
-  if (statements) parts.push(`${statements === 1 ? "1 bankafschrift" : `${statements} bankafschriften`} met ${bankLines} nieuwe ${bankLines === 1 ? "regel" : "regels"} van providers`);
+  if (bankFiles) {
+    const label = bankFiles === 1 ? "1 bankafschrift" : `${bankFiles} bankafschriften`;
+    const updatedPart = `${bankUpdated} ${bankUpdated === 1 ? "Payconiq-regel" : "Payconiq-regels"} aangevuld met transactiedag`;
+    if (savedStatements === 0 && bankUpdated > 0) {
+      parts.push(`${label} (${updatedPart})`);
+    } else if (bankUpdated > 0) {
+      parts.push(`${label} met ${bankLines} nieuwe ${bankLines === 1 ? "regel" : "regels"} van providers en ${updatedPart}`);
+    } else {
+      parts.push(`${label} met ${bankLines} nieuwe ${bankLines === 1 ? "regel" : "regels"} van providers`);
+    }
+  }
   return saveOk(`Geüpload${files.length > 1 ? ` (${files.length} bestanden)` : ""}: ${parts.join(", ")}.`);
 }
 

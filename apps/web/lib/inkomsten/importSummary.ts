@@ -2,6 +2,7 @@
  * De voorvertoning van meerdere gekozen bestanden samen, voor het opladen op
  * /admin/inkomsten. Puur, zodat het formulier en de tests dezelfde som maken.
  */
+import type { BankImportSummary } from "./bankServer";
 import type { ImportSummary } from "./server";
 
 export type CombinedImportSummary = {
@@ -75,4 +76,13 @@ export function combineImportSummaries(summaries: readonly ImportSummary[]): Com
   }
   if (summaries.some((summary) => summary.format === "mollie-balance")) totals.mollieWithoutFees = false;
   return totals;
+}
+
+/**
+ * Of een bankafschrift iets toevoegt bij het opladen: nieuwe regels, dagen die
+ * nog geen afschrift van die rekening dekte, of bestaande Payconiq-regels die
+ * hun dag uit de mededeling ingevuld krijgen.
+ */
+export function bankImportHasNews(bank: Pick<BankImportSummary, "created" | "updated" | "newCoverage">): boolean {
+  return bank.created > 0 || bank.updated > 0 || bank.newCoverage;
 }

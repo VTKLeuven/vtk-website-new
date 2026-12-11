@@ -30,6 +30,7 @@ import {
   type ReconRow,
   type SumUpDayPayout,
 } from "@/lib/inkomsten/bank";
+import { bankImportHasNews } from "@/lib/inkomsten/importSummary";
 import { groupPayouts } from "@/lib/inkomsten/overview";
 import { parseIncomeExport } from "@/lib/inkomsten/parse";
 
@@ -181,6 +182,13 @@ describe("een bankafschrift lezen", () => {
 
   it("normaliseert een rekening", () => {
     expect(normaliseAccount(" be00 0000.0000 0001 ")).toBe("BE00000000000001");
+  });
+
+  it("ziet een afschrift als nieuws wanneer het bestaande Payconiq-regels aanvult", () => {
+    expect(bankImportHasNews({ created: 0, updated: 0, newCoverage: false })).toBe(false);
+    expect(bankImportHasNews({ created: 1, updated: 0, newCoverage: false })).toBe(true);
+    expect(bankImportHasNews({ created: 0, updated: 0, newCoverage: true })).toBe(true);
+    expect(bankImportHasNews({ created: 0, updated: 3, newCoverage: false })).toBe(true);
   });
 });
 
@@ -908,6 +916,32 @@ describe("per rekening afstemmen", () => {
       byHand: new Map(),
     });
     expect(account.covered).toBe(false);
+  });
+
+  it("laat verkopen na de periode buiten verkocht, laterOut en earlierIn", () => {
+    const B = "BE00000000000002";
+    const recon = reconcileAccounts({
+      from: "2026-09-01",
+      to: "2026-09-30",
+      rows: [
+        // Laatste dag van september, samen uitbetaald met een verkoop van 1 oktober voor het sluitingsuur.
+        row({ saleDay: "2026-09-30", bankDay: "2026-10-01", amountCents: 1200, payout: "PAYCONIQ|PAOKT" }),
+        row({ saleDay: "2026-10-01", bankDay: "2026-10-01", amountCents: 300, payout: "PAYCONIQ|PAOKT" }),
+        // Zelfs met een bankdag binnen de periode telt een verkoop na `to` nergens mee.
+        row({ account: B, saleDay: "2026-10-01", bankDay: "2026-09-30", amountCents: 999, payout: null }),
+      ],
+      transfers: [],
+      payoutDays: new Map(),
+      lines: [{ account: A, bookedOn: "2026-10-01", amountCents: 1500, payout: "PAYCONIQ|PAOKT" }],
+      coverage: new Map([[A, [{ from: "2026-09-01", to: "2026-10-31" }]]]),
+      byHand: new Map(),
+    });
+    expect(recon.map((entry) => entry.account)).toEqual([A]);
+    expect(recon[0].sold).toEqual({ cents: 1200, count: 1, estimated: 0 });
+    expect(recon[0].laterOut).toEqual({ cents: 1200, count: 1, estimated: 0 });
+    expect(recon[0].earlierIn).toEqual({ cents: 0, count: 0, estimated: 0 });
+    expect(recon[0].expected).toBe(0);
+    expect(recon[0].difference).toBe(0);
   });
 });
 

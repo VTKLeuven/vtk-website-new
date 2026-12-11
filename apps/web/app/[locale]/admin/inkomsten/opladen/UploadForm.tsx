@@ -6,7 +6,7 @@ import { FileField } from "@/components/ui/FileField";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { SaveForm } from "@/components/ui/SaveForm";
 import type { SaveAction } from "@/lib/saveState";
-import { combineImportSummaries } from "@/lib/inkomsten/importSummary";
+import { bankImportHasNews, combineImportSummaries } from "@/lib/inkomsten/importSummary";
 import type { ImportFilePreview, ImportPreviewState } from "@/app/actions/inkomsten";
 import Link from "@/components/ui/Link";
 import { displayAccount } from "@/lib/inkomsten/labels";
@@ -68,11 +68,12 @@ export function UploadForm({
   const totals = good.length > 0 ? combineImportSummaries(good) : null;
   // Iets dat opladen de moeite waard maakt. Een balansrapport dat al geüpload
   // was, brengt soms enkel de betalingen om na te kijken: ook dat telt.
-  // Een afschrift is nieuws met nieuwe regels, of met dagen die nog geen
-  // afschrift van die rekening dekte (een maand zonder provider telt ook).
+  // Een afschrift is nieuws met nieuwe regels, met dagen die nog geen
+  // afschrift van die rekening dekte (een maand zonder provider telt ook), of
+  // wanneer het bij bestaande Payconiq-regels de transactiedag aanvult.
   const hasNews =
     (totals !== null && totals.created + totals.updated + totals.payouts + totals.balancePayments > 0) ||
-    banks.some((bank) => bank.created > 0 || bank.newCoverage);
+    banks.some(bankImportHasNews);
   const ymdLabel = (ymd: string) => new Date(`${ymd}T12:00:00Z`).toLocaleDateString(nl ? "nl-BE" : "en-GB", { timeZone: "UTC" });
   const matched = totals
     ? totals.rules.WEBSITE +
@@ -163,9 +164,18 @@ export function UploadForm({
                 </p>
                 <p className="text-vtk-muted">
                   {nl
-                    ? `${number(bank.providerLines)} ${bank.providerLines === 1 ? "regel" : "regels"} van providers (${number(bank.created)} nieuw, ${number(bank.matched)} met een uitbetaling op de site). De ${number(bank.lineCount - bank.providerLines)} andere regels en het bestand zelf bewaart de site niet.`
-                    : `${number(bank.providerLines)} provider ${bank.providerLines === 1 ? "line" : "lines"} (${number(bank.created)} new, ${number(bank.matched)} with a payout on the site). The site keeps neither the ${number(bank.lineCount - bank.providerLines)} other lines nor the file.`}
+                    ? `${number(bank.providerLines)} ${bank.providerLines === 1 ? "regel" : "regels"} van providers (${number(bank.created)} nieuw${bank.updated > 0 ? `, ${number(bank.updated)} aangevuld` : ""}, ${number(bank.matched)} met een uitbetaling op de site). De ${number(bank.lineCount - bank.providerLines)} andere regels en het bestand zelf bewaart de site niet.`
+                    : `${number(bank.providerLines)} provider ${bank.providerLines === 1 ? "line" : "lines"} (${number(bank.created)} new${bank.updated > 0 ? `, ${number(bank.updated)} updated` : ""}, ${number(bank.matched)} with a payout on the site). The site keeps neither the ${number(bank.lineCount - bank.providerLines)} other lines nor the file.`}
                 </p>
+                {bank.updated > 0 ? (
+                  <p className="text-vtk-muted">
+                    {nl
+                      ? `${number(bank.updated)} bestaande ${bank.updated === 1 ? "Payconiq-regel krijgt" : "Payconiq-regels krijgen"} de transactiedag uit de mededeling ingevuld.`
+                      : bank.updated === 1
+                        ? "1 existing Payconiq line gets its transaction day filled in from the statement message."
+                        : `${number(bank.updated)} existing Payconiq lines get their transaction day filled in from the statement message.`}
+                  </p>
+                ) : null}
                 {!bank.knownAccount ? (
                   <p className="text-vtk-warn">
                     {nl

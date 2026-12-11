@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "@vtk/db";
 import { importIncomeExport } from "@/lib/inkomsten/server";
-import { importBankStatement, loadBankLines, loadBankOverview } from "@/lib/inkomsten/bankServer";
+import { importBankStatement, listBankStatements, loadBankLines, loadBankOverview } from "@/lib/inkomsten/bankServer";
 
 /**
  * Een Payconiq-regel op het afschrift zonder payoutId in de export (Dopl
@@ -23,6 +23,7 @@ describe("Payconiq zonder payoutId, gekoppeld op rekening, sluitingsuur en dag",
   const stickerB = `Sticker B ${tag}`;
   const webshop = `Webshop ${tag}`;
   const payoutId = `PA${tag}KNOWN0000000000`;
+  const aprilPayoutId = `PA${tag}APRIL0000000000`;
   const importIds: string[] = [];
 
   const OLD = [
@@ -45,11 +46,15 @@ describe("Payconiq zonder payoutId, gekoppeld op rekening, sluitingsuur en dag",
     // De laatste dag van maart, en een uur na middernacht in Brussel: samen op maandag 2 april.
     `tx${tag}09;31/03/2035;15:00:00;6.00;SUCCEEDED;CREDIT;;;${stickerA};`,
     `tx${tag}10;01/04/2035;01:00:00;1.00;SUCCEEDED;CREDIT;;;${stickerA};`,
+    // De webshop op 31 maart zonder payoutId, terwijl de verkoop van 1 april om 09:00 CEST (07:00 UTC,
+    // voor het sluitingsuur van 10:00 UTC) in de april-export wel een payoutId heeft.
+    `tx${tag}13;31/03/2035;16:00:00;12.00;SUCCEEDED;CREDIT;;;${webshop};`,
   ].join("\n");
-  // De export met payoutId, die midden op 8 maart begint.
+  // De export met payoutId, die midden op 8 maart begint, en een april-verkoop voor het sluitingsuur van de webshop.
   const WITH_PAYOUT_ID = [
     "id,date,time,amount,status,type,description,reference,shopName,bulkId,payoutId",
     `tx${tag}11,08/03/2035,12:00:00,3.00,SUCCEEDED,CREDIT,,,${stickerA},,${payoutId}`,
+    `tx${tag}14,01/04/2035,09:00:00,3.00,SUCCEEDED,CREDIT,,,${webshop},,${aprilPayoutId}`,
   ].join("\n");
 
   const HEADER =
@@ -88,6 +93,7 @@ describe("Payconiq zonder payoutId, gekoppeld op rekening, sluitingsuur en dag",
     bankLine("09/03/2035", "1,50", "20350308", unknown(5)),
     bankLine("09/03/2035", "99,99", "20350308", unknown(6)),
     bankLine("02/04/2035", "7,00", "20350331", unknown(7)),
+    bankLine("02/04/2035", "15,00", "20350331", aprilPayoutId),
   ].join("\r");
   const FILE_NAME = `${account}_01-03-2035_tot_30-04-2035.csv`;
   const EXPECTED = {
@@ -100,6 +106,7 @@ describe("Payconiq zonder payoutId, gekoppeld op rekening, sluitingsuur en dag",
     150: "NOT_FOUND",
     9999: "NOT_FOUND",
     700: `PAYCONIQ|${account} 2035-03-31 00:00 UTC`,
+    1500: `PAYCONIQ|${aprilPayoutId}`,
   };
   const linkedByAmount = async () => {
     const lines = (await loadBankLines("2035-03-01", "2035-04-30")).filter((entry) => entry.account === account);
@@ -140,7 +147,7 @@ describe("Payconiq zonder payoutId, gekoppeld op rekening, sluitingsuur en dag",
     }
 
     const outcome = await importBankStatement(STATEMENT, FILE_NAME, { dryRun: false, userId: null });
-    expect(outcome).toMatchObject({ ok: true, summary: { providerLines: 8, matched: 6 } });
+    expect(outcome).toMatchObject({ ok: true, summary: { providerLines: 9, updated: 0, matched: 7 } });
     expect(await linkedByAmount()).toEqual(EXPECTED);
   });
 
@@ -149,11 +156,13 @@ describe("Payconiq zonder payoutId, gekoppeld op rekening, sluitingsuur en dag",
     const recon = overview?.accounts.find((entry) => entry.account === account);
     expect(recon).toBeDefined();
     expect(recon!.covered).toBe(true);
-    // Verkocht in maart: alles behalve de euro van 1 april, ook de 0,70 van 8 maart: die
+    // Verkocht in maart: alles behalve de twee verkopen van 1 april, ook de 0,70 van 8 maart: die
     // telt op de rekening van haar dag van Payconiq, waar ook haar uitbetaling staat.
-    expect(recon!.sold.cents).toBe(1000 + 500 + 250 + 400 + 70 + 2000 + 700 + 800 + 150 + 300 + 600);
-    // 31 maart staat maandag 2 april op de bank, en dat weet de site van de regel: geen schatting.
-    expect(recon!.laterOut).toEqual({ cents: 600, count: 1, estimated: 0 });
+    expect(recon!.sold.cents).toBe(1000 + 500 + 250 + 400 + 70 + 2000 + 700 + 800 + 150 + 300 + 600 + 1200);
+    // 31 maart staat maandag 2 april op de bank, ook voor de webshop waarvan de payoutId pas op
+    // 1 april om 09:00 CEST (voor het sluitingsuur van 10:00 UTC) binnenkwam: geen schatting.
+    expect(recon!.laterOut).toEqual({ cents: 600 + 1200, count: 2, estimated: 0 });
+    expect(recon!.earlierIn).toEqual({ cents: 0, count: 0, estimated: 0 });
     // De 1,50 van 8 maart hoort bij de uitbetaling met payoutId: enkel de twee losse regels blijven over.
     expect(recon!.difference).toBe(9999 + 150);
     expect(overview!.accounts.find((entry) => entry.account === other)).toBeUndefined();
@@ -163,17 +172,42 @@ describe("Payconiq zonder payoutId, gekoppeld op rekening, sluitingsuur en dag",
         .map((entry) => entry.amountCents)
         .sort((a, b) => a - b),
     ).toEqual([150, 9999]);
+
+    // In april komen de twee verkopen van 1 april als verkocht en de twee van 31 maart als earlierIn.
+    const april = await loadBankOverview("2035-04", "2035-04");
+    const aprilRecon = april?.accounts.find((entry) => entry.account === account);
+    expect(aprilRecon).toBeDefined();
+    expect(aprilRecon!.sold).toEqual({ cents: 100 + 300, count: 2, estimated: 0 });
+    expect(aprilRecon!.earlierIn).toEqual({ cents: 600 + 1200, count: 2, estimated: 0 });
+    expect(aprilRecon!.laterOut).toEqual({ cents: 0, count: 0, estimated: 0 });
+    expect(aprilRecon!.bank).toBe(700 + 1500);
+    expect(aprilRecon!.difference).toBe(0);
   });
 
   it("koppelt een afschrift van vóór de dag in de mededeling op de bankdag, en vult die dag in bij opnieuw opladen", async () => {
     await prisma.incomeBankLine.updateMany({ where: { account }, data: { payoutDay: null, bulkId: null } });
     expect(await linkedByAmount()).toEqual(EXPECTED);
 
+    // Voorvertoning telt elke bestaande Payconiq-regel zonder dag één keer, ook bij dubbele selectie.
+    const seen = new Set<string>();
+    const preview = await importBankStatement(STATEMENT, FILE_NAME, { dryRun: true, userId: null, seen });
+    expect(preview).toMatchObject({ ok: true, statementId: null, summary: { created: 0, duplicates: 9, updated: 9, matched: 7, newCoverage: false } });
+    const previewTwice = await importBankStatement(STATEMENT, FILE_NAME, { dryRun: true, userId: null, seen });
+    expect(previewTwice).toMatchObject({ ok: true, statementId: null, summary: { created: 0, duplicates: 9, updated: 0, matched: 7, newCoverage: false } });
+
     const again = await importBankStatement(STATEMENT, FILE_NAME, { dryRun: false, userId: null });
-    expect(again).toMatchObject({ ok: true, summary: { created: 0, duplicates: 8, matched: 6 } });
+    expect(again).toMatchObject({ ok: true, statementId: null, summary: { created: 0, duplicates: 9, updated: 9, matched: 7, newCoverage: false } });
+    expect(await prisma.incomeBankStatement.count({ where: { account } })).toBe(1);
     const days = await prisma.incomeBankLine.findMany({ where: { account }, select: { payoutDay: true, bulkId: true } });
-    expect(days).toHaveLength(16);
+    expect(days).toHaveLength(9);
     expect(days.every((line) => line.payoutDay !== null && line.bulkId === "NONE")).toBe(true);
     expect(await linkedByAmount()).toEqual(EXPECTED);
+    const listed = (await listBankStatements()).filter((entry) => entry.account === account);
+    expect(listed).toHaveLength(1);
+    expect(listed[0]).toMatchObject({ providerCount: 9, matched: 7 });
+
+    // Nog eens kiezen nadat de dagen aangevuld zijn: nu echt niets nieuws.
+    const after = await importBankStatement(STATEMENT, FILE_NAME, { dryRun: true, userId: null });
+    expect(after).toMatchObject({ ok: true, statementId: null, summary: { created: 0, duplicates: 9, updated: 0, newCoverage: false } });
   });
 });
