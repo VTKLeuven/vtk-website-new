@@ -4,7 +4,6 @@ import { prisma } from "@vtk/db";
 import { Prisma, type IncomeSource } from "@prisma/client";
 import { brusselsYMD, parseYMD, shiftYMD, ymdKey } from "@/lib/brussels";
 import {
-  combinePayconiqDays,
   matchBankLines,
   nextBankingDay,
   normaliseAccount,
@@ -12,12 +11,15 @@ import {
   parseBankStatement,
   payoutGroups,
   PAYCONIQ_DEFAULT_CUTOFF_MINUTES,
-  payconiqDayPayoutKey,
+  payconiqBankDay,
+  payconiqDays,
   payoutKey,
   reconcileAccounts,
   type AccountRecon,
   type BankProvider,
   type PayoutShare,
+  type PayconiqChannelInfo,
+  type PayconiqDayGroup,
   type PayconiqDayPayout,
   type ReconLine,
   type ReconRow,
@@ -113,7 +115,6 @@ async function knownAccounts(channels?: readonly BankChannelAccountInfo[]): Prom
  */
 async function knownPayouts(channels?: readonly BankChannelAccountInfo[]): Promise<{
   known: Map<string, string>;
-  payconiqHasPayoutIds: boolean;
   sumUpDayPayouts: SumUpDayPayout[];
   payconiqDayPayouts: PayconiqDayPayout[];
 }> {
@@ -130,44 +131,47 @@ async function knownPayouts(channels?: readonly BankChannelAccountInfo[]): Promi
   const known = new Map<string, string>();
   for (const row of fromRows) known.set(payoutKey(row.source as BankProvider, row.payoutReference!), row.payoutReference!);
   for (const row of fromPayouts) known.set(payoutKey(row.source as BankProvider, row.reference), row.reference);
-  return {
-    known,
-    payconiqHasPayoutIds: fromRows.some((row) => row.source === "PAYCONIQ"),
-    sumUpDayPayouts: dayPayouts,
-    payconiqDayPayouts,
-  };
+  return { known, sumUpDayPayouts: dayPayouts, payconiqDayPayouts };
+}
+
+/** De kanalen van Payconiq zoals `payconiqDays` ze nodig heeft. */
+function payconiqChannelInfo(channels: readonly BankChannelAccountInfo[]): PayconiqChannelInfo[] {
+  return channels
+    .filter((channel) => channel.source === "PAYCONIQ")
+    .map((channel) => ({
+      id: channel.id,
+      cutoffMinutes: channel.payoutCutoffMinutes ?? PAYCONIQ_DEFAULT_CUTOFF_MINUTES,
+      accounts: channel.accounts.map((entry) => ({ from: ymdOf(entry.from), bankAccount: entry.bankAccount })),
+    }));
 }
 
 /**
  * De Payconiq-uitbetalingen zonder payoutId, zoals Payconiq ze bundelt: per
- * rekening, sluitingsuur en dag van Payconiq, met de som van hun regels.
- * `matchBankLines` zoekt ze op bedrag en dag. Een kanaal zonder rekening telt
- * niet mee (zie `combinePayconiqDays`).
+ * rekening, sluitingsuur, dag van Payconiq en Bulk ID, met de som van hun
+ * regels (`payconiqDays`). `matchBankLines` zoekt ze op bedrag en dag. Ook de
+ * transacties met een payoutId komen mee: een dag die er een heeft, rekent de
+ * site niet uit.
  */
 async function loadPayconiqDayPayouts(preloadedChannels?: readonly BankChannelAccountInfo[]): Promise<PayconiqDayPayout[]> {
   const all = preloadedChannels ?? (await prisma.incomeChannel.findMany({ where: { source: "PAYCONIQ" }, select: BANK_CHANNEL_SELECT }));
-  const channels = all.filter((channel) => channel.source === "PAYCONIQ" && channel.accounts.length > 0);
+  const channels = all.filter((channel) => channel.source === "PAYCONIQ");
   if (channels.length === 0) return [];
-  const groups = await prisma.$queryRaw<Array<{ channelId: string; bulkId: string | null; day: string; amountCents: bigint }>>`
+  const groups = await prisma.$queryRaw<Array<Omit<PayconiqDayGroup, "amountCents"> & { amountCents: bigint }>>`
     SELECT
       t."channelId",
       t."bulkId",
       ${payconiqDaySql(channels)} AS "day",
+      t."payoutReference",
       COALESCE(SUM(t."amountCents"), 0)::bigint AS "amountCents"
     FROM "IncomeTransaction" t
     WHERE t."source" = 'PAYCONIQ'
-      AND t."payoutReference" IS NULL
       AND t."channelId" IN (${Prisma.join(channels.map((channel) => channel.id))})
-    GROUP BY 1, 2, 3
+    GROUP BY 1, 2, 3, 4
   `;
-  return combinePayconiqDays(
-    groups.map((group) => ({ channelId: group.channelId, bulkId: group.bulkId, day: group.day, amountCents: Number(group.amountCents) })),
-    channels.map((channel) => ({
-      id: channel.id,
-      cutoffMinutes: channel.payoutCutoffMinutes ?? PAYCONIQ_DEFAULT_CUTOFF_MINUTES,
-      accounts: channel.accounts.map((entry) => ({ from: ymdOf(entry.from), bankAccount: entry.bankAccount })),
-    })),
-  );
+  return payconiqDays(
+    groups.map((group) => ({ ...group, amountCents: Number(group.amountCents) })),
+    payconiqChannelInfo(channels),
+  ).payouts;
 }
 
 /**
@@ -267,14 +271,18 @@ export async function importBankStatement(
   const { account } = parsed;
 
   const existing = new Set<string>();
+  /** Regels die er al staan zonder de dag uit de mededeling (opgeladen voor die bewaard werd). */
+  const withoutDay = new Set<string>();
   const keys = parsed.lines.map((line) => line.externalKey);
   for (let i = 0; i < keys.length; i += CHUNK) {
     const found = await prisma.incomeBankLine.findMany({
       where: { account, externalKey: { in: keys.slice(i, i + CHUNK) } },
-      distinct: ["externalKey"],
-      select: { externalKey: true },
+      select: { externalKey: true, provider: true, payoutDay: true },
     });
-    for (const row of found) existing.add(row.externalKey);
+    for (const row of found) {
+      existing.add(row.externalKey);
+      if (row.provider === "PAYCONIQ" && !row.payoutDay) withoutDay.add(row.externalKey);
+    }
   }
   const isNew = (key: string) => !existing.has(key) && !options.seen?.has(`bank:${account}:${key}`);
   const created = parsed.lines.filter((line) => isNew(line.externalKey)).length;
@@ -286,11 +294,10 @@ export async function importBankStatement(
   for (const line of parsed.lines) options.seen?.add(`bank:${account}:${line.externalKey}`);
   options.seen?.add(`bank:${account}:${parsed.coveredFrom}:${parsed.coveredTo}`);
 
-  const [accounts, { known, payconiqHasPayoutIds, sumUpDayPayouts, payconiqDayPayouts }] = await Promise.all([knownAccounts(), knownPayouts()]);
+  const [accounts, { known, sumUpDayPayouts, payconiqDayPayouts }] = await Promise.all([knownAccounts(), knownPayouts()]);
   const matches = matchBankLines(
     parsed.lines.map((line) => ({ ...line, account })),
     known,
-    payconiqHasPayoutIds,
     sumUpDayPayouts,
     payconiqDayPayouts,
   );
@@ -331,8 +338,19 @@ export async function importBankStatement(
           amountCents: line.amountCents,
           provider: line.provider,
           reference: line.reference,
+          payoutDay: line.payoutDay ? dateOf(line.payoutDay) : null,
+          bulkId: line.bulkId,
           externalKey: line.externalKey,
         })),
+      });
+    }
+    // Dezelfde regel uit een afschrift van vóór de dag in de mededeling krijgt
+    // die er nu bij: anders koppelt hij enkel op de geschatte bankdag.
+    for (const line of parsed.lines) {
+      if (!line.payoutDay || !withoutDay.has(line.externalKey)) continue;
+      await tx.incomeBankLine.updateMany({
+        where: { account, externalKey: line.externalKey, payoutDay: null },
+        data: { payoutDay: dateOf(line.payoutDay), bulkId: line.bulkId },
       });
     }
     return row;
@@ -369,11 +387,11 @@ export async function listBankStatements(): Promise<BankStatementItem[]> {
       providerCount: true,
       createdAt: true,
       importedBy: { select: { name: true } },
-      lines: { select: { provider: true, reference: true, bookedOn: true, amountCents: true } },
+      lines: { select: { provider: true, reference: true, bookedOn: true, amountCents: true, payoutDay: true, bulkId: true } },
     },
   });
   if (statements.length === 0) return [];
-  const [accounts, { known, payconiqHasPayoutIds, sumUpDayPayouts, payconiqDayPayouts }] = await Promise.all([knownAccounts(), knownPayouts()]);
+  const [accounts, { known, sumUpDayPayouts, payconiqDayPayouts }] = await Promise.all([knownAccounts(), knownPayouts()]);
   return statements.map((statement) => ({
     id: statement.id,
     account: statement.account,
@@ -388,10 +406,11 @@ export async function listBankStatements(): Promise<BankStatementItem[]> {
         reference: line.reference,
         bookedOn: ymdOf(line.bookedOn),
         amountCents: line.amountCents,
+        payoutDay: line.payoutDay ? ymdOf(line.payoutDay) : null,
+        bulkId: line.bulkId,
         account: statement.account,
       })),
       known,
-      payconiqHasPayoutIds,
       sumUpDayPayouts,
       payconiqDayPayouts,
     ).filter((match) => match.payoutKey !== null).length,
@@ -447,7 +466,16 @@ export async function loadBankLines(
   const rows = await prisma.incomeBankLine.findMany({
     where: { bookedOn: { gte: dateOf(from), lte: dateOf(to) } },
     orderBy: [{ bookedOn: "asc" }, { createdAt: "asc" }],
-    select: { account: true, bookedOn: true, amountCents: true, provider: true, reference: true, externalKey: true },
+    select: {
+      account: true,
+      bookedOn: true,
+      amountCents: true,
+      provider: true,
+      reference: true,
+      payoutDay: true,
+      bulkId: true,
+      externalKey: true,
+    },
   });
   const unique = new Map<string, (typeof rows)[number]>();
   for (const row of rows) {
@@ -455,7 +483,7 @@ export async function loadBankLines(
     if (!unique.has(key)) unique.set(key, row);
   }
   if (unique.size === 0) return [];
-  const { known, payconiqHasPayoutIds, sumUpDayPayouts, payconiqDayPayouts } = await knownPayouts(options?.channels);
+  const { known, sumUpDayPayouts, payconiqDayPayouts } = await knownPayouts(options?.channels);
   const uniqueRows = [...unique.values()];
   const matches = matchBankLines(
     uniqueRows.map((row) => ({
@@ -463,10 +491,11 @@ export async function loadBankLines(
       reference: row.reference,
       bookedOn: ymdOf(row.bookedOn),
       amountCents: row.amountCents,
+      payoutDay: row.payoutDay ? ymdOf(row.payoutDay) : null,
+      bulkId: row.bulkId,
       account: row.account,
     })),
     known,
-    payconiqHasPayoutIds,
     sumUpDayPayouts,
     payconiqDayPayouts,
   );
@@ -519,7 +548,7 @@ type BankReconSqlRow = {
   saleDay: string;
   /** Payconiq: de dag van Payconiq (`payconiqPayoutDay`); anders null. */
   payoutDay: string | null;
-  /** Payconiq zonder payoutId: de Bulk ID, die apart uitbetaald wordt. */
+  /** Payconiq: de Bulk ID, die apart uitbetaald wordt. */
   bulkId: string | null;
   count: number;
   amountCents: bigint;
@@ -567,7 +596,7 @@ export async function loadBankOverview(
         t."payoutReference",
         to_char((t."occurredAt" AT TIME ZONE 'Europe/Brussels')::date, 'YYYY-MM-DD') AS "saleDay",
         CASE WHEN t."source" = 'PAYCONIQ' THEN ${payconiqDaySql(channels)} END AS "payoutDay",
-        CASE WHEN t."source" = 'PAYCONIQ' AND t."payoutReference" IS NULL THEN t."bulkId" END AS "bulkId",
+        CASE WHEN t."source" = 'PAYCONIQ' THEN t."bulkId" END AS "bulkId",
         COUNT(*)::int AS count,
         COALESCE(SUM(t."amountCents"), 0)::bigint AS "amountCents"
       FROM "IncomeTransaction" t
@@ -588,12 +617,24 @@ export async function loadBankOverview(
   const mollie = channels.find((channel) => channel.source === "MOLLIE" && channel.identifier === MOLLIE_CHANNEL) ?? channels.find((channel) => channel.source === "MOLLIE");
   const mollieAccounts = mollie ? (accountsOf.get(mollie.id) ?? []) : [];
   const cutoffOf = new Map(channels.map((channel) => [channel.id, channel.payoutCutoffMinutes ?? PAYCONIQ_DEFAULT_CUTOFF_MINUTES]));
+  // Dezelfde uitbetalingen als bij het koppelen (`payconiqDays`), op de
+  // transacties van deze periode: een dag met een payoutId hoort bij die.
+  const payconiq = payconiqDays(
+    rows.flatMap((row) =>
+      row.source === "PAYCONIQ" && row.channelId && row.payoutDay
+        ? [{ channelId: row.channelId, bulkId: row.bulkId, day: row.payoutDay, payoutReference: row.payoutReference, amountCents: Number(row.amountCents) }]
+        : [],
+    ),
+    payconiqChannelInfo(channels),
+  );
 
   const reconRows: ReconRow[] = [];
   const byHand = new Map<string, number>();
   for (const row of rows) {
     const cents = Number(row.amountCents);
-    const account = row.channelId ? accountOn(accountsOf.get(row.channelId) ?? [], row.saleDay) : null;
+    // Payconiq betaalt een dag in één keer uit, naar één rekening: die op haar dag van Payconiq.
+    const accountDay = row.source === "PAYCONIQ" && row.payoutDay ? row.payoutDay : row.saleDay;
+    const account = row.channelId ? accountOn(accountsOf.get(row.channelId) ?? [], accountDay) : null;
     if (row.source === "TRANSFER") {
       if (account && from <= row.saleDay && row.saleDay <= to) byHand.set(account, (byHand.get(account) ?? 0) + cents);
       continue;
@@ -601,16 +642,7 @@ export async function loadBankOverview(
     const source = row.source as ReconRow["source"];
     let payout = row.payoutReference ? payoutKey(source, row.payoutReference) : null;
     if (!payout && source === "PAYCONIQ" && row.payoutDay && row.channelId) {
-      // Dezelfde sleutel als `loadPayconiqDayPayouts`: de rekening op de dag van Payconiq.
-      const dayAccount = accountOn(accountsOf.get(row.channelId) ?? [], row.payoutDay);
-      if (dayAccount) {
-        payout = payconiqDayPayoutKey({
-          account: dayAccount,
-          day: row.payoutDay,
-          cutoffMinutes: cutoffOf.get(row.channelId) ?? PAYCONIQ_DEFAULT_CUTOFF_MINUTES,
-          bulkId: row.bulkId,
-        }).payoutKey;
-      }
+      payout = payconiq.payoutOf({ channelId: row.channelId, bulkId: row.bulkId, day: row.payoutDay });
     }
     reconRows.push({
       source,
@@ -618,7 +650,10 @@ export async function loadBankOverview(
       saleDay: row.saleDay,
       amountCents: cents,
       payout,
-      payoutDay: row.payoutDay ?? undefined,
+      bankDay:
+        source === "PAYCONIQ" && row.payoutDay
+          ? payconiqBankDay(row.payoutDay, cutoffOf.get(row.channelId ?? "") ?? PAYCONIQ_DEFAULT_CUTOFF_MINUTES)
+          : undefined,
       count: row.count,
     });
   }

@@ -15209,12 +15209,29 @@ had.
   - **De regels van WEBSITE-93 blijven**: exact het bedrag, precies één
     kandidaat aan beide kanten, en een payoutId gaat altijd voor. Een kanaal
     zonder rekening telt niet mee.
-  - **De dag uit de mededeling wordt niet bewaard.** De bankdag na de dag van
-    Payconiq zegt hetzelfde (op alle 26 regels), en zo koppelen ook de
-    afschriften die al opgeladen waren zonder ze opnieuw op te laden. Een
-    maandag met drie gelijke bedragen van het weekend blijft dan ongekoppeld,
-    wat met de dag uit de mededeling niet zou gebeuren; dat leek zeldzaam
-    genoeg voor een kolom en een nieuwe upload.
+  - **Koppelen op de dag in de mededeling, niet op de bankdag.** Eerst koppelde
+    de site op de bankdag na de dag van Payconiq, zonder iets nieuws te
+    bewaren. Een review wees op wat dat mist: een overschrijving die een dag
+    later komt, drie gelijke bedragen van een weekend op één maandag, en een
+    sluitingsuur zo laat dat het in Brussel al de dag erna is. De mededeling
+    noemt de dag van Payconiq zelf (op alle 26 regels exact de berekende), dus
+    die bewaart de site nu bij de regel, met de Bulk ID. Wat al opgeladen was,
+    heeft die dag niet en koppelt nog op de bankdag; opnieuw opladen vult hem
+    in. Liever dat dan de mededeling zelf bewaren: daar mag geen tekst van een
+    lid in terechtkomen, en bij een provider zegt enkel die dag iets.
+  - **Een dag met een payoutId rekent de site niet uit**, ook niet het deel
+    zonder: Payconiq betaalt een dag in één keer, dus dat deel hoort bij de
+    uitbetaling met payoutId. Een berekende deelsom zou als eigen uitbetaling
+    blijven staan.
+  - **De reden per regel, niet voor heel de site.** Eerst zei een regel enkel
+    "kijk de rekening en het sluitingsuur na" zolang geen enkele export een
+    payoutId had. Precies in de toestand van Beheer (oude exports zonder,
+    nieuwe met) zou dan elke oude regel "staat de export er al?" zeggen. Nu
+    kijkt de site per regel of ze die dag verkopen zonder payoutId heeft.
+  - **Een verkoop van Payconiq telt in de afstemming op de rekening van haar dag
+    van Payconiq**, niet van haar verkoopdag: op de dag dat een kanaal van
+    rekening wisselt, stond een verkoop na middernacht anders op de nieuwe
+    rekening en haar uitbetaling op de oude, met twee tegengestelde verschillen.
 - **Twee SumUp-accounts die SumUp samen stort, blijven twee kanalen
   (december 2026).** Theokot bedient zijn kaartlezers sinds eind 2026 ook
   vanaf een pc en heeft daardoor een tweede SumUp-account, maar SumUp stort

@@ -24,7 +24,7 @@ import {
 import { paramGetter, parseTransactionFilter } from "@/lib/inkomsten/transactionFilter";
 import { deleteChannelLending, saveChannelLending, takeOverChannelLending } from "@/lib/inkomsten/lendingServer";
 import { deleteTransfer, saveTransfer } from "@/lib/inkomsten/transferServer";
-import { formatCutoff, parseBankStatement, parseCutoff, recognisesBankStatement } from "@/lib/inkomsten/bank";
+import { cutoffSetting, formatCutoff, parseBankStatement, recognisesBankStatement } from "@/lib/inkomsten/bank";
 import { deleteBankStatement, importBankStatement, type BankImportSummary } from "@/lib/inkomsten/bankServer";
 import { displayAccount } from "@/lib/inkomsten/labels";
 import { formatEuro } from "@/lib/rekeningen/expenses";
@@ -638,10 +638,11 @@ export async function saveIncomeChannelAction(_prev: SaveState, formData: FormDa
 
   if (editingAccount && !bankAccount) return saveError("ACCOUNT_REQUIRED");
 
-  // Het sluitingsuur bestaat enkel bij Payconiq; leeg is de standaard van Payconiq.
+  // Het sluitingsuur bestaat enkel bij Payconiq; leeg en 00:00 zijn de standaard van Payconiq.
   const editingCutoff = hasCutoff && channel.source === "PAYCONIQ";
-  const cutoff = editingCutoff && cutoffRaw ? parseCutoff(cutoffRaw) : null;
-  if (editingCutoff && cutoffRaw && cutoff === null) return saveError("BAD_CUTOFF");
+  const cutoffValue = editingCutoff ? cutoffSetting(cutoffRaw) : null;
+  if (cutoffValue === "BAD") return saveError("BAD_CUTOFF");
+  const cutoff = cutoffValue;
 
   let code: { code: string; name: string } | null = null;
   if (editingCode && codeId) {

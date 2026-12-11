@@ -10332,6 +10332,15 @@ model IncomeBankLine {
   amountCents Int
   provider    IncomeSource
   reference   String?
+  /// Payconiq: de dag vooraan in de mededeling ("20260917-PA..."), de dag van
+  /// Payconiq waarvan dit de uitbetaling is. Daarop koppelt een regel zonder
+  /// payoutId in de export. NULL bij andere providers, en bij een regel die
+  /// opgeladen werd voor die dag bewaard werd (dan geldt de verwachte bankdag);
+  /// hetzelfde afschrift opnieuw opladen vult hem in.
+  payoutDay   DateTime?    @db.Date
+  /// Payconiq: de Bulk ID in de mededeling, "NONE" wanneer de betalingen er
+  /// geen hadden. NULL als de mededeling ze niet noemt (zie payoutDay).
+  bulkId      String?
   externalKey String
   createdAt   DateTime     @default(now()) @db.Timestamptz(3)
 

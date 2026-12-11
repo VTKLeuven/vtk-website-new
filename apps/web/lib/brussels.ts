@@ -90,11 +90,14 @@ export function brusselsMinutesOfDay(date: Date): number {
  * Europe/Brussels.
  */
 export function brusselsWallClockMinutes(ymd: YMD, minutes: number): Date {
-  // Eerste gok: behandel de wandklok alsof ze UTC is, corrigeer daarna met de
-  // offset op dat (ongeveer) instant. Voldoende nauwkeurig buiten DST-overgangen.
+  // Behandel de wandklok alsof ze UTC is en trek de offset af. De offset op die
+  // gok is in de nacht van een klokwissel tussen 01:00 en 02:00 de verkeerde
+  // (de wissel valt om 01:00 UTC), dus nog eens met de offset op het eerste
+  // antwoord. Een uur dat niet bestaat (02:30 in maart) schuift een uur op; een
+  // uur dat twee keer bestaat (02:30 in oktober) is het tweede.
   const guess = Date.UTC(ymd.year, ymd.month - 1, ymd.day) + minutes * 60000;
-  const offset = brusselsOffsetMinutes(new Date(guess));
-  return new Date(guess - offset * 60000);
+  const first = guess - brusselsOffsetMinutes(new Date(guess)) * 60000;
+  return new Date(guess - brusselsOffsetMinutes(new Date(first)) * 60000);
 }
 
 /** Instant voor een wandkloktijd (jaar/maand/dag + "HH:mm") in Europe/Brussels. */
