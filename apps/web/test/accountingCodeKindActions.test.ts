@@ -13,9 +13,11 @@ const mocks = vi.hoisted(() => ({
   findFirst: vi.fn(),
   findMany: vi.fn(),
   count: vi.fn(),
+  deleteCode: vi.fn(),
   transaction: vi.fn(),
   revalidatePath: vi.fn(),
   saveMembershipConfig: vi.fn(),
+  approveTicketCodes: vi.fn(),
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
@@ -27,13 +29,22 @@ vi.mock("@vtk/db", () => ({
       findFirst: mocks.findFirst,
       findMany: mocks.findMany,
       count: mocks.count,
+      delete: mocks.deleteCode,
     },
     $transaction: mocks.transaction,
   },
 }));
-vi.mock("@/lib/session", () => ({ requirePermission: vi.fn(), requireSession: vi.fn() }));
+vi.mock("@/lib/session", () => ({
+  requirePermission: vi.fn(async () => ({ user: { id: "user-1" } })),
+  requireSession: vi.fn(),
+}));
 vi.mock("@/lib/audit", () => ({ logAudit: vi.fn() }));
 vi.mock("@/lib/inkomsten/server", () => ({ rematchOpenTransactions: vi.fn() }));
+vi.mock("@/lib/inkomsten/ticketCodesServer", () => ({
+  approveTicketCode: vi.fn(),
+  approveTicketCodes: mocks.approveTicketCodes,
+  withdrawTicketCodeApproval: vi.fn(),
+}));
 vi.mock("@/lib/membership", () => ({
   getMembershipConfig: vi.fn(async () => ({ externalPriceCents: 2000, honoraryPriceCents: 2000 })),
   membershipOffer: vi.fn(),
@@ -42,8 +53,13 @@ vi.mock("@/lib/membership", () => ({
 }));
 vi.mock("@/lib/membership/payments", () => ({ closeOpenMembershipCheckouts: vi.fn() }));
 
-import { reorderAccountingCodesAction, updateAccountingCodeAction } from "@/app/actions/accountingCodes";
+import {
+  deleteAccountingCodeAction,
+  reorderAccountingCodesAction,
+  updateAccountingCodeAction,
+} from "@/app/actions/accountingCodes";
 import { saveMembershipConfigAction } from "@/app/actions/membership";
+import { approveTicketCodesAction } from "@/app/actions/ticketCodes";
 import { accountingCodesFit } from "@/lib/accounting/server";
 import { SAVE_IDLE } from "@/lib/saveState";
 
@@ -143,5 +159,51 @@ describe("een formulier dat een opbrengst vraagt", () => {
     expect(await accountingCodesFit([null, ""], "cost")).toBe(true);
     expect(await accountingCodesFit(["any"], "both")).toBe(true);
     expect(mocks.findMany).not.toHaveBeenCalled();
+  });
+
+  it("weigert bij bulk goedkeuren van ticketverkopen een selectie met een kostencode", async () => {
+    mocks.findMany.mockResolvedValue([{ code: "700100" }, { code: "600100" }]);
+    const data = new FormData();
+    data.append("item", "ev1:rev");
+    data.append("item", "ev2:cost");
+    const result = await approveTicketCodesAction(SAVE_IDLE, data);
+    expect(result).toMatchObject({ status: "error", code: "REVENUE_CODE_REQUIRED" });
+    expect(mocks.approveTicketCodes).not.toHaveBeenCalled();
+  });
+
+  it("keurt bij bulk goedkeuren van ticketverkopen opbrengstcodes wel goed", async () => {
+    mocks.findMany.mockResolvedValue([{ code: "700100" }, { code: "488000" }]);
+    mocks.approveTicketCodes.mockResolvedValue({
+      approved: [{ id: "ev1", title: "TD", code: "700100" }],
+      already: 0,
+      changed: 0,
+    });
+    const data = new FormData();
+    data.append("item", "ev1:rev");
+    data.append("item", "ev2:deposit");
+    const result = await approveTicketCodesAction(SAVE_IDLE, data);
+    expect(result.status).toBe("success");
+    expect(mocks.approveTicketCodes).toHaveBeenCalledWith(
+      [
+        { eventId: "ev1", codeId: "rev" },
+        { eventId: "ev2", codeId: "deposit" },
+      ],
+      "user-1",
+    );
+  });
+});
+
+describe("een code verwijderen", () => {
+  it("ververst ook de inkomstenpagina's in beide talen", async () => {
+    mocks.findUnique.mockResolvedValue({
+      code: "600100",
+      name: "Drank",
+      _count: { children: 0 },
+    });
+    const result = await deleteAccountingCodeAction(form({ id: "cost" }));
+    expect(result.status).toBe("success");
+    expect(mocks.deleteCode).toHaveBeenCalledWith({ where: { id: "cost" } });
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/admin/inkomsten", "layout");
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/en/admin/inkomsten", "layout");
   });
 });

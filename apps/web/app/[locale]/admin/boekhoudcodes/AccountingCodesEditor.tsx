@@ -21,6 +21,7 @@ import {
   MAIN_CODE_DIGITS,
   MAX_ACCOUNTING_NAME,
   normalizeCodeInput,
+  reorderMainIds,
   SUB_CODE_DIGITS,
   splitByKind,
   subCode,
@@ -560,14 +561,13 @@ export function AccountingCodesEditor({
   }
 
   function mainOrder(movingId: string, targetId: string, place: "before" | "after"): string[] {
-    const ids = groups.map((group) => group.main.id).filter((id) => id !== movingId);
-    const at = ids.indexOf(targetId);
-    ids.splice(place === "before" ? at : at + 1, 0, movingId);
-    return ids;
+    return reorderMainIds(groups.map((group) => group.main.id), movingId, targetId, place);
   }
 
   function subOrder(movingId: string, group: Group, beforeId: string | null): string[] {
-    const ids = group.children.map((child) => child.id).filter((id) => id !== movingId);
+    const current = group.children.map((child) => child.id);
+    if (beforeId === movingId) return current;
+    const ids = current.filter((id) => id !== movingId);
     const at = beforeId ? ids.indexOf(beforeId) : -1;
     ids.splice(at === -1 ? ids.length : at, 0, movingId);
     return ids;

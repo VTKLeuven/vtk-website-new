@@ -105,6 +105,7 @@ export async function approveTicketCodesAction(_prev: SaveState, formData: FormD
   const en = isEnglish(formData);
   const items = parseApprovalItems(formData.getAll("item"));
   if (items.length === 0) return saveError("NOTHING_SELECTED");
+  if (!(await accountingCodesFit(items.map((item) => item.codeId), "revenue"))) return saveError("REVENUE_CODE_REQUIRED");
 
   const { approved, already, changed } = await approveTicketCodes(items, session.user.id);
   // Enkel een code die veranderde, is iets om na te kijken. Stond alles al

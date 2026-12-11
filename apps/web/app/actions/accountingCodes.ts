@@ -49,6 +49,7 @@ function revalidate(): void {
     revalidatePath(`${prefix}/admin/tickets`, "layout");
     revalidatePath(`${prefix}/admin/leden`);
     revalidatePath(`${prefix}/admin/kassas`, "layout");
+    revalidatePath(`${prefix}/admin/inkomsten`, "layout");
   }
 }
 
@@ -62,8 +63,6 @@ function revalidate(): void {
  */
 async function rematchIncome(): Promise<void> {
   await rematchOpenTransactions();
-  revalidatePath("/admin/inkomsten", "layout");
-  revalidatePath("/en/admin/inkomsten", "layout");
 }
 
 function nameValue(formData: FormData): string {

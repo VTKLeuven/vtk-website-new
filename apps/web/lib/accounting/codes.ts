@@ -174,6 +174,24 @@ export function splitByKind<T extends AccountingCodeRow>(
   })).filter((section) => section.groups.length > 0);
 }
 
+/**
+ * Nieuwe volgorde van de hoofdrekeningen na het slepen van `movingId` vóór of
+ * na `targetId`. Op zichzelf loslaten (of een onbekende id) verandert niets.
+ */
+export function reorderMainIds(
+  currentIds: readonly string[],
+  movingId: string,
+  targetId: string,
+  place: "before" | "after",
+): string[] {
+  if (movingId === targetId || !currentIds.includes(movingId)) return [...currentIds];
+  const ids = currentIds.filter((id) => id !== movingId);
+  const at = ids.indexOf(targetId);
+  if (at === -1) return [...currentIds];
+  ids.splice(place === "before" ? at : at + 1, 0, movingId);
+  return ids;
+}
+
 /** Kleine letters, zonder accenten: "Financiële" vind je ook met "financiele". */
 function searchable(value: string): string {
   return value
