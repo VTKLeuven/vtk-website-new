@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { codeWhere, paramGetter, parseTransactionFilter, transactionWhere } from "@/lib/inkomsten/transactionFilter";
+import { codeWhere, formatAmountInput, paramGetter, parseTransactionFilter, transactionWhere } from "@/lib/inkomsten/transactionFilter";
 
 const parse = (query: string) => parseTransactionFilter(paramGetter(new URLSearchParams(query)));
 
@@ -7,7 +7,7 @@ describe("parseTransactionFilter", () => {
   it("leest elke parameter van de lijst", () => {
     expect(
       parse(
-        "bron=sumup&kanaal=ch1&status=standaardcode&soort=betaling&van=2026-07&tot=2026-09&dag=2026-10-09&van-dag=2026-09-16&tot-dag=2026-09-23&uitlening=%20ln1%20&ticketverkoop=ev1&code=%20700100%2010002%20&q=quiz",
+        "bron=sumup&kanaal=ch1&status=standaardcode&soort=betaling&van=2026-07&tot=2026-09&dag=2026-10-09&van-dag=2026-09-16&tot-dag=2026-09-23&uitlening=%20ln1%20&ticketverkoop=ev1&bedrag-van=12,50&bedrag-tot=25.00&code=%20700100%2010002%20&q=quiz",
       ),
     ).toEqual({
       source: "SUMUP",
@@ -21,6 +21,8 @@ describe("parseTransactionFilter", () => {
       dayTo: "2026-09-23",
       lendingId: "ln1",
       ticketEventId: "ev1",
+      amountFrom: 1250,
+      amountTo: 2500,
       // De spatie in de code blijft: zo staat ze in het register en op de transactie.
       code: "700100 10002",
       query: "quiz",
@@ -28,7 +30,7 @@ describe("parseTransactionFilter", () => {
   });
 
   it("valt terug op alles bij een onbekende of lege waarde", () => {
-    const filter = parse("bron=paypal&status=constructor&soort=toString&van=2026-13&dag=2026-02-31&van-dag=2026-02-30&tot-dag=morgen");
+    const filter = parse("bron=paypal&status=constructor&soort=toString&van=2026-13&dag=2026-02-31&van-dag=2026-02-30&tot-dag=morgen&bedrag-van=veel&bedrag-tot=99999999999");
     expect(filter.source).toBeNull();
     expect(filter.state).toEqual({ type: "all" });
     expect(filter.kind).toBeNull();
@@ -38,11 +40,20 @@ describe("parseTransactionFilter", () => {
     expect(filter.dayTo).toBeNull();
     expect(filter.lendingId).toBeNull();
     expect(filter.ticketEventId).toBeNull();
+    expect(filter.amountFrom).toBeNull();
+    expect(filter.amountTo).toBeNull();
   });
 
   it("draait een omgekeerde reeks van dagen om", () => {
     const filter = parse("van-dag=2026-10-05&tot-dag=2026-10-01");
     expect([filter.dayFrom, filter.dayTo]).toEqual(["2026-10-01", "2026-10-05"]);
+  });
+
+  it("leest bedragen met komma, punt, euroteken, 0 en minteken en draait omgekeerde grenzen om", () => {
+    expect(parse("bedrag-van=%E2%82%AC%2015,00&bedrag-tot=5").amountFrom).toBe(500);
+    expect(parse("bedrag-van=%E2%82%AC%2015,00&bedrag-tot=5").amountTo).toBe(1500);
+    expect(parse("bedrag-van=0&bedrag-tot=0")).toMatchObject({ amountFrom: 0, amountTo: 0 });
+    expect(parse("bedrag-van=%E2%88%9212,50&bedrag-tot=-2.50")).toMatchObject({ amountFrom: -1250, amountTo: -250 });
   });
 
   it("leest de uitlening als stand", () => {
@@ -138,6 +149,22 @@ describe("transactionWhere", () => {
   it("een ticketverkoop filtert op de bestellingen van die verkoop", () => {
     expect(transactionWhere(parse("ticketverkoop=ev1")).ticketPayment).toEqual({ order: { eventId: "ev1" } });
     expect(transactionWhere(parse("status=site")).ticketPayment).toBeUndefined();
+  });
+
+  it("filtert op bedrag: exact, bereik, open grens en 0 euro", () => {
+    expect(transactionWhere(parse("bedrag-van=17,50&bedrag-tot=17,50")).amountCents).toEqual({ gte: 1750, lte: 1750 });
+    expect(transactionWhere(parse("bedrag-van=0")).amountCents).toEqual({ gte: 0 });
+    expect(transactionWhere(parse("bedrag-tot=-1,25")).amountCents).toEqual({ lte: -125 });
+    expect(transactionWhere(parse("bron=sumup")).amountCents).toBeUndefined();
+  });
+});
+
+describe("formatAmountInput", () => {
+  it("schrijft centen voor het invulveld per taal", () => {
+    expect(formatAmountInput(1250, true)).toBe("12,50");
+    expect(formatAmountInput(1250, false)).toBe("12.50");
+    expect(formatAmountInput(0, true)).toBe("0,00");
+    expect(formatAmountInput(-505, true)).toBe("-5,05");
   });
 });
 

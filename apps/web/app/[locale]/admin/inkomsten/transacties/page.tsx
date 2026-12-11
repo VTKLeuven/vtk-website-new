@@ -14,14 +14,14 @@ import { INCOME_SOURCES, REVIEW_DAY_START_HOUR } from "@/lib/inkomsten/overview"
 import { getIncomeConfig, listIncomeChannelOptions, listIncomeTransactions, TRANSACTION_PAGE } from "@/lib/inkomsten/server";
 import { describeChannelLending } from "@/lib/inkomsten/lendingServer";
 import { describeTicketEvent } from "@/lib/inkomsten/ticketCodesServer";
-import { KIND_PARAMS, paramGetter, parseTransactionFilter, STATE_PARAMS } from "@/lib/inkomsten/transactionFilter";
+import { formatAmountInput, KIND_PARAMS, paramGetter, parseTransactionFilter, STATE_PARAMS } from "@/lib/inkomsten/transactionFilter";
 import { changeIncomeTransactionsAction } from "@/app/actions/inkomsten";
 import { incomeErrorMessages } from "../messages";
 import { KIND_LABELS, monthLabel, periodOptions, RULE_LABELS, sourceLabel } from "../shared";
 import { TransactionTable, type TransactionRow } from "./TransactionTable";
 
 /** De parameters die de filter vormen; `pagina` hoort er niet bij. */
-const FILTER_KEYS = ["bron", "kanaal", "status", "soort", "van", "tot", "van-dag", "tot-dag", "dag", "uitlening", "ticketverkoop", "code", "q"] as const;
+const FILTER_KEYS = ["bron", "kanaal", "status", "soort", "van", "tot", "van-dag", "tot-dag", "dag", "uitlening", "ticketverkoop", "bedrag-van", "bedrag-tot", "code", "q"] as const;
 
 /** Wat een snelkeuze vervangt: de maanden en elke filter op dagen. */
 const PERIOD_KEYS = ["van", "tot", "van-dag", "tot-dag", "dag"] as const;
@@ -277,6 +277,26 @@ export default async function IncomeTransactionsPage({
         {filter.day ? <input type="hidden" name="dag" value={filter.day} /> : null}
         {filter.lendingId ? <input type="hidden" name="uitlening" value={filter.lendingId} /> : null}
         {filter.ticketEventId ? <input type="hidden" name="ticketverkoop" value={filter.ticketEventId} /> : null}
+        <label>
+          <span className="block text-xs text-vtk-muted">{nl ? "Bedrag van" : "Amount from"}</span>
+          <input
+            name="bedrag-van"
+            inputMode="decimal"
+            defaultValue={filter.amountFrom !== null ? formatAmountInput(filter.amountFrom, nl) : ""}
+            placeholder={nl ? "0,00" : "0.00"}
+            className={`w-24 tabular-nums ${field}`}
+          />
+        </label>
+        <label>
+          <span className="block text-xs text-vtk-muted">{nl ? "tot en met" : "up to"}</span>
+          <input
+            name="bedrag-tot"
+            inputMode="decimal"
+            defaultValue={filter.amountTo !== null ? formatAmountInput(filter.amountTo, nl) : ""}
+            placeholder={nl ? "0,00" : "0.00"}
+            className={`w-24 tabular-nums ${field}`}
+          />
+        </label>
         <label>
           <span className="block text-xs text-vtk-muted">{nl ? "Code" : "Code"}</span>
           <input name="code" defaultValue={filter.code ?? ""} placeholder={nl ? "nummer of naam" : "number or name"} className={`w-40 ${field}`} />

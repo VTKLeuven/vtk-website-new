@@ -7,7 +7,10 @@ import type { Prisma } from "@prisma/client";
 import { brusselsWallClockMinutes, parseYMD, shiftYMD, ymdKey } from "@/lib/brussels";
 import { INCOME_SOURCES, REVIEW_DAY_START_HOUR } from "./overview";
 import type { IncomeRuleCode } from "./match";
-import { monthToDate, parseMonth, type IncomeKindCode, type IncomeSourceCode } from "./parse";
+import { monthToDate, parseDecimalCents, parseMonth, type IncomeKindCode, type IncomeSourceCode } from "./parse";
+
+/** Maximaal bedrag dat in een 32-bits Postgres-integer (`amountCents`) past. */
+const MAX_AMOUNT_CENTS = 2_147_483_647;
 
 /** Een stand ("na te kijken") of de regel die de code gaf; samen één keuzelijst. */
 export type TransactionState =
@@ -43,6 +46,9 @@ export type TransactionFilter = {
    * wat onder een oude code verkocht werd.
    */
   ticketEventId: string | null;
+  /** Bedrag in centen, van en tot en met (beide gelijk zoekt één exact bedrag). */
+  amountFrom: number | null;
+  amountTo: number | null;
   /** Een volledige code, het begin van een nummer, of een stuk van de naam: zie `codeWhere`. */
   code: string | null;
   query: string | null;
@@ -80,6 +86,11 @@ export function parseTransactionFilter(get: (key: string) => string): Transactio
   let dayTo = dayParam(get("tot-dag"));
   // Omgekeerd ingevuld: een tikfout, die toch iets toont.
   if (dayFrom && dayTo && dayFrom > dayTo) [dayFrom, dayTo] = [dayTo, dayFrom];
+  let amountFrom = amountParam(get("bedrag-van"));
+  let amountTo = amountParam(get("bedrag-tot"));
+  if (amountFrom !== null && amountTo !== null && amountFrom > amountTo) {
+    [amountFrom, amountTo] = [amountTo, amountFrom];
+  }
   return {
     source: INCOME_SOURCES.find((candidate) => candidate === source) ?? null,
     channelId: get("kanaal").trim() || null,
@@ -92,6 +103,8 @@ export function parseTransactionFilter(get: (key: string) => string): Transactio
     dayTo,
     lendingId: get("uitlening").trim() || null,
     ticketEventId: get("ticketverkoop").trim() || null,
+    amountFrom,
+    amountTo,
     code: get("code").trim() || null,
     query: get("q").trim().slice(0, 100) || null,
   };
@@ -100,6 +113,23 @@ export function parseTransactionFilter(get: (key: string) => string): Transactio
 function dayParam(value: string): string | null {
   const ymd = parseYMD(value);
   return ymd ? ymdKey(ymd) : null;
+}
+
+/**
+ * Een eurobedrag uit de URL of een invulveld naar centen. Aanvaardt komma,
+ * punt, euroteken en het minteken uit gekopieerde bedragen (`−`), en laat
+ * bedragen buiten 32-bits integer weg zodat Postgres er nooit op stukloopt.
+ */
+function amountParam(value: string): number | null {
+  const cents = parseDecimalCents(value.replace(/\u2212/g, "-"));
+  if (cents === null || Math.abs(cents) > MAX_AMOUNT_CENTS) return null;
+  return cents;
+}
+
+/** Centen voor het invulveld van de filter (`1250` -> `"12,50"` in NL, `"12.50"` in EN). */
+export function formatAmountInput(cents: number, nl: boolean): string {
+  const fixed = (cents / 100).toFixed(2);
+  return nl ? fixed.replace(".", ",") : fixed;
 }
 
 /** Een `URLSearchParams` of de `searchParams` van een pagina, als `get`. */
@@ -185,6 +215,14 @@ export function transactionWhere(filter: TransactionFilter): Prisma.IncomeTransa
     ...(filter.lendingId ? { channelLendingId: filter.lendingId } : {}),
     // Een terugbetaling van de site hangt aan de betaling die ze terugdraait.
     ...(filter.ticketEventId ? { ticketPayment: { order: { eventId: filter.ticketEventId } } } : {}),
+    ...(filter.amountFrom !== null || filter.amountTo !== null
+      ? {
+          amountCents: {
+            ...(filter.amountFrom !== null ? { gte: filter.amountFrom } : {}),
+            ...(filter.amountTo !== null ? { lte: filter.amountTo } : {}),
+          },
+        }
+      : {}),
     ...(filter.code ? codeWhere(filter.code) : {}),
     ...(filter.query
       ? {

@@ -581,7 +581,7 @@ De filter staat in de URL en `parseTransactionFilter` leest ze: `bron`,
 `site`, `code-in-tekst`, `onthouden-tekst`, `kassa`, `uitlening`,
 `standaardcode`), `soort` (`betaling`, `terugbetaling`, `kosten`, `reserve`),
 `van`, `tot` (op de maand waarin een transactie telt), `van-dag`, `tot-dag`,
-`dag`, `uitlening`, `code` en `q`. `pagina` hoort er niet bij.
+`dag`, `uitlening`, `ticketverkoop`, `bedrag-van`, `bedrag-tot`, `code` en `q`. `pagina` hoort er niet bij.
 
 - `van` en `tot` ("Telt in maand van, tot en met") gaan op `periodMonth`: de
   maand waarin het overzicht een transactie telt. De snelkeuzes onder het
@@ -602,6 +602,10 @@ De filter staat in de URL en `parseTransactionFilter` leest ze: `bron`,
   andere niet overschrijft.
 - `uitlening` (een `IncomeChannelLending.id`) toont wat die uitlening koppelt,
   met het toestel en de dagen boven de lijst.
+- `bedrag-van` en `bedrag-tot` ("Bedrag van, tot en met", in euro, komma of punt,
+  min voor terugbetalingen en kosten) filteren op `amountCents`. Beide op
+  hetzelfde bedrag zoekt één exact bedrag; omgekeerd ingevuld draait de site ze
+  om, en een grens mag ontbreken.
 - `code` (`codeWhere`): een volledige code ("700100" of "700100 10002") is die
   code en niet haar subcodes. Zo linkt een rij van het overzicht, en 700100 en
   700100 10002 kunnen elk een eigen rij hebben; het totaal bovenaan moet dan
