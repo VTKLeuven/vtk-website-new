@@ -763,6 +763,35 @@ describe("een Payconiq-uitbetaling zonder payoutId koppelen op rekening, sluitin
     ]);
   });
 
+  it("koppelt in dezelfde ronde naast de SumUp-kanalen die samen uitbetaald worden (WEBSITE-103)", () => {
+    // Zelfde rekening, dag en bedrag bij beide providers: elk vindt enkel de zijne.
+    const sumUp = (reference: string, amountCents: number): SumUpDayPayout => ({
+      payoutKey: payoutKey("SUMUP", reference),
+      reference,
+      paidOn: "2026-09-18",
+      amountCents,
+      account: A,
+      group: "kassa",
+    });
+    const matches = matchBankLines(
+      [
+        line("2026-09-18", 1525, "2026-09-17"),
+        { ...line("2026-09-18", 1525, null), provider: "SUMUP" as const, reference: "MDA PID7654321" },
+      ],
+      none,
+      [sumUp("kassa@voorbeeld.be 2026-09-18", 1000), sumUp("pc@voorbeeld.be 2026-09-18", 525)],
+      [payout(A, "2026-09-17", 1525)],
+    );
+    expect(matches[0]).toEqual({ payoutKey: payout(A, "2026-09-17", 1525).payoutKey, reference: `${A} 2026-09-17 00:00 UTC` });
+    expect(matches[1]).toMatchObject({
+      payoutKey: payoutKey("SUMUP", "kassa@voorbeeld.be 2026-09-18"),
+      shares: [
+        { reference: "kassa@voorbeeld.be 2026-09-18", amountCents: 1000 },
+        { reference: "pc@voorbeeld.be 2026-09-18", amountCents: 525 },
+      ],
+    });
+  });
+
   it("schat de bankdag in de afstemming vanaf de dag van Payconiq, en neemt die van de gekoppelde regel", () => {
     const key = payout(A, "2026-09-29", 1000).payoutKey;
     const recon = reconcileAccounts({
