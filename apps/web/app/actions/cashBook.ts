@@ -22,6 +22,7 @@ import {
 import { CASH_BOOK_CONFIG_KEY } from "@/lib/kassas/cashBookServer";
 import { raisePieceCounter, writeCashBookEntry, type CashBookEntryFields } from "@/lib/kassas/cashBookEntries";
 import { readAccountingCodeField } from "@/lib/accounting/server";
+import { acceptsAccountingCode } from "@/lib/accounting/codes";
 import {
   formatEuro,
   parseAmountToCents,
@@ -242,9 +243,14 @@ export async function saveCashBookSettingsAction(_prev: SaveState, formData: For
     return codeId ? [[post.id, codeId] as const] : [];
   });
   const found = chosen.length
-    ? await prisma.accountingCode.findMany({ where: { id: { in: chosen.map(([, codeId]) => codeId) } }, select: { id: true } })
+    ? await prisma.accountingCode.findMany({
+        where: { id: { in: chosen.map(([, codeId]) => codeId) } },
+        select: { id: true, code: true },
+      })
     : [];
   if (found.length !== new Set(chosen.map(([, codeId]) => codeId)).size) return saveError("CODE_NOT_FOUND");
+  // Wat een vaste kassa opbrengt, is een opbrengst.
+  if (found.some((row) => !acceptsAccountingCode("revenue", row.code))) return saveError("REVENUE_CODE_REQUIRED");
 
   const value: CashBookConfig = {
     startDate: start ? rawStart : null,

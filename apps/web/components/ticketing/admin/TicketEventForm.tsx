@@ -63,6 +63,7 @@ const formErrorMessages: Record<string, { nl: string; en: string }> = {
   INVALID_BANNER: { nl: "De banner is niet opgeslagen: kies een foto of een thema met een standaardbanner.", en: "The banner was not saved: choose a photo or a theme with a default banner." },
   ACCOUNTING_CODE_REQUIRED: { nl: "Kies een boekhoudcode: ze gaat mee in de betaalinfo bij Mollie en Bancontact.", en: "Choose an accounting code: it goes into the payment details at Mollie and Bancontact." },
   INVALID_ACCOUNTING_CODE: { nl: "Die boekhoudcode bestaat niet meer. Kies een andere.", en: "That accounting code no longer exists. Choose another one." },
+  REVENUE_CODE_REQUIRED: { nl: "Een ticketverkoop krijgt een opbrengstcode, een code die met 7 begint. Kies er een bij Boekhoudcode.", en: "A ticket sale gets a revenue code, one that starts with 7. Choose one under Accounting code." },
   NO_TICKET_TYPES: { nl: "Vink minstens één ticket aan: zonder ticket valt er niets te verkopen.", en: "Tick at least one ticket: without a ticket there is nothing to sell." },
   INVALID_TICKET_TYPES: { nl: "Een van de tickets klopt niet. Controleer de naam en of de ledenprijs lager ligt dan de gewone prijs.", en: "One of the tickets is not valid. Check the name and whether the member price is below the regular price." },
   INVALID_MAXTICKETSPERORDER: { nl: "Het maximum per bestelling ligt tussen 1 en 50.", en: "The maximum per order is between 1 and 50." },

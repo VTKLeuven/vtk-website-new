@@ -266,7 +266,8 @@ export function AccountingCodePicker({
       ref={rootRef}
       className="vtk-code-picker"
       data-open={open || undefined}
-      data-invalid={invalid || undefined}
+      // Een code van de andere soort is even fout als geen code: dezelfde rode rand.
+      data-invalid={invalid || wrongKind || undefined}
     >
       {/* Het formulierveld zelf. Niet `readOnly` en niet `type="hidden"`:
           beide slaan de browservalidatie van `required` over. Het staat

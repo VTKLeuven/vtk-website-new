@@ -13536,20 +13536,26 @@ kostencode boeken.
   keuzelijst krijgt daarom alle codes en toont enkel wat past, maar houdt de
   gekozen code met een rode melding eronder ("700100 is een opbrengstcode. Kies
   een kostencode."). Viel ze weg, dan verdween ze stil bij het volgende opslaan.
-  Het kasboek weigert een aankoop op een opbrengstcode bij het opslaan, ook een
-  oude (`COST_CODE_REQUIRED`): zo gaat ze naar de boekhouders, dus wie er een
-  aanpast, zet de code meteen recht. Een kassa weigert een kostencode. Het
-  formulier van het kasboek stelt de vorige code van een aankoop enkel voor als
-  ze nog past.
+  Elk formulier weigert zo'n code bij het opslaan, ook een die er al stond
+  (`REVENUE_CODE_REQUIRED` of `COST_CODE_REQUIRED`): een rode melding in de
+  keuzelijst en daarna een groene "opgeslagen" spraken elkaar tegen. Wie een
+  oude aankoop in het kasboek aanpast, zet de code dus meteen recht; zo gaat
+  ze naar de boekhouders. De server kijkt het na met `readAccountingCodeField`
+  of `accountingCodesFit` (`lib/accounting/server.ts`), niet enkel de
+  keuzelijst. Het formulier van het kasboek stelt de vorige code van een
+  aankoop enkel voor als ze nog past.
 - **De online inkomsten herkennen geen kostencode in een betaling.** Een
   "600100" vooraan in een mededeling wordt nooit de code van die inkomst
   (`incomeCodes` in `lib/inkomsten/server.ts`). Voor de naam en de plaats op het
   blad naar de boekhouder blijven alle codes gekend, ook de kostencode.
 - **Het beheer toont elke soort onder een eigen kop**, in één tabel zodat de
-  kolommen op één lijn blijven: Opbrengsten, Kosten, Overige. Slepen blijft
-  binnen de eigen soort, en een subcode verhuist via het bewerkveld enkel naar
-  een hoofdrekening van dezelfde soort: onder een kost zou een opbrengst een
-  kostencode worden, en daarmee elke ticketverkoop die haar koos. Een nieuwe
+  kolommen op één lijn blijven: Opbrengsten, Kosten, Overige. Een code verandert
+  nooit van soort (`KIND_CHANGE`, ook op de server): niet door haar nummer van
+  7 naar 6 te zetten, en niet door een subcode onder een hoofdrekening van de
+  andere soort te slepen of te kiezen. Haar subcodes, en elke ticketverkoop,
+  kassa en regel in het kasboek die een ervan koos, zouden anders stil mee van
+  soort veranderen. Wie een code van de verkeerde soort aanmaakte, voegt de
+  juiste toe als nieuwe code. Een nieuwe
   code komt tussen de codes van haar soort op de plaats van haar nummer. Bij een
   kostencode staat wat haar gebruikt: de regels in het kasboek en de kosten van
   de online inkomsten, en de bevestiging bij verwijderen noemt ze.

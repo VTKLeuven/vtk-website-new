@@ -33,6 +33,7 @@ export type AccountingCodeErrorCode =
   | "CODE_EXISTS"
   | "NOT_FOUND"
   | "STALE_LIST"
+  | "KIND_CHANGE"
   | "NO_FILE"
   | "FILE_TOO_LARGE"
   | "EMPTY"
@@ -42,10 +43,13 @@ export type AccountingCodeErrorCode =
   | "FILE_ERRORS";
 
 function revalidate(): void {
-  revalidatePath("/admin/boekhoudcodes");
-  // De keuzelijsten die de codes tonen.
-  revalidatePath("/admin/tickets", "layout");
-  revalidatePath("/admin/leden");
+  for (const prefix of ["", "/en"]) {
+    revalidatePath(`${prefix}/admin/boekhoudcodes`);
+    // De keuzelijsten die de codes tonen.
+    revalidatePath(`${prefix}/admin/tickets`, "layout");
+    revalidatePath(`${prefix}/admin/leden`);
+    revalidatePath(`${prefix}/admin/kassas`, "layout");
+  }
 }
 
 /**
@@ -59,6 +63,7 @@ function revalidate(): void {
 async function rematchIncome(): Promise<void> {
   await rematchOpenTransactions();
   revalidatePath("/admin/inkomsten", "layout");
+  revalidatePath("/en/admin/inkomsten", "layout");
 }
 
 function nameValue(formData: FormData): string {
@@ -227,6 +232,13 @@ export async function updateAccountingCodeAction(
     code = main;
   }
   const moved = parentId !== current.parentId;
+  // Een opbrengst wordt nooit een kost of omgekeerd: elke ticketverkoop, kassa
+  // en regel in het kasboek die haar of een van haar subcodes koos, zou stil
+  // van soort veranderen. Ook niet door een subcode onder een hoofdrekening
+  // van de andere soort te zetten. Zie docs/design-decisions.md.
+  if (accountingCodeKind(code) !== accountingCodeKind(current.code)) {
+    return saveError("KIND_CHANGE" satisfies AccountingCodeErrorCode);
+  }
 
   try {
     await prisma.$transaction(async (tx) => {
@@ -303,6 +315,10 @@ export async function reorderAccountingCodesAction(input: {
   const arriving = rows.filter((row) => row.parentId !== (parent?.id ?? null));
   if (siblings + arriving.length !== ids.length) {
     return saveError("STALE_LIST" satisfies AccountingCodeErrorCode);
+  }
+  // Een subcode verhuist enkel naar een hoofdrekening van haar eigen soort.
+  if (parent && arriving.some((row) => accountingCodeKind(row.code) !== accountingCodeKind(parent.code))) {
+    return saveError("KIND_CHANGE" satisfies AccountingCodeErrorCode);
   }
 
   try {

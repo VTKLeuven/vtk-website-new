@@ -54,6 +54,9 @@ const errorMessages = (nl: boolean): Record<string, string> => ({
   INVALID_ACCOUNTING_CODE: nl
     ? "Die boekhoudcode bestaat niet meer. Kies een andere."
     : "That accounting code no longer exists. Choose another one.",
+  REVENUE_CODE_REQUIRED: nl
+    ? "Een ticketverkoop krijgt een opbrengstcode, een code die met 7 begint. Kies er een of laat het veld leeg."
+    : "A ticket sale gets a revenue code, one that starts with 7. Choose one or leave the field empty.",
 });
 
 export function TicketTemplateManager({

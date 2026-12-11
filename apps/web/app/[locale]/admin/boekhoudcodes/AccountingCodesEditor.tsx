@@ -62,7 +62,18 @@ type Move = {
   parentId: string | null;
   ids: string[];
   /** Gezet wanneer een subcode van hoofdrekening wisselt: dan verandert haar code. */
-  moved?: { id: string; from: string; to: string; name: string; usage: number };
+  moved?: {
+    id: string;
+    from: string;
+    to: string;
+    name: string;
+    /** Ticketverkopen, sjablonen en het lidgeld: die nemen de nieuwe code vanaf hun volgende bestelling. */
+    usage: number;
+    /** Regels in het kasboek: die volgen de code, ook wat al geboekt is. */
+    cashBook: number;
+    /** De kostencode van de online inkomsten. */
+    fee: boolean;
+  };
 };
 
 function copy(locale: Locale) {
@@ -174,6 +185,9 @@ function copy(locale: Locale) {
       STALE_LIST: nl
         ? "De lijst is intussen elders gewijzigd. Herlaad de pagina en sleep opnieuw."
         : "The list was changed elsewhere in the meantime. Reload the page and drag again.",
+      KIND_CHANGE: nl
+        ? "Niet opgeslagen: een opbrengstcode (7) wordt geen kostencode (6) of omgekeerd, ook niet door haar onder een andere hoofdrekening te zetten. Voeg de code van de andere soort toe als nieuwe code."
+        : "Not saved: a revenue code (7) does not become a cost code (6) or the other way round, not even by moving it under another main account. Add the code of the other kind as a new code.",
     } as Record<string, string>,
   };
 }
@@ -566,8 +580,12 @@ export function AccountingCodesEditor({
   function onDragOver(event: DragEvent<HTMLTableRowElement>, group: Group, rowId: string | null) {
     if (!dragging) return;
     // Enkel binnen de eigen soort: een opbrengst tussen de kosten zou er niet
-    // blijven staan, en een subcode onder een kost wordt een kostencode.
-    if (accountingCodeKind(group.main.code) !== dragging.kind) return;
+    // blijven staan, en een subcode onder een kost wordt een kostencode. De
+    // lijn van de vorige plek verdwijnt, anders lijkt loslaten hier te werken.
+    if (accountingCodeKind(group.main.code) !== dragging.kind) {
+      if (drop) setDrop(null);
+      return;
+    }
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
     let next: DropTarget;
@@ -631,6 +649,8 @@ export function AccountingCodesEditor({
         to: subCode(group.main.code, subSuffix(row.code)),
         name: row.name,
         usage: row.ticketEvents + row.templates + (row.membership ? 1 : 0),
+        cashBook: row.cashBook,
+        fee: row.fee,
       },
     });
   }
@@ -958,11 +978,23 @@ export function AccountingCodesEditor({
                   confirmMove.moved.usage > 0
                     ? "Ticketverkopen, sjablonen en het lidgeld die deze code gebruiken, krijgen de nieuwe vanaf hun volgende bestelling. "
                     : ""
+                }${
+                  confirmMove.moved.cashBook > 0
+                    ? `${confirmMove.moved.cashBook} ${confirmMove.moved.cashBook === 1 ? "regel" : "regels"} in het kasboek ${confirmMove.moved.cashBook === 1 ? "staat" : "staan"} voortaan onder de nieuwe code, ook wat al geboekt is. `
+                    : ""
+                }${
+                  confirmMove.moved.fee ? "De kosten van de online inkomsten staan voortaan onder de nieuwe code. " : ""
                 }Wat al verkocht is, houdt de code waaronder het betaald werd.`
               : `The code becomes ${confirmMove.moved.to} instead of ${confirmMove.moved.from}. ${
                   confirmMove.moved.usage > 0
                     ? "Ticket sales, templates and the membership fee using this code get the new one from their next order. "
                     : ""
+                }${
+                  confirmMove.moved.cashBook > 0
+                    ? `${confirmMove.moved.cashBook} cash book ${confirmMove.moved.cashBook === 1 ? "line moves" : "lines move"} to the new code, including what has already been booked. `
+                    : ""
+                }${
+                  confirmMove.moved.fee ? "The fees of the online income move to the new code. " : ""
                 }What has been sold keeps the code it was paid under.`
             : ""
         }

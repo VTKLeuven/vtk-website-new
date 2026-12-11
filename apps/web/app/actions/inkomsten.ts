@@ -31,6 +31,8 @@ import { formatEuro } from "@/lib/rekeningen/expenses";
 import { decodeUpload } from "@/lib/csv";
 import type { LendingDays } from "@/lib/inkomsten/lending";
 import { CHANNEL_FROM_START } from "@/lib/inkomsten/overview";
+import { acceptsAccountingCode } from "@/lib/accounting/codes";
+import { accountingCodesFit } from "@/lib/accounting/server";
 
 /** Foutcodes die /admin/inkomsten zelf vertaalt (`messages.ts`). */
 export type IncomeErrorCode =
@@ -42,6 +44,8 @@ export type IncomeErrorCode =
   | "BAD_ROW"
   | "NOT_FOUND"
   | "CODE_NOT_FOUND"
+  | "REVENUE_CODE_REQUIRED"
+  | "COST_CODE_REQUIRED"
   | "CODE_REQUIRED"
   | "CANNOT_REMEMBER"
   | "LOCKED"
@@ -250,6 +254,8 @@ export async function assignIncomeGroupAction(_prev: SaveState, formData: FormDa
   const accountingCodeId = String(formData.get("accountingCodeId") ?? "");
   const remember = formData.get("remember") === "on";
   if (!exclude && !accountingCodeId) return saveError("CODE_REQUIRED");
+  // Alles in de online inkomsten is een inkomst: nooit een kostencode.
+  if (!exclude && !(await accountingCodesFit([accountingCodeId], "revenue"))) return saveError("REVENUE_CODE_REQUIRED");
 
   const outcome = await assignUnassignedGroup(
     key,
@@ -299,6 +305,7 @@ export async function saveIncomeLendingAction(_prev: SaveState, formData: FormDa
   const session = await requirePermission("income.manage");
   const accountingCodeId = String(formData.get("accountingCodeId") ?? "");
   if (!accountingCodeId) return saveError("CODE_REQUIRED");
+  if (!(await accountingCodesFit([accountingCodeId], "revenue"))) return saveError("REVENUE_CODE_REQUIRED");
   const outcome = await saveChannelLending(
     {
       id: String(formData.get("id") ?? "") || null,
@@ -381,6 +388,7 @@ export async function saveIncomeTransferAction(_prev: SaveState, formData: FormD
   const session = await requirePermission("income.manage");
   const accountingCodeId = String(formData.get("accountingCodeId") ?? "");
   if (!accountingCodeId) return saveError("CODE_REQUIRED");
+  if (!(await accountingCodesFit([accountingCodeId], "revenue"))) return saveError("REVENUE_CODE_REQUIRED");
   const outcome = await saveTransfer(
     {
       id: String(formData.get("id") ?? "") || null,
@@ -436,6 +444,9 @@ export async function changeIncomeTransactionsAction(_prev: SaveState, formData:
   const intent = String(formData.get("intent") ?? "");
   const accountingCodeId = String(formData.get("accountingCodeId") ?? "");
   if (intent !== "exclude" && intent !== "reset" && !accountingCodeId) return saveError("CODE_REQUIRED");
+  if (intent !== "exclude" && intent !== "reset" && !(await accountingCodesFit([accountingCodeId], "revenue"))) {
+    return saveError("REVENUE_CODE_REQUIRED");
+  }
 
   const query = String(formData.get("filter") ?? "");
   let selection: TransactionSelection;
@@ -567,8 +578,10 @@ export async function saveIncomeSettingsAction(_prev: SaveState, formData: FormD
   await requirePermission("income.manage");
   const raw = String(formData.get("feeAccountingCodeId") ?? "");
   if (raw) {
-    const code = await prisma.accountingCode.findUnique({ where: { id: raw }, select: { id: true } });
+    const code = await prisma.accountingCode.findUnique({ where: { id: raw }, select: { code: true } });
     if (!code) return saveError("CODE_NOT_FOUND");
+    // De kosten van Mollie, SumUp en Europabank: een kostencode.
+    if (!acceptsAccountingCode("cost", code.code)) return saveError("COST_CODE_REQUIRED");
   }
   // Door de parser, zodat enkel bekende bronnen met kosten overblijven.
   const config = parseIncomeConfig({
@@ -629,6 +642,7 @@ export async function saveIncomeChannelAction(_prev: SaveState, formData: FormDa
   if (editingCode && codeId) {
     code = await prisma.accountingCode.findUnique({ where: { id: codeId }, select: { code: true, name: true } });
     if (!code) return saveError("CODE_NOT_FOUND");
+    if (!acceptsAccountingCode("revenue", code.code)) return saveError("REVENUE_CODE_REQUIRED");
   }
 
   let cashMethod: "BANCONTACT" | "PAYCONIQ" | null = null;
@@ -742,6 +756,7 @@ export async function addIncomeChannelCodeAction(_prev: SaveState, formData: For
   if (codeId) {
     code = await prisma.accountingCode.findUnique({ where: { id: codeId }, select: { code: true, name: true } });
     if (!code) return saveError("CODE_NOT_FOUND");
+    if (!acceptsAccountingCode("revenue", code.code)) return saveError("REVENUE_CODE_REQUIRED");
   }
 
   const from = new Date(`${fromRaw}T00:00:00Z`);

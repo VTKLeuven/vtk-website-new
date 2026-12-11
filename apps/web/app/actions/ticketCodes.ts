@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requirePermission } from "@/lib/session";
+import { accountingCodesFit } from "@/lib/accounting/server";
 import { logAudit } from "@/lib/audit";
 import { saveError, saveOk, type SaveState } from "@/lib/saveState";
 import { parseApprovalItems } from "@/lib/inkomsten/ticketCodes";
@@ -62,6 +63,7 @@ export async function approveTicketCodeAction(_prev: SaveState, formData: FormDa
   const expectedCodeId = field(formData, "expectedCodeId") || null;
   if (!eventId) return saveError("NOT_FOUND");
   if (!codeId) return saveError("CODE_REQUIRED");
+  if (!(await accountingCodesFit([codeId], "revenue"))) return saveError("REVENUE_CODE_REQUIRED");
 
   const result = await approveTicketCode({ eventId, expectedCodeId, codeId, userId: session.user.id });
   if (!result.ok) return saveError(result.error);

@@ -58,6 +58,33 @@ export class XlsxError extends Error {}
 /** Grenzen tegen een kapot of kwaadwillig bestand; een shiftenlijst is een paar MB. */
 const MAX_ENTRY_BYTES = 64 * 1024 * 1024;
 
+/**
+ * Hoeveel er uit de zip mag komen, alle stukken samen. Zonder grens kan een
+ * klein bestand met veel stukken van elk 64 MB het geheugen van de server
+ * vullen. Standaard geen grens, zoals voor de bestaande lezers; wie een
+ * kleiner bestand verwacht, geeft er een mee.
+ */
+export type ZipLimits = { maxTotalBytes?: number };
+
+/**
+ * Een kapotte zip of XML gooit in Node geen `XlsxError` maar een `RangeError`
+ * (een verwijzing buiten het bestand, een te groot stuk, een teken dat niet
+ * bestaat) of een zlib-fout (`Z_DATA_ERROR`). Ook dat is geen werkboek, en de
+ * aanroeper moet het als invoerfout kunnen melden in plaats van als serverfout.
+ * Andere fouten blijven wat ze zijn: dat is een fout in deze lezer.
+ */
+function asXlsxError(error: unknown): unknown {
+  if (error instanceof XlsxError) return error;
+  if (error instanceof RangeError && (error as { code?: unknown }).code === 'ERR_BUFFER_TOO_LARGE') {
+    return new XlsxError('TOO_LARGE', { cause: error });
+  }
+  const code = (error as { code?: unknown } | null)?.code;
+  if (error instanceof RangeError || (typeof code === 'string' && code.startsWith('Z_'))) {
+    return new XlsxError('CORRUPT', { cause: error });
+  }
+  return error;
+}
+
 export function cellKey(row: number, col: number): number {
   return row * 20_000 + col;
 }
@@ -103,7 +130,16 @@ export function cellText(cell: Cell | undefined): string {
 // Zip
 // ---------------------------------------------------------------------------
 
-export function readZip(buffer: Buffer): Map<string, () => Buffer> {
+export function readZip(buffer: Buffer, limits: ZipLimits = {}): Map<string, () => Buffer> {
+  try {
+    return readZipEntries(buffer, limits);
+  } catch (error) {
+    throw asXlsxError(error);
+  }
+}
+
+function readZipEntries(buffer: Buffer, limits: ZipLimits): Map<string, () => Buffer> {
+  let remaining = limits.maxTotalBytes ?? Number.POSITIVE_INFINITY;
   const minEocd = 22;
   if (buffer.length < minEocd) throw new XlsxError('NOT_ZIP');
   let eocd = -1;
@@ -133,14 +169,24 @@ export function readZip(buffer: Buffer): Map<string, () => Buffer> {
     offset += 46 + nameLength + extraLength + commentLength;
 
     entries.set(name, () => {
-      if (buffer.readUInt32LE(localOffset) !== 0x04034b50) throw new XlsxError('NOT_ZIP');
-      const localName = buffer.readUInt16LE(localOffset + 26);
-      const localExtra = buffer.readUInt16LE(localOffset + 28);
-      const start = localOffset + 30 + localName + localExtra;
-      const data = buffer.subarray(start, start + compressedSize);
-      if (method === 0) return data;
-      if (method === 8) return inflateRawSync(data, { maxOutputLength: MAX_ENTRY_BYTES });
-      throw new XlsxError('UNSUPPORTED_COMPRESSION');
+      try {
+        if (buffer.readUInt32LE(localOffset) !== 0x04034b50) throw new XlsxError('NOT_ZIP');
+        const localName = buffer.readUInt16LE(localOffset + 26);
+        const localExtra = buffer.readUInt16LE(localOffset + 28);
+        const start = localOffset + 30 + localName + localExtra;
+        const data = buffer.subarray(start, start + compressedSize);
+        if (remaining <= 0) throw new XlsxError('TOO_LARGE');
+        let out: Buffer;
+        if (method === 0) out = data;
+        else if (method === 8) {
+          out = inflateRawSync(data, { maxOutputLength: Math.min(MAX_ENTRY_BYTES, remaining) });
+        } else throw new XlsxError('UNSUPPORTED_COMPRESSION');
+        if (out.length > remaining) throw new XlsxError('TOO_LARGE');
+        remaining -= out.length;
+        return out;
+      } catch (error) {
+        throw asXlsxError(error);
+      }
     });
   }
   return entries;
@@ -395,10 +441,20 @@ function readSheet(
 
 /**
  * Leest een xlsx uit een buffer. Gooit `XlsxError` wanneer het geen geldig
- * werkboek is; de aanroeper maakt daar een gewone invoerfout van.
+ * werkboek is, ook bij een kapotte zip of XML; de aanroeper maakt daar een
+ * gewone invoerfout van. `XlsxError('TOO_LARGE')` wanneer er meer uitkomt dan
+ * `limits.maxTotalBytes`.
  */
-export function readWorkbook(buffer: Buffer): Workbook {
-  const zip = readZip(buffer);
+export function readWorkbook(buffer: Buffer, limits: ZipLimits = {}): Workbook {
+  try {
+    return parseWorkbook(buffer, limits);
+  } catch (error) {
+    throw asXlsxError(error);
+  }
+}
+
+function parseWorkbook(buffer: Buffer, limits: ZipLimits): Workbook {
+  const zip = readZip(buffer, limits);
   const read = (path: string): string | null => {
     const entry = zip.get(path);
     return entry ? entry().toString('utf8') : null;

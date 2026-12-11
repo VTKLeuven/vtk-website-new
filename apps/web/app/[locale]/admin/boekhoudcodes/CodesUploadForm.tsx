@@ -42,7 +42,7 @@ export function CodesUploadForm({
         COLUMNS:
           "Er zijn geen codes herkend. Zet bovenaan de kolommen \"Boekhoudcode\" (of \"Code\") en \"Naam\" (of \"Omschrijving\"), en optioneel \"Subcode\". Of laat het rekeningstelsel zoals het is: een code van zes cijfers met de naam in de cel ernaast, en een subcode van vijf cijfers een kolom verder op de regels eronder.",
         UNREADABLE: "Dat rekenblad kan de site niet openen. Sla het op als Excel-werkmap (.xlsx) of als CSV en probeer opnieuw.",
-        SHEET_TOO_LARGE: "Een tabblad loopt verder dan 5000 rijen of 200 kolommen. Zet de lijst op een eigen tabblad, of upload ze als CSV.",
+        SHEET_TOO_LARGE: "Dat rekenblad is te groot voor een lijst met codes: een tabblad loopt verder dan 5000 rijen of 200 kolommen, of er staat veel meer in. Zet de lijst op een eigen tabblad, of upload ze als CSV.",
       }
     : {
         NO_FILE: "Choose a file first.",
@@ -51,7 +51,7 @@ export function CodesUploadForm({
         COLUMNS:
           "No codes were recognised. Put the columns \"Boekhoudcode\" (or \"Code\") and \"Naam\" (or \"Omschrijving\") at the top, and optionally \"Subcode\". Or leave the chart of accounts as it is: a six-digit code with its name in the cell beside it, and a five-digit sub code one column further on the rows below.",
         UNREADABLE: "The site cannot open that spreadsheet. Save it as an Excel workbook (.xlsx) or as CSV and try again.",
-        SHEET_TOO_LARGE: "A sheet runs past 5000 rows or 200 columns. Put the list on a sheet of its own, or upload it as CSV.",
+        SHEET_TOO_LARGE: "That spreadsheet is too large for a list of codes: a sheet runs past 5000 rows or 200 columns, or it holds much more. Put the list on a sheet of its own, or upload it as CSV.",
       };
 
   function runPreview(chosen: File, sheet: string | null) {

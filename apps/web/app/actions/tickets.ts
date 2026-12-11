@@ -7,6 +7,7 @@ import { prisma } from "@vtk/db";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { requirePermission, requireSession } from "@/lib/session";
+import { acceptsAccountingCode } from "@/lib/accounting/codes";
 import {
   canCreateTicketEventForGroup,
   requireTicketEventCapability,
@@ -116,6 +117,7 @@ const EXPECTED_EVENT_FORM_ERRORS = new Set([
   "INVALID_LABELEN",
   "ACCOUNTING_CODE_REQUIRED",
   "INVALID_ACCOUNTING_CODE",
+  "REVENUE_CODE_REQUIRED",
 ]);
 
 /**
@@ -131,6 +133,9 @@ async function accountingCodeFromForm(formData: FormData) {
     select: { id: true, code: true, name: true },
   });
   if (!code) throw new Error("INVALID_ACCOUNTING_CODE");
+  // Een ticketverkoop is een opbrengst; ook een code die er al stond en
+  // ondertussen een kostencode is, moet eerst vervangen worden.
+  if (!acceptsAccountingCode("revenue", code.code)) throw new Error("REVENUE_CODE_REQUIRED");
   return code;
 }
 

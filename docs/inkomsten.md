@@ -1136,6 +1136,12 @@ fouten), dan opladen. Een xlsx of een CSV.
 
 ## Vallen
 
+- **Een kapot rekenblad is een invoerfout, geen serverfout.** Node gooit bij
+  een afgebroken zip of een ongeldig teken in de XML een `RangeError` of een
+  zlib-fout; `readWorkbook` (`lib/praesidiumShifts/xlsx.ts`) maakt daar een
+  `XlsxError` van, en de oplading meldt "kan de site niet openen". Ze pakt
+  hoogstens 16 MB uit (`MAX_WORKBOOK_BYTES`), alle tabbladen samen. Een oud
+  .xls wordt niet als CSV gelezen. Een CSV mag UTF-8 of Windows-1252 zijn.
 - **Een subcode als getal verliest haar nullen.** Excel maakt van "00001" het
   getal 1 als de cel geen tekst is. De site maakt er niet zelf "00001" van (ze
   weet niet of "1" of "10001" bedoeld was) en weigert de regel met de cel erbij.

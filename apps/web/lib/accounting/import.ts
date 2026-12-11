@@ -137,10 +137,16 @@ export function cellRef(rowIndex: number, colIndex: number): string {
 
 /**
  * Het rekeningstelsel zonder kolomnamen. Een codekolom is een kolom met minstens
- * één hoofdrekening van zes cijfers en een naam ernaast; elke codekolom is een
- * tabel, en de tabellen worden van links naar rechts gelezen, elk van boven
- * naar onder. Zo staan de opbrengsten (links) voor de kosten (rechts) in de
- * volgorde van het register.
+ * één hoofdrekening van zes cijfers (of hoofdrekening en subcode aaneen, elf
+ * cijfers) en een naam ernaast; elke codekolom is een tabel, en de tabellen
+ * worden van links naar rechts gelezen, elk van boven naar onder. Zo staan de
+ * opbrengsten (links) voor de kosten (rechts) in de volgorde van het register.
+ *
+ * De kolom rechts van een codekolom is nooit zelf een codekolom: daar staan de
+ * subcodes. Eén tikfout van zes cijfers tussen de subcodes ("410015", of
+ * "41001.5" zonder het punt) maakte er anders een tabel van hoofdrekeningen van,
+ * en dan was elke goede subcode in die kolom een fout. Nu is het één fout, op
+ * die ene cel.
  *
  * Per regel van zo'n tabel, met de code in kolom C:
  *
@@ -162,8 +168,13 @@ function parseChartLayout(rows: string[][]): CodeFileResult {
   const cell = (r: number, c: number) => rows[r]?.[c] ?? "";
   const width = Math.max(0, ...rows.map((row) => row.length));
   const codeColumns: number[] = [];
+  const isCode = (text: string) => {
+    const length = digitsOnly(text)?.length;
+    return length === 6 || length === 11;
+  };
   for (let c = 0; c < width; c++) {
-    if (rows.some((_, r) => digitsOnly(cell(r, c))?.length === 6 && cell(r, c + 1) !== "")) codeColumns.push(c);
+    if (codeColumns.at(-1) === c - 1) continue;
+    if (rows.some((_, r) => isCode(cell(r, c)) && cell(r, c + 1) !== "")) codeColumns.push(c);
   }
   if (codeColumns.length === 0) return { ok: false, error: "COLUMNS" };
 

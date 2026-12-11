@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { deflateRawSync } from "node:zlib";
 import writeXlsxFile from "write-excel-file/node";
 import {
   cellRef,
@@ -8,7 +9,8 @@ import {
   planAccountingCodeImport,
   type ExistingCode,
 } from "@/lib/accounting/import";
-import { readCodeSheets } from "@/lib/accounting/importFile";
+import { MAX_WORKBOOK_BYTES, readCodeSheets } from "@/lib/accounting/importFile";
+import { readWorkbook, XlsxError } from "@/lib/praesidiumShifts/xlsx";
 
 const existing: ExistingCode[] = [
   { id: "a", code: "700100", name: "Activiteiten opbrengsten", parentId: null },
@@ -270,6 +272,136 @@ describe("het bestand openen", () => {
   it("weigert een kapotte xlsx", () => {
     const zipHeader = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 0]);
     expect(readCodeSheets(zipHeader, "kapot.xlsx")).toEqual({ ok: false, error: "UNREADABLE" });
+  });
+});
+
+describe("een tikfout tussen de subcodes", () => {
+  // Review WEBSITE-106: de kolom met subcodes werd een tabel van hoofdrekeningen
+  // zodra er één cel van zes cijfers in stond, en dan was elke subcode een fout.
+  it("is één fout op die cel, geen fout op elke subcode", () => {
+    for (const typo of ["410015", "41001.5"]) {
+      const result = parseAccountingCodesGrid([
+        ["700100", "Activiteiten"],
+        ["", "10001", "Cantussen"],
+        ["", typo, "Tikfout"],
+        ["", "10002", "TD's"],
+      ]);
+      if (!result.ok) throw new Error(result.error);
+      expect(result.errors).toEqual([{ line: 3, cell: "B3", message: `"${typo}" is geen subcode van vijf cijfers` }]);
+      expect(result.rows.map((row) => row.sub)).toEqual([null, "10001", "10002"]);
+    }
+  });
+
+  it("leest een lijst zonder kolomnamen met enkel hoofdrekening en subcode aaneen", () => {
+    const result = parseAccountingCodesGrid([["70010010001", "Cantussen"], ["700100 10002", "TD's"]]);
+    if (!result.ok) throw new Error(result.error);
+    expect(result.errors).toEqual([]);
+    expect(result.rows.map((row) => [row.cell, row.main, row.sub])).toEqual([
+      ["A1", "700100", "10001"],
+      ["A2", "700100", "10002"],
+    ]);
+  });
+});
+
+/**
+ * Een zip met de hand, om kapotte bestanden te maken die een rekenblad zelf
+ * nooit schrijft. De lezer kijkt de CRC niet na, dus die blijft 0.
+ */
+function zip(files: { name: string; data: Buffer; deflated?: boolean; localOffset?: number }[]): Buffer {
+  const locals: Buffer[] = [];
+  const centrals: Buffer[] = [];
+  let offset = 0;
+  for (const file of files) {
+    const name = Buffer.from(file.name);
+    const method = file.deflated ? 8 : 0;
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(method, 8);
+    local.writeUInt32LE(file.data.length, 18);
+    local.writeUInt16LE(name.length, 26);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(method, 10);
+    central.writeUInt32LE(file.data.length, 20);
+    central.writeUInt16LE(name.length, 28);
+    central.writeUInt32LE(file.localOffset ?? offset, 42);
+    locals.push(local, name, file.data);
+    centrals.push(central, name);
+    offset += 30 + name.length + file.data.length;
+  }
+  const directory = Buffer.concat(centrals);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(files.length, 10);
+  end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, directory, end]);
+}
+
+function workbook(sheet: { data: Buffer; deflated?: boolean; localOffset?: number }): Buffer {
+  return zip([
+    {
+      name: "xl/workbook.xml",
+      data: Buffer.from('<workbook><sheets><sheet name="Blad1" r:id="rId1"/></sheets></workbook>'),
+    },
+    {
+      name: "xl/_rels/workbook.xml.rels",
+      data: Buffer.from('<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>'),
+    },
+    { name: "xl/worksheets/sheet1.xml", ...sheet },
+  ]);
+}
+
+const sheetXml = (text: string) =>
+  Buffer.from(
+    `<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>700100</t></is></c>` +
+      `<c r="B1" t="inlineStr"><is><t>${text}</t></is></c></row></sheetData></worksheet>`,
+  );
+
+describe("een kapot of te groot bestand", () => {
+  // Review WEBSITE-106: dit gooide een RangeError of een zlib-fout, en de
+  // server action eindigde in een 500 in plaats van in een melding.
+  it("leest een goed werkboek (de zip hierboven klopt)", () => {
+    const read = readCodeSheets(workbook({ data: deflateRawSync(sheetXml("Activiteiten")), deflated: true }), "a.xlsx");
+    expect(read.ok && read.sheets[0].grid).toEqual([["700100", "Activiteiten"]]);
+  });
+
+  it("meldt een kapotte deflate-stroom als onleesbaar", () => {
+    const read = readCodeSheets(workbook({ data: Buffer.from([0xff, 0xff, 0xff, 0xff]), deflated: true }), "a.xlsx");
+    expect(read).toEqual({ ok: false, error: "UNREADABLE" });
+  });
+
+  it("meldt een verwijzing buiten het bestand als onleesbaar", () => {
+    const read = readCodeSheets(workbook({ data: sheetXml("Activiteiten"), localOffset: 0xffffff }), "a.xlsx");
+    expect(read).toEqual({ ok: false, error: "UNREADABLE" });
+  });
+
+  it("meldt een teken dat niet bestaat als onleesbaar", () => {
+    const read = readCodeSheets(workbook({ data: sheetXml("Activiteiten &#x110000;") }), "a.xlsx");
+    expect(read).toEqual({ ok: false, error: "UNREADABLE" });
+  });
+
+  it("pakt niet meer uit dan de grens, ook niet uit een klein bestand", () => {
+    const bomb = deflateRawSync(Buffer.alloc(MAX_WORKBOOK_BYTES + 1, 0x20));
+    expect(bomb.length).toBeLessThan(100_000);
+    expect(readCodeSheets(workbook({ data: bomb, deflated: true }), "a.xlsx")).toEqual({ ok: false, error: "SHEET_TOO_LARGE" });
+  });
+
+  it("telt alle stukken samen", () => {
+    const buffer = workbook({ data: sheetXml("Activiteiten") });
+    expect(() => readWorkbook(buffer, { maxTotalBytes: 100 })).toThrow(XlsxError);
+    expect(readWorkbook(buffer).sheets).toHaveLength(1);
+  });
+
+  it("meldt een oud .xls als onleesbaar in plaats van als een CSV zonder codes", () => {
+    const xls = Buffer.concat([Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]), Buffer.alloc(512)]);
+    expect(readCodeSheets(xls, "oud.xls")).toEqual({ ok: false, error: "UNREADABLE" });
+  });
+
+  it("leest een CSV uit een Belgische Excel (Windows-1252)", () => {
+    const csv = Buffer.concat([Buffer.from("757000;Financi"), Buffer.from([0xeb]), Buffer.from("le opbrengsten\n")]);
+    const read = readCodeSheets(csv, "codes.csv");
+    expect(read.ok && read.sheets[0].grid).toEqual([["757000", "Financiële opbrengsten"]]);
   });
 });
 
