@@ -19,6 +19,8 @@ export function incomeErrorMessages(locale: Locale): Record<string, string> {
     BAD_ROW: "Een regel in dat bestand is niet te lezen (datum of bedrag). Er is niets geüpload.",
     NOT_FOUND: "Dat bestaat niet meer; ververs de pagina.",
     CODE_NOT_FOUND: "Die boekhoudcode bestaat niet meer; ververs de pagina.",
+    REVENUE_CODE_REQUIRED: "Niet opgeslagen: een inkomst krijgt een opbrengstcode, geen kostencode (een code die met 6 begint).",
+    COST_CODE_REQUIRED: "Niet opgeslagen: de kosten krijgen een kostencode, een code die met 6 begint. Staat ze er nog niet, voeg ze toe bij Boekhoudcodes.",
     CODE_REQUIRED: "Kies een boekhoudcode, of kies dat het niet meetelt.",
     CANNOT_REMEMBER:
       "Enkel een vaste tekst kan onthouden worden. Wat iemand bij een sticker intypt, of een kaartbetaling zonder tekst, zegt volgende week niets meer.",
@@ -52,6 +54,8 @@ export function incomeErrorMessages(locale: Locale): Record<string, string> {
     BAD_ROW: "A row in that file cannot be read (date or amount). Nothing was uploaded.",
     NOT_FOUND: "That no longer exists; refresh the page.",
     CODE_NOT_FOUND: "That accounting code no longer exists; refresh the page.",
+    REVENUE_CODE_REQUIRED: "Not saved: income gets a revenue code, not a cost code (one that starts with 6).",
+    COST_CODE_REQUIRED: "Not saved: the fees get a cost code, one that starts with 6. If it is not there yet, add it under Accounting codes.",
     CODE_REQUIRED: "Choose an accounting code, or choose that it does not count.",
     CANNOT_REMEMBER:
       "Only a fixed text can be remembered. What someone types at a sticker, or a card payment without text, means nothing next week.",

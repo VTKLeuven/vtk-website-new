@@ -148,6 +148,7 @@ export function CashBookSettingsForm({
               <div key={post.id}>
                 <Label htmlFor={`permanentCode_${post.id}`}>{post.name}</Label>
                 <AccountingCodePicker
+                  accepts="revenue"
                   id={`permanentCode_${post.id}`}
                   name={`permanentCode_${post.id}`}
                   codes={codes}

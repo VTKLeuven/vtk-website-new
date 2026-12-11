@@ -63,6 +63,7 @@ export function FeeCodeForm({
     >
       <div className="max-w-md">
         <AccountingCodePicker
+          accepts="cost"
           codes={codes}
           name="feeAccountingCodeId"
           defaultValue={value}
@@ -204,6 +205,7 @@ export function ChannelBasicsForm({
               {nl ? "Standaard boekhoudcode" : "Default accounting code"}
             </label>
             <AccountingCodePicker
+              accepts="revenue"
               id={`${uid}-code`}
               codes={codes}
               name="accountingCodeId"
@@ -324,6 +326,7 @@ export function ChannelCodeForm({
           {nl ? "Standaardcode" : "Default code"}
         </label>
         <AccountingCodePicker
+          accepts="revenue"
           key={round}
           id={pickerId}
           codes={codes}

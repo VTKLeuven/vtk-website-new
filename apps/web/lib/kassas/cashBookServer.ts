@@ -3,7 +3,7 @@ import "server-only";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@vtk/db";
 import { pick, type Locale } from "@vtk/i18n";
-import type { CashRegisterStatus } from "./kassa";
+import { YEARLY_EVENT_CHOICE, YEARLY_EVENT_LABEL, type CashRegisterStatus } from "./kassa";
 import {
   cashBookStart,
   DEFAULT_CASH_BOOK_CONFIG,
@@ -124,6 +124,7 @@ export async function loadCashBook({ until, locale }: { until: Date; locale: Loc
         date: true,
         createdAt: true,
         activity: true,
+        groupId: true,
         postLabel: true,
         startCounts: true,
         endCounts: true,
@@ -169,4 +170,26 @@ export async function loadCashBook({ until, locale }: { until: Date; locale: Loc
   ];
 
   return { lines, start, config, entriesBeforeStart };
+}
+
+/** Een post om het kasboek op te filteren: een `Group.id` of Jaarwerking. */
+export type CashBookPostChoice = { value: string; label: string };
+
+/**
+ * De posten waarop het kasboek kan filteren (`?post=`): elke post die ooit een
+ * kassa aanvroeg of een vaste kassa heeft, en Jaarwerking, zoals de filter op
+ * het overzicht van de kassa's. Een post zonder kassa zou altijd een lege lijst
+ * geven: eigen regels van Beheer hebben geen post.
+ */
+export async function cashBookPostChoices(locale: Locale): Promise<CashBookPostChoice[]> {
+  const groups = await prisma.group.findMany({
+    where: { OR: [{ cashRegisters: { some: {} } }, { permanentCashEntries: { some: {} } }] },
+    orderBy: [{ type: "asc" }, { orderInPraesidium: "asc" }, { nameNl: "asc" }],
+    select: { id: true, nameNl: true, nameEn: true },
+  });
+  return [
+    // In het Engels zoals op het overzicht van de kassa's; de Excel vraagt altijd Nederlands.
+    { value: YEARLY_EVENT_CHOICE, label: locale === "nl" ? YEARLY_EVENT_LABEL : "Yearly event (jaarwerking)" },
+    ...groups.map((group) => ({ value: group.id, label: pick(group.nameNl, group.nameEn, locale) })),
+  ];
 }

@@ -52,9 +52,11 @@ per rij of voor veel rijen tegelijk.
 | `components/ui/InfoTip.tsx` | De "i" met uitleg erachter: hoveren opent, klikken zet vast (ook op een telefoon). |
 | `app/api/admin/inkomsten/export/route.ts` | De twee xlsx-bestanden, voor `?van=2026-08&tot=2026-09` en `?soort=boekhouder` of `?soort=controle`. |
 | `lib/bookYear.ts` | Het boekjaar van Beheer (augustus tot juli; Q3, Q4, Q1, Q2 en juli apart), gedeeld met de kassa's. De snelkeuze (`periodOptions` in `app/[locale]/admin/inkomsten/shared.ts`) bouwt erop; getest in `test/bookYear.test.ts`. |
-| `lib/accounting/import.ts` | De lijst van boekhoudcodes als CSV lezen, en plannen wat opladen doet. Puur. |
+| `lib/accounting/import.ts` | De lijst van boekhoudcodes lezen (met kolomnamen of als rekeningstelsel), een tabblad kiezen, en plannen wat opladen doet. Puur. |
+| `lib/accounting/importFile.ts` | Een xlsx of CSV openen als tabbladen met cellen, voor `import.ts`. Enkel op de server. |
+| `lib/accounting/codes.ts` | Ook de soort van een code (`accountingCodeKind`: opbrengst, kost of overige, op het eerste cijfer) en wat een keuzelijst aanbiedt (`codesAccepted`). |
 | `lib/csv.ts` | De CSV-lezer die beide gebruiken: scheidingsteken raden, aanhalingstekens volgens RFC 4180. |
-| `test/inkomsten.test.ts`, `test/inkomstenWorkbook.test.ts`, `test/inkomstenTransactionFilter.test.ts`, `test/inkomstenLending.test.ts`, `test/inkomstenTransfer.test.ts`, `test/inkomstenBank.test.ts`, `test/accountingCodesImport.test.ts` | Parsers, koppelregels, overzicht, controlelijst, de xlsx, de dagen van een uitlening, de overschrijvingen, de bankafschriften en de codelijst, zonder database, met verzonnen gegevens. |
+| `test/inkomsten.test.ts`, `test/inkomstenWorkbook.test.ts`, `test/inkomstenTransactionFilter.test.ts`, `test/inkomstenLending.test.ts`, `test/inkomstenTransfer.test.ts`, `test/inkomstenBank.test.ts`, `test/accountingCodesImport.test.ts`, `test/accountingCodeKinds.test.ts` | Parsers, koppelregels, overzicht, controlelijst, de xlsx, de dagen van een uitlening, de overschrijvingen, de bankafschriften en de codelijst, zonder database, met verzonnen gegevens. |
 | `test/inkomstenTicketCodes.test.ts` | De stand van een ticketverkoop, de volgorde, wat goedkeuren en opslaan schrijven, de telling per code en de aangevinkte rijen. |
 | `test/integration/inkomsten-ticketverkopen.integration.ts` | Ticketverkopen tegen een echte database: goedkeuren, een tweede klik (ook twee tegelijk), een code die intussen veranderde, een andere code met bestellingen die hun kopie houden (ook wie te laat betaalde, niet de gratis en die met de hand), betalingen in Transacties die wegvallen zodra Beheer ze verbetert, meerdere tegelijk en terugzetten. |
 | `test/integration/inkomsten-uitlening.integration.ts` | Een uitlening tegen een echte database: bewaren, later opladen, aanpassen, overlappen, afgesloten, overnemen en verwijderen. |
@@ -1232,15 +1234,33 @@ Een vinkje gaat voor: Beheer zag het uittreksel. Bij SumUp is de som van de verk
 dat SumUp overschreef (in het derde kwartaal van 2026 per uitbetaling exact);
 daar blijft het afvinken met de hand.
 
-## De boekhoudcodes als CSV
+## De boekhoudcodes opladen
 
 In `/admin/boekhoudcodes`, met hetzelfde stramien als de exports: eerst een
 voorvertoning (`planAccountingCodeImport`: nieuw, hernoemd, niet in het bestand,
-fouten), dan opladen.
+fouten), dan opladen. Een xlsx of een CSV.
 
-- De kolommen worden op naam herkend: Boekhoudcode of Code, Subcode of
-  Analytische code (optioneel), Naam of Omschrijving. Een subcode mag ook in
-  dezelfde cel staan als de code ("700100 10001" of elf cijfers aaneen).
+- **Opbrengsten en kosten staan in één lijst**, en het eerste cijfer zegt wat
+  een code is: 7 een opbrengst, 6 een kost, de rest overige. Elke keuzelijst
+  zegt met `accepts` wat ze aanbiedt; overige staat in elke keuzelijst. Wie wat
+  krijgt, staat in `docs/design-decisions.md`, "Opbrengsten en kosten in de
+  boekhoudcodes".
+- **Met kolomnamen**: de eerste rij met inhoud is de kop, en de kolommen worden
+  op naam herkend: Boekhoudcode of Code, Subcode of Analytische code
+  (optioneel), Naam of Omschrijving. Een subcode mag ook in dezelfde cel staan
+  als de code ("700100 10001" of elf cijfers aaneen).
+- **Zonder kolomnamen, als rekeningstelsel** (`parseChartLayout`), zoals Beheer
+  het bijhoudt: een hoofdrekening van zes cijfers (spaties mogen, "700 100")
+  met haar naam in de cel rechts, en haar subcodes van vijf cijfers op de regels
+  eronder, een kolom naar rechts, met hun naam daar weer rechts van. Een cel met
+  tekst in de kolom van de codes ("70 opbrengsten") is een tussenkop en sluit de
+  hoofdrekening af. Elke kolom met zo'n code wordt gelezen, van links naar
+  rechts, dus opbrengsten en kosten mogen als twee tabellen naast elkaar staan.
+  Andere kolommen ("Bestaand/nieuw?", "BTW") worden niet gelezen. Een fout noemt
+  de cel ("L5").
+- **Een rekenblad met meer tabbladen**: de site leest er één, standaard dat met
+  de meeste codes, en toont de andere in de voorvertoning om te kiezen. Ze voegt
+  ze niet samen. Verborgen tabbladen slaat ze over.
 - Nieuwe codes komen erbij en namen worden bijgewerkt. Een code die niet in het
   bestand staat, blijft: ticketverkopen en bestellingen hangen eraan, dus
   verwijderen blijft een aparte, bevestigde stap.
@@ -1252,6 +1272,20 @@ fouten), dan opladen.
 
 ## Vallen
 
+- **Een kapot rekenblad is een invoerfout, geen serverfout.** Node gooit bij
+  een afgebroken zip of een ongeldig teken in de XML een `RangeError` of een
+  zlib-fout; `readWorkbook` (`lib/praesidiumShifts/xlsx.ts`) maakt daar een
+  `XlsxError` van, en de oplading meldt "kan de site niet openen". Ze pakt
+  hoogstens 16 MB uit (`MAX_WORKBOOK_BYTES`), alle tabbladen samen. Een oud
+  .xls wordt niet als CSV gelezen. Een CSV mag UTF-8 of Windows-1252 zijn.
+- **Een subcode als getal verliest haar nullen.** Excel maakt van "00001" het
+  getal 1 als de cel geen tekst is. De site maakt er niet zelf "00001" van (ze
+  weet niet of "1" of "10001" bedoeld was) en weigert de regel met de cel erbij.
+  Zet de kolom op tekst, of typ een apostrof voor de code.
+- **Een kostencode wordt nooit herkend in een betaling.** De koppelregels lezen
+  enkel opbrengsten en overige (`incomeCodes` in `codeContext`); de naam en de
+  plaats op het blad kennen ook de kostencodes, want de kosten van de online
+  inkomsten staan erop.
 - **De Brusselse klok.** De exports geven een lokaal uur zonder zone. Een
   betaling om 00:18 op 1 oktober staat in UTC nog op 30 september; de site leest
   elk uur als Brusselse tijd (`brusselsWallClockMinutes`). Eén uitzondering: de

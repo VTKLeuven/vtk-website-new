@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { Button } from "@vtk/ui";
-import type { AccountingCodeOption } from "@/lib/accounting/codes";
+import { acceptsAccountingCode, type AccountingCodeOption } from "@/lib/accounting/codes";
 import type { SaveAction } from "@/lib/saveState";
-import type { CashBookKind } from "@/lib/kassas/cashBook";
+import { cashBookCodeAccepts, type CashBookKind } from "@/lib/kassas/cashBook";
 import { CashBookForm } from "./CashBookForm";
 
 /**
@@ -31,6 +31,12 @@ export function CashBookActions({
 }) {
   const nl = locale === "nl";
   const [open, setOpen] = useState<CashBookKind | null>(null);
+  // De vorige code, als ze nog past: een aankoop van voor er kostencodes waren,
+  // staat op een opbrengstcode, en die hoort Beheer niet voorgesteld te krijgen.
+  const suggested = (kind: CashBookKind) => {
+    const code = codes.find((candidate) => candidate.id === lastCodes[kind]);
+    return code && acceptsAccountingCode(cashBookCodeAccepts(kind), code.code) ? code.id : null;
+  };
 
   const buttons: Array<{ kind: CashBookKind; label: string }> = [
     { kind: "WITHDRAWAL", label: nl ? "Afhaling" : "Withdrawal" },
@@ -93,7 +99,7 @@ export function CashBookActions({
               amount: "",
               description: "",
               note: "",
-              accountingCodeId: lastCodes[open] ?? null,
+              accountingCodeId: suggested(open),
             }}
           />
         </section>
