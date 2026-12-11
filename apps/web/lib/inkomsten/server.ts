@@ -2561,6 +2561,7 @@ export async function loadIncomeWorkbookModel(from: string, to: string, nl: bool
       providerAmount: payout.providerAmount,
       bankOn: payout.bank ? new Date(`${payout.bank.bookedOn}T00:00:00Z`) : null,
       bankAmount: payout.bank?.amountCents ?? null,
+      bankTogether: payout.bank?.together ?? null,
       checked:
         payout.state === "bank"
           ? nl

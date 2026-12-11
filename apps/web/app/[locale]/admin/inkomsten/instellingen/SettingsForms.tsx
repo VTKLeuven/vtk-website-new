@@ -96,7 +96,7 @@ export function FeeCodeForm({
 /**
  * Met welk ander SumUp-kanaal SumUp dit kanaal in één overschrijving uitbetaalt:
  * een keuze (`choose`), of, wanneer andere kanalen al met dit kanaal samen
- * uitbetaald worden, hun namen (`linkedFrom`); dat pas je bij dat kanaal aan.
+ * uitbetaald worden, hun namen (`linkedFrom`); dat pas je bij die kanalen aan.
  */
 export type PayoutWithField =
   | { kind: "choose"; value: string; options: Array<{ value: string; label: string }> }
@@ -249,7 +249,13 @@ export function ChannelBasicsForm({
             <p className="mb-1 text-xs font-medium text-vtk-muted">{nl ? "Samen uitbetaald met" : "Paid out together with"}</p>
             <p>{payoutWith.names.join(", ")}</p>
             <p className="mt-1 text-xs text-vtk-muted">
-              {nl ? "Dat pas je aan bij dat kanaal." : "You change that on that channel."}
+              {payoutWith.names.length > 1
+                ? nl
+                  ? "Dat pas je aan bij die kanalen."
+                  : "You change that on those channels."
+                : nl
+                  ? "Dat pas je aan bij dat kanaal."
+                  : "You change that on that channel."}
             </p>
           </div>
         ) : null}

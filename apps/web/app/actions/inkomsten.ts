@@ -616,7 +616,6 @@ export async function saveIncomeChannelAction(_prev: SaveState, formData: FormDa
     include: {
       accounts: { orderBy: { from: "asc" } },
       codes: { orderBy: { from: "asc" } },
-      _count: { select: { paidOutWith: true } },
     },
   });
   if (!channel) return saveError("NOT_FOUND");
@@ -624,18 +623,9 @@ export async function saveIncomeChannelAction(_prev: SaveState, formData: FormDa
   // Samen uitbetaald met (enkel SumUp): een kanaal wijst naar een kanaal dat zelf
   // naar geen ander wijst, en een kanaal waar andere naar wijzen, wijst nergens
   // naar. Zo blijft elke groep één kanaal met de andere eraan, zonder ketens.
+  // Loskoppelen mag altijd. De echte controle gebeurt in de transactie hieronder.
   const editingPayoutWith = hasPayoutWith && channel.source === "SUMUP" && payoutWithId !== channel.payoutWithId;
-  let payoutWith: { label: string | null; identifier: string } | null = null;
-  if (editingPayoutWith && payoutWithId) {
-    const target = await prisma.incomeChannel.findUnique({
-      where: { id: payoutWithId },
-      select: { source: true, label: true, identifier: true, payoutWithId: true },
-    });
-    if (!target || target.source !== "SUMUP" || payoutWithId === id || target.payoutWithId || channel._count.paidOutWith > 0) {
-      return saveError("PAYOUT_WITH_INVALID");
-    }
-    payoutWith = target;
-  }
+  if (editingPayoutWith && payoutWithId === id) return saveError("PAYOUT_WITH_INVALID");
 
   // Zodra een kanaal meerdere rekeningen of standaardcodes per startdatum heeft,
   // wijzigt enkel de gedateerde lijst eronder die regels (anders overschrijft
@@ -673,7 +663,27 @@ export async function saveIncomeChannelAction(_prev: SaveState, formData: FormDa
   const startFrom = new Date(`${CHANNEL_FROM_START}T00:00:00Z`);
   const accountFrom = channel.accounts[0]?.from ?? startFrom;
 
-  await prisma.$transaction(async (tx) => {
+  const saved = await prisma.$transaction(async (tx) => {
+    let payoutWith: { label: string | null; identifier: string } | null = null;
+    if (editingPayoutWith && payoutWithId) {
+      // Beide kanalen vergrendelen en dan pas lezen: wie tegelijk A naar B en
+      // B naar A zet, maakte anders een lus, omdat elk de oude stand zag. Wie
+      // een kanaal laat wijzen, vergrendelt ook het kanaal waar het naar wijst,
+      // dus ook de telling hieronder staat stil tot de commit. In een vaste
+      // volgorde, anders wachten twee zulke opslagen op elkaar.
+      const locked = await tx.$queryRaw<
+        Array<{ id: string; source: string; payoutWithId: string | null; label: string | null; identifier: string }>
+      >`
+        SELECT "id", "source"::text AS "source", "payoutWithId", "label", "identifier"
+        FROM "IncomeChannel"
+        WHERE "id" IN (${id}, ${payoutWithId})
+        ORDER BY "id"
+        FOR UPDATE`;
+      const target = locked.find((row) => row.id === payoutWithId);
+      const dependents = await tx.incomeChannel.count({ where: { payoutWithId: id } });
+      if (!target || target.source !== "SUMUP" || target.payoutWithId || dependents > 0) return null;
+      payoutWith = target;
+    }
     await tx.incomeChannel.update({
       where: { id },
       data: {
@@ -703,7 +713,10 @@ export async function saveIncomeChannelAction(_prev: SaveState, formData: FormDa
         });
       }
     }
+    return { payoutWith };
   });
+  if (!saved) return saveError("PAYOUT_WITH_INVALID");
+  const { payoutWith } = saved;
 
   const deviceChanged =
     channel.source !== "MOLLIE" && (cashMethod !== channel.cashMethod || cashTerminal !== channel.cashTerminal);

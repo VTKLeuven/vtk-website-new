@@ -129,6 +129,7 @@ async function loadSumUpDayPayouts(preloadedChannels?: readonly BankChannelAccou
     if (known) {
       known.amountCents += day.amountCents;
       known.account = known.account ?? account;
+      known.group = known.group ?? (day.channelId ? (groupOf.get(day.channelId) ?? null) : null);
     } else {
       byReference.set(day.reference, {
         payoutKey: payoutKey("SUMUP", day.reference),

@@ -705,7 +705,9 @@ stemt per rekening af.
   - Zo'n regel betaalt elke uitbetaling van de groep (`BankMatch.shares`,
     `paidPayouts`): per uitbetaling haar deel, dus de som van haar regels. Per
     uitbetaling staat ze dan in orde, met "samen met ..." en het bedrag op het
-    afschrift erbij; het Excel-bestand toont bij "Bedrag op de bank" het deel.
+    afschrift erbij. Het controlebestand toont bij "Bedrag op de bank" het
+    deel, en in "Samen overgeschreven met" en "Hele overschrijving" de andere
+    uitbetalingen en wat er echt op het afschrift staat.
     De afstemming per rekening telt de regel één keer en geeft elke
     uitbetaling de dag van die regel (`ReconLine.alsoPays`).
   - Met een uitbetalingsnummer (de oude lijst en die van december 2026) is er
@@ -781,11 +783,29 @@ uitbetalingen hebben. Enkel de koppeling met het afschrift zoekt per dag hun
 som (zie "Bankafschriften").
 
 - Een kanaal wijst naar één kanaal dat zelf naar geen ander wijst, en een
-  kanaal waar al een ander naar wijst, krijgt geen keuze maar ziet de naam
-  ("Dat pas je aan bij dat kanaal"). `saveIncomeChannelAction` dwingt dat af
+  kanaal waar al een ander naar wijst, krijgt geen keuze maar ziet de namen
+  ("Dat pas je aan bij die kanalen"). `saveIncomeChannelAction` dwingt dat af
   (`PAYOUT_WITH_INVALID`); zo is elke groep één kanaal met de andere eraan.
   `payoutGroups` rekent toch met elke verbinding, in welke richting ook, zodat
   een keten of lus de uitkomst niet verandert.
+- De action controleert pas in de transactie, nadat ze beide kanalen met
+  `FOR UPDATE` vergrendeld heeft (in de volgorde van hun id). Twee beheerders
+  die tegelijk A naar B en B naar A zetten, zagen anders elk de oude stand en
+  maakten een lus. Loskoppelen mag altijd, en het formulier biedt het altijd
+  aan: ook een lus die er toch kwam (met de hand in de database), raakt zo los.
+- De samenvatting van een kanaal noemt de hele groep, ook een derde account dat
+  naar hetzelfde kanaal wijst (`payoutGroupPeers`). Heeft een kanaal van de
+  groep vandaag niet dezelfde rekening, of nog geen, dan staat er "niet
+  dezelfde rekening als ..." als waarschuwing: één overschrijving komt op één
+  rekening. Met twee verschillende vindt het afschrift de som nooit; zonder
+  rekening koppelt ze wel, maar telt het deel van dat kanaal in de afstemming
+  op geen enkele rekening mee, en dan staat er een verschil terwijl elke
+  uitbetaling in orde is.
+- De controlelijst verwacht nog steeds per kanaal een export per maand, ook
+  van het tweede account van een groep (`EXPORT_PER_CHANNEL`). De koppeling
+  zegt dat SumUp samen stort, niet dat de verkopen in hetzelfde bestand staan.
+  Een maand waarin één account niets verkocht, staat er dus als ontbrekend,
+  zoals bij elk account dat een maand stilviel.
 - De koppeling heeft geen begindag. Voor het tweede account bestond, had het
   geen verkopen, dus telt het niet mee; betaalt SumUp ze ooit weer apart, dan
   zet Beheer het terug op "Geen". Er wordt niets bewaard of herrekend: de

@@ -12,6 +12,7 @@ import { getCashRegisterConfig } from "@/lib/kassas/server";
 import { brusselsYMD, ymdKey } from "@/lib/brussels";
 import { channelCodeOn } from "@/lib/inkomsten/match";
 import { accountOn, CHANNEL_FROM_START } from "@/lib/inkomsten/overview";
+import { payoutGroupPeers } from "@/lib/inkomsten/bank";
 import {
   getIncomeConfig,
   listClosedPeriods,
@@ -76,23 +77,34 @@ export default async function IncomeSettingsPage({ params }: { params: Promise<{
       label: `${method === "PAYCONIQ" ? "Payconiq" : "Bancontact"}: ${name}`,
     }));
   };
+  // De rekening van elk kanaal vandaag, zoals in de samenvatting.
+  const accountToday = (channel: (typeof channels)[number]) =>
+    accountOn(
+      channel.accounts.map((entry) => ({ from: day(entry.from), bankAccount: entry.bankAccount })),
+      today,
+    );
   // SumUp-kanalen die SumUp in één overschrijving uitbetaalt: elk kanaal wijst
   // naar één kanaal dat zelf naar geen ander wijst (zie saveIncomeChannelAction).
   const sumUpChannels = channels.filter((channel) => channel.source === "SUMUP");
-  const channelName = (channel: (typeof channels)[number]) => channel.label || channel.identifier;
+  const channelName = (channel: { label: string | null; identifier: string }) => channel.label || channel.identifier;
+  const nameOf = new Map(channels.map((channel) => [channel.id, channelName(channel)]));
+  const peersOf = payoutGroupPeers(
+    sumUpChannels.map((channel) => ({ id: channel.id, payoutWithId: channel.payoutWithId, account: accountToday(channel) })),
+  );
   const payoutWithField = (channel: (typeof channels)[number]): PayoutWithField | null => {
     if (channel.source !== "SUMUP") return null;
     const linkedFrom = sumUpChannels.filter((other) => other.payoutWithId === channel.id);
-    if (linkedFrom.length > 0) return { kind: "linkedFrom", names: linkedFrom.map(channelName) };
+    // Wat ergens naar wijst, kan altijd terug los, ook in een lus die er toch
+    // kwam (en dan wijzen er ook andere naar dit kanaal).
+    if (linkedFrom.length > 0 && !channel.payoutWithId) return { kind: "linkedFrom", names: linkedFrom.map(channelName) };
     const options = sumUpChannels
-      .filter((other) => other.id !== channel.id && (!other.payoutWithId || other.id === channel.payoutWithId))
+      .filter(
+        (other) =>
+          other.id !== channel.id &&
+          (other.id === channel.payoutWithId || (!other.payoutWithId && linkedFrom.length === 0)),
+      )
       .map((other) => ({ value: other.id, label: channelName(other) }));
     return options.length > 0 ? { kind: "choose", value: channel.payoutWithId ?? "", options } : null;
-  };
-  const paidOutWithNames = (channel: (typeof channels)[number]): string[] => {
-    if (channel.source !== "SUMUP") return [];
-    const target = channel.payoutWithId ? sumUpChannels.find((other) => other.id === channel.payoutWithId) : undefined;
-    return target ? [channelName(target)] : sumUpChannels.filter((other) => other.payoutWithId === channel.id).map(channelName);
   };
 
   return (
@@ -171,6 +183,11 @@ export default async function IncomeSettingsPage({ params }: { params: Promise<{
                 ? "Stort SumUp de verkopen van twee accounts in één overschrijving, kies dan bij het ene account het andere onder \"Samen uitbetaald met\". Elk account houdt zijn eigen rekening, standaardcode en toestel; enkel het afschrift zoekt dan per dag hun som. Dat is nodig voor de SumUp-lijst zonder uitbetalingsnummer."
                 : "If SumUp pays the sales of two accounts in one transfer, choose the other account under \"Paid out together with\" on one of them. Each account keeps its own bank account, default code and device; only the statement then looks for their sum per day. This is needed for the SumUp list without payout number."}
             </p>
+            <p>
+              {nl
+                ? "Geef die accounts dezelfde rekening: één overschrijving komt op één rekening. Met twee verschillende vindt het afschrift hun som niet, en een account zonder rekening telt in de aansluiting op geen enkele rekening mee. Een kanaal waar dat niet klopt, meldt hier \"niet dezelfde rekening als\"."
+                : "Give those accounts the same bank account: one transfer lands on one account. With two different ones the statement does not find their sum, and an account without one counts on no account in the reconciliation. A channel where that is off says \"not the same account as\" here."}
+            </p>
           </InfoTip>
         </div>
         {channels.length === 0 ? (
@@ -180,16 +197,17 @@ export default async function IncomeSettingsPage({ params }: { params: Promise<{
         ) : (
           <ul className="mt-4 space-y-2">
             {channels.map((channel) => {
-              const account = accountOn(
-                channel.accounts.map((entry) => ({ from: day(entry.from), bankAccount: entry.bankAccount })),
-                today,
-              );
+              const account = accountToday(channel);
               const code = channelCodeOn(
                 channel.codes.map((entry) => ({ from: day(entry.from), code: entry.accountingCode })),
                 today,
               );
               const device = channel.cashMethod && channel.cashTerminal ? `${channel.cashMethod === "PAYCONIQ" ? "Payconiq" : "Bancontact"}: ${channel.cashTerminal}` : null;
-              const together = paidOutWithNames(channel);
+              // Met wie SumUp dit kanaal samen stort: de hele groep, ook een
+              // kanaal dat naar hetzelfde kanaal wijst als dit.
+              const peers = peersOf.get(channel.id);
+              const together = (peers?.peers ?? []).map((id) => nameOf.get(id) ?? id);
+              const otherAccount = (peers?.otherAccount ?? []).map((id) => nameOf.get(id) ?? id);
               return (
                 <li key={channel.id}>
                   {/* Dicht tot je er iets aan wil doen; open zolang de rekening nog ontbreekt. */}
@@ -223,6 +241,11 @@ export default async function IncomeSettingsPage({ params }: { params: Promise<{
                             : ""}
                           {device ? ` · ${device}` : ""}
                           {together.length ? ` · ${nl ? "samen uitbetaald met" : "paid out together with"} ${together.join(", ")}` : ""}
+                          {otherAccount.length ? (
+                            <span className="text-vtk-warn">
+                              {` · ${nl ? "niet dezelfde rekening als" : "not the same account as"} ${otherAccount.join(", ")}`}
+                            </span>
+                          ) : null}
                         </span>
                       </>
                     }

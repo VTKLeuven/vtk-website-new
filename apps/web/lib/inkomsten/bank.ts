@@ -304,6 +304,35 @@ export function payoutGroups(channels: ReadonlyArray<{ id: string; payoutWithId:
 }
 
 /**
+ * Voor Instellingen, per kanaal in een groep van `payoutGroups`: de andere
+ * kanalen van die groep (`peers`), en welke daarvan vandaag niet dezelfde
+ * rekening hebben (`otherAccount`; een kanaal zonder rekening telt mee, en een
+ * kanaal dat zelf nog geen rekening heeft, krijgt een lege lijst: dat meldt
+ * Instellingen al als "Nog geen rekening"). Eén
+ * overschrijving komt op één rekening. Met twee verschillende rekeningen vindt
+ * het afschrift de som nooit; zonder rekening koppelt ze wel, maar telt het
+ * deel van dat kanaal in de aansluiting op geen enkele rekening mee, terwijl de
+ * overschrijving het wel bevat. Een kanaal zonder groep staat er niet in.
+ */
+export function payoutGroupPeers(
+  channels: ReadonlyArray<{ id: string; payoutWithId: string | null; account: string | null }>,
+): Map<string, { peers: string[]; otherAccount: string[] }> {
+  const groupOf = payoutGroups(channels);
+  const accountOf = new Map(channels.map((channel) => [channel.id, channel.account ? normaliseAccount(channel.account) : null]));
+  const result = new Map<string, { peers: string[]; otherAccount: string[] }>();
+  for (const channel of channels) {
+    const peers = channels.filter((other) => other.id !== channel.id && groupOf.get(other.id) === groupOf.get(channel.id));
+    if (peers.length === 0) continue;
+    const own = accountOf.get(channel.id);
+    result.set(channel.id, {
+      peers: peers.map((other) => other.id),
+      otherAccount: own ? peers.filter((other) => accountOf.get(other.id) !== own).map((other) => other.id) : [],
+    });
+  }
+  return result;
+}
+
+/**
  * Wat de tweede ronde van `matchBankLines` op de bank verwacht: per groep en
  * dag één overschrijving, met de uitbetalingen erin. Zonder groep is elke
  * uitbetaling er een.

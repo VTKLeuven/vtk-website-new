@@ -94,6 +94,12 @@ export type WorkbookPayout = {
   /** De dag en het bedrag op een opgeladen bankafschrift; null zonder. */
   bankOn: Date | null;
   bankAmount: number | null;
+  /**
+   * Stortte de provider deze uitbetaling samen met andere in één overschrijving
+   * (SumUp-kanalen die samen uitbetaald worden), dan die andere en het bedrag
+   * van de hele overschrijving; `bankAmount` is dan enkel het deel van deze.
+   */
+  bankTogether?: { references: string[]; lineCents: number } | null;
   checked: string;
 };
 
@@ -644,8 +650,8 @@ export function payoutsSheet(model: WorkbookModel): SheetSpec {
   const data: SheetData = [
     headerRow(
       nl
-        ? ["Bron", "Uitbetaling", "Overgeschreven op", "Eerste regel", "Laatste regel", "Betalingen", "Terugbetalingen", "Kosten", "Reserve", "Totaal", "Volgens de provider", "Op de bank op", "Bedrag op de bank", "Afgevinkt"]
-        : ["Source", "Payout", "Transferred on", "First row", "Last row", "Payments", "Refunds", "Fees", "Reserve", "Total", "According to the provider", "On the bank on", "Amount on the bank", "Checked"],
+        ? ["Bron", "Uitbetaling", "Overgeschreven op", "Eerste regel", "Laatste regel", "Betalingen", "Terugbetalingen", "Kosten", "Reserve", "Totaal", "Volgens de provider", "Op de bank op", "Bedrag op de bank", "Samen overgeschreven met", "Hele overschrijving", "Afgevinkt"]
+        : ["Source", "Payout", "Transferred on", "First row", "Last row", "Payments", "Refunds", "Fees", "Reserve", "Total", "According to the provider", "On the bank on", "Amount on the bank", "Transferred together with", "Whole transfer", "Checked"],
     ),
   ];
   for (const payout of model.payouts) {
@@ -663,13 +669,16 @@ export function payoutsSheet(model: WorkbookModel): SheetSpec {
       payout.providerAmount === null ? "" : euro(payout.providerAmount),
       payout.bankOn ? { value: payout.bankOn, type: Date, format: DATE } : "",
       payout.bankAmount === null ? "" : euro(payout.bankAmount),
+      // Op het afschrift staat de hele overschrijving, niet het deel hierboven.
+      payout.bankTogether ? payout.bankTogether.references.join(", ") : "",
+      payout.bankTogether ? euro(payout.bankTogether.lineCents) : "",
       payout.checked,
     ]);
   }
   return {
     sheet: nl ? "Per uitbetaling" : "Per payout",
     data,
-    columns: [12, 20, 16, 14, 14, 13, 15, 12, 12, 13, 18, 14, 16, 36].map((width) => ({ width })),
+    columns: [12, 20, 16, 14, 14, 13, 15, 12, 12, 13, 18, 14, 16, 28, 16, 36].map((width) => ({ width })),
     stickyRowsCount: 1,
   };
 }

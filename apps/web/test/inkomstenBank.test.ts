@@ -11,6 +11,7 @@ import {
   normaliseAccount,
   paidPayouts,
   parseBankStatement,
+  payoutGroupPeers,
   payoutGroups,
   payoutKey,
   reconcileAccounts,
@@ -321,6 +322,45 @@ describe("SumUp-kanalen die samen uitbetaald worden (Dopl WEBSITE-103)", () => {
     expect(Object.fromEntries(groups)).toEqual({ b: "b", c: "b", d: "b", e: "e", f: "f", g: "f", h: "h" });
   });
 
+  it("noemt in Instellingen de hele groep, ook een kanaal dat naar hetzelfde kanaal wijst", () => {
+    const peers = payoutGroupPeers([
+      { id: "a", payoutWithId: null, account: "BE00 0000 0000 0001" },
+      { id: "b", payoutWithId: "a", account: ACCOUNT },
+      { id: "c", payoutWithId: "a", account: ACCOUNT },
+      { id: "d", payoutWithId: null, account: OTHER },
+    ]);
+    expect(peers.get("b")?.peers).toEqual(["a", "c"]);
+    expect(peers.get("c")?.peers).toEqual(["a", "b"]);
+    expect(peers.get("a")?.peers).toEqual(["b", "c"]);
+    // Zonder koppeling geen groep, dus niets te melden.
+    expect(peers.has("d")).toBe(false);
+    // Dezelfde rekening, anders geschreven: geen melding.
+    expect(peers.get("b")?.otherAccount).toEqual([]);
+  });
+
+  it("meldt een kanaal van de groep met een andere rekening of zonder rekening", () => {
+    const peers = payoutGroupPeers([
+      { id: "kassa", payoutWithId: null, account: ACCOUNT },
+      { id: "pc", payoutWithId: "kassa", account: OTHER },
+      { id: "bar", payoutWithId: "kassa", account: null },
+    ]);
+    expect(peers.get("kassa")?.otherAccount).toEqual(["pc", "bar"]);
+    expect(peers.get("pc")?.otherAccount).toEqual(["kassa", "bar"]);
+    // Een kanaal zonder rekening meldt Instellingen al als "Nog geen rekening".
+    expect(peers.get("bar")?.otherAccount).toEqual([]);
+  });
+
+  it("vindt de som niet wanneer de kanalen van de groep op verschillende rekeningen staan", () => {
+    // Wat "niet dezelfde rekening als" in Instellingen voorkomt.
+    const payouts = [
+      dayPayout("pc@voorbeeld.be 2026-10-02", "2026-10-02", 525, "kassa", OTHER),
+      dayPayout("kassa@voorbeeld.be 2026-10-02", "2026-10-02", 1000),
+    ];
+    const notFound = [{ payoutKey: null, reason: "NOT_FOUND" }];
+    expect(matchBankLines([line("2026-10-05", 1525)], known, true, payouts)).toEqual(notFound);
+    expect(matchBankLines([line("2026-10-05", 1525, OTHER)], known, true, payouts)).toEqual(notFound);
+  });
+
   it("koppelt de som van beide accounts per dag aan één regel, die ze allebei betaalt", () => {
     const payouts = [dayPayout("pc@voorbeeld.be 2026-10-02", "2026-10-02", 525), dayPayout("kassa@voorbeeld.be 2026-10-02", "2026-10-02", 1000)];
     const [match] = matchBankLines([line("2026-10-05", 1525)], known, true, payouts);
@@ -601,8 +641,21 @@ describe("een uitbetaling op het afschrift", () => {
     };
     const sheet = payoutsSheet(model);
     const text = (cell: unknown) => (cell && typeof cell === "object" ? (cell as { value: unknown }).value : cell);
-    expect(sheet.data[0].slice(11).map(text)).toEqual(["Op de bank op", "Bedrag op de bank", "Afgevinkt"]);
-    expect(sheet.data[1].slice(12).map(text)).toEqual([198.96, "ja, op het uittreksel"]);
+    expect(sheet.data[0].slice(11).map(text)).toEqual([
+      "Op de bank op",
+      "Bedrag op de bank",
+      "Samen overgeschreven met",
+      "Hele overschrijving",
+      "Afgevinkt",
+    ]);
+    expect(sheet.data[1].slice(12).map(text)).toEqual([198.96, "", "", "ja, op het uittreksel"]);
+    // Samen met een ander account in één overschrijving (WEBSITE-103): het deel
+    // van deze uitbetaling, en wat er echt op het afschrift staat.
+    const together = payoutsSheet({
+      ...model,
+      payouts: [{ ...model.payouts[0], bankAmount: 3960, bankTogether: { references: ["sumup-2026-11-03-pc"], lineCents: 5445 } }],
+    });
+    expect(together.data[1].slice(12).map(text)).toEqual([39.6, "sumup-2026-11-03-pc", 54.45, "ja, op het uittreksel"]);
     // Het kwartaalblad kent de afschriften niet.
     expect(JSON.stringify(quarterSheet(model, { formulas: false }).data)).not.toMatch(/bank op|uittreksel/);
   });
