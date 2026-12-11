@@ -52,6 +52,8 @@ export default async function IncomeOverviewPage({
   const { overview } = data;
   const money = (cents: number) => (cents === 0 ? "" : formatEuro(cents, locale));
   const ymdLabel = (value: string) => new Date(`${value}T12:00:00Z`).toLocaleDateString(nl ? "nl-BE" : "en-GB", { timeZone: "UTC" });
+  const daysLabel = (first: string, last: string) =>
+    first === last ? ymdLabel(first) : `${ymdLabel(first)} ${nl ? "tot" : "to"} ${ymdLabel(last)}`;
   const transactionsHref = (extra: Record<string, string>) =>
     `${base}/admin/inkomsten/transacties?${new URLSearchParams({ van: from, tot: to, ...extra }).toString()}`;
   const exportHref = (soort: "boekhouder" | "controle") =>
@@ -444,6 +446,16 @@ export default async function IncomeOverviewPage({
               </p>
               <p>
                 {nl
+                  ? "Over de rand van een periode: een uitbetaling telt elke regel met haar nummer, in welke maand ook, want op het uittreksel is ze één bedrag. Wat in een maand buiten de periode telt, staat onder het totaal; in het overzicht per code telt dat deel in zijn eigen maand."
+                  : "Across the edge of a period: a payout counts every row with its number, in whatever month, because on the statement it is one amount. What counts in a month outside the period is shown under the total; the overview per code counts that part in its own month."}
+              </p>
+              <p>
+                {nl
+                  ? "SumUp, een ander bedrag op de bank: een verkoop krijgt haar uitbetalingsnummer pas wanneer SumUp ze uitbetaalde. Een export van voor die dag laat het leeg, zoals bij de laatste dag van een maand die op de eerste van de volgende gedownload werd. Wat hetzelfde account in de week voor de bankregel zonder nummer heeft, staat onder het verschil. Een nieuwere export van die dagen vult het nummer aan, behalve in een afgesloten periode, en dan telt de uitbetaling die verkopen mee."
+                  : "SumUp, another amount on the bank: a sale only gets its payout number once SumUp paid it out. An export from before that day leaves it empty, like the last day of a month downloaded on the first of the next. What the same account has without a number in the week before the bank line is shown under the difference. A newer export of those days fills in the number, except in a closed period, and then the payout counts those sales."}
+              </p>
+              <p>
+                {nl
                   ? "Bankafschrift: staat de uitbetaling op een geüpload afschrift met hetzelfde bedrag, dan is ze in orde zonder vinkje. Bij Mollie volstaat dat de overschrijving zelf op de bank staat. Een vinkje met de hand gaat altijd voor."
                   : "Bank statement: if the payout is on an uploaded statement with the same amount, it is fine without a tick. For Mollie it is enough that the transfer itself is on the bank. A tick by hand always wins."}
               </p>
@@ -516,6 +528,16 @@ export default async function IncomeOverviewPage({
                                     {nl ? "overgeschreven" : "transferred"} {formatEuro(payout.providerAmount, locale)}
                                   </span>
                                 ) : null}
+                                {payout.before ? (
+                                  <span className="block text-xs text-vtk-muted">
+                                    {nl ? "waarvan" : "of which"} {formatEuro(payout.before, locale)} {nl ? "vóór de periode" : "before the period"}
+                                  </span>
+                                ) : null}
+                                {payout.after ? (
+                                  <span className="block text-xs text-vtk-muted">
+                                    {nl ? "waarvan" : "of which"} {formatEuro(payout.after, locale)} {nl ? "na de periode" : "after the period"}
+                                  </span>
+                                ) : null}
                               </td>
                               <td className="px-3 py-2">
                                 <div className="flex items-start gap-2">
@@ -552,6 +574,13 @@ export default async function IncomeOverviewPage({
                                       ) : (
                                         `On the bank ${ymdLabel(payout.bank.bookedOn)}: ${formatEuro(payout.bank.amountCents, locale)}, ${formatEuro(payout.bank.amountCents - payout.total, locale)} difference`
                                       )
+                                    ) : null}
+                                    {payout.state === "bankDiffers" && payout.bank && payout.unnumbered ? (
+                                      <span className="block">
+                                        {nl
+                                          ? `${formatEuro(payout.unnumbered.cents, locale)} van dit account heeft nog geen uitbetalingsnummer (${daysLabel(payout.unnumbered.firstDay, payout.unnumbered.lastDay)})${payout.bank.amountCents - payout.total === payout.unnumbered.cents ? ", precies het verschil" : ""}. Een nieuwere SumUp-export van die dagen vult het aan.`
+                                          : `${formatEuro(payout.unnumbered.cents, locale)} of this account has no payout number yet (${daysLabel(payout.unnumbered.firstDay, payout.unnumbered.lastDay)})${payout.bank.amountCents - payout.total === payout.unnumbered.cents ? ", exactly the difference" : ""}. A newer SumUp export of those days fills it in.`}
+                                      </span>
                                     ) : null}
                                     {payout.state === "bank" || payout.state === "bankDiffers"
                                       ? null

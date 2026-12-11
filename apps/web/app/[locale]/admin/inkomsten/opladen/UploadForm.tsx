@@ -219,6 +219,20 @@ export function UploadForm({
                 : `${number(totals.locked)} ${totals.locked === 1 ? "row falls" : "rows fall"} in a closed period and ${totals.locked === 1 ? "is" : "are"} not added.`}
             </p>
           ) : null}
+          {totals.lockedPayouts ? (
+            <p className="mt-2 text-vtk-warn">
+              {nl
+                ? `${number(totals.lockedPayouts)} ${totals.lockedPayouts === 1 ? "regel krijgt haar" : "regels krijgen hun"} uitbetalingsnummer niet: ${totals.lockedPayouts === 1 ? "ze valt" : "ze vallen"} in een afgesloten periode. Heropen die bij Instellingen om het aan te vullen.`
+                : `${number(totals.lockedPayouts)} ${totals.lockedPayouts === 1 ? "row does" : "rows do"} not get ${totals.lockedPayouts === 1 ? "its" : "their"} payout number: ${totals.lockedPayouts === 1 ? "it falls" : "they fall"} in a closed period. Reopen it under Settings to fill it in.`}
+            </p>
+          ) : null}
+          {totals.unpaid ? (
+            <p className="mt-2 text-vtk-muted">
+              {nl
+                ? `${number(totals.unpaid)} ${totals.unpaid === 1 ? "SumUp-verkoop was" : "SumUp-verkopen waren"} nog niet uitbetaald toen de export gemaakt werd, en ${totals.unpaid === 1 ? "heeft" : "hebben"} dus nog geen uitbetalingsnummer. Upload later een nieuwere export van die dagen: die vult het aan.`
+                : `${number(totals.unpaid)} SumUp ${totals.unpaid === 1 ? "sale was" : "sales were"} not paid out yet when the export was made, so ${totals.unpaid === 1 ? "it has" : "they have"} no payout number yet. Upload a newer export of those days later: it fills it in.`}
+            </p>
+          ) : null}
           <details className="mt-3">
             <summary className="cursor-pointer text-vtk-muted">{nl ? "Details per koppelregel" : "Details per matching rule"}</summary>
             <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-1 sm:grid-cols-3">

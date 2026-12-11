@@ -1010,31 +1010,57 @@ describe("een uitbetaling op het afschrift", () => {
           fees: -104,
           reserve: 0,
           total: 19896,
+          before: 0,
+          after: 0,
           providerAmount: null,
           bankOn: new Date("2026-08-03T00:00:00Z"),
           bankAmount: 19896,
           checked: "ja, op het uittreksel",
+        },
+        // Dopl WEBSITE-104: een uitbetaling met een deel in juli, en een ander bedrag op de bank.
+        {
+          source: "SUMUP" as const,
+          reference: "MDA PID7654321",
+          paidOn: new Date("2026-08-03T00:00:00Z"),
+          firstAt: new Date("2026-07-31T10:00:00Z"),
+          lastAt: new Date("2026-08-02T10:00:00Z"),
+          payments: 12300,
+          refunds: 0,
+          fees: -119,
+          reserve: 0,
+          total: 12181,
+          before: 2000,
+          after: 0,
+          providerAmount: null,
+          bankOn: new Date("2026-08-03T00:00:00Z"),
+          bankAmount: 19896,
+          checked: "nee, ander bedrag op de bank",
         },
       ],
       imports: [],
     };
     const sheet = payoutsSheet(model);
     const text = (cell: unknown) => (cell && typeof cell === "object" ? (cell as { value: unknown }).value : cell);
-    expect(sheet.data[0].slice(11).map(text)).toEqual([
+    expect(sheet.data[0].slice(9).map(text)).toEqual([
+      "Totaal",
+      "Waarvan vóór de periode",
+      "Waarvan na de periode",
+      "Volgens de provider",
       "Op de bank op",
       "Bedrag op de bank",
       "Samen overgeschreven met",
       "Hele overschrijving",
       "Afgevinkt",
     ]);
-    expect(sheet.data[1].slice(12).map(text)).toEqual([198.96, "", "", "ja, op het uittreksel"]);
+    expect(sheet.data[1].slice(14).map(text)).toEqual([198.96, "", "", "ja, op het uittreksel"]);
+    expect([9, 10, 11, 14, 17].map((index) => text(sheet.data[2][index]))).toEqual([121.81, 20, "", 198.96, "nee, ander bedrag op de bank"]);
     // Samen met een ander account in één overschrijving (WEBSITE-103): het deel
     // van deze uitbetaling, en wat er echt op het afschrift staat.
     const together = payoutsSheet({
       ...model,
       payouts: [{ ...model.payouts[0], bankAmount: 3960, bankTogether: { references: ["sumup-2026-11-03-pc"], lineCents: 5445 } }],
     });
-    expect(together.data[1].slice(12).map(text)).toEqual([39.6, "sumup-2026-11-03-pc", 54.45, "ja, op het uittreksel"]);
+    expect(together.data[1].slice(14).map(text)).toEqual([39.6, "sumup-2026-11-03-pc", 54.45, "ja, op het uittreksel"]);
     // Het kwartaalblad kent de afschriften niet.
     expect(JSON.stringify(quarterSheet(model, { formulas: false }).data)).not.toMatch(/bank op|uittreksel/);
   });

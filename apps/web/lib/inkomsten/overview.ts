@@ -6,6 +6,7 @@
  * die bron binnenkwam. Bij Mollie zorgt de berekende wijziging van de dynamische
  * reserve (`reserve.ts`) ervoor dat dat ook gelijk is aan wat Mollie overschreef.
  */
+import { parseYMD, shiftYMD, ymdKey } from "@/lib/brussels";
 import { quarterLineKey, type LineRules } from "./lines";
 import { codeKey, REVIEW_DAY_START_HOUR, reviewDay } from "./match";
 import type { CountAndCents, MollieReserve } from "./reserve";
@@ -191,6 +192,8 @@ export type PayoutRow = {
   kind: IncomeKindCode;
   amountCents: number;
   occurredAt: Date;
+  /** De maand waarin de regel telt ("2026-07"); zonder valt ze nergens buiten. */
+  periodMonth?: string | null;
 };
 
 export type PayoutGroup = {
@@ -205,14 +208,26 @@ export type PayoutGroup = {
   reserve: number;
   /** Alles samen, ook wat niet meetelt: dit bedrag kwam op de bank. */
   total: number;
+  /**
+   * Het deel van `total` dat in een maand vóór of na de gekozen periode telt:
+   * een uitbetaling loopt over de rand van een periode, maar staat op het
+   * uittreksel als één bedrag. Het overzicht per code telt dat deel in zijn
+   * eigen maand, niet hier.
+   */
+  before: number;
+  after: number;
 };
 
 /**
  * De regels per uitbetaling. Het totaal telt elke regel, ook een betaling die
  * "telt niet mee" kreeg: het geld kwam toch op de rekening, en dit bedrag moet
  * op het uittreksel staan. Per bron, dan in de volgorde van de uitbetalingen.
+ *
+ * Elke regel met die uitbetaling telt, in welke maand ook; met `period`
+ * ("2026-08" tot "2026-09") zegt `before`/`after` welk deel buiten die periode
+ * valt. Dezelfde som maakt de SQL van `loadIncomeOverview`.
  */
-export function groupPayouts(rows: readonly PayoutRow[]): PayoutGroup[] {
+export function groupPayouts(rows: readonly PayoutRow[], period?: { from: string; to: string }): PayoutGroup[] {
   const payouts = new Map<string, PayoutGroup>();
   for (const row of rows) {
     const key = `${row.source}|${row.reference}`;
@@ -229,6 +244,8 @@ export function groupPayouts(rows: readonly PayoutRow[]): PayoutGroup[] {
         fees: 0,
         reserve: 0,
         total: 0,
+        before: 0,
+        after: 0,
       };
       payouts.set(key, payout);
     }
@@ -238,6 +255,10 @@ export function groupPayouts(rows: readonly PayoutRow[]): PayoutGroup[] {
     else if (row.kind === "REFUND") payout.refunds += row.amountCents;
     else if (row.kind === "FEE") payout.fees += row.amountCents;
     else payout.reserve += row.amountCents;
+    if (period && row.periodMonth) {
+      if (row.periodMonth < period.from) payout.before += row.amountCents;
+      else if (row.periodMonth > period.to) payout.after += row.amountCents;
+    }
     if (row.occurredAt < payout.firstAt) payout.firstAt = row.occurredAt;
     if (row.occurredAt > payout.lastAt) payout.lastAt = row.occurredAt;
   }
@@ -274,6 +295,72 @@ export function payoutState(
   if (bankAmount !== null) return bankAmount === total || bankAmount === providerAmount ? "bank" : "bankDiffers";
   if (providerAmount !== null) return providerAmount === total ? "provider" : "differs";
   return "open";
+}
+
+/** SumUp-regels van een account die (nog) geen uitbetalingsnummer dragen. */
+export type UnnumberedSales = {
+  /** De som, kosten inbegrepen: wat SumUp ervan zou overschrijven. Kan negatief zijn. */
+  cents: number;
+  /** De eerste en de laatste dag op de Brusselse klok, "2026-07-31". */
+  firstDay: string;
+  lastDay: string;
+};
+
+/** Hoeveel dagen voor de bankregel `unnumberedBefore` kijkt: vrijdag tot maandag is drie, plus feestdagen en een dag later op de bank. */
+export const UNNUMBERED_WINDOW_DAYS = 7;
+
+/**
+ * Wat een SumUp-account zonder uitbetalingsnummer heeft in de week voor de
+ * bankregel van een uitbetaling die niet klopt (Dopl WEBSITE-104). Een
+ * verkoop draagt geen nummer wanneer haar export genomen werd voor SumUp ze
+ * uitbetaalde: de oude lijst zet dan "Gepland" zonder nummer of dag, de
+ * tussenlijst "Succesvol", de lijst sinds december een lege ID. Een nieuwere
+ * export van die dagen vult het nummer aan (`importIncomeExport`).
+ *
+ * Dit zegt enkel wat er is, en verandert niets: de uitbetaling blijft
+ * `bankDiffers`, het totaal en het vinkje blijven. De site raadt niet bij welke
+ * uitbetaling een regel zonder nummer hoort; dat stond er eerst
+ * (`salesOnSameLine`) en kon een verkoop van een andere uitbetaling meetellen.
+ *
+ * - Enkel regels zonder enig nummer, ook geen dag-uitbetaling van de
+ *   tussenlijst: die hebben hun eigen rij.
+ * - Het venster loopt op de UTC-dag, zoals SumUp zijn dag knipt: een verkoop om
+ *   0:30 in Brussel valt bij de dag ervoor. Van `bankDay` min
+ *   `UNNUMBERED_WINDOW_DAYS` tot en zonder `bankDay`.
+ *
+ * @param payouts de uitbetalingen met een ander bedrag op de bank: `payoutKey`,
+ *   het kanaal en de dag van de bankregel.
+ * @param rows de regels zonder nummer, per kanaal en UTC-dag, met de eerste en
+ *   laatste Brusselse dag erin.
+ */
+export function unnumberedBefore(input: {
+  payouts: ReadonlyArray<{ key: string; channelId: string | null; bankDay: string }>;
+  rows: ReadonlyArray<{ channelId: string | null; utcDay: string; firstDay: string; lastDay: string; amountCents: number }>;
+}): Map<string, UnnumberedSales> {
+  const byChannel = new Map<string, typeof input.rows[number][]>();
+  for (const row of input.rows) {
+    if (!row.channelId) continue;
+    const list = byChannel.get(row.channelId);
+    if (list) list.push(row);
+    else byChannel.set(row.channelId, [row]);
+  }
+  const result = new Map<string, UnnumberedSales>();
+  for (const payout of input.payouts) {
+    if (!payout.channelId) continue;
+    const bank = parseYMD(payout.bankDay);
+    if (!bank) continue;
+    const from = ymdKey(shiftYMD(bank, -UNNUMBERED_WINDOW_DAYS));
+    let sales: UnnumberedSales | null = null;
+    for (const row of byChannel.get(payout.channelId) ?? []) {
+      if (row.utcDay < from || row.utcDay >= payout.bankDay) continue;
+      if (!sales) sales = { cents: 0, firstDay: row.firstDay, lastDay: row.lastDay };
+      sales.cents += row.amountCents;
+      if (row.firstDay < sales.firstDay) sales.firstDay = row.firstDay;
+      if (row.lastDay > sales.lastDay) sales.lastDay = row.lastDay;
+    }
+    if (sales && sales.cents !== 0) result.set(payout.key, sales);
+  }
+  return result;
 }
 
 // -----------------------------------------------------------------------------

@@ -38,6 +38,9 @@ import {
   type OverviewTransaction,
   type PayoutGroup,
   type PayoutState,
+  type UnnumberedSales,
+  unnumberedBefore,
+  UNNUMBERED_WINDOW_DAYS,
 } from "./overview";
 import { periodLabel, postName } from "./labels";
 import { groupOverviewCodes, type OverviewCodeGroup } from "./codeGroups";
@@ -360,6 +363,19 @@ export type ImportSummary = {
   updated: number;
   /** In een afgesloten periode: niet bewaard. */
   locked: number;
+  /**
+   * Al eerder opgeladen zonder uitbetaling, en nu met een, maar in een
+   * afgesloten periode: het nummer wordt niet aangevuld (telt ook bij
+   * `duplicates`).
+   */
+  lockedPayouts: number;
+  /**
+   * SumUp-verkopen en -terugbetalingen zonder uitbetalingsnummer (ook al
+   * gekende die nog geen nummer hebben, niet in een afgesloten periode): SumUp
+   * had ze nog niet uitbetaald toen de export gemaakt werd. Een nieuwere export
+   * vult het nummer aan (Dopl WEBSITE-104).
+   */
+  unpaid: number;
   rules: ImportRuleCounts;
   /**
    * Kosten- en reserveregels die als eigen regel in het bestand stonden
@@ -482,6 +498,10 @@ export async function importIncomeExport(
   const fresh: ParsedIncomeRow[] = [];
   const payoutUpdates: Array<{ id: string; row: ParsedIncomeRow }> = [];
   let locked = 0;
+  let lockedPayouts = 0;
+  let unpaid = 0;
+  const isUnpaidSumUp = (row: ParsedIncomeRow) =>
+    source === "SUMUP" && !row.derived && (row.kind === "PAYMENT" || row.kind === "REFUND") && !row.payoutReference;
   for (const row of rows) {
     if (row.kind === "FEE" && row.periodMonth && feesElsewhere.has(row.periodMonth)) {
       ignored++;
@@ -491,8 +511,24 @@ export async function importIncomeExport(
     if (known) {
       if (!row.derived) duplicates++;
       // Eerst opgeladen voor ze uitbetaald was, nu met de uitbetaling erbij.
-      if (!known.payoutReference && row.payoutReference && !isLocked(row.periodMonth)) {
-        payoutUpdates.push({ id: known.id, row });
+      // Niet in een afgesloten periode, maar dat zegt de voorvertoning dan wel.
+      if (!known.payoutReference && row.payoutReference) {
+        if (!isLocked(row.periodMonth)) {
+          payoutUpdates.push({ id: known.id, row });
+          options.seen?.add(`unpaid:${source}:${row.externalKey}`);
+        } else if (!row.derived) {
+          lockedPayouts++;
+        }
+      } else if (
+        !known.payoutReference &&
+        isUnpaidSumUp(row) &&
+        !isLocked(row.periodMonth) &&
+        !options.seen?.has(`unpaid:${source}:${row.externalKey}`)
+      ) {
+        // Nog steeds zonder uitbetalingsnummer in een open periode: blijft
+        // melden tot een nieuwere export het aanvult, één keer per keuze.
+        unpaid++;
+        options.seen?.add(`unpaid:${source}:${row.externalKey}`);
       }
       continue;
     }
@@ -505,6 +541,7 @@ export async function importIncomeExport(
       continue;
     }
     fresh.push(row);
+    if (isUnpaidSumUp(row)) unpaid++;
   }
   for (const row of fresh) options.seen?.add(`${source}:${row.externalKey}`);
 
@@ -625,6 +662,8 @@ export async function importIncomeExport(
     duplicates,
     updated: payoutUpdates.filter((update) => !update.row.derived).length,
     locked,
+    lockedPayouts,
+    unpaid,
     rules,
     feeRows: fresh.filter((row) => (row.kind === "FEE" || row.kind === "RESERVE") && !row.derived).length,
     firstAt,
@@ -1302,6 +1341,12 @@ export type PayoutWithCheck = PayoutGroup & {
   missingOnStatement: boolean;
   /** Minstens één transactie van deze uitbetaling valt in een afgesloten maand. */
   locked: boolean;
+  /**
+   * SumUp, enkel bij `bankDiffers`: wat hetzelfde account in de week voor de
+   * bankregel zonder uitbetalingsnummer heeft (`unnumberedBefore`). Ter info:
+   * het verandert de toestand niet.
+   */
+  unnumbered: UnnumberedSales | null;
   state: PayoutState;
 };
 
@@ -1438,7 +1483,17 @@ type PayoutGroupSqlRow = {
   fees: bigint;
   reserve: bigint;
   total: bigint;
+  before: bigint;
+  after: bigint;
   months: string[];
+};
+
+type UnnumberedSqlRow = {
+  channelId: string | null;
+  utcDay: string;
+  firstDay: string;
+  lastDay: string;
+  cents: bigint;
 };
 
 export async function loadIncomeOverview(from: string, to: string): Promise<IncomeOverviewData> {
@@ -1523,6 +1578,9 @@ export async function loadIncomeOverview(from: string, to: string): Promise<Inco
         COALESCE(SUM(CASE WHEN t."kind" = 'FEE' THEN t."amountCents" ELSE 0 END), 0)::bigint AS fees,
         COALESCE(SUM(CASE WHEN t."kind" = 'RESERVE' THEN t."amountCents" ELSE 0 END), 0)::bigint AS reserve,
         COALESCE(SUM(t."amountCents"), 0)::bigint AS total,
+        -- Het deel in een maand buiten de periode: dat telt in het overzicht in zijn eigen maand.
+        COALESCE(SUM(CASE WHEN t."periodMonth" < ${fromDate}::date THEN t."amountCents" ELSE 0 END), 0)::bigint AS "before",
+        COALESCE(SUM(CASE WHEN t."periodMonth" > ${toDate}::date THEN t."amountCents" ELSE 0 END), 0)::bigint AS "after",
         COALESCE(
           ARRAY_AGG(DISTINCT to_char(t."periodMonth", 'YYYY-MM')) FILTER (WHERE t."periodMonth" IS NOT NULL),
           ARRAY[]::text[]
@@ -1696,12 +1754,14 @@ export async function loadIncomeOverview(from: string, to: string): Promise<Inco
   );
   const mollieNormalisedAccounts = mollieAccounts.map((entry) => ({ from: entry.from, bankAccount: normaliseAccount(entry.bankAccount) }));
   const isLockedMonth = lockedMonthTest(closedPeriods);
+  const unnumbered = await loadUnnumberedSales(payoutAggRows, bankByPayout, checksByReference);
   const payoutsWithCheck: PayoutWithCheck[] = payoutAggRows.map((row) => {
     const total = Number(row.total);
     const check = checksByReference.get(row.reference);
     const provider = providerByKey.get(`${row.source}|${row.reference}`);
     const providerAmount = provider?.amountCents ?? null;
-    const onBank = bankByPayout.get(payoutKey(row.source as BankProvider, row.reference)) ?? null;
+    const key = payoutKey(row.source as BankProvider, row.reference);
+    const onBank = bankByPayout.get(key) ?? null;
     const expected = expectedBankDay(provider?.paidOn ?? null, row.lastAt);
     const account =
       row.source === "MOLLIE"
@@ -1720,6 +1780,8 @@ export async function loadIncomeOverview(from: string, to: string): Promise<Inco
       fees: Number(row.fees),
       reserve: Number(row.reserve),
       total,
+      before: Number(row.before),
+      after: Number(row.after),
       check: check ? { amountCents: check.amountCents, checkedAt: check.checkedAt, checkedByName: check.checkedBy?.name ?? null } : null,
       paidOn: provider?.paidOn ?? null,
       providerAmount,
@@ -1727,6 +1789,7 @@ export async function loadIncomeOverview(from: string, to: string): Promise<Inco
       account,
       missingOnStatement: !onBank && coveredOn(coverage, account, expected.day),
       locked: row.months.some((month) => isLockedMonth(month)),
+      unnumbered: unnumbered.get(key) ?? null,
       state: payoutState(total, check?.amountCents ?? null, providerAmount, onBank?.amountCents ?? null),
     };
   });
@@ -1804,6 +1867,47 @@ export async function loadIncomeOverview(from: string, to: string): Promise<Inco
     checks,
     bank,
   };
+}
+
+/**
+ * Wat een SumUp-account zonder uitbetalingsnummer heeft in de week voor de
+ * bankregel van een uitbetaling (`unnumberedBefore`). Enkel voor de
+ * uitbetalingen die `bankDiffers` worden: met een bankregel die niet gelijk is
+ * aan het totaal en zonder vinkje. De UTC-grenzen zijn die van SumUp zelf.
+ */
+async function loadUnnumberedSales(
+  payouts: readonly PayoutGroupSqlRow[],
+  bankByPayout: ReadonlyMap<string, { bookedOn: string; amountCents: number }>,
+  checks: ReadonlyMap<string, unknown>,
+): Promise<Map<string, UnnumberedSales>> {
+  const differing = payouts.flatMap((row) => {
+    if (row.source !== "SUMUP" || !row.firstChannelId || checks.has(row.reference)) return [];
+    const key = payoutKey("SUMUP", row.reference);
+    const onBank = bankByPayout.get(key);
+    if (!onBank || onBank.amountCents === Number(row.total)) return [];
+    return [{ key, channelId: row.firstChannelId, bankDay: onBank.bookedOn }];
+  });
+  if (differing.length === 0) return new Map();
+  const days = differing.map((payout) => payout.bankDay).sort();
+  const rows = await prisma.$queryRaw<UnnumberedSqlRow[]>`
+    SELECT
+      "channelId",
+      to_char(("occurredAt" AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD') AS "utcDay",
+      to_char(MIN("occurredAt" AT TIME ZONE 'Europe/Brussels')::date, 'YYYY-MM-DD') AS "firstDay",
+      to_char(MAX("occurredAt" AT TIME ZONE 'Europe/Brussels')::date, 'YYYY-MM-DD') AS "lastDay",
+      COALESCE(SUM("amountCents"), 0)::bigint AS cents
+    FROM "IncomeTransaction"
+    WHERE "source" = 'SUMUP'
+      AND "payoutReference" IS NULL
+      AND "channelId" IN (${Prisma.join([...new Set(differing.map((payout) => payout.channelId))])})
+      AND "occurredAt" >= ${new Date(`${ymdKey(shiftYMD(parseYMD(days[0])!, -UNNUMBERED_WINDOW_DAYS))}T00:00:00Z`)}
+      AND "occurredAt" < ${new Date(`${days[days.length - 1]}T00:00:00Z`)}
+    GROUP BY 1, 2
+  `;
+  return unnumberedBefore({
+    payouts: differing,
+    rows: rows.map((row) => ({ ...row, amountCents: Number(row.cents) })),
+  });
 }
 
 /**
@@ -2569,6 +2673,8 @@ export async function loadIncomeWorkbookModel(from: string, to: string, nl: bool
       fees: payout.fees,
       reserve: payout.reserve,
       total: payout.total,
+      before: payout.before,
+      after: payout.after,
       providerAmount: payout.providerAmount,
       bankOn: payout.bank ? new Date(`${payout.bank.bookedOn}T00:00:00Z`) : null,
       bankAmount: payout.bank?.amountCents ?? null,

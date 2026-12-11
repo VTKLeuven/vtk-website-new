@@ -14,6 +14,8 @@ export type CombinedImportSummary = {
   duplicates: number;
   updated: number;
   locked: number;
+  lockedPayouts: number;
+  unpaid: number;
   feeRows: number;
   rules: ImportSummary["rules"];
   firstAt: Date | null;
@@ -45,6 +47,8 @@ export function combineImportSummaries(summaries: readonly ImportSummary[]): Com
     duplicates: 0,
     updated: 0,
     locked: 0,
+    lockedPayouts: 0,
+    unpaid: 0,
     feeRows: 0,
     rules: { WEBSITE: 0, CODE_IN_TEXT: 0, CASH_REGISTER: 0, NAME_RULE: 0, CHANNEL_LENDING: 0, CHANNEL_DEFAULT: 0, OPEN: 0 },
     firstAt: null,
@@ -63,6 +67,8 @@ export function combineImportSummaries(summaries: readonly ImportSummary[]): Com
     totals.duplicates += summary.duplicates;
     totals.updated += summary.updated;
     totals.locked += summary.locked;
+    totals.lockedPayouts += summary.lockedPayouts ?? 0;
+    totals.unpaid += summary.unpaid ?? 0;
     totals.feeRows += summary.feeRows;
     totals.payouts += summary.payouts;
     totals.balancePayments += summary.balancePayments ?? 0;

@@ -15394,6 +15394,24 @@ had.
   bedrag maken, zouden anders stil aan een verkeerde regel hangen. Geen
   begindag: een account zonder verkopen telt niet mee, en betaalt SumUp ze
   weer apart, dan zet Beheer het terug op "Geen".
+- **Een SumUp-uitbetaling raadt niet welke verkopen zonder nummer op haar
+  bankregel staan (december 2026, Dopl WEBSITE-104).** Beheer zag bij de
+  eerste uitbetaling van augustus "€ 77,15 verschil" met de bank, terwijl de
+  afstemming per rekening eronder net die € 77,15 als "verkocht ervoor, op de
+  bank in de periode" telde: de verkopen van 31 juli, zonder
+  uitbetalingsnummer. SumUp zet dat nummer pas na de uitbetaling op een
+  verkoop, en de export van juli was van daarvoor. Een eerste versie telde
+  zulke verkopen bij de uitbetaling op de dag waarop de afstemming ze
+  verwacht, en maakte de uitbetaling zo in orde. De review vond dat dat ook
+  een verkoop van een andere uitbetaling kon meetellen en een echt verschil
+  wegpoetsen. Gekozen: de uitbetaling blijft een verschil tot de gegevens
+  kloppen, en zegt eronder hoeveel hetzelfde account in de week ervoor zonder
+  nummer heeft, met de oplossing: een nieuwere export, die het nummer
+  aanvult. De voorvertoning van het opladen zegt al wanneer een export
+  SumUp-verkopen brengt die nog niet uitbetaald waren, en wanneer een
+  afgesloten periode het nummer tegenhoudt. Wat van een uitbetaling in een
+  andere maand dan de periode telt, staat er apart onder, zodat ook dat
+  optelt.
 - **De oude en de nieuwe lijst van SumUp mogen door elkaar.** Ze delen hun
   ID's, dus een verkoop telt één keer, en wat al met de oude lijst binnenkwam,
   houdt zijn uitbetalingsnummer. Zo moet Beheer niets opnieuw opladen, en

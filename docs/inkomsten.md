@@ -36,7 +36,7 @@ per rij of voor veel rijen tegelijk.
 | `lib/inkomsten/lines.ts` | `quarterLineKey`: op welke regel een transactie telt, of niet. Het overzicht en beide bestanden rekenen ermee. Puur. |
 | `lib/inkomsten/reserve.ts` | De berekende wijziging van de dynamische reserve van Mollie (`computeMollieReserve`). Puur. |
 | `lib/inkomsten/config.ts` | De instellingen (`income.config`) en wat meetelt (`lineRulesOf`). Puur. |
-| `lib/inkomsten/overview.ts` | Het overzicht als pure som, de rekening op een dag, de dag in Na te kijken (`reviewDay`), per uitbetaling (`groupPayouts`, `payoutState`), de controlelijst (`computeIncomeChecks`). |
+| `lib/inkomsten/overview.ts` | Het overzicht als pure som, de rekening op een dag, de dag in Na te kijken (`reviewDay`), per uitbetaling (`groupPayouts`, `payoutState`, `unnumberedBefore`), de controlelijst (`computeIncomeChecks`). |
 | `lib/inkomsten/codeGroups.ts` | De coderijen van het overzicht per hoofdrekening, voor het scherm (`groupOverviewCodes`); open- en dichtklappen in `CodeGroupRows.tsx`. Puur, getest in `test/inkomstenCodeGroups.test.ts`. |
 | `lib/inkomsten/workbook.ts` | Het kwartaalblad en het controlebestand als bladen voor `write-excel-file`. Puur. |
 | `lib/inkomsten/server.ts` | Database: opladen (met voorvertoning), opnieuw koppelen (`rematchOpenTransactions`, met `matchContextsFor` en `matchUpdateOf` die de uitleningen ook gebruiken), Na te kijken, codes met de hand (`changeTransactions`), overzicht, uitbetalingen afvinken, het model voor de xlsx, lijsten. |
@@ -218,7 +218,33 @@ kanaal is. Ontbreekt die kolom, dan komt alles op één kanaal `SumUp`.
 | Terugbetaling | `Terugbetaling` of `Terugboeking` met status `Succesvol` | `REFUND`, negatief |
 | Kosten | de kolom `Transactiekosten` van een betaling | `FEE`, één per betaling |
 | Uitbetaling | `Uitbetaling` met status `Betaald`, dezelfde ID en hetzelfde bedrag als de verkoop | overgeslagen, apart geteld (`ignored`): hetzelfde geld nog eens. Het `Uitbetalingsnummer` en de `Uitbetaling datum` gaan naar de verkoop en haar kosten (`payoutReference`) en naar `IncomePayout` |
+| Nog niet uitbetaald | `Uitbetaling` met status `Gepland`, zonder nummer of dag | overgeslagen (`ignored`); de verkoop krijgt geen uitbetalingsnummer en telt in de voorvertoning bij `unpaid` |
 | De rest | `Mislukt`, `Geannuleerd` | overgeslagen |
+
+**Wanneer een verkoop haar uitbetalingsnummer krijgt** (Dopl WEBSITE-104),
+nagekeken op de oude lijst van Beheer van 1 augustus tot 1 december 2026
+(9.353 geslaagde verkopen, twee accounts):
+
+- De regel `Uitbetaling` staat telkens binnen een minuut na haar verkoop, ook
+  wanneer de uitbetaling in de volgende maand valt. Een export per maand heeft
+  dus de regel van elke verkoop erin; er is geen regel die enkel in het bestand
+  van een andere maand staat.
+- Zolang SumUp een verkoop niet uitbetaalde, is die regel `Gepland`, zonder
+  nummer en zonder dag (41 regels, van 30 november en 1 december: de export is
+  van 1 december).
+- SumUp betaalt een verkoop van maandag tot donderdag de dag erna uit, en een
+  van vrijdag tot zondag op maandag, ook op een Belgische feestdag (11
+  november). De dag is de UTC-dag: een verkoop kort na middernacht in Brussel
+  hoort bij de dag ervoor. Eén nummer per account per dag (54 van 54).
+
+Een export van een maand die op de eerste van de volgende gedownload wordt,
+heeft dus minstens de verkopen van de laatste dag zonder nummer, en van een
+vrijdag tot en met de laatste dag wanneer de maand in een weekend eindigt.
+De voorvertoning telt ze (`unpaid`) en zegt dat een nieuwere export het nummer
+aanvult. Dat aanvullen doet elke SumUp-opmaak: de verkoop is al gekend, en
+heeft ze nog geen nummer, dan krijgen zij en haar kosten dat uit het nieuwe
+bestand (de teller "Nu uitbetaald"), behalve in een afgesloten periode
+(`lockedPayouts`, met een melding in de voorvertoning).
 
 **SumUp, de tussenlijst** (formaat `sumup-2026`, Dopl WEBSITE-93, bij de "i"
 "SumUp (tussenlijst)"): rond 1 december 2026 verving SumUp de lijst hierboven
@@ -347,7 +373,10 @@ bestanden. Eerst toont de site wat ze per bestand en samen zouden doen
 (`previewIncomeImportAction`, `combineImportSummaries`), dan pas slaat ze op.
 De voorvertoning toont vier getallen (nieuw, automatisch gekoppeld, na te
 kijken, al eerder opgeladen) en, als het zo is, wat in een afgesloten periode
-valt; de uitsplitsing per koppelregel staat onder "Details per koppelregel".
+valt, welke al gekende regels daardoor hun uitbetalingsnummer niet krijgen
+(`lockedPayouts`), en hoeveel SumUp-verkopen nog niet uitbetaald waren
+(`unpaid`); de uitsplitsing per koppelregel staat onder "Details per
+koppelregel".
 
 - Elk bestand wordt een eigen `IncomeImport`, zodat er één apart weg kan.
 - Eén onleesbaar bestand houdt de hele keuze tegen: de voorvertoning noemt het
@@ -788,6 +817,27 @@ stemt per rekening af.
   verschil, en bij kanalen die samen uitbetaald worden met welke andere
   uitbetaling de regel gedeeld is. Een uitbetaling die op een gedekte dag van haar rekening
   verwacht werd maar er niet staat, krijgt "Niet op het afschrift".
+- **Zonder uitbetalingsnummer** (`unnumberedBefore`, Dopl WEBSITE-104). Staat
+  een SumUp-uitbetaling met een ander bedrag op de bank (`bankDiffers`, zonder
+  vinkje), dan staat eronder hoeveel hetzelfde account (kanaal) zonder enig
+  uitbetalingsnummer heeft in de zeven dagen voor de bankregel, op de UTC-dag
+  zoals SumUp knipt, met "precies het verschil" wanneer dat zo is. Zo'n regel
+  komt uit een export van voor de uitbetaling (zie SumUp bij de formaten); een
+  nieuwere export van die dagen vult het nummer aan, en dan klopt de som.
+  - Het is enkel informatie. De toestand blijft `bankDiffers` en de stap
+    Uitbetalingen blijft open: de site zegt niet dat die regels op deze
+    bankregel staan.
+  - Regels met een nummer tellen niet mee, ook geen dag-uitbetaling van de
+    tussenlijst en geen nummer dat op geen afschrift staat: die hebben hun
+    eigen rij.
+  - Niet in het controlebestand: daar staat het verschil.
+
+  Een eerste versie (`salesOnSameLine`) telde zulke verkopen bij de
+  uitbetaling op de bankdag die de afstemming hen geeft, en maakte de
+  uitbetaling dan in orde. De review vond dat zo ook een verkoop van een andere
+  uitbetaling (een nummer zonder `IncomePayout`, of een dag-uitbetaling) mee
+  kon tellen en een echt verschil wegpoetsen, en dat één geschatte dag te
+  smal is (de bank een dag later, de UTC-dag van SumUp).
 - **Tegen de bankafschriften** (`reconcileAccounts`): per rekening wat de site
   in de periode op de bank verwacht, naast de regels van providers:
 
@@ -815,10 +865,18 @@ stemt per rekening af.
   staat er enkel voor een rekening waarvan afschriften elke dag van de periode
   dekken. Overschrijvingen met de hand staan er ter info bij.
 - Op de afschriften van het derde kwartaal van 2026 (augustus en september):
-  Mollie 9 van 9, SumUp 18 van 19 op de cent (de 19de, 3 augustus bij Fakbar,
-  betaalde ook verkopen die niet in de export staan), Theokot afgestemd op
-  € 0,00. Payconiq 26 van 26 zonder payoutId (zie hierboven), Europabank (31)
-  wacht op de export van die terminal.
+  Mollie 9 van 9, SumUp 18 van 19 op de cent, Theokot afgestemd op € 0,00.
+  De 19de, maandag 3 augustus bij Fakbar (`MDA PID1317737`), droeg ook de
+  verkopen van vrijdag 31 juli: € 121,81 met dat nummer plus € 77,15 van 31
+  juli is de € 198,96 op de bank. Die nacontrole had enkel augustus en
+  september. Op de site van Beheer staan de verkopen van juli wel, maar
+  zonder dat nummer (Dopl WEBSITE-104): SumUp zet het pas na de uitbetaling
+  op een verkoop, en een export van juli van 1 of 2 augustus geeft precies de
+  verkopen van vrijdag 31 juli zonder nummer (zie SumUp bij de formaten). De
+  som per uitbetaling telde toen al elke regel met haar nummer, in welke maand
+  ook; er viel niets weg op de rand van de periode. Een nieuwere export van
+  juli vult het aan. Payconiq 26 van 26 zonder payoutId (zie hierboven),
+  Europabank (31) wacht op de export van die terminal.
 
 ## Kanalen en rekeningen
 
@@ -1227,7 +1285,16 @@ bevestiging noemt ze.
 **Per uitbetaling** op het overzicht: elke uitbetaling met een regel in de
 periode, met al haar regels, ook die van buiten de periode (een
 SumUp-verkoop telt in haar eigen maand, dus een uitbetaling kan over de rand
-lopen). Zonder vinkje is een uitbetaling van Mollie in orde met de
+lopen). Op het uittreksel is ze één bedrag, dus de bank, het vinkje
+(`IncomePayoutCheck`) en de overschrijving van de provider vergelijken altijd
+met die hele som, voor elke bron. Wat daarvan in een maand vóór of na de
+periode telt (`before`/`after` in `PayoutGroup`, uit dezelfde SQL), staat
+onder het totaal als "waarvan € … vóór de periode", en in het controlebestand
+in twee kolommen; het overzicht per code telt dat deel in zijn eigen maand en
+niet in deze periode. Bij een SumUp-uitbetaling met een ander bedrag op de
+bank staat wat hetzelfde account nog zonder nummer heeft (zie
+"Bankafschriften").
+Zonder vinkje is een uitbetaling van Mollie in orde met de
 overschrijving uit het balansrapport: gelijk (`provider`), of anders
 (`differs`), en dan staat erbij hoeveel Mollie bijhield of meer overschreef.
 Een vinkje gaat voor: Beheer zag het uittreksel. Bij SumUp is de som van de verkopen min hun kosten het bedrag
@@ -1286,6 +1353,17 @@ fouten), dan opladen. Een xlsx of een CSV.
   enkel opbrengsten en overige (`incomeCodes` in `codeContext`); de naam en de
   plaats op het blad kennen ook de kostencodes, want de kosten van de online
   inkomsten staan erop.
+- **Een uitbetaling loopt over de rand van een periode, haar som niet.** De
+  SQL van `loadIncomeOverview` kiest de uitbetalingen met een regel in de
+  periode (`refs`) en telt dan al hun regels, zonder filter op de maand.
+  Filter je die regels toch op de periode, dan vergelijkt de eerste
+  uitbetaling van elke periode een deel met de hele bankregel. Andersom: een
+  verschil met de bank bij de eerste uitbetaling van een periode is meestal
+  geen periode maar een verkoop zonder het nummer, uit een export van voor de
+  uitbetaling (Dopl WEBSITE-104). De oplossing is een nieuwere export. Raad
+  niet bij welke uitbetaling zo'n verkoop hoort en tel ze niet in haar som:
+  dat kan een echt verschil wegpoetsen (`unnumberedBefore` zegt enkel wat er
+  is).
 - **De Brusselse klok.** De exports geven een lokaal uur zonder zone. Een
   betaling om 00:18 op 1 oktober staat in UTC nog op 30 september; de site leest
   elk uur als Brusselse tijd (`brusselsWallClockMinutes`). Eén uitzondering: de
