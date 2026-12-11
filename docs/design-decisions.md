@@ -15181,20 +15181,22 @@ had.
   Payconiq blijft het verboden, want wanneer een dag sluit, hangt daar af van
   de soort winkel. Twee gelijke bedragen laten beide ongekoppeld: liever een
   regel bij "Na te kijken" dan een stil verkeerde koppeling.
-- **Een SumUp-uitbetaling ziet de verkopen zonder haar nummer die op haar
+- **Een SumUp-uitbetaling raadt niet welke verkopen zonder nummer op haar
   bankregel staan (december 2026, Dopl WEBSITE-104).** Beheer zag bij de
   eerste uitbetaling van augustus "€ 77,15 verschil" met de bank, terwijl de
   afstemming per rekening eronder net die € 77,15 als "verkocht ervoor, op de
-  bank in de periode" in orde vond: de verkopen van 31 juli, zonder het
-  uitbetalingsnummer in de export van juli. Twee plaatsen op één scherm
-  mogen elkaar niet tegenspreken. Gekozen: bij een SumUp-uitbetaling waarvan
-  de bankregel niet gelijk is aan haar som, staan de verkopen van hetzelfde
-  account zonder dit nummer die de afstemming op die dag op de bank verwacht,
-  en klopt de som plus die verkopen, dan is de uitbetaling in orde. Dat is
-  geen koppeling: de som, het vinkje, de maand en wat meetelt, blijven zoals
-  ze zijn, en een verkoop met een eigen bankregel, een ander account of twee
-  uitbetalingen op één dag laten het weg. Enkel SumUp, om dezelfde reden als
-  de koppeling op bedrag en dag hierboven. Wat van een uitbetaling in een
+  bank in de periode" telde: de verkopen van 31 juli, zonder
+  uitbetalingsnummer. SumUp zet dat nummer pas na de uitbetaling op een
+  verkoop, en de export van juli was van daarvoor. Een eerste versie telde
+  zulke verkopen bij de uitbetaling op de dag waarop de afstemming ze
+  verwacht, en maakte de uitbetaling zo in orde. De review vond dat dat ook
+  een verkoop van een andere uitbetaling kon meetellen en een echt verschil
+  wegpoetsen. Gekozen: de uitbetaling blijft een verschil tot de gegevens
+  kloppen, en zegt eronder hoeveel hetzelfde account in de week ervoor zonder
+  nummer heeft, met de oplossing: een nieuwere export, die het nummer
+  aanvult. De voorvertoning van het opladen zegt al wanneer een export
+  SumUp-verkopen brengt die nog niet uitbetaald waren, en wanneer een
+  afgesloten periode het nummer tegenhoudt. Wat van een uitbetaling in een
   andere maand dan de periode telt, staat er apart onder, zodat ook dat
   optelt.
 - **De oude en de nieuwe lijst van SumUp mogen door elkaar.** Ze delen hun

@@ -6,7 +6,7 @@
  * die bron binnenkwam. Bij Mollie zorgt de berekende wijziging van de dynamische
  * reserve (`reserve.ts`) ervoor dat dat ook gelijk is aan wat Mollie overschreef.
  */
-import { nextBankingDay } from "./bank";
+import { parseYMD, shiftYMD, ymdKey } from "@/lib/brussels";
 import { quarterLineKey, type LineRules } from "./lines";
 import { codeKey, REVIEW_DAY_START_HOUR, reviewDay } from "./match";
 import type { CountAndCents, MollieReserve } from "./reserve";
@@ -282,11 +282,6 @@ export function groupPayouts(rows: readonly PayoutRow[], period?: { from: string
  * uittreksel, dus gelijk is klaar (`provider`). Anders (`differs`) hield
  * Mollie iets bij of gaf iets vrij: dat verschil zit in de berekende wijziging
  * van de dynamische reserve, dus ook dat is in orde, als informatie.
- *
- * `sameLine` is wat de site volgens `salesOnSameLine` nog op dezelfde bankregel
- * verwacht: verkopen van hetzelfde SumUp-account zonder dit uitbetalingsnummer.
- * Is de bankregel de som plus die verkopen, dan is ze ook in orde (`bank`),
- * zoals de afstemming per rekening ze telt.
  */
 export type PayoutState = "checked" | "bank" | "provider" | "changed" | "bankDiffers" | "differs" | "open";
 
@@ -295,102 +290,76 @@ export function payoutState(
   checkedAmount: number | null,
   providerAmount: number | null,
   bankAmount: number | null = null,
-  sameLine = 0,
 ): PayoutState {
   if (checkedAmount !== null) return checkedAmount === total ? "checked" : "changed";
-  if (bankAmount !== null) {
-    const fits = bankAmount === total || bankAmount === providerAmount || (sameLine !== 0 && bankAmount === total + sameLine);
-    return fits ? "bank" : "bankDiffers";
-  }
+  if (bankAmount !== null) return bankAmount === total || bankAmount === providerAmount ? "bank" : "bankDiffers";
   if (providerAmount !== null) return providerAmount === total ? "provider" : "differs";
   return "open";
 }
 
-/** Verkopen die de site op de bankregel van een uitbetaling verwacht zonder dat ze haar nummer dragen. */
-export type SameLineSales = {
+/** SumUp-regels van een account die (nog) geen uitbetalingsnummer dragen. */
+export type UnnumberedSales = {
+  /** De som, kosten inbegrepen: wat SumUp ervan zou overschrijven. Kan negatief zijn. */
   cents: number;
-  count: number;
-  /** De eerste en de laatste Brusselse verkoopdag, "2026-07-31". */
+  /** De eerste en de laatste dag op de Brusselse klok, "2026-07-31". */
   firstDay: string;
   lastDay: string;
-  /** Minstens één ervan heeft geen uitbetaling met een dag: de bankdag is de volgende bankdag, geschat. */
-  estimated: boolean;
 };
 
+/** Hoeveel dagen voor de bankregel `unnumberedBefore` kijkt: vrijdag tot maandag is drie, plus feestdagen en een dag later op de bank. */
+export const UNNUMBERED_WINDOW_DAYS = 7;
+
 /**
- * Wat er volgens de site nog op de bankregel van een SumUp-uitbetaling staat:
- * verkopen (met hun kosten) van hetzelfde account die dit uitbetalingsnummer
- * niet dragen, maar wel op de dag van die bankregel op de bank verwacht
- * worden. Dezelfde dag als de afstemming per rekening (`reconcileAccounts`)
- * hen geeft: de dag van hun eigen uitbetaling, en zonder uitbetaling de
- * volgende bankdag na de verkoop, als schatting.
+ * Wat een SumUp-account zonder uitbetalingsnummer heeft in de week voor de
+ * bankregel van een uitbetaling die niet klopt (Dopl WEBSITE-104). Een
+ * verkoop draagt geen nummer wanneer haar export genomen werd voor SumUp ze
+ * uitbetaalde: de oude lijst zet dan "Gepland" zonder nummer of dag, de
+ * tussenlijst "Succesvol", de lijst sinds december een lege ID. Een nieuwere
+ * export van die dagen vult het nummer aan (`importIncomeExport`).
  *
- * Zo staat het geld van de laatste dag(en) van een periode die SumUp met de
- * eerste uitbetaling van de volgende periode overschreef, ook bij die
- * uitbetaling, als de export van die dagen haar nummer (nog) niet noemde.
- * Zonder dit zei de uitbetaling "verschil" voor geld dat de afstemming
- * eronder als "verkocht ervoor, op de bank in de periode" in orde vond.
+ * Dit zegt enkel wat er is, en verandert niets: de uitbetaling blijft
+ * `bankDiffers`, het totaal en het vinkje blijven. De site raadt niet bij welke
+ * uitbetaling een regel zonder nummer hoort; dat stond er eerst
+ * (`salesOnSameLine`) en kon een verkoop van een andere uitbetaling meetellen.
  *
- * Enkel SumUp, om dezelfde reden als `matchBankLines`: SumUp betaalt een
- * account hoogstens één keer per dag uit. Twee uitbetalingen van één account
- * met een bankregel op dezelfde dag krijgen niets, en een verkoop waarvan de
- * eigen uitbetaling op een bankregel staat, hoort bij die regel. Dit verandert
- * niets aan wat meetelt, aan het totaal van de uitbetaling of aan haar vinkje.
+ * - Enkel regels zonder enig nummer, ook geen dag-uitbetaling van de
+ *   tussenlijst: die hebben hun eigen rij.
+ * - Het venster loopt op de UTC-dag, zoals SumUp zijn dag knipt: een verkoop om
+ *   0:30 in Brussel valt bij de dag ervoor. Van `bankDay` min
+ *   `UNNUMBERED_WINDOW_DAYS` tot en zonder `bankDay`.
  *
- * @param payouts de SumUp-uitbetalingen met een bankregel: `payoutKey`, het
- *   kanaal (het account) en de dag van de regel.
- * @param rows de SumUp-regels van die kanalen rond die dagen, per kanaal,
- *   uitbetaling (`payoutKey` of null) en verkoopdag.
- * @param payoutDays de dag van een uitbetaling volgens de export, op `payoutKey`.
- * @param onBank de uitbetalingen met een eigen bankregel, op `payoutKey`.
+ * @param payouts de uitbetalingen met een ander bedrag op de bank: `payoutKey`,
+ *   het kanaal en de dag van de bankregel.
+ * @param rows de regels zonder nummer, per kanaal en UTC-dag, met de eerste en
+ *   laatste Brusselse dag erin.
  */
-export function salesOnSameLine(input: {
+export function unnumberedBefore(input: {
   payouts: ReadonlyArray<{ key: string; channelId: string | null; bankDay: string }>;
-  rows: ReadonlyArray<{ channelId: string | null; payout: string | null; saleDay: string; amountCents: number; count: number }>;
-  payoutDays: ReadonlyMap<string, string>;
-  onBank: ReadonlySet<string>;
-}): Map<string, SameLineSales> {
-  const byChannelDay = new Map<string, string | null>();
+  rows: ReadonlyArray<{ channelId: string | null; utcDay: string; firstDay: string; lastDay: string; amountCents: number }>;
+}): Map<string, UnnumberedSales> {
+  const byChannel = new Map<string, typeof input.rows[number][]>();
+  for (const row of input.rows) {
+    if (!row.channelId) continue;
+    const list = byChannel.get(row.channelId);
+    if (list) list.push(row);
+    else byChannel.set(row.channelId, [row]);
+  }
+  const result = new Map<string, UnnumberedSales>();
   for (const payout of input.payouts) {
     if (!payout.channelId) continue;
-    const slot = `${payout.channelId}|${payout.bankDay}`;
-    // Twee uitbetalingen van één account op één dag: niet te zeggen bij welke.
-    byChannelDay.set(slot, byChannelDay.has(slot) ? null : payout.key);
-  }
-  const result = new Map<string, SameLineSales>();
-  const nextDays = new Map<string, string>();
-  for (const row of input.rows) {
-    if (!row.channelId || row.amountCents === 0) continue;
-    if (row.payout && input.onBank.has(row.payout)) continue;
-    const known = row.payout ? input.payoutDays.get(row.payout) : undefined;
-    let bankDay = known;
-    if (bankDay === undefined) {
-      bankDay = nextDays.get(row.saleDay);
-      if (bankDay === undefined) {
-        bankDay = nextBankingDay(row.saleDay);
-        nextDays.set(row.saleDay, bankDay);
-      }
-    }
-    const key = byChannelDay.get(`${row.channelId}|${bankDay}`);
-    if (!key || key === row.payout) continue;
-    const sales = result.get(key);
-    if (sales) {
+    const bank = parseYMD(payout.bankDay);
+    if (!bank) continue;
+    const from = ymdKey(shiftYMD(bank, -UNNUMBERED_WINDOW_DAYS));
+    let sales: UnnumberedSales | null = null;
+    for (const row of byChannel.get(payout.channelId) ?? []) {
+      if (row.utcDay < from || row.utcDay >= payout.bankDay) continue;
+      if (!sales) sales = { cents: 0, firstDay: row.firstDay, lastDay: row.lastDay };
       sales.cents += row.amountCents;
-      sales.count += row.count;
-      if (row.saleDay < sales.firstDay) sales.firstDay = row.saleDay;
-      if (row.saleDay > sales.lastDay) sales.lastDay = row.saleDay;
-      if (known === undefined) sales.estimated = true;
-    } else {
-      result.set(key, {
-        cents: row.amountCents,
-        count: row.count,
-        firstDay: row.saleDay,
-        lastDay: row.saleDay,
-        estimated: known === undefined,
-      });
+      if (row.firstDay < sales.firstDay) sales.firstDay = row.firstDay;
+      if (row.lastDay > sales.lastDay) sales.lastDay = row.lastDay;
     }
+    if (sales && sales.cents !== 0) result.set(payout.key, sales);
   }
-  for (const [key, sales] of result) if (sales.cents === 0) result.delete(key);
   return result;
 }
 
@@ -463,8 +432,7 @@ export type IncomeCheckInput = {
   mollieFeeMonths: ReadonlySet<string>;
   /** Maanden met kosten uit beide soorten bestanden. */
   mollieFeeMonthsTwice: ReadonlySet<string>;
-  /** `sameLine`: wat `salesOnSameLine` nog op dezelfde bankregel verwacht. */
-  payouts: ReadonlyArray<{ total: number; checkedAmount: number | null; providerAmount: number | null; bankAmount?: number | null; sameLine?: number }>;
+  payouts: ReadonlyArray<{ total: number; checkedAmount: number | null; providerAmount: number | null; bankAmount?: number | null }>;
   open: { count: number; cents: number };
   withoutAccount: { count: number; cents: number };
   hasFees: boolean;
@@ -495,9 +463,7 @@ export function computeIncomeChecks(input: IncomeCheckInput): IncomeCheck[] {
   }
   const feeMonths = input.months.filter((month) => input.molliePaymentMonths.has(month) && !input.mollieFeeMonths.has(month));
   const twice = input.months.filter((month) => input.mollieFeeMonthsTwice.has(month));
-  const states = input.payouts.map((payout) =>
-    payoutState(payout.total, payout.checkedAmount, payout.providerAmount, payout.bankAmount ?? null, payout.sameLine ?? 0),
-  );
+  const states = input.payouts.map((payout) => payoutState(payout.total, payout.checkedAmount, payout.providerAmount, payout.bankAmount ?? null));
   const count = (...wanted: PayoutState[]) => states.filter((state) => wanted.includes(state)).length;
   // Een verschil met de overschrijving van Mollie is in orde: het zit in de reserve.
   // Op het afschrift met hetzelfde bedrag ook.

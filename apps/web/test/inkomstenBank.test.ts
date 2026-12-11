@@ -444,10 +444,9 @@ describe("een uitbetaling op het afschrift", () => {
           providerAmount: null,
           bankOn: new Date("2026-08-03T00:00:00Z"),
           bankAmount: 19896,
-          sameLine: null,
           checked: "ja, op het uittreksel",
         },
-        // Dopl WEBSITE-104: een deel van juli met het nummer, en verkopen zonder nummer op dezelfde regel.
+        // Dopl WEBSITE-104: een uitbetaling met een deel in juli, en een ander bedrag op de bank.
         {
           source: "SUMUP" as const,
           reference: "MDA PID7654321",
@@ -464,8 +463,7 @@ describe("een uitbetaling op het afschrift", () => {
           providerAmount: null,
           bankOn: new Date("2026-08-03T00:00:00Z"),
           bankAmount: 19896,
-          sameLine: 7715,
-          checked: "ja, op het uittreksel, samen met verkopen op 31/7/2026 zonder dit uitbetalingsnummer (bankdag geschat)",
+          checked: "nee, ander bedrag op de bank",
         },
       ],
       imports: [],
@@ -479,11 +477,10 @@ describe("een uitbetaling op het afschrift", () => {
       "Volgens de provider",
       "Op de bank op",
       "Bedrag op de bank",
-      "Ook op die bankregel",
       "Afgevinkt",
     ]);
-    expect(sheet.data[1].slice(14).map(text)).toEqual([198.96, "", "ja, op het uittreksel"]);
-    expect([9, 10, 11, 14, 15].map((index) => text(sheet.data[2][index]))).toEqual([121.81, 20, "", 198.96, 77.15]);
+    expect(sheet.data[1].slice(14).map(text)).toEqual([198.96, "ja, op het uittreksel"]);
+    expect([9, 10, 11, 14, 15].map((index) => text(sheet.data[2][index]))).toEqual([121.81, 20, "", 198.96, "nee, ander bedrag op de bank"]);
     // Het kwartaalblad kent de afschriften niet.
     expect(JSON.stringify(quarterSheet(model, { formulas: false }).data)).not.toMatch(/bank op|uittreksel/);
   });

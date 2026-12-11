@@ -52,15 +52,8 @@ export default async function IncomeOverviewPage({
   const { overview } = data;
   const money = (cents: number) => (cents === 0 ? "" : formatEuro(cents, locale));
   const ymdLabel = (value: string) => new Date(`${value}T12:00:00Z`).toLocaleDateString(nl ? "nl-BE" : "en-GB", { timeZone: "UTC" });
-  // Verkopen op dezelfde bankregel zonder het nummer van de uitbetaling (`salesOnSameLine`).
-  const salesDays = (sales: { firstDay: string; lastDay: string; estimated: boolean }) =>
-    `${nl ? "verkocht" : "sold"} ${
-      sales.firstDay === sales.lastDay
-        ? `${nl ? "op" : "on"} ${ymdLabel(sales.firstDay)}`
-        : `${nl ? "van" : "from"} ${ymdLabel(sales.firstDay)} ${nl ? "tot" : "to"} ${ymdLabel(sales.lastDay)}`
-    }`;
-  const estimatedNote = (sales: { estimated: boolean }) =>
-    sales.estimated ? (nl ? " (bankdag geschat)" : " (bank day estimated)") : "";
+  const daysLabel = (first: string, last: string) =>
+    first === last ? ymdLabel(first) : `${ymdLabel(first)} ${nl ? "tot" : "to"} ${ymdLabel(last)}`;
   const transactionsHref = (extra: Record<string, string>) =>
     `${base}/admin/inkomsten/transacties?${new URLSearchParams({ van: from, tot: to, ...extra }).toString()}`;
   const exportHref = (soort: "boekhouder" | "controle") =>
@@ -458,8 +451,8 @@ export default async function IncomeOverviewPage({
               </p>
               <p>
                 {nl
-                  ? "SumUp, meer op de bank dan het totaal: verwacht de site op diezelfde dag nog verkopen van hetzelfde account zonder dit uitbetalingsnummer (een export die het nummer nog niet noemde), dan staan die erbij, zoals de afstemming hieronder ze telt. Is de bankregel het totaal plus die verkopen, dan is de uitbetaling in orde."
-                  : "SumUp, more on the bank than the total: if the site expects more sales of the same account on that same day without this payout number (an export that did not list the number yet), they are shown with it, as the reconciliation below counts them. If the bank line is the total plus those sales, the payout is fine."}
+                  ? "SumUp, een ander bedrag op de bank: een verkoop krijgt haar uitbetalingsnummer pas wanneer SumUp ze uitbetaalde. Een export van voor die dag laat het leeg, zoals bij de laatste dag van een maand die op de eerste van de volgende gedownload werd. Wat hetzelfde account in de week voor de bankregel zonder nummer heeft, staat onder het verschil. Een nieuwere export van die dagen vult het nummer aan, behalve in een afgesloten periode, en dan telt de uitbetaling die verkopen mee."
+                  : "SumUp, another amount on the bank: a sale only gets its payout number once SumUp paid it out. An export from before that day leaves it empty, like the last day of a month downloaded on the first of the next. What the same account has without a number in the week before the bank line is shown under the difference. A newer export of those days fills in the number, except in a closed period, and then the payout counts those sales."}
               </p>
               <p>
                 {nl
@@ -561,11 +554,6 @@ export default async function IncomeOverviewPage({
                                       <>
                                         {nl ? "Op het uittreksel van " : "On the statement of "}
                                         {ymdLabel(payout.bank.bookedOn)}
-                                        {payout.sameLine
-                                          ? nl
-                                            ? `, samen met ${formatEuro(payout.sameLine.cents, locale)} ${salesDays(payout.sameLine)} zonder dit uitbetalingsnummer${estimatedNote(payout.sameLine)}`
-                                            : `, together with ${formatEuro(payout.sameLine.cents, locale)} ${salesDays(payout.sameLine)} without this payout number${estimatedNote(payout.sameLine)}`
-                                          : ""}
                                         {payout.account && payout.bank.account !== payout.account
                                           ? nl
                                             ? `, op ${displayAccount(payout.bank.account)}: een andere rekening dan bij het kanaal`
@@ -579,11 +567,11 @@ export default async function IncomeOverviewPage({
                                         `On the bank ${ymdLabel(payout.bank.bookedOn)}: ${formatEuro(payout.bank.amountCents, locale)}, ${formatEuro(payout.bank.amountCents - payout.total, locale)} difference`
                                       )
                                     ) : null}
-                                    {payout.state === "bankDiffers" && payout.sameLine ? (
+                                    {payout.state === "bankDiffers" && payout.bank && payout.unnumbered ? (
                                       <span className="block">
                                         {nl
-                                          ? `waarvan ${formatEuro(payout.sameLine.cents, locale)} ${salesDays(payout.sameLine)} zonder dit uitbetalingsnummer${estimatedNote(payout.sameLine)}`
-                                          : `of which ${formatEuro(payout.sameLine.cents, locale)} ${salesDays(payout.sameLine)} without this payout number${estimatedNote(payout.sameLine)}`}
+                                          ? `${formatEuro(payout.unnumbered.cents, locale)} van dit account heeft nog geen uitbetalingsnummer (${daysLabel(payout.unnumbered.firstDay, payout.unnumbered.lastDay)})${payout.bank.amountCents - payout.total === payout.unnumbered.cents ? ", precies het verschil" : ""}. Een nieuwere SumUp-export van die dagen vult het aan.`
+                                          : `${formatEuro(payout.unnumbered.cents, locale)} of this account has no payout number yet (${daysLabel(payout.unnumbered.firstDay, payout.unnumbered.lastDay)})${payout.bank.amountCents - payout.total === payout.unnumbered.cents ? ", exactly the difference" : ""}. A newer SumUp export of those days fills it in.`}
                                       </span>
                                     ) : null}
                                     {payout.state === "bank" || payout.state === "bankDiffers"

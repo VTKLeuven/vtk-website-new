@@ -6,27 +6,28 @@
  * scherm stond ze met € 121,81 (de verkopen van 1 en 2 augustus met dat
  * uitbetalingsnummer) tegen € 198,96 op de bank: "€ 77,15 verschil". De
  * afstemming per rekening eronder telde die € 77,15 als "verkocht ervoor, op
- * de bank in de periode", en dus in orde.
+ * de bank in de periode".
  *
  * De som per uitbetaling telde toen al elke regel met haar nummer, in welke
- * maand ook. De verkopen van 31 juli droegen dat nummer niet: de export van
- * juli noemde het (nog) niet. Wat hier getoetst wordt:
+ * maand ook. De verkopen van 31 juli droegen dat nummer niet: SumUp zet het
+ * pas op een verkoop wanneer ze uitbetaald is, en de export van juli was van
+ * daarvoor. Wat hier getoetst wordt:
  * - een uitbetaling telt elke regel met haar nummer en zegt welk deel buiten
  *   de periode valt, zonder dat iets van maand verandert;
- * - de uitbetaling ziet dezelfde verkopen zonder nummer op haar bankregel als
- *   de afstemming per rekening, en is dan in orde.
+ * - wat hetzelfde account in de week voor de bankregel zonder nummer heeft,
+ *   staat erbij, zonder dat de uitbetaling daardoor in orde is.
  *
  * De bedragen zijn die van de schermafbeelding; al de rest is verzonnen.
  */
 import { describe, expect, it } from "vitest";
-import { payoutKey, reconcileAccounts, type ReconRow } from "@/lib/inkomsten/bank";
+import { payoutKey } from "@/lib/inkomsten/bank";
 import { lineRulesOf, parseIncomeConfig } from "@/lib/inkomsten/config";
 import {
   computeIncomeChecks,
   computeIncomeOverview,
   groupPayouts,
   payoutState,
-  salesOnSameLine,
+  unnumberedBefore,
   type OverviewTransaction,
   type PayoutRow,
 } from "@/lib/inkomsten/overview";
@@ -117,96 +118,59 @@ describe("een uitbetaling over de rand van een periode", () => {
   });
 });
 
-describe("verkopen zonder nummer op de bankregel van een SumUp-uitbetaling", () => {
-  // Zoals op de site van Beheer: de verkopen van 31 juli zonder het nummer.
-  const sales = (partial: Partial<{ channelId: string; payout: string | null; saleDay: string; amountCents: number; count: number }> = {}) => ({
+describe("regels zonder uitbetalingsnummer voor de bankregel van een SumUp-uitbetaling", () => {
+  // Zoals op de site van Beheer: de verkopen van 31 juli zonder het nummer,
+  // samengeteld per kanaal en UTC-dag, met hun eerste en laatste Brusselse dag.
+  const rows = (partial: Partial<{ channelId: string; utcDay: string; firstDay: string; lastDay: string; amountCents: number }> = {}) => ({
     channelId: FAKBAR,
-    payout: null,
-    saleDay: "2026-07-31",
+    utcDay: "2026-07-31",
+    firstDay: "2026-07-31",
+    lastDay: "2026-07-31",
     amountCents: 7715,
-    count: 6,
     ...partial,
   });
-  const own = sales({ payout: KEY, saleDay: "2026-08-01", amountCents: 12181, count: 2 });
   const payout = { key: KEY, channelId: FAKBAR, bankDay: "2026-08-03" };
-  const onBank = new Set([KEY]);
 
-  it("zet de verkopen van vrijdag 31 juli bij de uitbetaling van maandag 3 augustus", () => {
-    const found = salesOnSameLine({ payouts: [payout], rows: [own, sales()], payoutDays: new Map(), onBank });
-    expect(found.get(KEY)).toEqual({ cents: 7715, count: 6, firstDay: "2026-07-31", lastDay: "2026-07-31", estimated: true });
-    // Met de verkopen erbij is de uitbetaling in orde; de som zelf blijft 121,81.
-    expect(payoutState(12181, null, null, 19896, 7715)).toBe("bank");
+  it("noemt de € 77,15 van vrijdag 31 juli bij de uitbetaling van maandag 3 augustus, zonder ze in orde te maken", () => {
+    const found = unnumberedBefore({ payouts: [payout], rows: [rows()] });
+    expect(found.get(KEY)).toEqual({ cents: 7715, firstDay: "2026-07-31", lastDay: "2026-07-31" });
+    // Ter info: de som blijft 121,81, en het verschil blijft een verschil.
     expect(payoutState(12181, null, null, 19896)).toBe("bankDiffers");
-    expect(payoutState(12181, null, null, 19896, 7000)).toBe("bankDiffers");
   });
 
-  it("vindt dezelfde verkopen als de afstemming per rekening", () => {
-    const found = salesOnSameLine({ payouts: [payout], rows: [own, sales()], payoutDays: new Map(), onBank });
-    const reconRows: ReconRow[] = [own, sales()].map((row) => ({
-      source: "SUMUP",
-      account: ACCOUNT,
-      saleDay: row.saleDay,
-      amountCents: row.amountCents,
-      payout: row.payout,
-      count: row.count,
-    }));
-    const [account] = reconcileAccounts({
-      from: "2026-08-01",
-      to: "2026-09-30",
-      rows: reconRows,
-      transfers: [],
-      payoutDays: new Map(),
-      lines: [{ account: ACCOUNT, bookedOn: "2026-08-03", amountCents: 19896, payout: KEY }],
-      coverage: new Map([[ACCOUNT, [{ from: "2026-08-01", to: "2026-09-30" }]]]),
-      byHand: new Map(),
-    });
-    expect(account.earlierIn.cents).toBe(found.get(KEY)?.cents);
-    expect(account.difference).toBe(0);
-  });
-
-  it("neemt verkopen onder een ander nummer mee waarvan de uitbetaling op die dag zonder eigen bankregel is", () => {
-    // De tussenlijst geeft "account + dag" als uitbetaling, met de dag van SumUp.
-    const other = payoutKey("SUMUP", "fakbar@voorbeeld.be 2026-08-03");
-    const found = salesOnSameLine({
-      payouts: [payout],
-      rows: [own, sales({ payout: other })],
-      payoutDays: new Map([[other, "2026-08-03"]]),
-      onBank,
-    });
-    expect(found.get(KEY)).toMatchObject({ cents: 7715, estimated: false });
-  });
-
-  it("laat staan wat op een andere dag, op een eigen bankregel of op een ander account binnenkomt", () => {
-    const elsewhere = payoutKey("SUMUP", "MDA PID0000103");
-    const found = salesOnSameLine({
+  it("knipt de dag zoals SumUp, in UTC", () => {
+    const found = unnumberedBefore({
       payouts: [payout],
       rows: [
-        own,
-        // Donderdag 30 juli: de volgende bankdag is vrijdag 31 juli.
-        sales({ saleDay: "2026-07-30", amountCents: 500 }),
-        // Met een eigen uitbetaling op het afschrift.
-        sales({ payout: elsewhere, amountCents: 900 }),
-        // Een ander SumUp-account.
-        sales({ channelId: "ch_theokot", amountCents: 1300 }),
+        // Maandag 3 augustus om 0:30 in Brussel is zondag 22:30 UTC: SumUp betaalt die maandag uit.
+        rows({ utcDay: "2026-08-02", firstDay: "2026-08-03", lastDay: "2026-08-03", amountCents: 340 }),
+        // Maandag 3 augustus overdag: die komt pas dinsdag.
+        rows({ utcDay: "2026-08-03", firstDay: "2026-08-03", lastDay: "2026-08-03", amountCents: 1200 }),
       ],
-      payoutDays: new Map(),
-      onBank: new Set([KEY, elsewhere]),
     });
-    expect(found.size).toBe(0);
+    expect(found.get(KEY)).toEqual({ cents: 340, firstDay: "2026-08-03", lastDay: "2026-08-03" });
   });
 
-  it("geeft niets wanneer twee uitbetalingen van één account op dezelfde dag op de bank staan", () => {
-    const second = payoutKey("SUMUP", "MDA PID0000105");
-    const found = salesOnSameLine({
-      payouts: [payout, { key: second, channelId: FAKBAR, bankDay: "2026-08-03" }],
-      rows: [own, sales()],
-      payoutDays: new Map(),
-      onBank: new Set([KEY, second]),
+  it("kijkt een week terug, en enkel naar hetzelfde account", () => {
+    const found = unnumberedBefore({
+      payouts: [payout],
+      rows: [
+        rows({ utcDay: "2026-07-27", firstDay: "2026-07-27", lastDay: "2026-07-27", amountCents: 500 }),
+        rows({ utcDay: "2026-07-26", firstDay: "2026-07-26", lastDay: "2026-07-26", amountCents: 900 }),
+        rows({ channelId: "ch_theokot", amountCents: 1300 }),
+        rows(),
+      ],
     });
-    expect(found.size).toBe(0);
+    expect(found.get(KEY)).toEqual({ cents: 8215, firstDay: "2026-07-27", lastDay: "2026-07-31" });
   });
 
-  it("telt in de controlelijst als in orde", () => {
+  it("geeft een terugbetaling zonder nummer met haar teken, en niets voor een som van nul", () => {
+    expect(unnumberedBefore({ payouts: [payout], rows: [rows({ amountCents: -340 })] }).get(KEY)?.cents).toBe(-340);
+    expect(unnumberedBefore({ payouts: [payout], rows: [rows({ amountCents: 340 }), rows({ amountCents: -340 })] }).size).toBe(0);
+    expect(unnumberedBefore({ payouts: [{ ...payout, channelId: null }], rows: [rows()] }).size).toBe(0);
+  });
+
+  it("laat het verschil open in de controlelijst", () => {
     const checks = computeIncomeChecks({
       months: ["2026-08", "2026-09"],
       currentMonth: "2026-12",
@@ -217,13 +181,13 @@ describe("verkopen zonder nummer op de bankregel van een SumUp-uitbetaling", () 
       molliePaymentMonths: new Set(),
       mollieFeeMonths: new Set(),
       mollieFeeMonthsTwice: new Set(),
-      payouts: [{ total: 12181, checkedAmount: null, providerAmount: null, bankAmount: 19896, sameLine: 7715 }],
+      payouts: [{ total: 12181, checkedAmount: null, providerAmount: null, bankAmount: 19896 }],
       open: { count: 0, cents: 0 },
       withoutAccount: { count: 0, cents: 0 },
       hasFees: false,
       feeCodeChosen: false,
       mollieReserve: { status: "none" },
     });
-    expect(checks.find((check) => check.key === "payouts")).toMatchObject({ ok: true, total: 1, checked: 1, bank: 1, bankDiffers: 0 });
+    expect(checks.find((check) => check.key === "payouts")).toMatchObject({ ok: false, total: 1, bankDiffers: 1 });
   });
 });

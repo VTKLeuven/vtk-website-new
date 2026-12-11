@@ -31,14 +31,15 @@ import {
   monthsBetween,
   payoutState,
   reviewDay,
-  salesOnSameLine,
   type IncomeCheck,
   type IncomeOverview,
   type OverviewGroup,
   type OverviewTransaction,
   type PayoutGroup,
   type PayoutState,
-  type SameLineSales,
+  type UnnumberedSales,
+  unnumberedBefore,
+  UNNUMBERED_WINDOW_DAYS,
 } from "./overview";
 import { periodLabel, postName } from "./labels";
 import { groupOverviewCodes, type OverviewCodeGroup } from "./codeGroups";
@@ -350,6 +351,18 @@ export type ImportSummary = {
   updated: number;
   /** In een afgesloten periode: niet bewaard. */
   locked: number;
+  /**
+   * Al eerder opgeladen zonder uitbetaling, en nu met een, maar in een
+   * afgesloten periode: het nummer wordt niet aangevuld (telt ook bij
+   * `duplicates`).
+   */
+  lockedPayouts: number;
+  /**
+   * SumUp-verkopen en -terugbetalingen in het bestand zonder uitbetalingsnummer:
+   * SumUp had ze nog niet uitbetaald toen de export gemaakt werd. Een nieuwere
+   * export vult het nummer aan (Dopl WEBSITE-104).
+   */
+  unpaid: number;
   rules: ImportRuleCounts;
   /**
    * Kosten- en reserveregels die als eigen regel in het bestand stonden
@@ -472,6 +485,7 @@ export async function importIncomeExport(
   const fresh: ParsedIncomeRow[] = [];
   const payoutUpdates: Array<{ id: string; row: ParsedIncomeRow }> = [];
   let locked = 0;
+  let lockedPayouts = 0;
   for (const row of rows) {
     if (row.kind === "FEE" && row.periodMonth && feesElsewhere.has(row.periodMonth)) {
       ignored++;
@@ -481,8 +495,10 @@ export async function importIncomeExport(
     if (known) {
       if (!row.derived) duplicates++;
       // Eerst opgeladen voor ze uitbetaald was, nu met de uitbetaling erbij.
-      if (!known.payoutReference && row.payoutReference && !isLocked(row.periodMonth)) {
-        payoutUpdates.push({ id: known.id, row });
+      // Niet in een afgesloten periode, maar dat zegt de voorvertoning dan wel.
+      if (!known.payoutReference && row.payoutReference) {
+        if (!isLocked(row.periodMonth)) payoutUpdates.push({ id: known.id, row });
+        else if (!row.derived) lockedPayouts++;
       }
       continue;
     }
@@ -615,6 +631,11 @@ export async function importIncomeExport(
     duplicates,
     updated: payoutUpdates.filter((update) => !update.row.derived).length,
     locked,
+    lockedPayouts,
+    unpaid:
+      source === "SUMUP"
+        ? rows.filter((row) => !row.derived && (row.kind === "PAYMENT" || row.kind === "REFUND") && !row.payoutReference).length
+        : 0,
     rules,
     feeRows: fresh.filter((row) => (row.kind === "FEE" || row.kind === "RESERVE") && !row.derived).length,
     firstAt,
@@ -1283,11 +1304,11 @@ export type PayoutWithCheck = PayoutGroup & {
   /** Minstens één transactie van deze uitbetaling valt in een afgesloten maand. */
   locked: boolean;
   /**
-   * SumUp: verkopen van hetzelfde account zonder dit uitbetalingsnummer die de
-   * site op dezelfde bankregel verwacht (`salesOnSameLine`), enkel wanneer de
-   * bankregel niet gelijk is aan het totaal.
+   * SumUp, enkel bij `bankDiffers`: wat hetzelfde account in de week voor de
+   * bankregel zonder uitbetalingsnummer heeft (`unnumberedBefore`). Ter info:
+   * het verandert de toestand niet.
    */
-  sameLine: SameLineSales | null;
+  unnumbered: UnnumberedSales | null;
   state: PayoutState;
 };
 
@@ -1429,11 +1450,11 @@ type PayoutGroupSqlRow = {
   months: string[];
 };
 
-type SameLineSqlRow = {
+type UnnumberedSqlRow = {
   channelId: string | null;
-  payoutReference: string | null;
-  saleDay: string;
-  count: number;
+  utcDay: string;
+  firstDay: string;
+  lastDay: string;
   cents: bigint;
 };
 
@@ -1684,7 +1705,7 @@ export async function loadIncomeOverview(from: string, to: string): Promise<Inco
   );
   const mollieNormalisedAccounts = mollieAccounts.map((entry) => ({ from: entry.from, bankAccount: normaliseAccount(entry.bankAccount) }));
   const isLockedMonth = lockedMonthTest(closedPeriods);
-  const sameLine = await loadSameLineSales(payoutAggRows, bankByPayout);
+  const unnumbered = await loadUnnumberedSales(payoutAggRows, bankByPayout, checksByReference);
   const payoutsWithCheck: PayoutWithCheck[] = payoutAggRows.map((row) => {
     const total = Number(row.total);
     const check = checksByReference.get(row.reference);
@@ -1692,7 +1713,6 @@ export async function loadIncomeOverview(from: string, to: string): Promise<Inco
     const providerAmount = provider?.amountCents ?? null;
     const key = payoutKey(row.source as BankProvider, row.reference);
     const onBank = bankByPayout.get(key) ?? null;
-    const alsoOnLine = onBank && onBank.amountCents !== total ? (sameLine.get(key) ?? null) : null;
     const expected = expectedBankDay(provider?.paidOn ?? null, row.lastAt);
     const account =
       row.source === "MOLLIE"
@@ -1720,8 +1740,8 @@ export async function loadIncomeOverview(from: string, to: string): Promise<Inco
       account,
       missingOnStatement: !onBank && coveredOn(coverage, account, expected.day),
       locked: row.months.some((month) => isLockedMonth(month)),
-      sameLine: alsoOnLine,
-      state: payoutState(total, check?.amountCents ?? null, providerAmount, onBank?.amountCents ?? null, alsoOnLine?.cents ?? 0),
+      unnumbered: unnumbered.get(key) ?? null,
+      state: payoutState(total, check?.amountCents ?? null, providerAmount, onBank?.amountCents ?? null),
     };
   });
   // In de volgorde van het uittreksel: per bron op de dag van de overschrijving.
@@ -1771,7 +1791,6 @@ export async function loadIncomeOverview(from: string, to: string): Promise<Inco
       checkedAmount: payout.check?.amountCents ?? null,
       providerAmount: payout.providerAmount,
       bankAmount: payout.bank?.amountCents ?? null,
-      sameLine: payout.sameLine?.cents ?? 0,
     })),
     open: {
       count: overview.unassigned.count,
@@ -1802,53 +1821,43 @@ export async function loadIncomeOverview(from: string, to: string): Promise<Inco
 }
 
 /**
- * De verkopen die de site nog op de bankregel van een SumUp-uitbetaling
- * verwacht zonder dat ze haar nummer dragen (`salesOnSameLine`), voor de
- * uitbetalingen waarvan de bankregel niet gelijk is aan het totaal. Leest de
- * SumUp-regels van die accounts tot tien dagen voor de dag op de bank.
+ * Wat een SumUp-account zonder uitbetalingsnummer heeft in de week voor de
+ * bankregel van een uitbetaling (`unnumberedBefore`). Enkel voor de
+ * uitbetalingen die `bankDiffers` worden: met een bankregel die niet gelijk is
+ * aan het totaal en zonder vinkje. De UTC-grenzen zijn die van SumUp zelf.
  */
-async function loadSameLineSales(
+async function loadUnnumberedSales(
   payouts: readonly PayoutGroupSqlRow[],
   bankByPayout: ReadonlyMap<string, { bookedOn: string; amountCents: number }>,
-): Promise<Map<string, SameLineSales>> {
-  const onLine = payouts.flatMap((row) => {
-    if (row.source !== "SUMUP" || !row.firstChannelId) return [];
+  checks: ReadonlyMap<string, unknown>,
+): Promise<Map<string, UnnumberedSales>> {
+  const differing = payouts.flatMap((row) => {
+    if (row.source !== "SUMUP" || !row.firstChannelId || checks.has(row.reference)) return [];
     const key = payoutKey("SUMUP", row.reference);
     const onBank = bankByPayout.get(key);
-    return onBank ? [{ key, channelId: row.firstChannelId, bankDay: onBank.bookedOn, differs: onBank.amountCents !== Number(row.total) }] : [];
+    if (!onBank || onBank.amountCents === Number(row.total)) return [];
+    return [{ key, channelId: row.firstChannelId, bankDay: onBank.bookedOn }];
   });
-  if (!onLine.some((payout) => payout.differs)) return new Map();
-  const days = onLine.map((payout) => payout.bankDay).sort();
-  const channelIds = [...new Set(onLine.map((payout) => payout.channelId))];
-  const rows = await prisma.$queryRaw<SameLineSqlRow[]>`
+  if (differing.length === 0) return new Map();
+  const days = differing.map((payout) => payout.bankDay).sort();
+  const rows = await prisma.$queryRaw<UnnumberedSqlRow[]>`
     SELECT
       "channelId",
-      "payoutReference",
-      to_char(("occurredAt" AT TIME ZONE 'Europe/Brussels')::date, 'YYYY-MM-DD') AS "saleDay",
-      COUNT(*)::int AS count,
+      to_char(("occurredAt" AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD') AS "utcDay",
+      to_char(MIN("occurredAt" AT TIME ZONE 'Europe/Brussels')::date, 'YYYY-MM-DD') AS "firstDay",
+      to_char(MAX("occurredAt" AT TIME ZONE 'Europe/Brussels')::date, 'YYYY-MM-DD') AS "lastDay",
       COALESCE(SUM("amountCents"), 0)::bigint AS cents
     FROM "IncomeTransaction"
     WHERE "source" = 'SUMUP'
-      AND "channelId" IN (${Prisma.join(channelIds)})
-      AND "occurredAt" >= ${new Date(`${ymdKey(shiftYMD(parseYMD(days[0])!, -10))}T00:00:00Z`)}
+      AND "payoutReference" IS NULL
+      AND "channelId" IN (${Prisma.join([...new Set(differing.map((payout) => payout.channelId))])})
+      AND "occurredAt" >= ${new Date(`${ymdKey(shiftYMD(parseYMD(days[0])!, -UNNUMBERED_WINDOW_DAYS))}T00:00:00Z`)}
       AND "occurredAt" < ${new Date(`${days[days.length - 1]}T00:00:00Z`)}
-    GROUP BY 1, 2, 3
+    GROUP BY 1, 2
   `;
-  const references = [...new Set(rows.flatMap((row) => (row.payoutReference ? [row.payoutReference] : [])))];
-  const known = references.length
-    ? await prisma.incomePayout.findMany({ where: { source: "SUMUP", reference: { in: references } }, select: { reference: true, paidOn: true } })
-    : [];
-  return salesOnSameLine({
-    payouts: onLine,
-    rows: rows.map((row) => ({
-      channelId: row.channelId,
-      payout: row.payoutReference ? payoutKey("SUMUP", row.payoutReference) : null,
-      saleDay: row.saleDay,
-      amountCents: Number(row.cents),
-      count: row.count,
-    })),
-    payoutDays: new Map(known.map((payout) => [payoutKey("SUMUP", payout.reference), payout.paidOn.toISOString().slice(0, 10)])),
-    onBank: new Set(bankByPayout.keys()),
+  return unnumberedBefore({
+    payouts: differing,
+    rows: rows.map((row) => ({ ...row, amountCents: Number(row.cents) })),
   });
 }
 
@@ -2579,12 +2588,6 @@ export async function loadIncomeWorkbookModel(from: string, to: string, nl: bool
   }
 
   const payoutDate = (date: Date) => date.toLocaleDateString(nl ? "nl-BE" : "en-GB", { timeZone: "Europe/Brussels" });
-  const salesDays = (sales: SameLineSales) => {
-    const label = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString(nl ? "nl-BE" : "en-GB", { timeZone: "UTC" });
-    return sales.firstDay === sales.lastDay
-      ? `${nl ? "op" : "on"} ${label(sales.firstDay)}`
-      : `${nl ? "van" : "from"} ${label(sales.firstDay)} ${nl ? "tot" : "to"} ${label(sales.lastDay)}`;
-  };
   const importCounts = new Map<string, number>();
   for (const row of rows) importCounts.set(row.importId, (importCounts.get(row.importId) ?? 0) + 1);
   const imports = await prisma.incomeImport.findMany({
@@ -2624,13 +2627,8 @@ export async function loadIncomeWorkbookModel(from: string, to: string, nl: bool
       providerAmount: payout.providerAmount,
       bankOn: payout.bank ? new Date(`${payout.bank.bookedOn}T00:00:00Z`) : null,
       bankAmount: payout.bank?.amountCents ?? null,
-      sameLine: payout.sameLine?.cents ?? null,
       checked:
-        payout.state === "bank" && payout.sameLine
-          ? nl
-            ? `ja, op het uittreksel, samen met verkopen ${salesDays(payout.sameLine)} zonder dit uitbetalingsnummer${payout.sameLine.estimated ? " (bankdag geschat)" : ""}`
-            : `yes, on the statement, together with sales ${salesDays(payout.sameLine)} without this payout number${payout.sameLine.estimated ? " (bank day estimated)" : ""}`
-          : payout.state === "bank"
+        payout.state === "bank"
           ? nl
             ? "ja, op het uittreksel"
             : "yes, on the statement"

@@ -1186,6 +1186,8 @@ describe("meerdere bestanden tegelijk opladen", () => {
     duplicates: 0,
     updated: 0,
     locked: 0,
+    lockedPayouts: 0,
+    unpaid: 0,
     rules: rules(0),
     feeRows: 0,
     firstAt: null,
