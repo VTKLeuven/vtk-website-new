@@ -11,7 +11,7 @@ import { hasLocale } from "@/lib/locale";
 import { bookYearOf, bookYearTabs, formatBookYear } from "@/lib/bookYear";
 import { formatEuro, formatSpentOn, toDateInputValue } from "@/lib/rekeningen/expenses";
 import { listAccountingCodes } from "@/lib/accounting/server";
-import { accountingCodeLabel } from "@/lib/accounting/codes";
+import { accountingCodeKind, accountingCodeLabel } from "@/lib/accounting/codes";
 import { brusselsToday, cashRegisterAccess } from "@/lib/kassas/server";
 import { cashBookPostChoices, loadCashBook } from "@/lib/kassas/cashBookServer";
 import {
@@ -204,8 +204,26 @@ export default async function Kasboek({
   const stats = filtered ? filteredStats : unfilteredStats;
 
   // Wat de filter op een post weglaat: eigen regels hebben enkel een code. Per
-  // code hoeveel er op staan, met een link om er zonder de post op te filteren.
+  // code hoeveel aankopen en ontvangsten er op staan, met een link om er zonder
+  // de post op te filteren. De codes van een kassa zijn opbrengsten en een
+  // aankoop krijgt een kostencode, dus die vind je enkel langs de kostencode zelf.
   const hidden = hiddenEntriesByCode(counted, shown, period, filter, codes).slice(0, 4);
+  const costCodeChosen = filter.code !== null && accountingCodeKind(filter.code.selected.code) === "cost";
+  const hiddenCounts = ({ purchases, receipts }: { purchases: number; receipts: number }) =>
+    [
+      purchases > 0
+        ? nl
+          ? `${purchases} ${purchases === 1 ? "aankoop" : "aankopen"}`
+          : `${purchases} ${purchases === 1 ? "purchase" : "purchases"}`
+        : null,
+      receipts > 0
+        ? nl
+          ? `${receipts} ${receipts === 1 ? "ontvangst" : "ontvangsten"}`
+          : `${receipts} ${receipts === 1 ? "receipt" : "receipts"}`
+        : null,
+    ]
+      .filter(Boolean)
+      .join(", ");
   const pageHref = (params: CashBookSearchParams) => `${base}/admin/kassas/kasboek${cashBookQuery(params)}`;
 
   // De Excel voor de boekhouders hoort bij een heel boekjaar zonder filter; al
@@ -334,6 +352,8 @@ export default async function Kasboek({
               codes={codes}
               name="code"
               defaultValue={filter.code?.selected.id ?? null}
+              // Een filter zoekt in alles: opbrengsten van de kassa's, kosten van de aankopen.
+              accepts="both"
               noneLabel={nl ? "Alle codes" : "All codes"}
               locale={locale}
             />
@@ -429,24 +449,32 @@ export default async function Kasboek({
                     {" "}
                     {filter.code
                       ? nl
-                        ? "Eigen regels in deze periode op deze code:"
-                        : "Own entries this period on this code:"
+                        ? "Op deze code in deze periode:"
+                        : "On this code this period:"
                       : nl
-                        ? "Eigen regels in deze periode op de code van wat hier staat:"
-                        : "Own entries this period on the code of what is listed:"}{" "}
-                    {hidden.map(({ code, count }, index) => (
-                      <span key={code.id}>
-                        {index > 0 && ", "}
+                        ? "Op de codes van deze kassa's in deze periode:"
+                        : "On the codes of these registers this period:"}{" "}
+                    {hidden.map((item, index) => (
+                      <span key={item.code.id}>
+                        {index > 0 && "; "}
                         <Link
-                          href={pageHref({ code: code.id, van: dayKey(from), tot: dayKey(to) })}
+                          href={pageHref({ code: item.code.id, van: dayKey(from), tot: dayKey(to) })}
                           className="vtk-link"
                         >
-                          {accountingCodeLabel(code)}
+                          {accountingCodeLabel(item.code)}
                         </Link>{" "}
-                        <span className="tabular-nums">({count})</span>
+                        <span className="tabular-nums">({hiddenCounts(item)})</span>
                       </span>
                     ))}
                     .
+                  </>
+                )}
+                {!costCodeChosen && (
+                  <>
+                    {" "}
+                    {nl
+                      ? "Een aankoop staat op een kostencode (klasse 6), en die hangt aan geen post of kassa: kies die kostencode bij Boekhoudcode, zonder post, om de aankopen te zien."
+                      : "A purchase is booked on a cost code (class 6), which belongs to no post or register: choose that cost code under Accounting code, without a post, to see the purchases."}
                   </>
                 )}
               </p>

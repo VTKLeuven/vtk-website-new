@@ -262,7 +262,7 @@ describe('een gefilterd kasboek', () => {
     // De kassa's van de post staan op c-sub1 en c-other. Enkel de aankoop op
     // c-sub1 telt: de ontvangst op de hoofdrekening, de aankoop op c-cost en de
     // afhaling en storting zonder code staan op geen code van deze post.
-    expect(hidden.map(({ code, count }) => [code.id, count])).toEqual([['c-sub1', 1]]);
+    expect(hidden.map(({ code, purchases, receipts }) => [code.id, purchases, receipts])).toEqual([['c-sub1', 1, 0]]);
     expect(hiddenEntriesByCode(extra, shown, twoYears, none, CODES)).toEqual([]);
   });
 
@@ -271,9 +271,33 @@ describe('een gefilterd kasboek', () => {
     const shown = filterCashBookLines(lines, twoYears, filter);
     expect(shown.map((line) => line.date)).toEqual([day('2025-10-10'), day('2026-10-02')]);
     const count = (period: typeof year) =>
-      hiddenEntriesByCode(lines, shown, period, filter, CODES).map(({ code, count }) => [code.id, count]);
-    expect(count(twoYears)).toEqual([['c-main', 2]]);
-    expect(count(year)).toEqual([['c-main', 1]]);
+      hiddenEntriesByCode(lines, shown, period, filter, CODES).map(({ code, purchases, receipts }) => [
+        code.id,
+        purchases,
+        receipts,
+      ]);
+    // De aankoop op de subcode (vorig boekjaar) en de ontvangst op de hoofdrekening.
+    expect(count(twoYears)).toEqual([['c-main', 1, 1]]);
+    expect(count(year)).toEqual([['c-main', 0, 1]]);
+  });
+
+  it('vindt een aankoop op een kostencode enkel met die kostencode in de filter', () => {
+    // Na WEBSITE-106: een aankoop staat op een kostencode, een kassa op een opbrengst.
+    const extra = [...lines, entry('2026-10-20', 'PURCHASE', 900, 'c-cost')];
+    const byPost: CashBookFilter = { code: null, post: 'g-post' };
+    const onPost = hiddenEntriesByCode(extra, filterCashBookLines(extra, year, byPost), year, byPost, CODES);
+    expect(onPost.some(({ code }) => code.id === 'c-cost')).toBe(false);
+
+    const byCost: CashBookFilter = { code: codeFilter('c-cost', CODES), post: 'g-post' };
+    // Geen kassa van de post staat op een kostencode: de lijst is leeg, de aankoop wordt genoemd.
+    expect(filterCashBookLines(extra, year, byCost)).toEqual([]);
+    expect(
+      hiddenEntriesByCode(extra, [], year, byCost, CODES).map(({ code, purchases, receipts }) => [
+        code.id,
+        purchases,
+        receipts,
+      ]),
+    ).toEqual([['c-cost', 1, 0]]);
   });
 
   it('houdt het saldo van het hele kasboek bij een periode alleen', () => {

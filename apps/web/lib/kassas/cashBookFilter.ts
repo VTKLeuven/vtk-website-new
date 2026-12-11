@@ -192,12 +192,18 @@ export function filterCashBookLines<T extends CashBookLine>(
 }
 
 /**
- * Wat een filter op een post weglaat, per code: de eigen regels in de periode
- * op de code van de filter, of zonder code op de codes van de getoonde regels
- * (een subcode telt mee onder haar hoofdrekening). Enkel codes met minstens één
- * weggelaten regel. Bewust per code en niet één getal voor de post: een eigen
- * regel hoort bij geen post, dus "zoveel regels van deze post ontbreken" kan de
- * site niet weten; "zoveel regels op deze code staan er niet bij" wel.
+ * Wat een filter op een post weglaat, per code: de aankopen en ontvangsten in
+ * de periode op de code van de filter, of zonder code op de codes van de
+ * getoonde regels (een subcode telt mee onder haar hoofdrekening). Enkel codes
+ * met minstens één weggelaten regel. Bewust per code en niet één getal voor de
+ * post: een eigen regel hoort bij geen post, dus "zoveel regels van deze post
+ * ontbreken" kan de site niet weten; "zoveel regels op deze code staan er niet
+ * bij" wel.
+ *
+ * Aankopen en ontvangsten apart: de codes van een kassa zijn opbrengsten, en
+ * een aankoop krijgt sinds WEBSITE-106 een kostencode. Op de codes van wat er
+ * staat, vind je dus ontvangsten en hoogstens een oudere aankoop; het scherm
+ * zegt welke, in plaats van "eigen regels" die naar aankopen klinken.
  */
 export function hiddenEntriesByCode<T extends AccountingCodeRow>(
   lines: readonly CashBookLine[],
@@ -205,7 +211,7 @@ export function hiddenEntriesByCode<T extends AccountingCodeRow>(
   period: Pick<CashBookPeriod, "from" | "to">,
   filter: CashBookFilter,
   all: readonly T[],
-): Array<{ code: T; count: number }> {
+): Array<{ code: T; purchases: number; receipts: number }> {
   if (!filter.post) return [];
   const candidates = filter.code
     ? all.filter((code) => code.id === filter.code!.selected.id)
@@ -213,12 +219,16 @@ export function hiddenEntriesByCode<T extends AccountingCodeRow>(
   return candidates
     .map((code) => {
       const scope = codeFilter(code.id, all)!;
-      const count = lines.filter(
-        (line) => line.source === "ENTRY" && inPeriod(line, period) && matchesCode(line, scope),
-      ).length;
-      return { code, count };
+      let purchases = 0;
+      let receipts = 0;
+      for (const line of lines) {
+        if (line.source !== "ENTRY" || !inPeriod(line, period) || !matchesCode(line, scope)) continue;
+        if (line.kind === "PURCHASE") purchases += 1;
+        else if (line.kind === "RECEIPT") receipts += 1;
+      }
+      return { code, purchases, receipts };
     })
-    .filter((entry) => entry.count > 0);
+    .filter((entry) => entry.purchases + entry.receipts > 0);
 }
 
 /**

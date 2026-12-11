@@ -10228,13 +10228,25 @@ onder de jaartabs (`lib/kassas/cashBookFilter.ts`), met alles in de URL
   code bij de verkeerde post zetten, zonder dat iemand het ziet. Een filter op
   een post laat de eigen regels daarom weg, en zegt dat ook. Daaronder staan de
   codes van wat er wel staat (of de gekozen code), elk als link en met hoeveel
-  eigen regels er in de periode op die code en haar subcodes staan: daarop
-  filteren toont ze. Een eerste versie telde alle aankopen en ontvangsten in de
-  periode, ook die op de code van een andere post, en zei dus iets wat voor
-  deze post niet klopte. Een afhaling of storting heeft geen code en telt niet
-  mee. Bewust niet gebouwd: een post op een eigen regel. Dat is een veld meer bij elke aankoop, het herhaalt
-  meestal de code, en de regels van daarvoor hebben er geen; vraagt Beheer het
-  toch, dan past `matchesPost` er zonder meer bij.
+  aankopen en hoeveel ontvangsten er in de periode op die code en haar
+  subcodes staan: daarop filteren toont ze. Een eerste versie telde alle
+  aankopen en ontvangsten in de periode, ook die op de code van een andere
+  post, en zei dus iets wat voor deze post niet klopte. Een afhaling of storting
+  heeft geen code en telt niet mee.
+- **Een aankoop vind je langs haar kostencode, niet langs de post.** De codes
+  van een kassa zijn opbrengsten (klasse 7) en een aankoop krijgt een
+  kostencode (klasse 6, zie "Opbrengsten en kosten in de boekhoudcodes"). Een
+  kostencode hangt aan geen post en aan geen kassa, dus de codes van wat er
+  onder een post staat, wijzen hoogstens naar ontvangsten en naar een aankoop
+  van voor die splitsing. Het scherm telt aankopen en ontvangsten daarom apart,
+  en zegt bij een filter op een post dat je een aankoop ziet door haar
+  kostencode te kiezen, zonder post. Een post koppelen aan haar kostencodes is
+  bewust niet gebouwd: het rekeningstelsel legt dat verband niet, en de site
+  zou het moeten gokken.
+- **Bewust niet gebouwd: een post op een eigen regel.** Dat is een veld meer
+  bij elke aankoop, het herhaalt meestal de code, en de regels van daarvoor
+  hebben er geen; vraagt Beheer het toch, dan past `matchesPost` er zonder meer
+  bij.
 - **Met een code of een post is er geen saldo.** Totaal Kas telt elke regel; op
   een lijst waar regels uit weggelaten zijn, zegt het niets. Het scherm toont
   dan de inkomsten, de uitgaven en het verschil, elk met wat ze samenstelt
