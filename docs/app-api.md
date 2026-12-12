@@ -853,7 +853,7 @@ server bewaart enkel scores en beslist wat telt.
 
 Alles voor de sectie op Home en het scherm Spelen (`AppSpel`): het weetje, de
 quiz van vandaag (`null` zonder login), per spel je beste score en de vriend die
-deze week het best deed, je uitdagingen van de laatste week, en hoeveel vrienden
+in deze periode van de ranglijst het best deed (zie onder), je uitdagingen van de laatste week, en hoeveel vrienden
 je hebt. Zonder login enkel het weetje en `lineup`.
 
 `lineup` zegt welke spelletjes de app vandaag toont, en wanneer dat wisselt. Dat
@@ -867,6 +867,11 @@ anders verliest wie om middernacht aan het spelen is zijn score.
 
 ### `GET`/`POST /api/app/v1/spel/quiz` en `POST /spel/quiz/antwoord`
 
+Sinds 12 december 2026 speelt iedereen dezelfde tien vragen (`QUIZ_SERIES` in
+`lib/spel/daily.ts`); tot dan had elke vriendengroep een eigen reeks. De volgorde
+van de mogelijkheden hangt enkel af van de dag en de vraag, dus ook die is voor
+iedereen gelijk.
+
 `GET` zegt hoe je ervoor staat; `POST` start de quiz en geeft pas dan de vragen,
 zonder antwoord. Per vraag `POST /antwoord` met `{ date, index, choice }`
 (`choice: -1` wanneer de 20 seconden op zijn); het antwoord zegt of het juist was,
@@ -874,13 +879,29 @@ welke mogelijkheid juist was en waarom. Een uur na het starten sluit de quiz en
 tellen open vragen als fout (`QUIZ_CLOSED`). De ranglijst sorteert op aantal
 juist, dan op hoelang je erover deed.
 
-### `POST /api/app/v1/spel/scores` en `GET /spel/scores/[spel]`
+### `POST /api/app/v1/spel/scores`, `GET /spel/scores/[spel]` en `POST /spel/scores/[spel]/start`
 
 Een score van een spel uit `APP_GAMES`. Het contract zegt per spel of meer of
 minder beter is en binnen welke grenzen een score valt; daarbuiten antwoordt de
-server `SCORE_OUT_OF_RANGE`. Je beste ooit en je beste van de week (vanaf
-maandag, Brussel) worden bewaard; de ranglijst is die van de week, met je
-vrienden.
+server `SCORE_OUT_OF_RANGE`. Je beste ooit en je beste van de periode worden
+bewaard; de ranglijst is die van de periode, met je vrienden.
+
+**De periode volgt de rotatie** (december 2026, `boardPeriod` in
+`lib/spel/lineup.ts`): een beurt van de spelletjes, zoals ingesteld onder Admin ›
+Website › App › Spelletjes, en zonder rotatie een week van maandag tot en met
+zondag. Ze staat als `period` (`from`, `until`) in het bord. In de databank heet
+ze nog `week` (`SpelScore`); verandert de admin de lengte van een beurt, dan begint
+een nieuwe periode.
+
+**Iedereen speelt dezelfde reeks.** `POST /start` geeft de volgende poging:
+`attempt` (de hoeveelste in deze periode) en `seed`, dat enkel uit het spel, de
+periode en dat nummer volgt (`attemptSeed`). Je eerste poging is dus voor iedereen
+dezelfde puzzel, je tweede ook, enzovoort. De teller (`SpelAttempt`) gaat bij het
+starten op en niet bij de score: wie stopt en opnieuw begint, krijgt de volgende
+puzzel en niet nog eens dezelfde. Een score van een uitdaging telt niet voor de
+ranglijst: dat is de puzzel van je vriend, niet de volgende in je reeks. Een
+oudere app die `/start` niet kent, speelt nog met een eigen zaadje; zijn scores
+tellen nog tot hij bijgewerkt is.
 
 ### `POST /api/app/v1/spel/duels` en `POST /spel/duels/[id]`
 

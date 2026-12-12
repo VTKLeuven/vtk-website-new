@@ -92,12 +92,31 @@ export function turnStart(turn: number, days: number): string {
   return new Date(day * 86_400_000).toISOString().slice(0, 10);
 }
 
+/** Draait er echt een rotatie? Met niet meer spelletjes aan dan `perTurn` staat alles er. */
+function rotates(config: SpelLineupConfig): boolean {
+  if (config.mode === "all") return false;
+  return APP_GAMES.filter(({ key }) => stateOf(config, key) === "on").length > config.perTurn;
+}
+
+/**
+ * De periode van de ranglijst van de spelletjes op `date` (sinds december 2026):
+ * een beurt van de rotatie, zodat de ranglijst wisselt wanneer de spelletjes
+ * wisselen. Zonder rotatie is dat een week, van maandag tot en met zondag
+ * (`LINEUP_EPOCH` is een maandag). `until` is de laatste dag, inbegrepen.
+ */
+export function boardPeriod(config: SpelLineupConfig, date: string): { from: string; until: string } {
+  const days = rotates(config) ? config.days : 7;
+  const turn = turnOf(date, days);
+  const next = dayNumber(turnStart(turn + 1, days)) - 1;
+  return { from: turnStart(turn, days), until: new Date(next * 86_400_000).toISOString().slice(0, 10) };
+}
+
 /** Wat de app toont op `date` (`yyyy-mm-dd`, Brussel). */
 export function lineupFor(config: SpelLineupConfig, date: string): AppGameLineup {
   const always = APP_GAMES.map(({ key }) => key).filter((key) => stateOf(config, key) === "always");
   const on = APP_GAMES.map(({ key }) => key).filter((key) => stateOf(config, key) === "on");
 
-  if (config.mode === "all" || on.length <= config.perTurn) {
+  if (!rotates(config)) {
     // Alles wat aan staat, in de volgorde van het contract.
     return { games: APP_GAMES.map(({ key }) => key).filter((key) => stateOf(config, key) !== "off"), changesOn: null };
   }

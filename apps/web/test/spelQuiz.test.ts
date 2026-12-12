@@ -18,6 +18,8 @@ import {
   optionOrder,
   questionsFor,
   QUIZ_EPOCH,
+  QUIZ_SERIES,
+  QUIZ_SIZE,
   spelDate,
   spelWeek,
 } from "@/lib/spel/daily";
@@ -104,11 +106,17 @@ describe("quizvragen", () => {
     }
   });
 
-  it("geeft dezelfde groep dezelfde vragen en een andere groep andere", () => {
+  it("geeft dezelfde reeks dezelfde vragen en een andere reeks andere", () => {
     const date = "2027-03-14";
     const a = questionsFor(date, "groep-a").map((vraag) => vraag.id);
     expect(questionsFor(date, "groep-a").map((vraag) => vraag.id)).toEqual(a);
     expect(questionsFor(date, "groep-b").map((vraag) => vraag.id)).not.toEqual(a);
+  });
+
+  it("geeft zonder reeks iedereen dezelfde vragen", () => {
+    const date = "2027-03-14";
+    expect(questionsFor(date).map((vraag) => vraag.id)).toEqual(questionsFor(date, QUIZ_SERIES).map((vraag) => vraag.id));
+    expect(questionsFor(date)).toHaveLength(QUIZ_SIZE);
   });
 
   it("vindt de juiste mogelijkheid terug na het schudden", () => {

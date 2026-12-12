@@ -115,9 +115,10 @@ export function vraagById(id: string): Vraag | null {
 }
 
 /**
- * De vragen van een dag voor een vriendengroep.
+ * De vragen van een dag voor een reeks (sinds december 2026 één voor iedereen,
+ * `QUIZ_SERIES`).
  *
- * Elke groep heeft zijn eigen toeval (`groupKey`). Per categorie liggen de
+ * Elke reeks heeft haar eigen toeval (`groupKey`). Per categorie liggen de
  * vragen in een vaste, geschudde volgorde; elke dag kiest de groep `size`
  * verschillende categorieën, gewogen naar hoeveel vragen er nog over zijn, en
  * neemt uit elk de volgende (gewogen naar het kwadraat, zie onder). Zo komen er tien verschillende soorten vragen per

@@ -8,7 +8,7 @@ import { submitScore } from "@/lib/spel/scores";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** Een gespeelde ronde van een minispel. Enkel je beste van de week blijft staan. */
+/** Een gespeelde ronde van een minispel. Enkel je beste van de periode blijft staan. */
 export async function POST(request: Request) {
   try {
     const session = await requireSession();

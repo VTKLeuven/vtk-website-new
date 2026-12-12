@@ -835,6 +835,7 @@ model User {
   planningFriendLessons   PlanningFriendLesson[]      @relation("PlanningFriendLessonUser")
   spelQuizAttempts        SpelQuizAttempt[]           @relation("SpelQuizAttemptUser")
   spelScores              SpelScore[]                 @relation("SpelScoreUser")
+  spelAttempts            SpelAttempt[]               @relation("SpelAttemptUser")
   spelDuelsSent           SpelDuel[]                  @relation("SpelDuelChallenger")
   spelDuelsReceived       SpelDuel[]                  @relation("SpelDuelOpponent")
   /// De weergave die iemand koos op een beheerscherm met meer dan één weergave.
@@ -8768,9 +8769,12 @@ model SpelQuizAttempt {
   @@index([date])
 }
 
-/// De beste score van een lid in een minispel, per week (`week` is de maandag,
-/// "YYYY-MM-DD", Brussel). Het beste ooit is de beste van alle weken. Elke
-/// gespeelde ronde bewaren hoeft niet: enkel wat in een ranglijst kan staan.
+/// De beste score van een lid in een minispel, per periode van de ranglijst
+/// (`week` is haar eerste dag, "YYYY-MM-DD", Brussel). Tot december 2026 was dat
+/// altijd de maandag; sindsdien volgt het de rotatie van de spelletjes, en zonder
+/// rotatie is het nog altijd de maandag (`boardPeriod` in `lib/spel/lineup.ts`).
+/// Het beste ooit is de beste van alle periodes. Elke gespeelde ronde bewaren hoeft
+/// niet: enkel wat in een ranglijst kan staan.
 model SpelScore {
   id         String   @id @default(cuid())
   userId     String
@@ -8783,6 +8787,22 @@ model SpelScore {
 
   @@unique([userId, game, week])
   @@index([game, week])
+}
+
+/// Hoeveel pogingen een lid in een minispel begon in een periode van de ranglijst
+/// (`period` is haar eerste dag, zoals `week` in `SpelScore`). De n-de poging is
+/// voor iedereen dezelfde puzzel; de teller zegt welke n de volgende is.
+model SpelAttempt {
+  id        String   @id @default(cuid())
+  userId    String
+  game      String
+  period    String
+  count     Int      @default(0)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  user User @relation("SpelAttemptUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, game, period])
 }
 
 /// Een uitdaging tussen twee vrienden: dezelfde opgaven (`seed`), wie het best

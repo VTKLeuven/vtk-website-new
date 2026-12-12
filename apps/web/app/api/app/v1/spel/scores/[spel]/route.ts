@@ -7,7 +7,7 @@ import { gameBoard } from "@/lib/spel/scores";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** De ranglijst van een minispel: jij en je vrienden, deze week. */
+/** De ranglijst van een minispel: jij en je vrienden, in deze periode (zie `boardPeriod`). */
 export async function GET(request: Request, context: { params: Promise<{ spel: string }> }) {
   try {
     const session = await requireSession();
