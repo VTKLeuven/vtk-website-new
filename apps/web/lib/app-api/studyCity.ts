@@ -250,6 +250,37 @@ async function wasPraesidium(userId: string): Promise<boolean> {
   return posts > 0;
 }
 
+/**
+ * Een easter egg (december 2026): de praeses van drie andere kringen krijgt het lint van
+ * zijn kring (de stukken met `"kring"` in `STUDY_LOOK_ITEMS`). Herkend aan de naam, zoals
+ * KU Leuven die bij het inloggen geeft; hoofdletters en accenten tellen niet.
+ */
+export const STUDY_KRING_SASHES: readonly { key: string; name: string }[] = [
+  { key: "extras.lint_farmaceutica", name: "Victor Verstraete" },
+  { key: "extras.lint_lbk", name: "Stan Van Campenhout" },
+  { key: "extras.lint_industria", name: "Tim Ver Elst" },
+];
+
+const plainName = (name: string) =>
+  name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** De stukken met `"kring"` die bij deze naam horen. */
+export function kringSashesFor(names: readonly (string | null | undefined)[]): string[] {
+  const mine = new Set(names.filter((name): name is string => Boolean(name)).map(plainName));
+  return STUDY_KRING_SASHES.filter((sash) => mine.has(plainName(sash.name))).map((sash) => sash.key);
+}
+
+async function grantedLookKeys(userId: string): Promise<string[]> {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { name: true, firstName: true, lastName: true } });
+  if (!user) return [];
+  return kringSashesFor([user.name, [user.firstName, user.lastName].filter(Boolean).join(" ")]);
+}
+
 const LOOK_FIELDS = Object.keys(appStudyLookSchema.shape) as (keyof AppStudyLook)[];
 
 /**
@@ -279,15 +310,18 @@ export function readStudyLook(stored: unknown): AppStudyLook | null {
  * `StudyItem` waarvan er één volstaat (de pet ook achterstevoren), en of er iets voor
  * het praesidium bij is.
  */
-function requiredLookItems(look: AppStudyLook): { bought: string[][]; praesidium: boolean } {
+function requiredLookItems(look: AppStudyLook): { bought: string[][]; praesidium: boolean; granted: string[] } {
   const bought: string[][] = [];
+  const granted: string[] = [];
   let praesidium = false;
   for (const key of studyLookPaidKeys(look)) {
     const same = STUDY_LOOK_SAME[key];
-    if (studyLookPrice(key) === "praesidium") praesidium = true;
+    const price = studyLookPrice(key);
+    if (price === "praesidium") praesidium = true;
+    else if (price === "kring") granted.push(key);
     else bought.push([`${LOOK_PREFIX}${key}`, ...(same ? [`${LOOK_PREFIX}${same}`] : [])]);
   }
-  return { bought, praesidium };
+  return { bought, praesidium, granted };
 }
 
 /**
@@ -301,7 +335,7 @@ async function priceOf(item: string): Promise<number | undefined> {
 
 export async function studyShop(userId: string, now: Date = new Date()): Promise<AppStudyShop> {
   await grantEarnedAvatars(userId, now);
-  const [profile, items, locks, praesidium] = await Promise.all([
+  const [profile, items, locks, praesidium, granted] = await Promise.all([
     prisma.studyProfile.findUnique({
       where: { userId },
       select: { coins: true, avatar: true, theme: true, look: true, drawings: true, drawingSlot: true },
@@ -309,6 +343,7 @@ export async function studyShop(userId: string, now: Date = new Date()): Promise
     prisma.studyItem.findMany({ where: { userId }, select: { item: true } }),
     getBuildingLocks(),
     wasPraesidium(userId),
+    grantedLookKeys(userId),
   ]);
   return {
     coins: profile?.coins ?? 0,
@@ -318,6 +353,7 @@ export async function studyShop(userId: string, now: Date = new Date()): Promise
     theme: profile?.theme ?? DEFAULT_THEME,
     look: readStudyLook(profile?.look),
     praesidium,
+    granted,
     drawings: readStudyDrawings(profile?.drawings),
     drawingSlot: profile?.drawingSlot ?? 0,
   };
@@ -390,13 +426,21 @@ export async function wearStudyAvatar(userId: string, avatar: string | null, slo
   await prisma.studyProfile.upsert({ where: { userId }, update: { avatar }, create: { userId, avatar } });
 }
 
-/** Je figuur bewaren. Elk stuk erin dat iets kost, moet je gekocht hebben; het lint en de praesidiumkleren zijn van wie op een post stond. */
+/**
+ * Je figuur bewaren. Elk stuk erin dat iets kost, moet je gekocht hebben; het lint en de
+ * praesidiumkleren zijn van wie op een post stond, het lint van een andere kring van wie
+ * het kreeg (`STUDY_KRING_SASHES`).
+ */
 export async function saveStudyLook(userId: string, input: unknown): Promise<void> {
   const parsed = appStudyLookSchema.safeParse(input);
   if (!parsed.success) throw new StudyShopError("BAD_LOOK");
   const look = parsed.data;
-  const { bought, praesidium } = requiredLookItems(look);
+  const { bought, praesidium, granted } = requiredLookItems(look);
   if (praesidium && !(await wasPraesidium(userId))) throw new StudyShopError("NOT_OWNED");
+  if (granted.length > 0) {
+    const mine = await grantedLookKeys(userId);
+    if (!granted.every((key) => mine.includes(key))) throw new StudyShopError("NOT_OWNED");
+  }
   if (bought.length > 0) {
     const rows = await prisma.studyItem.findMany({
       where: { userId, item: { in: bought.flat() } },

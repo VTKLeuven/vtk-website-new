@@ -37,6 +37,7 @@ import {
   cityRange,
   earnedAvatarKeys,
   freeDayAllowed,
+  kringSashesFor,
   longestStreak,
   readStudyDrawings,
   readStudyLook,
@@ -368,15 +369,29 @@ describe("je figuur", () => {
     expect(studyLookPrice("top.tshirt_wit")).toBe(0);
     expect(studyLookPrice("top.labojas")).toBe(120);
     expect(studyLookPrice("extras.lint")).toBe("praesidium");
+    expect(studyLookPrice("extras.lint_lbk")).toBe("kring");
     expect(studyLookPrice("top.bestaat")).toBeNull();
   });
 
-  it("heeft in elk deel iets gratis, en enkel gehele prijzen of het praesidium", () => {
+  it("heeft in elk deel iets gratis, en enkel gehele prijzen, het praesidium of een kring", () => {
     for (const part of STUDY_LOOK_PARTS) {
-      const prices = Object.values(STUDY_LOOK_ITEMS[part] as Record<string, number | "praesidium">);
+      const prices = Object.values(STUDY_LOOK_ITEMS[part] as Record<string, number | "praesidium" | "kring">);
       if (part !== "head" && part !== "extras") expect(prices).toContain(0);
-      for (const price of prices) expect(price === "praesidium" || (Number.isInteger(price) && price >= 0)).toBe(true);
+      for (const price of prices)
+        expect(price === "praesidium" || price === "kring" || (Number.isInteger(price) && price >= 0)).toBe(true);
     }
+  });
+
+  it("geeft het lint van een andere kring enkel aan zijn praeses, aan de naam", () => {
+    expect(kringSashesFor(["Stan Van Campenhout"])).toEqual(["extras.lint_lbk"]);
+    expect(kringSashesFor([null, "  tim  ver ELST "])).toEqual(["extras.lint_industria"]);
+    expect(kringSashesFor(["Victor Verstraëte"])).toEqual(["extras.lint_farmaceutica"]);
+    expect(kringSashesFor(["Stan Van Camp", "Victor", null, undefined])).toEqual([]);
+    // Elk stuk met "kring" heeft iemand, en elke naam een stuk dat bestaat.
+    const kring = Object.entries(STUDY_LOOK_ITEMS.extras)
+      .filter(([, price]) => price === "kring")
+      .map(([name]) => `extras.${name}`);
+    expect(kringSashesFor(["Victor Verstraete", "Stan Van Campenhout", "Tim Ver Elst"]).sort()).toEqual(kring.sort());
   });
 
   it("begint met een figuur die kan en niets kost", () => {
@@ -397,6 +412,7 @@ describe("je figuur", () => {
     expect(studyItemPrice("look:top.tshirt_wit")).toBe(0);
     expect(studyItemPrice("look:top.bestaat")).toBeNull();
     expect(studyItemPrice("look:extras.lint")).toBeNull();
+    expect(studyItemPrice("look:extras.lint_industria")).toBeNull();
     expect(studyItemPrice("look:top.praesidiumtrui")).toBeNull();
     expect(studyItemPrice("top.labojas")).toBeNull();
     expect(studyItemPrice("avatar:raket")).toBe(300);
