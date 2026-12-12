@@ -647,6 +647,8 @@ hetzelfde tonen en rekenen.
   - `{ avatar }`: `null` = je profielfoto, `figuur` = je figuur (pas wanneer er een
     bewaard is, anders `NO_LOOK`), `tekening` met `slot` = een van je tekeningen (het
     tekenblad gekocht en op die plaats een tekening, anders `NOT_OWNED` of `NO_DRAWING`).
+    Een andere tekening van een avatar (`panda.bamboe`, `STUDY_AVATAR_VARIANTS`) mag wie
+    de gewone heeft (`avatar:panda`); een variant die niet bestaat, geeft `NOT_OWNED`.
   - `{ theme }`.
   - `{ look }`: je figuur bewaren (`AppStudyLook`). Elk stuk erin dat iets kost, moet
     van jou zijn (`NOT_OWNED`); een stuk dat niet bestaat of in het verkeerde deel

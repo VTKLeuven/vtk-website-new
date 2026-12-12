@@ -5,6 +5,7 @@ import { prisma } from "@vtk/db";
 
 import {
   STUDY_AVATARS,
+  studyAvatarBase,
   STUDY_AVATAR_DRAWN,
   STUDY_AVATAR_FIGURE,
   STUDY_DRAWING_PRICE,
@@ -408,7 +409,8 @@ async function requireOwned(userId: string, item: string): Promise<void> {
 
 /**
  * `null` is je profielfoto; `figuur` je figuur, en die moet er dan al zijn; `tekening`
- * de tekening op plaats `slot`, met het tekenblad gekocht.
+ * de tekening op plaats `slot`, met het tekenblad gekocht; `panda.bamboe` een andere
+ * tekening van een avatar die je hebt (`STUDY_AVATAR_VARIANTS`).
  */
 export async function wearStudyAvatar(userId: string, avatar: string | null, slot = 0): Promise<void> {
   if (avatar === STUDY_AVATAR_FIGURE) {
@@ -424,7 +426,12 @@ export async function wearStudyAvatar(userId: string, avatar: string | null, slo
     await prisma.studyProfile.update({ where: { userId }, data: { avatar, drawingSlot: slot } });
     return;
   }
-  if (avatar !== null) await requireOwned(userId, `avatar:${avatar}`);
+  if (avatar !== null) {
+    // Een variant (`panda.bamboe`) mag wie de gewone heeft.
+    const base = studyAvatarBase(avatar);
+    if (base === null) throw new StudyShopError("NOT_OWNED");
+    await requireOwned(userId, `avatar:${base}`);
+  }
   await prisma.studyProfile.upsert({ where: { userId }, update: { avatar }, create: { userId, avatar } });
 }
 

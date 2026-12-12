@@ -223,6 +223,13 @@ describe('samen blokken als pixelstad', () => {
     await buyStudyItem(lotte, bought);
     expect((await studyShop(lotte)).coins).toBe(40);
 
+    // Een andere tekening van de panda mag pas wie de panda heeft, en een verzonnen variant nooit.
+    await expect(wearStudyAvatar(lotte, 'panda.bamboe')).rejects.toThrow(new StudyShopError('NOT_OWNED'));
+    await prisma.studyItem.create({ data: { userId: lotte, item: 'avatar:panda', price: 0 } });
+    await wearStudyAvatar(lotte, 'panda.bamboe');
+    expect((await studyShop(lotte)).avatar).toBe('panda.bamboe');
+    await expect(wearStudyAvatar(lotte, 'panda.draak')).rejects.toThrow(new StudyShopError('NOT_OWNED'));
+
     await wearStudyAvatar(lotte, 'uil');
     const overview = await studyOverview(request, people[1], START);
     expect(overview.groups.find((g) => g.id === groupId)!.members.find((m) => m.userId === lotte)?.avatar).toBe('uil');

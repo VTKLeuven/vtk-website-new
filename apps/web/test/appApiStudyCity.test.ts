@@ -9,6 +9,8 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@vtk/db", () => ({ prisma: {} }));
 
 import {
+  STUDY_AVATARS,
+  STUDY_AVATAR_VARIANTS,
   STUDY_BUILDINGS,
   STUDY_DRAWING_EMPTY,
   STUDY_DRAWING_PALETTE,
@@ -22,6 +24,8 @@ import {
   isStudyDrawing,
   parseStudyLookKey,
   stopwatchBuilding,
+  studyAvatarBase,
+  studyAvatarVariants,
   studyBuildingMinutes,
   studyLandmarkSeconds,
   studyLookKey,
@@ -518,5 +522,22 @@ describe("je figuur", () => {
       glasses: STUDY_LOOK_DEFAULT.glasses,
       extras: ["koffie"],
     });
+  });
+});
+
+describe("varianten van een avatar", () => {
+  it("draagt een variant op de avatar die je kocht, en kent geen verzonnen variant", () => {
+    expect(studyAvatarBase("panda")).toBe("panda");
+    expect(studyAvatarBase("panda.bamboe")).toBe("panda");
+    expect(studyAvatarBase("panda.gluurt")).toBe("panda");
+    expect(studyAvatarBase("panda.draak")).toBeNull();
+    expect(studyAvatarBase("raket.bamboe")).toBeNull();
+    expect(studyAvatarVariants("panda")).toEqual(["panda", "panda.bamboe", "panda.gluurt"]);
+    expect(studyAvatarVariants("raket")).toEqual(["raket"]);
+  });
+
+  it("heeft enkel varianten van avatars die te koop zijn", () => {
+    const keys = new Set<string>(STUDY_AVATARS.map((avatar) => avatar.key));
+    for (const base of Object.keys(STUDY_AVATAR_VARIANTS)) expect(keys.has(base)).toBe(true);
   });
 });
