@@ -15,7 +15,7 @@ const { PRAESIDIUM_GROUP_PREFIX, createStudyGroup, inPraesidiumGroup, joinStudyG
 const { findVisitor, visitorsOn } = await import('@/lib/app-api/studyVisitors');
 const { studyGroupBoard, studyMemberStats, studyStats } = await import('@/lib/app-api/studyStats');
 const { deleteStudySitting, shortenStudySitting } = await import('@/lib/app-api/studySittings');
-const { setNotificationPreference } = await import('@/lib/app-api/notificationPrefs');
+const { notificationPreferences, setNotificationPreference } = await import('@/lib/app-api/notificationPrefs');
 const { currentWorkingYear } = await import('@/lib/workingYear');
 const { sendStudyNudge } = await import('@/lib/app-api/studyNudges');
 const { leaveStudyNote } = await import('@/lib/app-api/studyNotes');
@@ -451,7 +451,7 @@ describe('samen blokken als pixelstad', () => {
     await expect(studyMemberStats(lotte, groupId, noor, 'dag', 0, 'nl', after(60))).rejects.toThrow('NOT_FOUND');
   });
 
-  it('stuurt uit de praesidiumgroep niets, tenzij je het aanzet; een bezoek wel', async () => {
+  it('stuurt uit de praesidiumgroep niets als je het uitzet; een bezoek wel', async () => {
     const [lotte, daan, noor] = people;
     const year = currentWorkingYear();
     const post = await prisma.group.create({
@@ -464,6 +464,9 @@ describe('samen blokken als pixelstad', () => {
       expect(await inPraesidiumGroup(daan)).toBe(false);
       const send = () => sendStudyNudge(lotte, `${PRAESIDIUM_GROUP_PREFIX}${year}`, { kind: 'nudge', userId: noor }, 'nl', START);
 
+      // Standaard aan; wie het uitzet, krijgt niets.
+      expect((await notificationPreferences(noor)).find((entry) => entry.topic === 'study.praesidium')?.enabled).toBe(true);
+      await setNotificationPreference(noor, 'study.praesidium', false);
       expect(await send()).toEqual({ sent: 0 });
       expect(sendPushToUsers).not.toHaveBeenCalled();
 

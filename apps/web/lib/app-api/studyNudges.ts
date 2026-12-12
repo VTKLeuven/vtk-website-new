@@ -20,8 +20,9 @@ import { brusselsMinutesOfDay, brusselsYMD, ymdKey } from "@/lib/brussels";
  * - porren: hoogstens drie per dag bij wie het ontvangt, en niet 's avonds laat of
  *   's nachts;
  * - een pauze voorstellen: enkel wie zelf bezig is, één per halfuur per groep;
- * - uit de praesidiumgroep komt er niets, tenzij je het zelf aanzet (`study.praesidium`):
- *   daar zit je vanzelf in en niet omdat je het vroeg.
+ * - uit de praesidiumgroep komt het enkel bij wie `study.praesidium` aan laat: daar zit je
+ *   vanzelf in en niet omdat je het vroeg, dus je moet het kunnen uitzetten. Standaard aan
+ *   sinds 12 december 2026; toen het standaard uit stond, kwam er bijna geen por aan.
  *
  * De unieke `slot` van `StudyNudge` is de grens zelf, zodat twee tikken tegelijk
  * geen twee berichten geven.

@@ -1313,11 +1313,11 @@ export const APP_NOTIFICATION_TOPICS = [
   { topic: "study.nudge", defaultOn: true },
   // Iemand liet iets achter op je eiland (`lib/app-api/studyNotes.ts`).
   { topic: "study.visit", defaultOn: true },
-  // Of pauze, aanmoedigen en porren ook uit de praesidiumgroep mogen komen: daar zit je
-  // vanzelf in, met zestig man, dus enkel wie het zelf aanzet. Enkel het praesidium krijgt
-  // deze te zien. Een bezoek valt er niet onder: dat is één persoon die bewust bij jou
-  // langskwam, dus dat volgt enkel `study.visit`, ook uit de praesidiumgroep.
-  { topic: "study.praesidium", defaultOn: false },
+  // Of pauze, aanmoedigen en porren ook uit de praesidiumgroep mogen komen. Standaard aan
+  // (sinds 12 december 2026; daarvoor uit, en dan kwam er bijna geen por aan), maar uit te
+  // zetten, want daar zit je vanzelf in. Enkel het praesidium krijgt deze te zien. Een bezoek
+  // valt er niet onder: dat volgt enkel `study.visit`, ook uit de praesidiumgroep.
+  { topic: "study.praesidium", defaultOn: true },
   // Een vriend daagt je uit, of speelde jouw uitdaging (`lib/spel/duels.ts`).
   { topic: "spel.duel", defaultOn: true },
 ] as const;
