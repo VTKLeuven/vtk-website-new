@@ -17,6 +17,7 @@ import {
   STUDY_LOOK_DEFAULT,
   STUDY_LOOK_SAME,
   STUDY_PARADE_HOURS,
+  STUDY_RUIN_CLEAR_PRICE,
   STUDY_THEMES,
   STUDY_TIERS,
   isStudyDrawing,
@@ -31,6 +32,7 @@ import {
   type AppStudyCityPeriod,
   type AppStudyCollection,
   type AppStudyLook,
+  type AppStudyRuinCleared,
   type AppStudyShop,
   type AppStudyShopErrorCode,
 } from "@/lib/app-api/contract";
@@ -145,7 +147,7 @@ export async function studyCity(
 
   const [builds, sessions, older, landmarks, visitors, notes] = await Promise.all([
     prisma.studyBuild.findMany({
-      where: { userId, endedAt: { not: null }, startedAt: { gte: start, lt: end } },
+      where: { userId, endedAt: { not: null }, clearedAt: null, startedAt: { gte: start, lt: end } },
       orderBy: { startedAt: "desc" },
       take: MAX_BUILDS,
       include: buildInclude,
@@ -516,6 +518,27 @@ export async function buyFreeDay(userId: string, date: string, now: Date = new D
     if (isDuplicate(error)) throw new StudyShopError("ONE_PER_WEEK");
     throw error;
   }
+}
+
+/**
+ * Een ruïne ruimen: een werf die niet af raakte en die je dus nooit meer afmaakt. Ze
+ * verdwijnt van je eiland (en van dat van wie op bezoek komt), maar de rij blijft, want je
+ * tijd, de muntjes en je cijfers horen er nog bij. Wie twee keer tikt, betaalt één keer:
+ * de voorwaarde `clearedAt: null` zit in de update zelf, in dezelfde transactie als het
+ * betalen, dus zonder genoeg bakstenen blijft de ruïne gewoon staan.
+ */
+export async function clearStudyRuin(userId: string, id: string, now: Date = new Date()): Promise<AppStudyRuinCleared> {
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.studyBuild.updateMany({
+      where: { id, userId, endedAt: { not: null }, completed: false, clearedAt: null },
+      data: { clearedAt: now },
+    });
+    if (count > 0) return pay(tx, userId, STUDY_RUIN_CLEAR_PRICE);
+    const cleared = await tx.studyBuild.count({ where: { id, userId, completed: false, clearedAt: { not: null } } });
+    if (cleared === 0) throw new StudyShopError("NOT_A_RUIN");
+  });
+  const profile = await prisma.studyProfile.findUnique({ where: { userId }, select: { coins: true } });
+  return { coins: profile?.coins ?? 0 };
 }
 
 // ── De verzameling en de prestaties ─────────────────────────────────────────

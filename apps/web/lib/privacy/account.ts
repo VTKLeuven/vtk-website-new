@@ -382,6 +382,7 @@ async function exportAppData(userId: string) {
         completed: true,
         coins: true,
         tasks: true,
+        clearedAt: true,
       },
       orderBy: { startedAt: "asc" },
     }),

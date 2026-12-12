@@ -9512,6 +9512,15 @@ eerste dagen van december 2026), houdt die in het klein.
 gestudeerd. Onder de vijf minuten bewaren we geen gebouw; de tijd telt wel. Loopt de
 timer af en ben je nog bezig, dan telt de tijd gewoon verder.
 
+**Een werf die stilvalt, wordt een ruïne die je kan ruimen** (december 2026). Een gebouw
+dat niet af raakte (vroeger gestopt, of drie uur niets van de app gehoord,
+`STUDY_AWAY_SECONDS`), maak je nooit meer af. Op het eiland bleef het een steiger die
+eeuwig in de steigers stond; nu is het een ruïne. Voor `STUDY_RUIN_CLEAR_PRICE` (tien)
+bakstenen ruim je ze (`DELETE /api/app/v1/studeren/ruines/:id`, `clearedAt` op
+`StudyBuild`). De rij blijft: je tijd, je muntjes, je statistieken en je prestaties
+veranderen niet, enkel het eiland (ook dat op bezoek). Laten staan kost niets; het is
+enkel lelijk, en dat mag een reden zijn om je timer uit te zitten.
+
 **Muntjes zijn geen bonnetjes en niet te koop.** Je krijgt er één per vijf minuten met
 je andere apps op slot, en een extraatje wie zijn timer uitzit of zijn dagdoel haalt
 op een reeks. Je koopt er avatars, thema's, stukken voor je figuur en een vrije dag

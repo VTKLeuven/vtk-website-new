@@ -1656,6 +1656,11 @@ export const STUDY_COIN_DAY_MINUTES = 8 * 60;
 export const STUDY_COIN_NIGHT = { fromHour: 1, toHour: 6 } as const;
 /** Wat een vrije dag kost. Hoogstens één per week. */
 export const STUDY_FREE_DAY_PRICE = 40;
+/**
+ * Wat het kost om een ruïne van je eiland te laten ruimen (december 2026): een werf die
+ * niet af raakte. Je tijd en wat ze opleverde, blijven meetellen.
+ */
+export const STUDY_RUIN_CLEAR_PRICE = 10;
 
 /** Avatars en hun prijs in muntjes. `uil` heeft iedereen. */
 export const STUDY_AVATARS = [
@@ -2105,7 +2110,11 @@ export type AppStudyActiveBuild = {
   pomodoro: { focusSeconds: number; restSeconds: number; position: number } | null;
 };
 
-/** Een gebouw dat af is, of een werf die bleef staan. */
+/**
+ * Een gebouw dat af is, of een werf die bleef staan. Een werf maak je nooit meer af
+ * (`completed: false` staat altijd al vast), dus op het eiland is ze een ruïne die je
+ * kan laten ruimen (`STUDY_RUIN_CLEAR_PRICE`). Een geruimde komt hier niet meer in.
+ */
 export type AppStudyBuild = {
   id: string;
   building: string;
@@ -2492,6 +2501,7 @@ export type AppStudyShopInput =
  * `LOCKED`: een timer of pomodoro op een gebouw dat je nog niet ontgrendelde (`POST /studeren/sessie`).
  * `BAD_LOOK`: een figuur met een waarde die niet kan. `NO_LOOK`: je figuur aandoen zonder er een te hebben.
  * `BAD_DRAWING` en `NO_DRAWING`: hetzelfde voor je tekening.
+ * `NOT_A_RUIN`: dat gebouw is af, of niet van jou (`DELETE /studeren/ruines/:id`).
  */
 export const STUDY_SHOP_ERRORS = [
   "UNKNOWN_ITEM",
@@ -2504,8 +2514,15 @@ export const STUDY_SHOP_ERRORS = [
   "NO_LOOK",
   "BAD_DRAWING",
   "NO_DRAWING",
+  "NOT_A_RUIN",
 ] as const;
 export type AppStudyShopErrorCode = (typeof STUDY_SHOP_ERRORS)[number];
+
+/**
+ * `DELETE /studeren/ruines/:id`: een ruïne ruimen voor `STUDY_RUIN_CLEAR_PRICE`. Twee keer
+ * ruimen kost één keer. `coins` is je saldo daarna.
+ */
+export type AppStudyRuinCleared = { coins: number };
 
 /**
  * `POST /studeren/groepen/:id/bericht`. `pause` gaat naar de groep ("Lotte vraagt

@@ -9,7 +9,7 @@ vi.mock('@/lib/app-api/push', () => ({
 
 const { sendPushToUsers } = await import('@/lib/app-api/push');
 const { actionMoment, chooseLandmark, landmarkGain, landmarkStates, setStudyTasks, settleBuilds, startStudySession, stopStudySession, updateStudySession } = await import('@/lib/app-api/study');
-const { StudyShopError, buyFreeDay, buyStudyItem, newAchievements, saveStudyLook, studyCity, studyShop, wearStudyAvatar } =
+const { StudyShopError, buyFreeDay, buyStudyItem, clearStudyRuin, newAchievements, saveStudyLook, studyCity, studyShop, wearStudyAvatar } =
   await import('@/lib/app-api/studyCity');
 const { PRAESIDIUM_GROUP_PREFIX, createStudyGroup, inPraesidiumGroup, joinStudyGroup, studyOverview } = await import('@/lib/app-api/studyGroups');
 const { findVisitor, visitorsOn } = await import('@/lib/app-api/studyVisitors');
@@ -321,6 +321,33 @@ describe('samen blokken als pixelstad', () => {
 
     await wearStudyAvatar(lotte, null);
     expect(await lotteIn(daan)).toMatchObject({ avatar: null, look: repaired });
+  });
+
+  it('ruimt een ruïne voor tien bakstenen, één keer, en enkel een werf die niet af is', async () => {
+    const [lotte, daan] = people;
+    await startStudySession(lotte, { mode: 'timer', building: 'hal' }, START);
+    await stopStudySession(lotte, after(40));
+    await startStudySession(lotte, { mode: 'timer', building: 'kot' }, after(50));
+    await stopStudySession(lotte, after(80));
+    const [ruin, done] = (await studyCity(lotte, 'dag', 0, after(90))).builds;
+    expect([ruin.completed, done.completed]).toEqual([false, true]);
+    const purse = (coins: number) =>
+      prisma.studyProfile.upsert({ where: { userId: lotte }, update: { coins }, create: { userId: lotte, coins } });
+
+    await purse(9);
+    await expect(clearStudyRuin(lotte, ruin.id, after(91))).rejects.toThrow(new StudyShopError('NOT_ENOUGH_COINS'));
+    expect((await studyCity(lotte, 'dag', 0, after(91))).builds).toHaveLength(2);
+
+    await purse(25);
+    await expect(clearStudyRuin(lotte, done.id, after(92))).rejects.toThrow(new StudyShopError('NOT_A_RUIN'));
+    await expect(clearStudyRuin(daan, ruin.id, after(92))).rejects.toThrow(new StudyShopError('NOT_A_RUIN'));
+    expect(await clearStudyRuin(lotte, ruin.id, after(93))).toEqual({ coins: 15 });
+    expect(await clearStudyRuin(lotte, ruin.id, after(94))).toEqual({ coins: 15 });
+
+    const city = await studyCity(lotte, 'dag', 0, after(95));
+    expect(city.builds.map((build) => build.id)).toEqual([done.id]);
+    // De tijd van de ruïne blijft meetellen.
+    expect(city.seconds).toBe(70 * 60);
   });
 
   it('verkoopt hoogstens één vrije dag per week', async () => {

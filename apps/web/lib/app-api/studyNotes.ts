@@ -132,7 +132,7 @@ export async function studyMemberIsland(
     prisma.user.findUniqueOrThrow({ where: { id: memberId }, select: { name: true } }),
     prisma.studyProfile.findUnique({ where: { userId: memberId }, select: { theme: true, landmark: true } }),
     prisma.studyBuild.findMany({
-      where: { userId: memberId, endedAt: { not: null } },
+      where: { userId: memberId, endedAt: { not: null }, clearedAt: null },
       orderBy: { startedAt: "desc" },
       take: VISIT_BUILDS,
       select: { id: true, building: true, completed: true },
@@ -198,7 +198,7 @@ export async function leaveStudyNote(
 
   const [newest, sender] = await Promise.all([
     prisma.studyBuild.findFirst({
-      where: { userId: memberId, endedAt: { not: null } },
+      where: { userId: memberId, endedAt: { not: null }, clearedAt: null },
       orderBy: { startedAt: "desc" },
       select: { id: true },
     }),

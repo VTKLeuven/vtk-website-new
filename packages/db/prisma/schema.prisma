@@ -9359,9 +9359,12 @@ model StudyBuild {
   startedAt DateTime  @db.Timestamptz(3)
   endedAt   DateTime? @db.Timestamptz(3)
   seconds   Int?
-  /// Niet afgewerkt blijft als werf op het eiland staan.
+  /// Niet afgewerkt kan je het nooit meer afmaken: op het eiland staat het als ruïne.
   completed Boolean   @default(false)
   coins     Int       @default(0)
+  /// Een ruïne die het lid voor `STUDY_RUIN_CLEAR_PRICE` bakstenen liet ruimen: weg van
+  /// het eiland, maar de tijd, de muntjes en de cijfers blijven.
+  clearedAt DateTime? @db.Timestamptz(3)
   /// Hoogstens drie taken: `[{ text, done }]`.
   tasks     Json      @default("[]")
 
