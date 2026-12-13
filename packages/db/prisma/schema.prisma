@@ -9225,6 +9225,10 @@ model StudySession {
   pausedAt      DateTime? @db.Timestamptz(3)
   /// De som van de pauzes die al voorbij zijn, in seconden.
   pausedSeconds Int       @default(0)
+  /// Wanneer elke voorbije pauze viel (december 2026), als `[van, tot]` in
+  /// milliseconden: vanaf het einde van de marge, zodat de som `pausedSeconds` is.
+  /// `NULL` bij een rij van daarvoor: toen bewaarden we enkel de som.
+  pauses        Json?
   lastSeenAt    DateTime  @db.Timestamptz(3)
   /// Netto seconden. Pas ingevuld bij het afsluiten.
   seconds       Int?

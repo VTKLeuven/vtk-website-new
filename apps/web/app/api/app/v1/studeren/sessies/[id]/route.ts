@@ -2,20 +2,42 @@ import { corsPreflight } from "@/lib/cors";
 import { requireStudyMember } from "@/lib/burgieclan/member";
 import { appError, appErrorResponse, appJson, readAppJson } from "@/lib/app-api/respond";
 import { appStudySittingSchema } from "@/lib/app-api/schemas";
-import { chooseStopwatchBuilding, deleteStudySitting, shortenStudySitting, StudySittingError } from "@/lib/app-api/studySittings";
+import {
+  chooseStopwatchBuilding,
+  deleteStudySitting,
+  editStudySitting,
+  shortenStudySitting,
+  StudySittingError,
+} from "@/lib/app-api/studySittings";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const STATUS = { NOT_FOUND: 404, RUNNING: 409, TOO_LONG: 400, NOT_STOPWATCH: 400, NOT_REACHED: 400 } as const;
+const STATUS = {
+  NOT_FOUND: 404,
+  RUNNING: 409,
+  TOO_LONG: 400,
+  NOT_STOPWATCH: 400,
+  NOT_REACHED: 400,
+  OVERLAP: 409,
+  BAD_RANGE: 400,
+} as const;
 
-/** Een vorige keer zitten inkorten (`{ seconds }`, nooit langer dan ze was), of na een stopwatch het gebouw kiezen (`{ building }`). */
+/**
+ * Een vorige keer zitten een ander begin en einde geven (`{ startedAt, endedAt }`, sinds 13
+ * december 2026; tijd erbij levert geen bakstenen op), inkorten zoals een oudere app dat
+ * vraagt (`{ seconds }`), of na een stopwatch het gebouw kiezen (`{ building }`).
+ */
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     const session = await requireStudyMember(request);
     const { id } = await context.params;
     const input = appStudySittingSchema.parse(await readAppJson(request));
     if ("building" in input) return appJson(request, await chooseStopwatchBuilding(session.user.id, id, input.building));
+    if ("startedAt" in input) {
+      const range = { startedAt: new Date(input.startedAt), endedAt: new Date(input.endedAt) };
+      return appJson(request, await editStudySitting(session.user.id, id, range));
+    }
     return appJson(request, await shortenStudySitting(session.user.id, id, input.seconds));
   } catch (error) {
     if (error instanceof StudySittingError) return appError(request, error.code, STATUS[error.code]);

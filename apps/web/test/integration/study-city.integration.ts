@@ -14,7 +14,7 @@ const { StudyShopError, buyFreeDay, buyStudyItem, clearStudyRuin, newAchievement
 const { PRAESIDIUM_GROUP_PREFIX, createStudyGroup, inPraesidiumGroup, joinStudyGroup, studyOverview } = await import('@/lib/app-api/studyGroups');
 const { findVisitor, visitorsOn } = await import('@/lib/app-api/studyVisitors');
 const { studyGroupBoard, studyMemberStats, studyStats } = await import('@/lib/app-api/studyStats');
-const { deleteStudySitting, shortenStudySitting } = await import('@/lib/app-api/studySittings');
+const { deleteStudySitting, editStudySitting, shortenStudySitting } = await import('@/lib/app-api/studySittings');
 const { notificationPreferences, setNotificationPreference } = await import('@/lib/app-api/notificationPrefs');
 const { currentWorkingYear } = await import('@/lib/workingYear');
 const { sendStudyNudge } = await import('@/lib/app-api/studyNudges');
@@ -466,6 +466,43 @@ describe('samen blokken als pixelstad', () => {
     expect(gone.coins).toBe(0);
     expect(await prisma.studySession.count({ where: { userId: lotte } })).toBe(0);
     await expect(deleteStudySitting(lotte, buildId, after(211))).rejects.toThrow('NOT_FOUND');
+  });
+
+  it('bewaart wanneer een pauze viel, en past begin en einde aan zonder bakstenen voor tijd erbij', async () => {
+    const [lotte] = people;
+    await startStudySession(lotte, { locked: true, mode: 'timer', building: 'kot' }, START);
+    await updateStudySession(lotte, { action: 'pause' }, after(30));
+    await updateStudySession(lotte, { action: 'resume' }, after(50));
+    await updateStudySession(lotte, { action: 'heartbeat' }, after(170));
+    const stopped = await stopStudySession(lotte, after(180));
+    const buildId = stopped!.settled!.id;
+    const row = await prisma.studySession.findFirstOrThrow({ where: { buildId } });
+    // De marge van een minuut met slot is nul: de pauze loopt van 30 tot 50.
+    expect(row.pauses).toEqual([[after(30).getTime(), after(50).getTime()]]);
+    const stats = await studyStats(lotte, 'dag', 0, after(200));
+    expect(stats.longestSeconds).toBe(130 * 60);
+    expect(stats.sittings?.[0]).toMatchObject({ pausedSeconds: 20 * 60, pauses: [{ from: after(30).toISOString(), to: after(50).toISOString() }] });
+
+    const before = (await studyShop(lotte)).coins;
+    await expect(editStudySitting(lotte, buildId, { startedAt: after(10), endedAt: after(5) }, after(200))).rejects.toThrow('BAD_RANGE');
+    await expect(editStudySitting(lotte, buildId, { startedAt: START, endedAt: after(300) }, after(200))).rejects.toThrow('BAD_RANGE');
+
+    // Een half uur vroeger begonnen: tijd erbij, geen bakstenen erbij.
+    const longer = await editStudySitting(lotte, buildId, { startedAt: after(-30), endedAt: after(180) }, after(200));
+    expect(longer).toMatchObject({ seconds: 190 * 60, coinsLost: 0, coins: before });
+    const extra = await prisma.studySession.findFirstOrThrow({ where: { buildId, endedReason: 'edit' } });
+    expect(extra).toMatchObject({ locked: false, startedAt: after(-30), endedAt: START, seconds: 30 * 60 });
+
+    // Korter dan het was: de pauze valt mee weg en de bakstenen van die tijd ook.
+    const shorter = await editStudySitting(lotte, buildId, { startedAt: START, endedAt: after(40) }, after(200));
+    expect(shorter.seconds).toBe(30 * 60);
+    expect(shorter.coinsLost).toBeGreaterThan(0);
+    expect(await prisma.studySession.count({ where: { buildId } })).toBe(1);
+    expect((await prisma.studySession.findFirstOrThrow({ where: { buildId } })).pauses).toEqual([[after(30).getTime(), after(40).getTime()]]);
+
+    await startStudySession(lotte, { locked: true, mode: 'timer', building: 'kot' }, after(60));
+    await stopStudySession(lotte, after(70));
+    await expect(editStudySitting(lotte, buildId, { startedAt: START, endedAt: after(65) }, after(200))).rejects.toThrow('OVERLAP');
   });
 
   it('toont de cijfers van een groepsgenoot, zonder verborgen vak, met de toegelaten apps', async () => {

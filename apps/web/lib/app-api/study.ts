@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@vtk/db";
 
 import {
@@ -83,6 +84,52 @@ function pauseGrace(session: StudySessionRow): number {
   return session.locked ? 0 : STUDY_PAUSE_GRACE_SECONDS;
 }
 
+/** Een pauze die meetelt, als `[van, tot]` in milliseconden. */
+export type StudyPause = [number, number];
+
+/**
+ * Wanneer de pauzes van deze rij vielen (december 2026), oudste eerst, met de pauze die
+ * nu loopt erbij tot `cutoffFor`. Een pauze begint na de marge en eindigt waar het lid
+ * hervatte of stopte: zo is haar som exact wat `activeSeconds` aftrekt.
+ *
+ * `null` wanneer dat niet te weten is: een rij van voor de pauzes bewaard werden, die
+ * er wel had. Zonder pauzes is een lege lijst ook voor een oude rij gewoon waar.
+ */
+export function pausesOf(session: StudySessionRow, now: Date): StudyPause[] | null {
+  const stored = storedPauses(session);
+  if (stored === null) return null;
+  const open = session.endedAt ? null : pauseUntil(session, cutoffFor(session, now));
+  return open ? [...stored, open] : stored;
+}
+
+function storedPauses(session: StudySessionRow): StudyPause[] | null {
+  const raw = session.pauses;
+  if (!Array.isArray(raw)) return session.pausedSeconds === 0 ? [] : null;
+  return raw.filter(
+    (entry): entry is StudyPause =>
+      Array.isArray(entry) && typeof entry[0] === "number" && typeof entry[1] === "number" && entry[1] > entry[0],
+  );
+}
+
+/** De pauze die nu openstaat, afgesloten op `end`; `null` als ze nog binnen de marge valt. */
+function pauseUntil(session: StudySessionRow, end: Date): StudyPause | null {
+  if (!session.pausedAt) return null;
+  const from = session.pausedAt.getTime() + pauseGrace(session) * 1000;
+  return end.getTime() > from ? [from, end.getTime()] : null;
+}
+
+/**
+ * De lijst om weg te schrijven wanneer de open pauze op `end` sluit, of `undefined` als er
+ * niets verandert. Een rij van voor december 2026 blijft zonder lijst: met enkel haar
+ * laatste pauze erin zou ze lijken alsof dat de enige was.
+ */
+function closePause(session: StudySessionRow, end: Date): Prisma.InputJsonValue | undefined {
+  const pause = pauseUntil(session, end);
+  if (!pause) return undefined;
+  if (!Array.isArray(session.pauses) && session.pausedSeconds > 0) return undefined;
+  return [...(storedPauses(session) ?? []), pause];
+}
+
 /** Netto maximum per sessie. Wie langer zit, splitst maar. */
 export const STUDY_MAX_SECONDS = 8 * 60 * 60;
 
@@ -95,6 +142,8 @@ export type StudySessionRow = {
   endedAt: Date | null;
   pausedAt: Date | null;
   pausedSeconds: number;
+  /** Ontbreekt in een test; `null` bij een rij van voor december 2026. Zie `pausesOf`. */
+  pauses?: Prisma.JsonValue | null;
   lastSeenAt: Date;
   seconds: number | null;
   locked: boolean;
@@ -209,13 +258,15 @@ export async function closeAbandonedSessions(userId: string, now: Date): Promise
     if (!stale && !overCap && !duplicate) continue;
     closed = true;
 
+    const endedAt = duplicate ? session.lastSeenAt : cutoffFor(session, now);
     await prisma.studySession.update({
       where: { id: session.id },
       data: {
-        endedAt: duplicate ? session.lastSeenAt : cutoffFor(session, now),
+        endedAt,
         seconds,
         endedReason: overCap ? "cap" : "timeout",
         pausedAt: null,
+        pauses: closePause(session, endedAt),
       },
     });
   }
@@ -489,7 +540,13 @@ async function splitOnLock(session: StudySessionRow, locked: boolean, at: Date):
   const [, next] = await prisma.$transaction([
     prisma.studySession.update({
       where: { id: session.id },
-      data: { endedAt: at, seconds: netSeconds(session, at), endedReason: "lock", pausedAt: null },
+      data: {
+        endedAt: at,
+        seconds: netSeconds(session, at),
+        endedReason: "lock",
+        pausedAt: null,
+        pauses: closePause(session, at),
+      },
     }),
     prisma.studySession.create({
       data: {
@@ -499,6 +556,7 @@ async function splitOnLock(session: StudySessionRow, locked: boolean, at: Date):
         startedAt: at,
         lastSeenAt: at,
         pausedAt: session.pausedAt ? at : null,
+        pauses: [],
         locked,
         buildId: session.buildId,
         landmark: session.landmark,
@@ -638,6 +696,7 @@ export async function startStudySession(
           subjectHidden: input.subjectHidden ?? false,
           startedAt: now,
           lastSeenAt: now,
+          pauses: [],
           locked: input.locked ?? false,
           landmark: await activeLandmark(userId, now),
           focusSeconds: pomodoro ? pomodoro.focus * 60 : null,
@@ -714,6 +773,7 @@ export async function updateStudySession(
         pausedAt: null,
         pausedSeconds:
           session.pausedSeconds + Math.max(0, Math.round(paused - pauseGrace(session))),
+        pauses: closePause(session, now),
       },
     });
     return;
@@ -749,13 +809,15 @@ export async function stopStudySession(
   if (!session) return closed[0] ? { seconds: 0, subject: null, settled: closed[0] } : null;
 
   const seconds = netSeconds(session, now);
+  const endedAt = cutoffFor(session, now);
   await prisma.studySession.update({
     where: { id: session.id },
     data: {
-      endedAt: cutoffFor(session, now),
+      endedAt,
       seconds,
       endedReason: seconds >= STUDY_MAX_SECONDS ? "cap" : "user",
       pausedAt: null,
+      pauses: closePause(session, endedAt),
     },
   });
 

@@ -51,7 +51,7 @@ import {
 } from "@/lib/app-api/studyCity";
 import { parseBuildingLocks } from "@/lib/app-api/studyLockRules";
 import { buildReward, earnableSeconds, nightSeconds } from "@/lib/app-api/studyRewards";
-import { lengthsOf, rhythmOf, sittingsOf } from "@/lib/app-api/studyStats";
+import { lengthsOf, longestStretch, rhythmOf, secondsPerHour, sittingPauses, sittingsOf } from "@/lib/app-api/studyStats";
 import { ymdKey } from "@/lib/brussels";
 
 const START = new Date("2026-12-03T10:00:00.000Z");
@@ -347,6 +347,39 @@ describe("statistieken", () => {
 
   it("deelt elke keer in bij hoelang ze duurde", () => {
     expect(lengthsOf([0, 600, 1800, 3000, 5400, 9000])).toEqual([1, 2, 0, 1, 1]);
+  });
+
+  const ms = (minutes: number) => after(minutes).getTime();
+
+  it("rekent het langste stuk zonder pauze, ook over een wissel van het slot heen", () => {
+    // 0 tot 360 min, met pauzes van 60 tot 120 en van 200 tot 260; de wissel op 150.
+    const a = { ...row("a", "b1", 0, 150, 90 * 60), pausedSeconds: 3600, pauses: [[ms(60), ms(120)]] };
+    const b = { ...row("b", "b1", 150, 360, 150 * 60), pausedSeconds: 3600, pauses: [[ms(200), ms(260)]] };
+    expect(sittingPauses([a, b], after(400))).toEqual([
+      [ms(60), ms(120)],
+      [ms(200), ms(260)],
+    ]);
+    expect(longestStretch([a, b], after(400))).toBe(100 * 60);
+    // Zonder pauzes is het de hele keer.
+    expect(longestStretch([row("c", null, 0, 90, 90 * 60)], after(400))).toBe(90 * 60);
+  });
+
+  it("telt een oude keer met pauzes helemaal, want waar die vielen, weten we niet", () => {
+    const old = { ...row("a", null, 0, 360, 240 * 60), pausedSeconds: 120 * 60, pauses: null };
+    expect(sittingPauses([old], after(400))).toBeNull();
+    expect(longestStretch([old], after(400))).toBe(240 * 60);
+  });
+
+  it("zet de tijd per uur niet in een pauze", () => {
+    // START is 11:00 in Brussel: studeren van 11 tot 12 en van 13 tot 14, pauze ertussen.
+    const session = { ...row("a", null, 0, 180, 120 * 60), pausedSeconds: 3600, pauses: [[ms(60), ms(120)]] };
+    const hours = secondsPerHour([session], after(200));
+    expect([hours[11], hours[12], hours[13]]).toEqual([3600, 0, 3600]);
+  });
+
+  it("laat het ritme stoppen waar je pauzeerde, niet waar je op stop drukte", () => {
+    const session = { ...row("a", null, 0, 120, 60 * 60), pausedSeconds: 3600, pauses: [[ms(60), ms(120)]] };
+    expect(rhythmOf([[session]], after(200))?.latestEnd).toBe(720);
   });
 });
 

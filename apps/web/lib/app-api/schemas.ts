@@ -243,6 +243,7 @@ export const appStudyBoardSchema = z.object({
 
 /** Een keer gaan zitten inkorten: de nieuwe netto duur, minstens een minuut. */
 export const appStudySittingSchema = z.union([
+  z.object({ startedAt: z.string().datetime({ offset: true }), endedAt: z.string().datetime({ offset: true }) }),
   z.object({ seconds: z.number().int().min(60) }),
   z.object({ building: z.string().min(1).max(40) }),
 ]);

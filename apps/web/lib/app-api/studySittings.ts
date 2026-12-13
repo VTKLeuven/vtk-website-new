@@ -13,6 +13,9 @@ import {
 import {
   closeAbandonedSessions,
   FINISH_MARGIN_SECONDS,
+  netSeconds,
+  pausesOf,
+  STUDY_MAX_SECONDS,
   STUDY_MIN_BUILD_SECONDS,
   type StudySessionRow,
 } from "@/lib/app-api/study";
@@ -30,6 +33,12 @@ import { brusselsWallClockMinutes, brusselsYMD } from "@/lib/brussels";
  * per rij. De muntjes die de weggehaalde tijd opleverde, gaan mee van je saldo, maar nooit
  * onder nul: wat je ermee kocht, blijft van jou. De grote bouwwerken en de ranglijsten
  * rekenen alles opnieuw uit de rijen, dus die volgen vanzelf.
+ *
+ * **Sinds 13 december 2026 kies je het begin en het einde** (`editStudySitting`), ook
+ * vroeger of later dan het was: wie vergat te starten of de teller te vroeg stopte, zet
+ * het zo recht. Het blijft op vertrouwen, zoals een slot met al je apps toegelaten. Maar
+ * **tijd erbij levert nooit bakstenen op**: ze komt als een rij zonder slot (en enkel tijd
+ * met slot verdient), een werf raakt er niet mee af, en het saldo gaat nooit omhoog.
  */
 
 export class StudySittingError extends Error {
@@ -192,4 +201,173 @@ export async function chooseStopwatchBuilding(userId: string, id: string, buildi
   await prisma.studyBuild.update({ where: { id: build.id }, data: { building, completed: true } });
   const profile = await prisma.studyProfile.findUnique({ where: { userId }, select: { coins: true } });
   return { seconds: build.seconds ?? 0, coinsLost: 0, coins: profile?.coins ?? 0, building };
+}
+
+/** Zoveel mag het einde na nu liggen: de klok van het toestel loopt nooit precies gelijk. */
+const EDIT_CLOCK_MARGIN_MS = 60_000;
+
+/**
+ * Wat er van een rij overblijft binnen `[from, to]`: de pauzes daarbinnen tellen niet. Weten
+ * we niet waar haar pauzes vielen (een rij van voor december 2026), dan valt er naar
+ * verhouding pauze af.
+ */
+function clipRow(row: StudySessionRow, from: Date, to: Date): StudySessionRow {
+  const start = row.startedAt.getTime();
+  const end = (row.endedAt as Date).getTime();
+  if (from.getTime() <= start && to.getTime() >= end) return row;
+  const inside = pausesOf(row, to)
+    ?.map(([a, b]): [number, number] => [Math.max(a, from.getTime()), Math.min(b, to.getTime())])
+    .filter(([a, b]) => b > a);
+  const paused = Math.round(
+    inside
+      ? inside.reduce((total, [a, b]) => total + (b - a) / 1000, 0)
+      : end > start
+        ? (row.pausedSeconds * (to.getTime() - from.getTime())) / (end - start)
+        : 0,
+  );
+  // Zoals een open rij die nu op `to` stopt: dan rekent `netSeconds` ook een pomodoro juist.
+  const seconds = netSeconds(
+    { ...row, startedAt: from, endedAt: null, seconds: null, pausedAt: null, pausedSeconds: paused, lastSeenAt: to },
+    to,
+  );
+  return { ...row, startedAt: from, endedAt: to, seconds, pausedSeconds: paused, pauses: inside ?? row.pauses ?? null };
+}
+
+/**
+ * Een vorige keer een ander begin en einde geven. Korter haalt tijd weg en de bakstenen die
+ * ze opleverde; langer zet er tijd bij zonder slot en zonder bakstenen. Een keer mag niet
+ * over een andere lopen, niet in de toekomst eindigen en niet langer dan `STUDY_MAX_SECONDS`
+ * tellen.
+ */
+export async function editStudySitting(
+  userId: string,
+  id: string,
+  range: { startedAt: Date; endedAt: Date },
+  now: Date = new Date(),
+): Promise<AppStudySittingChange> {
+  await closeAbandonedSessions(userId, now);
+  const { build, sessions } = await sittingOf(userId, id);
+  const start = range.startedAt;
+  const end = range.endedAt;
+  if (!(start < end) || end.getTime() > now.getTime() + EDIT_CLOCK_MARGIN_MS) throw new StudySittingError("BAD_RANGE");
+
+  const other = await prisma.studySession.findFirst({
+    where: {
+      userId,
+      id: { notIn: sessions.map((session) => session.id) },
+      startedAt: { lt: end },
+      OR: [{ endedAt: null }, { endedAt: { gt: start } }],
+    },
+    select: { id: true },
+  });
+  if (other) throw new StudySittingError("OVERLAP");
+
+  const first = sessions[0];
+  const last = sessions.at(-1) as StudySessionRow;
+  const oldStart = first.startedAt;
+  const oldEnd = new Date(Math.max(...sessions.map((session) => (session.endedAt as Date).getTime())));
+
+  // De rijen die blijven, ingekort tot het nieuwe begin en einde.
+  const kept: StudySessionRow[] = [];
+  const removed: string[] = [];
+  for (const session of sessions) {
+    const from = new Date(Math.max(session.startedAt.getTime(), start.getTime()));
+    const to = new Date(Math.min((session.endedAt as Date).getTime(), end.getTime()));
+    if (to <= from) removed.push(session.id);
+    else kept.push(clipRow(session, from, to));
+  }
+
+  // De tijd erbij, voor en achter.
+  type Extra = { startedAt: Date; endedAt: Date; seconds: number; landmark: string | null };
+  const span = (from: Date, to: Date) => Math.round((to.getTime() - from.getTime()) / 1000);
+  let extras: Extra[] = [];
+  if (start < oldStart) {
+    const to = end < oldStart ? end : oldStart;
+    extras.push({ startedAt: start, endedAt: to, seconds: span(start, to), landmark: first.landmark });
+  }
+  if (end > oldEnd) {
+    const from = start > oldEnd ? start : oldEnd;
+    extras.push({ startedAt: from, endedAt: end, seconds: span(from, end), landmark: last.landmark });
+  }
+  // Een losse sessie van voor de pixelstad rekt zelf uit: haar id is dat van de keer, en
+  // zonder gebouw zijn er geen bakstenen. Bij een gebouw komt de tijd erbij als eigen rij.
+  if (!build) {
+    const row = kept[0] ?? { ...first, seconds: 0, pausedSeconds: 0, pauses: [] };
+    const added = extras.reduce((total, extra) => total + extra.seconds, 0);
+    kept.splice(0, kept.length, { ...row, startedAt: start, endedAt: end, seconds: (row.seconds ?? 0) + added });
+    removed.length = 0;
+    extras = [];
+  }
+
+  const current = sessions.reduce((total, session) => total + (session.seconds ?? 0), 0);
+  const target =
+    kept.reduce((total, session) => total + (session.seconds ?? 0), 0) + extras.reduce((total, extra) => total + extra.seconds, 0);
+  if (target > STUDY_MAX_SECONDS && target > current) throw new StudySittingError("TOO_LONG");
+
+  let lost = 0;
+  let buildWrite: ((tx: Prisma.TransactionClient) => Promise<unknown>) | null = null;
+  if (build) {
+    const before = await earned(userId, build, sessions, studyBuildingMinutes(build.building) ?? 0, build.completed);
+    if (target < STUDY_MIN_BUILD_SECONDS) {
+      lost = build.coins;
+      buildWrite = (tx) => tx.studyBuild.delete({ where: { id: build.id } });
+    } else {
+      const locked = build.mode === "stopwatch" ? (await lockedBuildingsOf(userId)).map((entry) => entry.key) : [];
+      const fits = (studyBuildingMinutes(build.building) ?? Infinity) * 60 <= target && !locked.includes(build.building);
+      const building = build.mode === "stopwatch" && !fits ? stopwatchBuilding(target, build.id, locked) : build.building;
+      const minutes = studyBuildingMinutes(building) ?? 0;
+      // Af blijft af zolang de tijd volstaat; wat niet af was, raakt het met tijd erbij niet.
+      const completed = build.completed && target + FINISH_MARGIN_SECONDS >= minutes * 60;
+      const after = await earned(userId, { ...build, startedAt: start }, kept, minutes, completed);
+      lost = Math.min(build.coins, Math.max(0, before - after));
+      buildWrite = (tx) =>
+        tx.studyBuild.update({
+          where: { id: build.id },
+          data: { seconds: target, building, completed, coins: build.coins - lost, startedAt: start, endedAt: end },
+        });
+    }
+  }
+
+  const coins = await takeCoins(userId, lost, async (tx) => {
+    for (const session of kept) {
+      const old = sessions.find((row) => row.id === session.id);
+      const same =
+        old &&
+        old.startedAt.getTime() === session.startedAt.getTime() &&
+        old.endedAt?.getTime() === session.endedAt?.getTime() &&
+        old.seconds === session.seconds;
+      if (same) continue;
+      await tx.studySession.update({
+        where: { id: session.id },
+        data: {
+          startedAt: session.startedAt,
+          endedAt: session.endedAt,
+          seconds: session.seconds,
+          pausedSeconds: session.pausedSeconds,
+          ...(Array.isArray(session.pauses) ? { pauses: session.pauses as Prisma.InputJsonValue } : {}),
+        },
+      });
+    }
+    if (removed.length > 0) await tx.studySession.deleteMany({ where: { id: { in: removed }, userId } });
+    for (const extra of extras) {
+      await tx.studySession.create({
+        data: {
+          userId,
+          subject: first.subject,
+          subjectHidden: first.subjectHidden,
+          startedAt: extra.startedAt,
+          endedAt: extra.endedAt,
+          lastSeenAt: extra.endedAt,
+          seconds: extra.seconds,
+          endedReason: "edit",
+          pauses: [],
+          locked: false,
+          buildId: build?.id ?? null,
+          landmark: extra.landmark,
+        },
+      });
+    }
+    if (buildWrite) await buildWrite(tx);
+  });
+  return { seconds: target, coinsLost: lost, coins };
 }

@@ -9,6 +9,7 @@ import {
   type AppStudyGroupBoard,
   type AppStudyMemberStats,
   type AppStudyMode,
+  type AppStudyPause,
   type AppStudySitting,
   type AppStudyStats,
 } from "@/lib/app-api/contract";
@@ -19,9 +20,11 @@ import {
   freeDaysOf,
   isLive,
   netSeconds,
+  pausesOf,
   streakFrom,
   studyLockRequiredFrom,
   totalsPerDay,
+  type StudyPause,
   type StudySessionRow,
 } from "@/lib/app-api/study";
 import { cityRange, longestStreak, secondsPerSubject } from "@/lib/app-api/studyCity";
@@ -41,20 +44,41 @@ const bounds = (range: { from: YMD; to: YMD }) => ({
 });
 
 /**
- * Seconden per uur van de dag, in Brussel. De netto tijd ligt gelijk uitgesmeerd tussen
- * het begin en het einde van de sessie: waar een pauze juist viel, bewaren we niet.
+ * Wanneer een rij echt liep, als `[van, tot]` in milliseconden: van haar begin tot haar
+ * einde, zonder haar pauzes. Weten we niet waar die vielen (een rij van voor december
+ * 2026), dan is het haar hele duur.
+ */
+export function activeSpans(session: StudySessionRow, now: Date): StudyPause[] {
+  const start = session.startedAt.getTime();
+  const end = cutoffFor(session, now).getTime();
+  const spans: StudyPause[] = [];
+  let at = start;
+  for (const [from, to] of pausesOf(session, now) ?? []) {
+    const pauseFrom = Math.max(at, from);
+    if (pauseFrom > at) spans.push([at, Math.min(pauseFrom, end)]);
+    at = Math.max(at, Math.min(to, end));
+  }
+  if (end > at) spans.push([at, end]);
+  return spans.filter(([from, to]) => to > from);
+}
+
+/**
+ * Seconden per uur van de dag, in Brussel. De netto tijd ligt gelijk uitgesmeerd over
+ * de tijd dat een rij liep, buiten haar pauzes (voor zover we weten waar die vielen).
  */
 export function secondsPerHour(sessions: StudySessionRow[], now: Date): number[] {
   const hours = Array.from({ length: 24 }, () => 0);
   for (const session of sessions) {
-    const start = session.startedAt.getTime();
-    const end = cutoffFor(session, now).getTime();
-    if (end <= start) continue;
-    const share = netSeconds(session, now) / (end - start);
-    for (let at = start; at < end; ) {
-      const next = Math.min(end, (Math.floor(at / HOUR_MS) + 1) * HOUR_MS);
-      hours[Math.floor(brusselsMinutesOfDay(new Date(at)) / 60)] += (next - at) * share;
-      at = next;
+    const spans = activeSpans(session, now);
+    const length = spans.reduce((total, [from, to]) => total + (to - from), 0);
+    if (length <= 0) continue;
+    const share = netSeconds(session, now) / length;
+    for (const [start, end] of spans) {
+      for (let at = start; at < end; ) {
+        const next = Math.min(end, (Math.floor(at / HOUR_MS) + 1) * HOUR_MS);
+        hours[Math.floor(brusselsMinutesOfDay(new Date(at)) / 60)] += (next - at) * share;
+        at = next;
+      }
     }
   }
   return hours.map(Math.round);
@@ -79,6 +103,64 @@ const sittingSeconds = (rows: StudySessionRow[], now: Date) => rows.reduce((tota
 const sittingEnd = (rows: StudySessionRow[], now: Date) => Math.max(...rows.map((row) => cutoffFor(row, now).getTime()));
 const isOpen = (rows: StudySessionRow[], now: Date) => rows.some((row) => !row.endedAt && isLive(row, now));
 
+/**
+ * De pauzes van een keer, oudste eerst, elk binnen haar rij. `null` als we van een rij
+ * niet weten waar haar pauzes vielen.
+ */
+export function sittingPauses(rows: StudySessionRow[], now: Date): StudyPause[] | null {
+  const all: StudyPause[] = [];
+  for (const row of rows) {
+    const own = pausesOf(row, now);
+    if (own === null) return null;
+    const start = row.startedAt.getTime();
+    const end = cutoffFor(row, now).getTime();
+    for (const [from, to] of own) {
+      if (Math.min(to, end) > Math.max(from, start)) all.push([Math.max(from, start), Math.min(to, end)]);
+    }
+  }
+  return all.sort((a, b) => a[0] - b[0]);
+}
+
+const pauseList = (pauses: StudyPause[] | null): AppStudyPause[] | null =>
+  pauses?.map(([from, to]) => ({ from: new Date(from).toISOString(), to: new Date(to).toISOString() })) ?? null;
+
+/** Wat je in deze keer zelf pauzeerde, met de pauze die nu loopt. */
+function sittingPaused(rows: StudySessionRow[], now: Date): number {
+  const known = sittingPauses(rows, now);
+  if (known) return Math.round(known.reduce((total, [from, to]) => total + (to - from), 0) / 1000);
+  return rows.reduce((total, row) => total + row.pausedSeconds, 0);
+}
+
+/** De stukken van een keer zonder pauze, aaneengesloten over haar rijen heen. */
+function sittingSpans(rows: StudySessionRow[], now: Date): StudyPause[] {
+  const merged: StudyPause[] = [];
+  for (const [from, to] of rows.flatMap((row) => activeSpans(row, now)).sort((a, b) => a[0] - b[0])) {
+    const last = merged.at(-1);
+    if (last && from <= last[1] + 1000) last[1] = Math.max(last[1], to);
+    else merged.push([from, to]);
+  }
+  return merged;
+}
+
+/**
+ * Het langste stuk zonder pauze in een keer (december 2026). Nooit meer dan haar netto
+ * tijd, en bij een pomodoro zonder overgeslagen pauze nooit meer dan een werkblok. Van
+ * een keer waarvan we niet weten waar de pauzes vielen, telt de hele keer.
+ */
+export function longestStretch(rows: StudySessionRow[], now: Date): number {
+  const net = sittingSeconds(rows, now);
+  if (sittingPauses(rows, now) === null) return net;
+  const longest = Math.max(0, ...sittingSpans(rows, now).map(([from, to]) => Math.round((to - from) / 1000)));
+  const focus = rows[0].focusSeconds;
+  const cap = focus && rows.every((row) => row.cycleSkip === 0) ? focus : Infinity;
+  return Math.min(net, longest, cap);
+}
+
+/** Wanneer je in deze keer echt stopte: een pauze op het einde telt niet mee. */
+function lastActive(rows: StudySessionRow[], now: Date): number {
+  return sittingSpans(rows, now).at(-1)?.[1] ?? sittingEnd(rows, now);
+}
+
 function toSitting(rows: StudySessionRow[], builds: Map<string, BuildInfo>, now: Date): AppStudySitting {
   const first = rows[0];
   const build = first.buildId ? builds.get(first.buildId) : undefined;
@@ -94,6 +176,8 @@ function toSitting(rows: StudySessionRow[], builds: Map<string, BuildInfo>, now:
     completed: build?.completed ?? false,
     coins: build?.coins ?? 0,
     lockedSeconds: rows.filter((row) => row.locked).reduce((total, row) => total + netSeconds(row, now), 0),
+    pausedSeconds: sittingPaused(rows, now),
+    pauses: pauseList(sittingPauses(rows, now)),
   };
 }
 
@@ -108,7 +192,7 @@ export function rhythmOf(sittings: StudySessionRow[][], now: Date): AppStudyStat
     const ymd = brusselsYMD(rows[0].startedAt);
     const midnight = brusselsWallClockMinutes(ymd, 0).getTime();
     const start = Math.round((rows[0].startedAt.getTime() - midnight) / 60_000);
-    const end = Math.round((sittingEnd(rows, now) - midnight) / 60_000);
+    const end = Math.round((lastActive(rows, now) - midnight) / 60_000);
     const key = ymdKey(ymd);
     const day = days.get(key);
     days.set(key, day ? { start: Math.min(day.start, start), end: Math.max(day.end, end) } : { start, end });
@@ -176,7 +260,7 @@ export async function studyStats(
   }
 
   const sittings = sittingsOf(sessions);
-  const allSittings = sittingsOf(everything).map((rows) => sittingSeconds(rows, now));
+  const allSittings = sittingsOf(everything).map((rows) => ({ seconds: sittingSeconds(rows, now), longest: longestStretch(rows, now) }));
   const buildIds = [...new Set(sessions.flatMap((session) => (session.buildId ? [session.buildId] : [])))];
   const builds = new Map(
     (
@@ -205,7 +289,7 @@ export async function studyStats(
     previousSeconds: sum(previous),
     lockedSeconds: sum(sessions.filter((session) => session.locked)),
     sessions: list.filter((sitting) => sitting.seconds > 0).length,
-    longestSeconds: Math.max(0, ...list.map((sitting) => sitting.seconds)),
+    longestSeconds: Math.max(0, ...sittings.map((rows) => longestStretch(rows, now))),
     days,
     hours: secondsPerHour(sessions, now),
     subjects: secondsPerSubject(sessions, now),
@@ -214,8 +298,8 @@ export async function studyStats(
       days: [...allTotals.values()].filter((seconds) => seconds > 0).length,
       streak: streakFrom(allTotals, goal, now, freeDays),
       longestStreak: longestStreak(allTotals, goal, freeDays),
-      sessions: allSittings.filter((seconds) => seconds > 0).length,
-      longestSeconds: Math.max(0, ...allSittings),
+      sessions: allSittings.filter((sitting) => sitting.seconds > 0).length,
+      longestSeconds: Math.max(0, ...allSittings.map((sitting) => sitting.longest)),
       bestDay: best([...allTotals].map(([date, seconds]) => ({ date, seconds }))),
       bestWeek: best([...weeks].map(([from, seconds]) => ({ from, seconds }))),
     },
@@ -328,7 +412,7 @@ export async function studyMemberStats(
     hasOlder: gte > group.since,
     seconds,
     sessions: sittings.length,
-    longestSeconds: Math.max(0, ...sittings.map((rows) => sittingSeconds(rows, now))),
+    longestSeconds: Math.max(0, ...sittings.map((rows) => longestStretch(rows, now))),
     lockedSeconds: sessions.filter((session) => session.locked).reduce((total, session) => total + netSeconds(session, now), 0),
     firstStart: sittings[0]?.[0].startedAt.toISOString() ?? null,
     lastEnd: sittings.length === 0 || open ? null : new Date(Math.max(...sittings.map((rows) => sittingEnd(rows, now)))).toISOString(),
@@ -342,6 +426,7 @@ export async function studyMemberStats(
       seconds: sittingSeconds(rows, now),
       subject: rows.find((row) => row.subject)?.subject ?? null,
       locked: rows.every((row) => row.locked),
+      pauses: pauseList(sittingPauses(rows, now)),
     })),
     allowedApps:
       profile?.allowedAppCount === null || profile?.allowedAppCount === undefined

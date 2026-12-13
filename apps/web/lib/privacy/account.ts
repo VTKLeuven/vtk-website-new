@@ -362,6 +362,7 @@ async function exportAppData(userId: string) {
         startedAt: true,
         endedAt: true,
         pausedSeconds: true,
+        pauses: true,
         seconds: true,
         endedReason: true,
         locked: true,
