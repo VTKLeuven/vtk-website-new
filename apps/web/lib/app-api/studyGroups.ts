@@ -38,6 +38,7 @@ import {
 } from "@/lib/app-api/study";
 import { birdsOf, birdsSince } from "@/lib/app-api/studyBirds";
 import { lockedBuildingsFor, lockedBuildingsOf } from "@/lib/app-api/studyLocks";
+import { openPausesOf } from "@/lib/app-api/studyPauses";
 import { readStudyLook, wornStudyDrawing } from "@/lib/app-api/studyCity";
 import { brusselsWallClockMinutes, brusselsYMD, shiftYMD, ymdKey, type YMD } from "@/lib/brussels";
 import { currentWorkingYear, formatWorkingYear, workingYearStart } from "@/lib/workingYear";
@@ -618,6 +619,8 @@ async function groupStates(
     }),
     lockedBuildingsFor(everyone),
   ]);
+  // Een lopende vraag om pauze per groep, met wie eraan komt.
+  const pauses = await openPausesOf(groups, now);
   const profileOf = new Map(profiles.map((profile) => [profile.userId, profile]));
   const goalOf = new Map(everyone.map((id) => [id, 240 * 60]));
   for (const row of goals) goalOf.set(row.userId, row.dailyGoalMinutes * 60);
@@ -713,6 +716,7 @@ async function groupStates(
       members,
       ...(group.kind === "praesidium" ? { posts: postCompetition(members, postsOf) } : {}),
       ...(birds ? { birds } : {}),
+      breakRequest: pauses.get(group.id) ?? null,
     };
   });
 }
@@ -734,15 +738,18 @@ export async function groupMemberIds(
   userId: string,
   groupId: string,
   locale: AppLocale,
-): Promise<{ kind: "friends" | "praesidium"; members: string[] }> {
+): Promise<{ kind: "friends" | "praesidium"; name: string; members: string[] }> {
   if (isPraesidiumGroupId(groupId)) {
     const { row } = await praesidiumGroupFor(userId, locale);
     if (row?.id !== groupId) throw new StudyGroupError("NOT_FOUND");
-    return { kind: "praesidium", members: row.members.map((member) => member.userId) };
+    return { kind: "praesidium", name: row.name, members: row.members.map((member) => member.userId) };
   }
-  const members = await prisma.studyGroupMember.findMany({ where: { groupId }, select: { userId: true } });
-  if (!members.some((member) => member.userId === userId)) throw new StudyGroupError("NOT_FOUND");
-  return { kind: "friends", members: members.map((member) => member.userId) };
+  const group = await prisma.studyGroup.findUnique({
+    where: { id: groupId },
+    select: { name: true, members: { select: { userId: true } } },
+  });
+  if (!group?.members.some((member) => member.userId === userId)) throw new StudyGroupError("NOT_FOUND");
+  return { kind: "friends", name: group.name, members: group.members.map((member) => member.userId) };
 }
 
 /** Een groep waar dit lid in zit, met sinds wanneer ze bestaat, voor de stand van toen. */

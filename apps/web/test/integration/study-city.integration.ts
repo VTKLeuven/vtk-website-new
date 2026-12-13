@@ -17,7 +17,7 @@ const { studyGroupBoard, studyMemberStats, studyStats } = await import('@/lib/ap
 const { deleteStudySitting, editStudySitting, shortenStudySitting } = await import('@/lib/app-api/studySittings');
 const { notificationPreferences, setNotificationPreference } = await import('@/lib/app-api/notificationPrefs');
 const { currentWorkingYear } = await import('@/lib/workingYear');
-const { sendStudyNudge } = await import('@/lib/app-api/studyNudges');
+const { StudyPauseError, replyToPause, sendStudyNudge, studyPause } = await import('@/lib/app-api/studyNudges');
 const { leaveStudyNote } = await import('@/lib/app-api/studyNotes');
 const { addFriend, createFriendLink, friendInvite, friendLink } = await import('@/lib/burgieclan/friends');
 
@@ -370,6 +370,12 @@ describe('samen blokken als pixelstad', () => {
     expect((await studyOverview(request, lotte, START)).freeDays).toEqual(['2026-12-04', '2026-12-08']);
   });
 
+  /** Het laatste bericht, in een taal: een bericht kan per taal verschillen. */
+  const lastPush = (locale: 'nl' | 'en' = 'nl') => {
+    const content = vi.mocked(sendPushToUsers).mock.lastCall?.[1];
+    return typeof content === 'function' ? content(locale) : content;
+  };
+
   it('begrenst de berichten, en weigert wie niet in de groep zit', async () => {
     const [lotte, daan, noor] = people;
     const send = (from: string, input: Parameters<typeof sendStudyNudge>[2], at: Date) =>
@@ -381,15 +387,48 @@ describe('samen blokken als pixelstad', () => {
     await expect(send(lotte, { kind: 'nudge', userId: daan }, new Date('2026-12-03T22:30:00Z'))).rejects.toThrow('QUIET_HOURS');
 
     await send(lotte, { kind: 'nudge', userId: daan }, START);
-    expect(sendPushToUsers).toHaveBeenCalledWith([daan], expect.objectContaining({ title: 'Zou jij niet moeten studeren? 🤨' }));
+    expect(vi.mocked(sendPushToUsers).mock.lastCall?.[0]).toEqual([daan]);
+    expect(lastPush()).toMatchObject({ title: 'Zou jij niet moeten studeren? 🤨' });
     await expect(send(lotte, { kind: 'nudge', userId: daan }, after(60))).rejects.toThrow('TOO_SOON');
 
     await startStudySession(lotte, {}, START);
     await expect(send(daan, { kind: 'nudge', userId: lotte }, after(1))).rejects.toThrow('IS_STUDYING');
     await send(daan, { kind: 'cheer', userId: lotte }, after(1));
-    await send(lotte, { kind: 'pause' }, after(1));
-    expect(sendPushToUsers).toHaveBeenLastCalledWith([daan], expect.objectContaining({ title: 'Lotte vraagt om pauze te nemen' }));
+    const { pauseId } = await send(lotte, { kind: 'pause' }, after(1));
+    expect(vi.mocked(sendPushToUsers).mock.lastCall?.[0]).toEqual([daan]);
+    expect(lastPush()).toMatchObject({ title: 'Lotte vraagt om pauze te nemen', path: `/studies/pauze/${pauseId}` });
+    expect(lastPush('en')).toMatchObject({ title: 'Lotte asks for a break' });
     await expect(send(lotte, { kind: 'pause' }, after(2))).rejects.toThrow('TOO_SOON');
+  });
+
+  it('laat weten wie er naar de pauze komt, en zegt het aan wie ze vroeg', async () => {
+    const [lotte, daan, noor] = people;
+    await startStudySession(lotte, {}, START);
+    const { pauseId } = await sendStudyNudge(lotte, groupId, { kind: 'pause' }, 'nl', after(31));
+    expect(pauseId).toBeTruthy();
+    const id = pauseId!;
+
+    await expect(replyToPause(lotte, id, true, 'nl', after(32))).rejects.toThrow(new StudyPauseError('OWN_PAUSE'));
+    await expect(replyToPause(noor, id, true, 'nl', after(32))).rejects.toThrow(new StudyPauseError('NOT_FOUND'));
+    await expect(studyPause(noor, id, 'nl')).rejects.toThrow(new StudyPauseError('NOT_FOUND'));
+
+    vi.mocked(sendPushToUsers).mockClear();
+    const pause = await replyToPause(daan, id, true, 'nl', after(32));
+    expect(pause).toMatchObject({ fromId: lotte, fromName: 'Lotte', groupName: `Kot ${tag}`, coming: [{ userId: daan, name: 'Daan' }] });
+    expect(vi.mocked(sendPushToUsers).mock.lastCall?.[0]).toEqual([lotte]);
+    expect(lastPush()).toMatchObject({ title: 'Daan komt eraan', path: `/studies/pauze/${id}` });
+
+    // Een tweede tik zegt het niet nog eens.
+    await replyToPause(daan, id, true, 'nl', after(33));
+    expect(sendPushToUsers).toHaveBeenCalledTimes(1);
+
+    const group = (await studyOverview(request, lotte, after(34))).groups.find((item) => item.id === groupId);
+    expect(group?.breakRequest).toMatchObject({ id, coming: [{ userId: daan }] });
+    expect((await studyOverview(request, lotte, after(62))).groups.find((item) => item.id === groupId)?.breakRequest).toBeNull();
+
+    expect((await replyToPause(daan, id, false, 'nl', after(35))).coming).toEqual([]);
+    await expect(replyToPause(daan, id, true, 'nl', after(61))).rejects.toThrow(new StudyPauseError('PAUSE_OVER'));
+    expect((await studyPause(daan, id, 'nl')).coming).toEqual([]);
   });
 
   it('betaalt een easter egg een keer per dag, en de eerste keer het meest', async () => {

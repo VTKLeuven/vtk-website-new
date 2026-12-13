@@ -2,11 +2,19 @@ import "server-only";
 
 import { prisma } from "@vtk/db";
 
-import type { AppLocale, AppStudyNudgeErrorCode, AppStudyNudgeKind, AppStudyNudgeResult } from "@/lib/app-api/contract";
+import type {
+  AppLocale,
+  AppStudyNudgeErrorCode,
+  AppStudyNudgeKind,
+  AppStudyNudgeResult,
+  AppStudyBreakRequest,
+  AppStudyBreakErrorCode,
+} from "@/lib/app-api/contract";
 import { usersWantingTopic } from "@/lib/app-api/notificationPrefs";
 import { sendPushToUsers, type PushMessage } from "@/lib/app-api/push";
 import { isLive, openSessionOf } from "@/lib/app-api/study";
-import { groupMemberIds } from "@/lib/app-api/studyGroups";
+import { StudyGroupError, groupMemberIds } from "@/lib/app-api/studyGroups";
+import { STUDY_BREAK_OPEN_MS, pauseById, pauseGroupId } from "@/lib/app-api/studyPauses";
 import { brusselsMinutesOfDay, brusselsYMD, ymdKey } from "@/lib/brussels";
 
 /**
@@ -42,11 +50,34 @@ export class StudyNudgeError extends Error {
 
 const TOPICS = { pause: "study.pause", cheer: "study.cheer", nudge: "study.nudge" } as const;
 
-export function nudgeMessage(kind: AppStudyNudgeKind, sender: string): PushMessage {
+/** Waar een melding over een vraag om pauze heen gaat: wie er komt, en de knop "Ik kom eraan!". */
+export function pausePath(pauseId: string): string {
+  return `/studies/pauze/${pauseId}`;
+}
+
+export function nudgeMessage(kind: AppStudyNudgeKind, sender: string, locale: AppLocale = "nl", pauseId?: string): PushMessage {
+  const en = locale === "en";
   const path = "/studies?tab=blokken";
-  if (kind === "pause") return { title: `${sender} vraagt om pauze te nemen`, body: "Zet je teller op pauze en ga mee.", path };
-  if (kind === "cheer") return { title: `${sender} moedigt je aan`, body: "Nog even volhouden.", path };
-  return { title: "Zou jij niet moeten studeren? 🤨", body: `Vraagt ${sender} zich af.`, path };
+  if (kind === "pause")
+    return {
+      title: en ? `${sender} asks for a break` : `${sender} vraagt om pauze te nemen`,
+      body: en ? "Tap to let them know you are coming." : "Tik om te laten weten dat je eraan komt.",
+      path: pauseId ? pausePath(pauseId) : path,
+    };
+  if (kind === "cheer") return { title: en ? `${sender} is cheering you on` : `${sender} moedigt je aan`, body: en ? "Keep going a little longer." : "Nog even volhouden.", path };
+  return en
+    ? { title: "Shouldn't you be studying? 🤨", body: `${sender} is wondering.`, path }
+    : { title: "Zou jij niet moeten studeren? 🤨", body: `Vraagt ${sender} zich af.`, path };
+}
+
+/** Naar wie pauze vroeg, zodra iemand "Ik kom eraan!" aanduidt. */
+export function comingMessage(name: string, groupName: string, pauseId: string, locale: AppLocale): PushMessage {
+  const en = locale === "en";
+  return {
+    title: en ? `${name} is coming` : `${name} komt eraan`,
+    body: en ? `For the break you asked for in ${groupName}.` : `Voor de pauze die je vroeg in ${groupName}.`,
+    path: pausePath(pauseId),
+  };
 }
 
 async function isStudying(userId: string, now: Date): Promise<boolean> {
@@ -105,14 +136,83 @@ export async function sendStudyNudge(
     if (receivers.length === 0) return { sent: 0 };
   }
 
+  let nudgeId: string;
   try {
-    await prisma.studyNudge.create({ data: { fromId: userId, toId, groupId, kind: input.kind, slot } });
+    nudgeId = (await prisma.studyNudge.create({ data: { fromId: userId, toId, groupId, kind: input.kind, slot, createdAt: now }, select: { id: true } })).id;
   } catch (error) {
     if ((error as { code?: string }).code === "P2002") throw new StudyNudgeError("TOO_SOON");
     throw error;
   }
 
+  const pauseId = input.kind === "pause" ? nudgeId : undefined;
   const wanting = await usersWantingTopic(receivers, TOPICS[input.kind]);
-  const outcome = await sendPushToUsers(wanting, nudgeMessage(input.kind, name));
-  return { sent: outcome.sent > 0 ? wanting.length : 0 };
+  const outcome = await sendPushToUsers(wanting, (receiverLocale) => nudgeMessage(input.kind, name, receiverLocale, pauseId));
+  return { sent: outcome.sent > 0 ? wanting.length : 0, ...(pauseId ? { pauseId } : {}) };
+}
+
+export class StudyPauseError extends Error {
+  constructor(readonly code: AppStudyBreakErrorCode) {
+    super(code);
+    this.name = "StudyPauseError";
+  }
+}
+
+/** Een vraag en de groep waarin ze viel, voor wie nu in die groep zit; anders bestaat ze niet. */
+async function pauseInGroupOf(userId: string, id: string, locale: AppLocale) {
+  const row = await pauseGroupId(id);
+  if (!row) throw new StudyPauseError("NOT_FOUND");
+  try {
+    const group = await groupMemberIds(userId, row.groupId, locale);
+    return { ...row, group };
+  } catch (error) {
+    if (error instanceof StudyGroupError) throw new StudyPauseError("NOT_FOUND");
+    throw error;
+  }
+}
+
+/** `GET /studeren/pauzes/:id`. */
+export async function studyPause(userId: string, id: string, locale: AppLocale): Promise<AppStudyBreakRequest> {
+  const { group } = await pauseInGroupOf(userId, id, locale);
+  const pause = await pauseById(id, () => group.name);
+  if (!pause) throw new StudyPauseError("NOT_FOUND");
+  return pause;
+}
+
+/**
+ * "Ik kom eraan!" (`coming`) of toch niet, op een vraag om pauze. Wie pauze vroeg, krijgt
+ * een melding, één keer per persoon: een tweede tik verandert niets. Die melding volgt geen
+ * onderwerp onder Meldingen: wie pauze vroeg, vroeg om een antwoord. Wie zich bedenkt,
+ * verdwijnt stil uit de lijst.
+ */
+export async function replyToPause(
+  userId: string,
+  id: string,
+  coming: boolean,
+  locale: AppLocale,
+  now: Date = new Date(),
+): Promise<AppStudyBreakRequest> {
+  const { group, fromId, createdAt } = await pauseInGroupOf(userId, id, locale);
+  if (fromId === userId) throw new StudyPauseError("OWN_PAUSE");
+  if (now.getTime() >= createdAt.getTime() + STUDY_BREAK_OPEN_MS) throw new StudyPauseError("PAUSE_OVER");
+
+  if (!coming) {
+    await prisma.studyPauseReply.deleteMany({ where: { nudgeId: id, userId } });
+  } else {
+    let added = false;
+    try {
+      await prisma.studyPauseReply.create({ data: { nudgeId: id, userId, createdAt: now } });
+      added = true;
+    } catch (error) {
+      if ((error as { code?: string }).code !== "P2002") throw error;
+    }
+    if (added) {
+      const me = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
+      const name = me?.name.trim().split(/\s+/)[0] || "Iemand uit je groep";
+      await sendPushToUsers([fromId], (receiverLocale) => comingMessage(name, group.name, id, receiverLocale));
+    }
+  }
+
+  const pause = await pauseById(id, () => group.name);
+  if (!pause) throw new StudyPauseError("NOT_FOUND");
+  return pause;
 }

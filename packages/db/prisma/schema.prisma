@@ -857,6 +857,7 @@ model User {
   studyVisitorFinds       StudyVisitorFind[]          @relation("StudyVisitorFindUser")
   studyNudgesSent         StudyNudge[]                @relation("StudyNudgeFrom")
   studyNudgesReceived     StudyNudge[]                @relation("StudyNudgeTo")
+  studyPauseReplies       StudyPauseReply[]
   almaRatings             AlmaRating[]
   studyNotesSent          StudyNote[]                 @relation("StudyNoteFrom")
   studyNotesReceived      StudyNote[]                 @relation("StudyNoteTo")
@@ -1616,7 +1617,7 @@ model Kiesploeg {
   /// bv. "/Kiesploeg Epsilon". Gmail staat er uit (handwerk in de Admin
   /// console), en de mail gaat via een recipient address map naar het
   /// privéadres. Leeg = de oude werkwijze met `restrictedOrgUnit` uit de config.
-  orgUnitPath     String?
+  orgUnitPath String?
 
   /// Wanneer de sync de ploeg na 15 juli van haar werkingsjaar afhandelde:
   /// aliassen weg, wie een post heeft volwaardig, wie geen post kreeg
@@ -2654,33 +2655,33 @@ model AccountingCode {
 // -----------------------------------------------------------------------------
 
 model TicketEvent {
-  id                    String            @id @default(cuid())
+  id                         String            @id @default(cuid())
   // Het kalenderevent waar deze verkoop bij hoort. Niet uniek: één event kan
   // meerdere ticketpagina's hebben (de volledige 12u naast de losse cantussen,
   // een eerstejaarsuur vooraf, de waves van Galabal).
-  calendarEventId       String?
+  calendarEventId            String?
   // De tickets staan op de eventpagina (`/kalender/<slug>`) in plaats van op een
   // eigen pagina. `/tickets/<slug>` toont dan diezelfde eventpagina met deze
   // verkoop gekozen, zodat elke soort zijn eigen deelbare adres houdt. Enkel
   // van betekenis met een `calendarEventId`. Bestaande koppelingen staan uit: er
   // verandert niets tot iemand het aanzet. Zie docs/design-decisions.md.
-  onEventPage           Boolean           @default(false)
+  onEventPage                Boolean           @default(false)
   // De naam van deze verkoop op de eventpagina, als tab naast de andere
   // ("Volledige 12u", "Wave 1"). De titel komt van het kalenderevent en is dus
   // voor elke verkoop dezelfde; dit is wat ze uit elkaar houdt.
-  labelNl               String?
-  labelEn               String?
+  labelNl                    String?
+  labelEn                    String?
   // Deze verkoop volgt de uren van het kalenderevent niet: een eerstejaarsuur
   // dat een uur vroeger begint, of een wave. Titel, beschrijving en locatie
   // blijven overgenomen; enkel `startsAt` en `endsAt` zijn van hier.
-  ownTimes              Boolean           @default(false)
-  ownerGroupId          String
+  ownTimes                   Boolean           @default(false)
+  ownerGroupId               String
   // De boekhoudcode waaronder deze verkoop geboekt wordt. Geldt voor elke
   // bestelling vanaf nu: een bestelling kopieert de code bij het aanmaken
   // (`TicketOrder.accountingCode`), dus een wijziging hier verschuift niets
   // van wat al verkocht is. Leeg bij events van voor de boekhoudcodes, of
   // wanneer de code verwijderd werd; publiceren vraagt er dan een.
-  accountingCodeId      String?
+  accountingCodeId           String?
   // Beheer keurt de code van elke verkoop goed in /admin/inkomsten/ticketverkopen
   // (Dopl WEBSITE-96). Goedgekeurd is: deze code is de huidige
   // `accountingCodeId`. Kiest de post later een andere, of verdwijnt de code
@@ -2691,53 +2692,53 @@ model TicketEvent {
   accountingCodeApprovedId   String?
   accountingCodeApprovedAt   DateTime?         @db.Timestamptz(3)
   accountingCodeApprovedById String?
-  slug                  String            @unique
-  titleNl               String
-  titleEn               String?
-  descriptionNl         String?
-  descriptionEn         String?
+  slug                       String            @unique
+  titleNl                    String
+  titleEn                    String?
+  descriptionNl              String?
+  descriptionEn              String?
   // `location` blijft de vrije naam die bezoekers zien ("Theokot"). Het adres
   // is optioneel en dient om coördinaten op te zoeken; enkel wanneer die
   // gevonden zijn, krijgt een walletticket een geofence en komt het vanzelf op
   // het vergrendelscherm bij aankomst.
-  location              String?
-  locationAddress       String?
-  locationLatitude      Float?
-  locationLongitude     Float?
-  startsAt              DateTime          @db.Timestamptz(3)
-  endsAt                DateTime          @db.Timestamptz(3)
-  timeZone              String            @default("Europe/Brussels")
-  salesStartAt          DateTime?         @db.Timestamptz(3)
-  salesEndAt            DateTime?         @db.Timestamptz(3)
+  location                   String?
+  locationAddress            String?
+  locationLatitude           Float?
+  locationLongitude          Float?
+  startsAt                   DateTime          @db.Timestamptz(3)
+  endsAt                     DateTime          @db.Timestamptz(3)
+  timeZone                   String            @default("Europe/Brussels")
+  salesStartAt               DateTime?         @db.Timestamptz(3)
+  salesEndAt                 DateTime?         @db.Timestamptz(3)
   // Wanneer het pushbericht "de ticketverkoop is gestart" voor dit event
   // vertrok, naar wie een ster zette bij het gekoppelde evenement
   // (lib/app-api/notifications.ts). De markering is de claim: enkel wie ze zet,
   // verstuurt. Blijft NULL zolang er niets verstuurd is.
-  salesStartPushedAt    DateTime?         @db.Timestamptz(3)
+  salesStartPushedAt         DateTime?         @db.Timestamptz(3)
   // Voorverkoop: hoeveel minuten voor `salesStartAt` de voorverkoopgroep al mag
   // kopen. `null` of 0 is geen voorverkoop. Bewust een duur en geen tweede
   // datum: verschuift de verkoopstart, dan schuift de voorverkoop mee, en twee
   // datums die uit de pas lopen leveren een event op dat voor niemand klopt.
   // Zonder `salesStartAt` bestaat er geen voorverkoop: de verkoop staat dan al
   // voor iedereen open.
-  presaleLeadMinutes    Int?
+  presaleLeadMinutes         Int?
   // Wie er in de voorverkoop mag: standaard elke praesidiumpost, met optioneel
   // extra groepen (`presaleGroups`) erbij, bv. de werkgroep die het organiseert.
-  presalePraesidium     Boolean           @default(true)
+  presalePraesidium          Boolean           @default(true)
   // En standaard ook de vaste medewerkers: wie dit werkingsjaar minstens
   // `PRESALE_SHIFT_THRESHOLD` shiften deed (zie lib/ticketing/presale.ts). Die
   // staan even vaak achter de toog als een praesidiumlid, maar zitten in geen
   // enkele post en vielen dus buiten elke voorverkoop.
-  presaleHelpers        Boolean           @default(true)
+  presaleHelpers             Boolean           @default(true)
   // En de ereleden (`User.honoraryMember`): die hebben bij de kring van oudsher
   // voorrang, zoals bij een praesidiumpost. Standaard aan, net als de twee
   // hierboven; uit te zetten per event.
-  presaleHonorary       Boolean           @default(true)
+  presaleHonorary            Boolean           @default(true)
   // Geheime sleutel voor de private voorverkooplink: wie ze heeft, koopt al
   // tijdens de voorverkoop, zonder post en zonder shiften. Bedoeld om te delen
   // met een groep die de site niet kent (de band, de sponsors, de ouders van).
   // `null` = geen link; regenereren maakt de oude meteen waardeloos.
-  presaleToken          String?           @unique
+  presaleToken               String?           @unique
   // Een privéverkoop: het event staat nergens op de site (niet op /tickets, niet
   // in de kalender, het nieuws of de app) en `/tickets/<slug>` geeft een 404,
   // behalve voor wie de privélink met `privateToken` volgde. Voor een verkoop
@@ -2745,66 +2746,66 @@ model TicketEvent {
   // Het token blijft staan wanneer het event terug openbaar wordt, zodat het
   // opnieuw privé zetten dezelfde, al gedeelde link teruggeeft; enkel
   // "Vernieuwen" maakt een nieuwe. Zie lib/ticketing/privateLink.ts.
-  isPrivate             Boolean           @default(false)
-  privateToken          String?           @unique
-  status                TicketEventStatus @default(DRAFT)
-  currency              String            @default("EUR")
+  isPrivate                  Boolean           @default(false)
+  privateToken               String?           @unique
+  status                     TicketEventStatus @default(DRAFT)
+  currency                   String            @default("EUR")
   // Maximum aantal tickets per ingelogd account voor dit event, over alle
   // bestellingen heen. Voor een uitgelogde koper geldt dit getal per bestelling
   // (tenzij `requireLogin` of `oneTicketPerOrder` het verder inperkt).
-  maxTicketsPerAccount  Int               @default(8)
+  maxTicketsPerAccount       Int               @default(8)
   // Voor drukke ticketdrops: elke bestelling bevat hoogstens één ticket, zodat
   // iedereen bij de drop evenveel kans krijgt. Wie nog ruimte heeft binnen
   // `maxTicketsPerAccount`, kan daarna gewoon een volgende bestelling plaatsen.
-  oneTicketPerOrder     Boolean           @default(false)
+  oneTicketPerOrder          Boolean           @default(false)
   // Blokkeert uitgelogd bestellen voor dit event, ook bij publieke tickettypes,
   // zodat `maxTicketsPerAccount` voor elke koper afgedwongen wordt.
-  requireLogin          Boolean           @default(false)
+  requireLogin               Boolean           @default(false)
   // Een erelid koopt voor dit event hoogstens één ticket in totaal: over alle
   // tickettypes en al zijn bestellingen heen, aan welke prijs ook. Zonder dit
   // vinkje geldt enkel de grens op de ereledenprijs (`TicketType.honoraryPriceCents`)
   // en koopt een erelid daarnaast tickets voor vrienden aan de gewone prijs.
   // Zie docs/design-decisions.md, "Ereleden: één ticket in totaal".
-  honoraryOneTicket     Boolean           @default(false)
+  honoraryOneTicket          Boolean           @default(false)
   // Aanmelden met de studentenkaart aan de deur (cantus). Staat dit aan, dan
   // koppelt de kassa het r-nummer van de ingelogde koper aan zijn ticket en kan
   // de scanner een gescande kaart tot een ticket herleiden.
-  cardCheckIn           Boolean           @default(false)
+  cardCheckIn                Boolean           @default(false)
   // Staat de scanlijst open voor elke praesidiumpost, en voor de leden van de
   // eigenaarsgroep wanneer die een werkgroep is? Uit zetten voor een event met
   // een gevoelige gastenlijst; dan telt enkel wie een expliciete grant heeft.
   // Wie kan scannen, ziet namelijk de namen van alle deelnemers: het
   // offline-manifest draagt die lijst mee naar het toestel.
-  openScanning          Boolean           @default(true)
-  contactEmail          String?
-  termsUrl              String?
-  termsVersion          String?
-  confirmationMessageNl String?
-  confirmationMessageEn String?
-  settings              Json              @default("{}")
+  openScanning               Boolean           @default(true)
+  contactEmail               String?
+  termsUrl                   String?
+  termsVersion               String?
+  confirmationMessageNl      String?
+  confirmationMessageEn      String?
+  settings                   Json              @default("{}")
   // De banner in de shop, op /tickets, in het nieuws en in de bevestigingsmail.
   // Een eigen foto (`imageKey`, met zijn uitsnede zoals bij CalendarEvent), of
   // de standaardbanner van een kalenderthema (`imageCategoryId`); hoogstens één
   // van de twee staat ingevuld. Leeg valt terug op de foto van het gekoppelde
   // kalenderevent, zodat een ticketevent zonder koppeling ook een banner kan
   // dragen. Zie lib/ticketing/poster.ts en docs/design-decisions.md.
-  imageKey              String?
-  imageFocusX           Float             @default(0.5)
-  imageFocusY           Float             @default(0.5)
-  imageCategoryId       String?
-  createdById           String?
-  publishedAt           DateTime?         @db.Timestamptz(3)
-  archivedAt            DateTime?         @db.Timestamptz(3)
-  createdAt             DateTime          @default(now()) @db.Timestamptz(3)
-  updatedAt             DateTime          @updatedAt @db.Timestamptz(3)
+  imageKey                   String?
+  imageFocusX                Float             @default(0.5)
+  imageFocusY                Float             @default(0.5)
+  imageCategoryId            String?
+  createdById                String?
+  publishedAt                DateTime?         @db.Timestamptz(3)
+  archivedAt                 DateTime?         @db.Timestamptz(3)
+  createdAt                  DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt                  DateTime          @updatedAt @db.Timestamptz(3)
 
-  calendarEvent  CalendarEvent?    @relation(fields: [calendarEventId], references: [id], onDelete: SetNull)
-  imageCategory  CalendarCategory? @relation(fields: [imageCategoryId], references: [id], onDelete: SetNull)
-  ownerGroup     Group             @relation("TicketEventOwnerGroup", fields: [ownerGroupId], references: [id], onDelete: Restrict)
-  createdBy      User?             @relation("TicketEventCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  accountingCode AccountingCode?   @relation("TicketEventAccountingCode", fields: [accountingCodeId], references: [id], onDelete: SetNull)
-  accountingCodeApproved   AccountingCode? @relation("TicketEventCodeApproved", fields: [accountingCodeApprovedId], references: [id], onDelete: SetNull)
-  accountingCodeApprovedBy User?           @relation("TicketEventCodeApprovedBy", fields: [accountingCodeApprovedById], references: [id], onDelete: SetNull)
+  calendarEvent            CalendarEvent?    @relation(fields: [calendarEventId], references: [id], onDelete: SetNull)
+  imageCategory            CalendarCategory? @relation(fields: [imageCategoryId], references: [id], onDelete: SetNull)
+  ownerGroup               Group             @relation("TicketEventOwnerGroup", fields: [ownerGroupId], references: [id], onDelete: Restrict)
+  createdBy                User?             @relation("TicketEventCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  accountingCode           AccountingCode?   @relation("TicketEventAccountingCode", fields: [accountingCodeId], references: [id], onDelete: SetNull)
+  accountingCodeApproved   AccountingCode?   @relation("TicketEventCodeApproved", fields: [accountingCodeApprovedId], references: [id], onDelete: SetNull)
+  accountingCodeApprovedBy User?             @relation("TicketEventCodeApprovedBy", fields: [accountingCodeApprovedById], references: [id], onDelete: SetNull)
 
   inventoryPools TicketInventoryPool[]
   ticketTypes    TicketType[]
@@ -9252,9 +9253,9 @@ model StudySession {
   cycleOffset  Int     @default(0)
   /// Pauzes die het lid oversloeg, in seconden: de cyclus schuift daarmee op, de
   /// gewerkte tijd niet.
-  cycleSkip Int @default(0)
+  cycleSkip    Int     @default(0)
   /// Het grote bouwwerk waar deze sessie voor telt (sleutel uit `STUDY_LANDMARKS`).
-  landmark  String?
+  landmark     String?
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
@@ -9476,11 +9477,29 @@ model StudyNudge {
   slot      String   @unique
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 
-  from User  @relation("StudyNudgeFrom", fields: [fromId], references: [id], onDelete: Cascade)
-  to   User? @relation("StudyNudgeTo", fields: [toId], references: [id], onDelete: Cascade)
+  from    User              @relation("StudyNudgeFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  to      User?             @relation("StudyNudgeTo", fields: [toId], references: [id], onDelete: Cascade)
+  replies StudyPauseReply[]
 
   @@index([fromId])
   @@index([toId, kind, createdAt])
+  @@index([groupId, kind, createdAt])
+}
+
+/// "Ik kom eraan!" op een vraag om pauze (december 2026): wie meegaat, één rij per persoon.
+/// Wie zich bedenkt, verwijdert zijn rij.
+model StudyPauseReply {
+  id        String   @id @default(cuid())
+  /// De `StudyNudge` met `kind: "pause"`.
+  nudgeId   String
+  userId    String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  nudge StudyNudge @relation(fields: [nudgeId], references: [id], onDelete: Cascade)
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([nudgeId, userId])
+  @@index([userId])
 }
 
 /// Iets dat een groepsgenoot op je eiland achterliet (december 2026): een bloem, een
@@ -10110,25 +10129,25 @@ model IncomeImport {
 /// een kanaal aan zodra een export het noemt; Beheer vult de rest in. Niets
 /// hiervan staat in de code.
 model IncomeChannel {
-  id           String                     @id @default(cuid())
-  source       IncomeSource
+  id                  String                     @id @default(cuid())
+  source              IncomeSource
   /// Zoals in de export: `shop_name` bij Payconiq, "Mollie" bij Mollie, het
   /// account bij SumUp, het terminalnummer bij Europabank.
-  identifier   String
+  identifier          String
   /// Een eigen naam, voor het overzicht. NULL = de naam uit de export.
-  label        String?
+  label               String?
   /// Het toestel van de kassa's dat dit kanaal is: het Bancontact-bakje of de
   /// Payconiq-rekening, met de naam zoals in de instellingen van de kassa's en
   /// op `CashRegisterPayment.terminal`. NULL = niet gekoppeld. Beheer vult het
   /// in; meerdere kanalen kunnen één toestel zijn (de twee terminals van Cudi).
-  cashMethod   CashRegisterPaymentMethod?
-  cashTerminal String?
+  cashMethod          CashRegisterPaymentMethod?
+  cashTerminal        String?
   /// SumUp: het kanaal waarmee SumUp dit kanaal in één overschrijving
   /// uitbetaalt (twee accounts van één verkooppunt, Dopl WEBSITE-103). Beheer
   /// zet het in Instellingen; de koppeling op bedrag en dag telt zulke kanalen
   /// per dag samen. Rekening, code en toestel blijven per kanaal. NULL = een
   /// eigen uitbetaling, en zo staat elk kanaal van voor deze kolom.
-  payoutWithId String?
+  payoutWithId        String?
   /// Payconiq: het sluitingsuur van dit kanaal, in minuten na 00:00 UTC. Een
   /// uitbetaling bundelt alles van één rekening met hetzelfde sluitingsuur, van
   /// dat uur tot hetzelfde uur de dag erna. NULL = de standaard van Payconiq
@@ -10136,8 +10155,8 @@ model IncomeChannel {
   /// een regel van Payconiq op het afschrift te koppelen zonder payoutId; zie
   /// docs/inkomsten.md, "Bankafschriften".
   payoutCutoffMinutes Int?
-  createdAt    DateTime                   @default(now()) @db.Timestamptz(3)
-  updatedAt    DateTime                   @updatedAt @db.Timestamptz(3)
+  createdAt           DateTime                   @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime                   @updatedAt @db.Timestamptz(3)
 
   payoutWith   IncomeChannel?         @relation("IncomeChannelPayoutWith", fields: [payoutWithId], references: [id], onDelete: SetNull)
   paidOutWith  IncomeChannel[]        @relation("IncomeChannelPayoutWith")

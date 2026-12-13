@@ -2269,8 +2269,9 @@ export type AppStudyNote = {
   text: string | null;
   /**
    * Bij een tekening: wat er op het muurtje staat (december 2026), in de vorm van een
-   * getekende avatar (`isStudyDrawing`). Net als een briefje enkel voor wie het tekende en
-   * wie het kreeg. `null` bij een tekening van een oudere app; ontbreekt bij een oudere server.
+   * getekende avatar (`isStudyDrawing`). Iedereen die op bezoek komt, ziet ze (sinds 13
+   * december 2026; daarvoor enkel wie ze tekende en wie ze kreeg). `null` bij een tekening
+   * van een oudere app; ontbreekt bij een oudere server.
    */
   drawing?: string | null;
   /** Bij een bloem: welke (`STUDY_NOTE_FLOWERS`, 0 is de bloem van vroeger). Ontbreekt bij een oudere server. */
@@ -2597,8 +2598,35 @@ export type AppStudyRuinCleared = { coins: number };
 export type AppStudyNudgeKind = "pause" | "cheer" | "nudge";
 export const STUDY_NUDGE_ERRORS = ["TOO_SOON", "NOT_STUDYING", "IS_STUDYING", "QUIET_HOURS", "NOT_FOUND", "ENOUGH_TODAY"] as const;
 export type AppStudyNudgeErrorCode = (typeof STUDY_NUDGE_ERRORS)[number];
-/** `sent` is naar hoeveel mensen; `0` als niemand zulke berichten wil of de app heeft. */
-export type AppStudyNudgeResult = { sent: number };
+/**
+ * `sent` is naar hoeveel mensen; `0` als niemand zulke berichten wil of de app heeft.
+ * `pauseId` enkel bij `pause`: de vraag zelf, om te zien wie eraan komt (`AppStudyBreakRequest`).
+ */
+export type AppStudyNudgeResult = { sent: number; pauseId?: string };
+
+/**
+ * Een vraag om pauze, en wie "Ik kom eraan!" aanduidde (december 2026).
+ *
+ * `GET /studeren/pauzes/:id` voor wie in de groep zit; `POST /studeren/pauzes/:id/kom`
+ * zegt dat je komt, `DELETE` op hetzelfde adres dat je je bedacht. Wie pauze vroeg,
+ * krijgt een melding per persoon die komt, en die van de vraag zelf opent dit.
+ * Aanduiden kan tot `openUntil` (`STUDY_BREAK_OPEN_MINUTES` na de vraag); daarna blijft
+ * de lijst te zien. `coming` staat op tijd, wie eerst kwam eerst.
+ */
+export const STUDY_BREAK_OPEN_MINUTES = 30;
+export type AppStudyBreakReply = { userId: string; name: string; at: string };
+export type AppStudyBreakRequest = {
+  id: string;
+  groupId: string;
+  groupName: string;
+  fromId: string;
+  fromName: string;
+  at: string;
+  openUntil: string;
+  coming: AppStudyBreakReply[];
+};
+export const STUDY_BREAK_ERRORS = ["NOT_FOUND", "PAUSE_OVER", "OWN_PAUSE"] as const;
+export type AppStudyBreakErrorCode = (typeof STUDY_BREAK_ERRORS)[number];
 
 /**
  * De sessie die nu loopt.
@@ -2725,6 +2753,11 @@ export type AppStudyGroup = {
    * van één. Zie `AppStudyBirds`.
    */
   birds?: AppStudyBirds;
+  /**
+   * De laatste vraag om pauze in deze groep, zolang er nog op te antwoorden valt
+   * (`openUntil`). Ontbreekt bij een oudere server en wanneer er geen loopt.
+   */
+  breakRequest?: AppStudyBreakRequest | null;
 };
 
 /**
