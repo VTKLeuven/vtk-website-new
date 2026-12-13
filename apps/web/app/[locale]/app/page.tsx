@@ -66,7 +66,7 @@ export default async function AppPage({
             {links.ios ? (
               <a
                 href={links.ios}
-                className="rounded-full bg-[color:var(--ink)] px-6 py-3 font-semibold text-[color:var(--paper)]"
+                className="btn btn-primary"
               >
                 {nl ? "Download in de App Store" : "Download on the App Store"}
               </a>
@@ -74,7 +74,7 @@ export default async function AppPage({
             {links.android ? (
               <a
                 href={links.android}
-                className="rounded-full bg-[color:var(--ink)] px-6 py-3 font-semibold text-[color:var(--paper)]"
+                className="btn btn-primary"
               >
                 {nl ? "Download in Google Play" : "Get it on Google Play"}
               </a>
