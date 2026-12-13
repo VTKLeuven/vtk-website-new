@@ -51,7 +51,7 @@ import {
 } from "@/lib/app-api/studyCity";
 import { parseBuildingLocks } from "@/lib/app-api/studyLockRules";
 import { buildReward, earnableSeconds, nightSeconds } from "@/lib/app-api/studyRewards";
-import { lengthsOf, longestStretch, rhythmOf, secondsPerHour, sittingPauses, sittingsOf } from "@/lib/app-api/studyStats";
+import { lengthsOf, longestFocus, longestStretch, rhythmOf, secondsPerHour, sittingPauses, sittingsOf } from "@/lib/app-api/studyStats";
 import { ymdKey } from "@/lib/brussels";
 
 const START = new Date("2026-12-03T10:00:00.000Z");
@@ -362,6 +362,21 @@ describe("statistieken", () => {
     expect(longestStretch([a, b], after(400))).toBe(100 * 60);
     // Zonder pauzes is het de hele keer.
     expect(longestStretch([row("c", null, 0, 90, 90 * 60)], after(400))).toBe(90 * 60);
+  });
+
+  it("laat het langste stuk doorlopen als je binnen vier minuten een nieuw gebouw begint", () => {
+    // Gebouw af om 60, stop, een nieuw om 63 tot 120: samen 117 minuten zonder pauze.
+    const first = [row("a", "b1", 0, 60, 60 * 60)];
+    const next = [row("b", "b2", 63, 120, 57 * 60)];
+    expect(longestFocus([first, next], after(200))).toBe(117 * 60);
+    // Pas na vijf minuten: twee aparte stukken.
+    expect(longestFocus([first, [row("c", "b3", 65, 120, 55 * 60)]], after(200))).toBe(60 * 60);
+    // Een pauze in de tweede keer knipt het stuk daar.
+    const paused = [{ ...row("d", "b4", 62, 150, 58 * 60), pausedSeconds: 30 * 60, pauses: [[ms(90), ms(120)]] }];
+    expect(longestFocus([first, paused], after(200))).toBe(88 * 60);
+    // Een pomodoro met zijn pauzes sluit niet aan.
+    const tomato = [{ ...row("e", "b5", 62, 87, 25 * 60), focusSeconds: 25 * 60, breakSeconds: 5 * 60 }];
+    expect(longestFocus([first, tomato], after(200))).toBe(60 * 60);
   });
 
   it("telt een oude keer met pauzes helemaal, want waar die vielen, weten we niet", () => {

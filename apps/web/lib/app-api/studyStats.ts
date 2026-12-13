@@ -156,6 +156,51 @@ export function longestStretch(rows: StudySessionRow[], now: Date): number {
   return Math.min(net, longest, cap);
 }
 
+/**
+ * Zo lang mag er tussen twee keren liggen zonder dat het als pauze telt (13 december 2026):
+ * je gebouw is af, je drukt op stop en kiest een nieuw. Daarvoor begon het langste stuk
+ * zonder pauze bij elk nieuw gebouw opnieuw.
+ */
+export const STUDY_SWITCH_GRACE_MS = 4 * 60 * 1000;
+
+/** Een pomodoro die zijn pauzes nam: die heeft er zelf, en sluit dus nooit aan. */
+const takesBreaks = (rows: StudySessionRow[]) => Boolean(rows[0].focusSeconds) && rows.every((row) => row.cycleSkip === 0);
+
+/**
+ * Het langste stuk zonder pauze over al deze keren (december 2026). Begin je binnen
+ * `STUDY_SWITCH_GRACE_MS` na het einde van een keer aan de volgende, dan loopt het stuk door;
+ * de minuten ertussen tellen zelf niet mee. Een pomodoro met pauzes en een keer waarvan we
+ * niet weten waar de pauzes vielen, sluiten niet aan: die tellen zoals `longestStretch`.
+ */
+export function longestFocus(sittings: StudySessionRow[][], now: Date): number {
+  let best = 0;
+  let run = 0;
+  let runEnd = -Infinity;
+  const ordered = [...sittings].sort((a, b) => a[0].startedAt.getTime() - b[0].startedAt.getTime());
+  for (const rows of ordered) {
+    best = Math.max(best, longestStretch(rows, now));
+    const spans = sittingSpans(rows, now);
+    if (spans.length === 0) continue;
+    if (takesBreaks(rows) || sittingPauses(rows, now) === null) {
+      run = 0;
+      runEnd = -Infinity;
+      continue;
+    }
+    const length = ([from, to]: StudyPause) => (to - from) / 1000;
+    const first = length(spans[0]);
+    const joins = spans[0][0] - runEnd <= STUDY_SWITCH_GRACE_MS;
+    if (spans.length === 1) {
+      run = joins ? run + first : first;
+    } else {
+      if (joins) best = Math.max(best, Math.round(run + first));
+      run = length(spans[spans.length - 1]);
+    }
+    best = Math.max(best, Math.round(run));
+    runEnd = spans[spans.length - 1][1];
+  }
+  return best;
+}
+
 /** Wanneer je in deze keer echt stopte: een pauze op het einde telt niet mee. */
 function lastActive(rows: StudySessionRow[], now: Date): number {
   return sittingSpans(rows, now).at(-1)?.[1] ?? sittingEnd(rows, now);
@@ -260,7 +305,8 @@ export async function studyStats(
   }
 
   const sittings = sittingsOf(sessions);
-  const allSittings = sittingsOf(everything).map((rows) => ({ seconds: sittingSeconds(rows, now), longest: longestStretch(rows, now) }));
+  const everySitting = sittingsOf(everything);
+  const allSittings = everySitting.map((rows) => ({ seconds: sittingSeconds(rows, now) }));
   const buildIds = [...new Set(sessions.flatMap((session) => (session.buildId ? [session.buildId] : [])))];
   const builds = new Map(
     (
@@ -289,7 +335,7 @@ export async function studyStats(
     previousSeconds: sum(previous),
     lockedSeconds: sum(sessions.filter((session) => session.locked)),
     sessions: list.filter((sitting) => sitting.seconds > 0).length,
-    longestSeconds: Math.max(0, ...sittings.map((rows) => longestStretch(rows, now))),
+    longestSeconds: longestFocus(sittings, now),
     days,
     hours: secondsPerHour(sessions, now),
     subjects: secondsPerSubject(sessions, now),
@@ -299,7 +345,7 @@ export async function studyStats(
       streak: streakFrom(allTotals, goal, now, freeDays),
       longestStreak: longestStreak(allTotals, goal, freeDays),
       sessions: allSittings.filter((sitting) => sitting.seconds > 0).length,
-      longestSeconds: Math.max(0, ...allSittings.map((sitting) => sitting.longest)),
+      longestSeconds: longestFocus(everySitting, now),
       bestDay: best([...allTotals].map(([date, seconds]) => ({ date, seconds }))),
       bestWeek: best([...weeks].map(([from, seconds]) => ({ from, seconds }))),
     },
@@ -412,7 +458,7 @@ export async function studyMemberStats(
     hasOlder: gte > group.since,
     seconds,
     sessions: sittings.length,
-    longestSeconds: Math.max(0, ...sittings.map((rows) => longestStretch(rows, now))),
+    longestSeconds: longestFocus(sittings, now),
     lockedSeconds: sessions.filter((session) => session.locked).reduce((total, session) => total + netSeconds(session, now), 0),
     firstStart: sittings[0]?.[0].startedAt.toISOString() ?? null,
     lastEnd: sittings.length === 0 || open ? null : new Date(Math.max(...sittings.map((rows) => sittingEnd(rows, now)))).toISOString(),
