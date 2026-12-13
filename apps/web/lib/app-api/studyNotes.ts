@@ -35,7 +35,8 @@ import { brusselsYMD, ymdKey } from "@/lib/brussels";
  * - één per dag van dezelfde persoon (de unieke sleutel op het paar en de dag);
  * - een briefje is één regel, en enkel wie het schreef en wie het kreeg, lezen het;
  * - een tekening (sinds december 2026 zelf getekend, 20 bij 20 zoals een getekende avatar)
- *   ziet ook enkel wie ze maakte en wie ze kreeg: een ander op bezoek ziet het muurtje;
+ *   ziet iedereen die op bezoek komt (sinds 13 december 2026; daarvoor enkel wie ze maakte
+ *   en wie ze kreeg, en zag een ander enkel het muurtje);
  * - een bloem kies je uit `STUDY_NOTE_FLOWERS`, en die keuze mag iedereen zien;
  * - het verdwijnt vanzelf na een paar dagen (`STUDY_NOTE_DAYS`), en wie het kreeg,
  *   haalt het altijd weg.
@@ -82,7 +83,8 @@ async function notesOn(request: Request, toId: string, viewerId: string, now: Da
       id: row.id,
       kind: row.kind as AppStudyNoteKind,
       text: own ? row.text : null,
-      drawing: own && row.kind === "tekening" ? row.drawing : null,
+      // Een tekening hangt aan een muur: wie langskomt, ziet ze. Een briefje blijft tussen twee.
+      drawing: row.kind === "tekening" ? row.drawing : null,
       flower: row.kind === "bloem" ? (row.flower ?? 0) : null,
       from: {
         userId: row.fromId,
