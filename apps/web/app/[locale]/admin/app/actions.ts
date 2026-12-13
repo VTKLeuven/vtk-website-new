@@ -12,6 +12,13 @@ import { saveSpelLineup } from "@/lib/spel/lineupSetting";
 import { saveBuildingLocks } from "@/lib/app-api/studyLocks";
 import { parseBuildingLocks } from "@/lib/app-api/studyLockRules";
 import { STUDY_BUILDINGS } from "@/lib/app-api/contract";
+import {
+  StudyEasterEggError,
+  addStudyCouple,
+  removeStudyCouple,
+  removeStudyKringSash,
+  setStudyKringSash,
+} from "@/lib/app-api/studyEasterEggs";
 import { encryptSecret } from "@/lib/secrets";
 import {
   ANDROID_STATUSES,
@@ -235,5 +242,74 @@ export async function saveAppReleaseTokenAction(_prev: SaveState, formData: Form
     summary: clear ? "gewist" : "vervangen",
   });
   revalidatePath("/[locale]/admin/app/releases", "page");
+  return saveOk();
+}
+
+/**
+ * De easter eggs van Blokken (Admin › Website › App › Easter eggs): koppels op de
+ * groepsfoto van het praesidium en kringlinten, per gebruiker. Je zoekt mensen op naam,
+ * dus naast `home.edit` ook `users.search`, zoals de zoekbalk zelf.
+ */
+async function requireEasterEggAdmin() {
+  const session = await requirePermission("home.edit");
+  if (!session.user.isSuperAdmin && !session.permissions.includes("users.search")) {
+    throw new Error("FORBIDDEN");
+  }
+}
+
+function easterEggError(err: unknown): SaveState {
+  if (err instanceof StudyEasterEggError) return saveError(err.code);
+  throw err;
+}
+
+async function nameOf(userId: string): Promise<string> {
+  return (await prisma.user.findUnique({ where: { id: userId }, select: { name: true } }))?.name ?? userId;
+}
+
+export async function addStudyCoupleAction(_prev: SaveState, formData: FormData): Promise<SaveState> {
+  await requireEasterEggAdmin();
+  const a = String(formData.get("a") ?? "");
+  const b = String(formData.get("b") ?? "");
+  try {
+    await addStudyCouple(a, b);
+  } catch (err) {
+    return easterEggError(err);
+  }
+  await logAudit({ action: "create", entity: "studyEasterEggs", target: `${await nameOf(a)} en ${await nameOf(b)}`, summary: "koppel" });
+  revalidatePath("/[locale]/admin/app/easter-eggs", "page");
+  return saveOk();
+}
+
+export async function removeStudyCoupleAction(_prev: SaveState, formData: FormData): Promise<SaveState> {
+  await requireEasterEggAdmin();
+  const userId = String(formData.get("userId") ?? "");
+  const name = await nameOf(userId);
+  await removeStudyCouple(userId);
+  await logAudit({ action: "delete", entity: "studyEasterEggs", target: name, summary: "koppel" });
+  revalidatePath("/[locale]/admin/app/easter-eggs", "page");
+  return saveOk();
+}
+
+export async function setStudyKringSashAction(_prev: SaveState, formData: FormData): Promise<SaveState> {
+  await requireEasterEggAdmin();
+  const userId = String(formData.get("userId") ?? "");
+  const key = String(formData.get("key") ?? "");
+  try {
+    await setStudyKringSash(userId, key);
+  } catch (err) {
+    return easterEggError(err);
+  }
+  await logAudit({ action: "create", entity: "studyEasterEggs", target: await nameOf(userId), summary: key });
+  revalidatePath("/[locale]/admin/app/easter-eggs", "page");
+  return saveOk();
+}
+
+export async function removeStudyKringSashAction(_prev: SaveState, formData: FormData): Promise<SaveState> {
+  await requireEasterEggAdmin();
+  const userId = String(formData.get("userId") ?? "");
+  const name = await nameOf(userId);
+  await removeStudyKringSash(userId);
+  await logAudit({ action: "delete", entity: "studyEasterEggs", target: name, summary: "kringlint" });
+  revalidatePath("/[locale]/admin/app/easter-eggs", "page");
   return saveOk();
 }

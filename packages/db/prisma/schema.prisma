@@ -858,6 +858,9 @@ model User {
   studyNudgesSent         StudyNudge[]                @relation("StudyNudgeFrom")
   studyNudgesReceived     StudyNudge[]                @relation("StudyNudgeTo")
   studyPauseReplies       StudyPauseReply[]
+  studyCouple             StudyCouple?                @relation("StudyCoupleUser")
+  studyCouplePartners     StudyCouple[]               @relation("StudyCouplePartner")
+  studyKringSash          StudyKringSash?             @relation("StudyKringSashUser")
   almaRatings             AlmaRating[]
   studyNotesSent          StudyNote[]                 @relation("StudyNoteFrom")
   studyNotesReceived      StudyNote[]                 @relation("StudyNoteTo")
@@ -9500,6 +9503,33 @@ model StudyPauseReply {
 
   @@unique([nudgeId, userId])
   @@index([userId])
+}
+
+/// Een easter egg (december 2026): twee mensen die op de groepsfoto van de
+/// praesidiumgroep in Blokken hand in hand staan. Het bestuur duidt ze aan onder Admin ›
+/// Website › App › Easter eggs, zodat er geen namen in de code staan. Een rij per persoon:
+/// een koppel is twee rijen die naar elkaar wijzen, dus iemand staat in hoogstens één.
+model StudyCouple {
+  userId    String   @id
+  partnerId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  user    User @relation("StudyCoupleUser", fields: [userId], references: [id], onDelete: Cascade)
+  partner User @relation("StudyCouplePartner", fields: [partnerId], references: [id], onDelete: Cascade)
+
+  @@index([partnerId])
+}
+
+/// Het lint van een andere kring voor iemands figuur (december 2026): een stuk met
+/// `"kring"` als prijs in `STUDY_LOOK_ITEMS` van het app-contract, zoals
+/// `extras.lint_lbk`. Het bestuur geeft het onder Admin › Website › App › Easter eggs aan
+/// de praeses van die kring; tot dan stond dat op naam in de code.
+model StudyKringSash {
+  userId    String   @id
+  key       String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  user User @relation("StudyKringSashUser", fields: [userId], references: [id], onDelete: Cascade)
 }
 
 /// Iets dat een groepsgenoot op je eiland achterliet (december 2026): een bloem, een

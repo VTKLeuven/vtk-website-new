@@ -40,6 +40,7 @@ import { birdsOf, birdsSince } from "@/lib/app-api/studyBirds";
 import { lockedBuildingsFor, lockedBuildingsOf } from "@/lib/app-api/studyLocks";
 import { openPausesOf } from "@/lib/app-api/studyPauses";
 import { readStudyLook, wornStudyDrawing } from "@/lib/app-api/studyCity";
+import { partnersAmong } from "@/lib/app-api/studyEasterEggs";
 import { brusselsWallClockMinutes, brusselsYMD, shiftYMD, ymdKey, type YMD } from "@/lib/brussels";
 import { currentWorkingYear, formatWorkingYear, workingYearStart } from "@/lib/workingYear";
 
@@ -594,7 +595,7 @@ async function groupStates(
 
   // Eén vraag voor alle groepen samen. Per groep vragen zou betekenen dat wie in
   // vijf groepen zit vijf keer dezelfde rijen ophaalt.
-  const [people, sessions, profiles, goals, lockedOf] = await Promise.all([
+  const [people, sessions, profiles, goals, lockedOf, partnerOf] = await Promise.all([
     prisma.user.findMany({
       where: { id: { in: everyone } },
       select: { id: true, name: true, avatarKey: true },
@@ -618,6 +619,8 @@ async function groupStates(
       select: { userId: true, dailyGoalMinutes: true },
     }),
     lockedBuildingsFor(everyone),
+    // Koppels uit de admin, voor de groepsfoto van het praesidium.
+    groups.some((group) => group.kind === "praesidium") ? partnersAmong(everyone) : Promise.resolve(new Map<string, string>()),
   ]);
   // Een lopende vraag om pauze per groep, met wie eraan komt.
   const pauses = await openPausesOf(groups, now);
@@ -634,6 +637,7 @@ async function groupStates(
   const personById = new Map(people.map((person) => [person.id, person]));
 
   return groups.map((group) => {
+    const inGroup = new Set(group.members.map((member) => member.userId));
     // De haan en de uil: wie meetelt in de ranglijst, telt ook hier.
     const birds =
       group.members.length > 1
@@ -690,6 +694,10 @@ async function groupStates(
             ? (postsOf.get(memberId) ?? []).map((post) => post.name).join(" · ") || null
             : undefined,
         isYou: memberId === userId,
+        // Een easter egg: op de groepsfoto van het praesidium hand in hand met deze persoon.
+        ...(group.kind === "praesidium" && inGroup.has(partnerOf.get(memberId) ?? "")
+          ? { holdsHandWith: partnerOf.get(memberId)! }
+          : {}),
       };
     });
 

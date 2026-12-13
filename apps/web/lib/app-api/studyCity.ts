@@ -3,6 +3,8 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@vtk/db";
 
+import { kringSashesOf } from "@/lib/app-api/studyEasterEggs";
+
 import {
   STUDY_AVATARS,
   studyAvatarBase,
@@ -254,35 +256,11 @@ async function wasPraesidium(userId: string): Promise<boolean> {
 }
 
 /**
- * Een easter egg (december 2026): de praeses van drie andere kringen krijgt het lint van
- * zijn kring (de stukken met `"kring"` in `STUDY_LOOK_ITEMS`). Herkend aan de naam, zoals
- * KU Leuven die bij het inloggen geeft; hoofdletters en accenten tellen niet.
+ * Een easter egg (december 2026): de praeses van een andere kring krijgt het lint van zijn
+ * kring (de stukken met `"kring"` in `STUDY_LOOK_ITEMS`). Wie, duidt het bestuur aan onder
+ * Admin › Website › App › Easter eggs (`StudyKringSash`), per gebruiker en niet op naam.
  */
-export const STUDY_KRING_SASHES: readonly { key: string; name: string }[] = [
-  { key: "extras.lint_farmaceutica", name: "Victor Verstraete" },
-  { key: "extras.lint_lbk", name: "Stan Van Campenhout" },
-  { key: "extras.lint_industria", name: "Tim Ver Elst" },
-];
-
-const plainName = (name: string) =>
-  name
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/\s+/g, " ")
-    .trim();
-
-/** De stukken met `"kring"` die bij deze naam horen. */
-export function kringSashesFor(names: readonly (string | null | undefined)[]): string[] {
-  const mine = new Set(names.filter((name): name is string => Boolean(name)).map(plainName));
-  return STUDY_KRING_SASHES.filter((sash) => mine.has(plainName(sash.name))).map((sash) => sash.key);
-}
-
-async function grantedLookKeys(userId: string): Promise<string[]> {
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { name: true, firstName: true, lastName: true } });
-  if (!user) return [];
-  return kringSashesFor([user.name, [user.firstName, user.lastName].filter(Boolean).join(" ")]);
-}
+const grantedLookKeys = kringSashesOf;
 
 const LOOK_FIELDS = Object.keys(appStudyLookSchema.shape) as (keyof AppStudyLook)[];
 
@@ -438,7 +416,7 @@ export async function wearStudyAvatar(userId: string, avatar: string | null, slo
 /**
  * Je figuur bewaren. Elk stuk erin dat iets kost, moet je gekocht hebben; het lint en de
  * praesidiumkleren zijn van wie op een post stond, het lint van een andere kring van wie
- * het kreeg (`STUDY_KRING_SASHES`).
+ * het kreeg (`StudyKringSash`, Admin › Website › App › Easter eggs).
  */
 export async function saveStudyLook(userId: string, input: unknown): Promise<void> {
   const parsed = appStudyLookSchema.safeParse(input);

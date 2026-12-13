@@ -41,7 +41,6 @@ import {
   cityRange,
   earnedAvatarKeys,
   freeDayAllowed,
-  kringSashesFor,
   longestStreak,
   readStudyDrawings,
   readStudyLook,
@@ -49,6 +48,7 @@ import {
   secondsPerSubject,
   studyItemPrice,
 } from "@/lib/app-api/studyCity";
+import { STUDY_KRING_SASH_KEYS } from "@/lib/app-api/studyEasterEggs";
 import { parseBuildingLocks } from "@/lib/app-api/studyLockRules";
 import { buildReward, earnableSeconds, nightSeconds } from "@/lib/app-api/studyRewards";
 import { lengthsOf, longestFocus, longestStretch, rhythmOf, secondsPerHour, sittingPauses, sittingsOf } from "@/lib/app-api/studyStats";
@@ -434,16 +434,13 @@ describe("je figuur", () => {
     }
   });
 
-  it("geeft het lint van een andere kring enkel aan zijn praeses, aan de naam", () => {
-    expect(kringSashesFor(["Stan Van Campenhout"])).toEqual(["extras.lint_lbk"]);
-    expect(kringSashesFor([null, "  tim  ver ELST "])).toEqual(["extras.lint_industria"]);
-    expect(kringSashesFor(["Victor Verstraëte"])).toEqual(["extras.lint_farmaceutica"]);
-    expect(kringSashesFor(["Stan Van Camp", "Victor", null, undefined])).toEqual([]);
-    // Elk stuk met "kring" heeft iemand, en elke naam een stuk dat bestaat.
+  it("kent als kringlint elk stuk met \"kring\" en niets anders", () => {
+    // Wie het krijgt, staat in de admin (`StudyKringSash`), niet hier.
     const kring = Object.entries(STUDY_LOOK_ITEMS.extras)
       .filter(([, price]) => price === "kring")
       .map(([name]) => `extras.${name}`);
-    expect(kringSashesFor(["Victor Verstraete", "Stan Van Campenhout", "Tim Ver Elst"]).sort()).toEqual(kring.sort());
+    expect([...STUDY_KRING_SASH_KEYS].sort()).toEqual(kring.sort());
+    expect(kring.length).toBeGreaterThan(0);
   });
 
   it("begint met een figuur die kan en niets kost", () => {
