@@ -59,6 +59,9 @@ export const CASH_BOOK_SHEET_STYLE = {
   border: "#000000",
 } as const;
 
+type CellStyle = Omit<CellObject, "value" | "type">;
+type CellRow = Array<CellObject | null>;
+
 type SideStyle = boolean | "thin" | "double";
 type Sides = { left?: SideStyle; right?: SideStyle; top?: SideStyle; bottom?: SideStyle };
 
@@ -73,9 +76,9 @@ function sideBorder(side: SideStyle | undefined): "thin" | "double" | undefined 
  * `write-excel-file` de stijl over op de verborgen cellen erachter, dus daar
  * vragen we enkel boven of onder en nooit links of rechts.
  */
-export function borders(sides: Sides): CellObject {
+export function borders(sides: Sides): CellStyle {
   const color = CASH_BOOK_SHEET_STYLE.border;
-  const style: CellObject = {};
+  const style: CellStyle = {};
   const left = sideBorder(sides.left);
   const right = sideBorder(sides.right);
   const top = sideBorder(sides.top);
@@ -124,15 +127,15 @@ function sheetRef(name: string): string {
   return `'${name.replace(/'/g, "''")}'`;
 }
 
-function euro(cents: number, style: CellObject = {}): CellObject {
+function euro(cents: number, style: CellStyle = {}): CellObject {
   return { value: cents / 100, type: Number, format: CASH_BOOK_SHEET_STYLE.euro, align: "right", ...style };
 }
 
-function formula(value: string, style: CellObject = {}): CellObject {
+function formula(value: string, style: CellStyle = {}): CellObject {
   return { value, type: "Formula", format: CASH_BOOK_SHEET_STYLE.euro, align: "right", ...style };
 }
 
-const HEAD: CellObject = {
+const HEAD: CellStyle = {
   fontWeight: "bold",
   textColor: CASH_BOOK_SHEET_STYLE.headText,
   backgroundColor: CASH_BOOK_SHEET_STYLE.headFill,
@@ -147,7 +150,7 @@ const LINE_COLUMNS_WITH_SIDES = new Set([0, 1, 2, 8, 9, 10]);
  * laatste regel een lijn over de hele breedte. Een lege cel krijgt dan een
  * stijl zonder waarde, anders valt de lijn daar weg.
  */
-function withLineBorders(row: Row, last: boolean): Row {
+function withLineBorders(row: CellRow, last: boolean): Row {
   return row.map((cell, column) => {
     if (column === 3) return last ? { ...(cell ?? {}), ...borders({ bottom: true }) } : cell;
     // De verborgen cellen achter de omschrijving (E tot H) volgen haar stijl.
@@ -176,7 +179,7 @@ function runningBalance(row: number, openingRow: number): CellObject {
 }
 
 /** Een lege regel: de omschrijving al samengevoegd en Totaal Kas al als formule. */
-function spareRow(row: number, openingRow: number): Row {
+function spareRow(row: number, openingRow: number): CellRow {
   return [null, null, null, { columnSpan: 5 }, null, null, null, null, null, null, runningBalance(row, openingRow)];
 }
 
@@ -186,7 +189,7 @@ function spareRow(row: number, openingRow: number): Row {
  * lijnen op de verborgen cellen E tot H; links en rechts komen van C en I.
  */
 function headRow(withBalance = true): Row {
-  const head = (value: string, extra: CellObject = {}): CellObject => ({ ...HEAD, ...BOX, value, type: String, ...extra });
+  const head = (value: string, extra: CellStyle = {}): CellObject => ({ ...HEAD, ...BOX, value, type: String, ...extra });
   return [
     head("DATUM"),
     head("STUK", { align: "center" }),
@@ -203,7 +206,7 @@ function headRow(withBalance = true): Row {
 }
 
 /** De vakken van een regel tot en met Uitgaven: alles behalve Totaal Kas. */
-function lineCells(line: CashBookLine): Row {
+function lineCells(line: CashBookLine): CellRow {
   return [
     { value: line.date, type: Date, format: CASH_BOOK_SHEET_STYLE.date, align: "right" },
     line.piece === null ? null : { value: line.piece, type: Number, align: "center" },
@@ -218,7 +221,7 @@ function lineCells(line: CashBookLine): Row {
   ];
 }
 
-function lineRow(line: BalancedLine, row: number, openingRow: number): Row {
+function lineRow(line: BalancedLine, row: number, openingRow: number): CellRow {
   return [...lineCells(line), runningBalance(row, openingRow)];
 }
 

@@ -32,9 +32,12 @@ jobs:
   refresh-lockfile:
     name: Refresh lockfile for vulnerable transitive dependencies
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: write
       pull-requests: write
+      checks: read
+      statuses: read
     env:
       # `secrets` bestaat niet in de `if` van een stap, wel in de env van de job.
       HAS_BOT_TOKEN: ${{ secrets.DEPS_BOT_TOKEN != '' }}
@@ -64,6 +67,8 @@ jobs:
 
           rm -rf node_modules package-lock.json
           npm install --no-audit --no-fund
+          # `prepare` stelt `.githooks` in; de PR-CI draait de volledige checks op de PR.
+          git config --unset core.hooksPath || true
           npm run verify:lockfile
 
           after=$(count || echo "$before")
@@ -114,15 +119,122 @@ jobs:
           labels: dependencies, security
           delete-branch: true
 
-      - name: Warn when CI cannot run on this pull request
+      - name: Warn when CI and auto-merge cannot run on this pull request
         if: steps.create-pr.outputs.pull-request-number && env.HAS_BOT_TOKEN != 'true'
-        run: echo "::warning::DEPS_BOT_TOKEN ontbreekt, dus deze PR krijgt geen CI-run. Push er een leeg commit op of zet het secret in (docs/dependencies.md)."
+        run: echo "::warning::DEPS_BOT_TOKEN ontbreekt, dus deze PR krijgt geen CI-run en wordt niet automatisch gemerged. Push er een leeg commit op of zet het secret in (docs/dependencies.md)."
 
-      # Auto-merge wordt bewust NIET automatisch aangezet: op main staan momenteel
-      # geen verplichte branch protection checks, waardoor GitHub auto-merge de
-      # PR direct zou mergen zonder op de CI-tests te wachten. De PR wacht op een
-      # handmatige merge na het slagen van CI.
-      - name: Inform about manual review
-        if: steps.create-pr.outputs.pull-request-number
+      # Main heeft bewust geen verplichte branch protection checks, waardoor GitHub's
+      # eigen auto-merge de PR direct zou mergen zonder op CI te wachten. Deze stap
+      # wacht daarom zelf tot alle vereiste checks op de exacte PR-commit groen zijn
+      # en merget daarna via DEPS_BOT_TOKEN (zodat Deploy to Dev op main ook start).
+      - name: Wait for CI checks and merge pull request
+        if: steps.create-pr.outputs.pull-request-number && env.HAS_BOT_TOKEN == 'true'
+        working-directory: /tmp
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MERGE_TOKEN: ${{ secrets.DEPS_BOT_TOKEN }}
+          PR_NUMBER: ${{ steps.create-pr.outputs.pull-request-number }}
         run: |
-          echo "Audit-fix PR #${{ steps.create-pr.outputs.pull-request-number }} is aangemaakt. Zodra de CI groen is kan ze gemerged worden."
+          set -euo pipefail
+
+          head_sha=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json headRefOid --jq '.headRefOid')
+          echo "Wachten op CI voor PR #$PR_NUMBER (commit $head_sha)..."
+
+          # Hernoem je een van deze checks, pas ze dan hier en in deploy-prod.yml aan.
+          required_checks=(
+            "Types and lint"
+            "Unit and integration tests"
+            "Production build and browser smoke"
+            "Audit website dependencies"
+          )
+
+          poll_interval=15
+          startup_grace_polls=12 # 3 minuten om de CI-checks te laten starten
+          max_polls=80           # 20 minuten totaal
+
+          for ((i = 1; i <= max_polls; i++)); do
+            pr_info=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json state,headRefOid)
+            pr_state=$(echo "$pr_info" | jq -r '.state')
+            current_sha=$(echo "$pr_info" | jq -r '.headRefOid')
+
+            if [ "$pr_state" = "MERGED" ]; then
+              echo "PR #$PR_NUMBER is intussen al gemerged."
+              exit 0
+            fi
+            if [ "$pr_state" != "OPEN" ]; then
+              echo "PR #$PR_NUMBER heeft status $pr_state; auto-merge overgeslagen."
+              exit 0
+            fi
+            if [ "$current_sha" != "$head_sha" ]; then
+              echo "PR #$PR_NUMBER kreeg een nieuwe commit ($current_sha); deze run merget niet meer."
+              exit 0
+            fi
+
+            # Per check-naam telt de meest recente run (max_by(.id), net als deploy-prod.yml).
+            latest_checks=$(
+              gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/commits/${head_sha}/check-runs?per_page=100" |
+                jq '[ .[].check_runs[]? ] | group_by(.name) | map(max_by(.id))'
+            )
+
+            status_json=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${head_sha}/status")
+            failed_statuses=$(echo "$status_json" | jq -r '[ .statuses[]? | select(.state == "failure" or .state == "error") | "\(.context)=\(.state)" ] | join(", ")')
+            pending_statuses=$(echo "$status_json" | jq -r '[ .statuses[]? | select(.state == "pending") | .context ] | join(", ")')
+
+            if [ -n "$failed_statuses" ]; then
+              echo "::error::Commit status faalde op PR #$PR_NUMBER ($failed_statuses). PR blijft open voor nazicht."
+              exit 1
+            fi
+
+            failed_checks=$(echo "$latest_checks" | jq -r '
+              [ .[] | select(.status == "completed" and (.conclusion | IN("success", "skipped", "neutral") | not))
+                | "\(.name)=\(.conclusion)" ] | join(", ")')
+            if [ -n "$failed_checks" ]; then
+              echo "::error::CI faalde op PR #$PR_NUMBER ($failed_checks). PR blijft open voor nazicht."
+              exit 1
+            fi
+
+            missing=()
+            not_green=()
+            skipped_required=()
+            for name in "${required_checks[@]}"; do
+              state=$(echo "$latest_checks" | jq -r --arg name "$name" '
+                (map(select(.name == $name)) | .[0]) as $c
+                | if $c == null then "missing" else "\($c.status)/\($c.conclusion // "")" end')
+              if [ "$state" = "missing" ]; then
+                missing+=("$name")
+              elif [[ "$state" == completed/* ]] && [ "$state" != "completed/success" ]; then
+                skipped_required+=("$name=$state")
+              elif [ "$state" != "completed/success" ]; then
+                not_green+=("$name=$state")
+              fi
+            done
+
+            if [ ${#skipped_required[@]} -gt 0 ]; then
+              echo "::error::Vereiste check draaide niet succesvol op PR #$PR_NUMBER (${skipped_required[*]}). PR blijft open voor nazicht."
+              exit 1
+            fi
+
+            pending_checks=$(echo "$latest_checks" | jq -r '[ .[] | select(.status != "completed") | "\(.name)=\(.status)" ] | join(", ")')
+
+            if [ ${#missing[@]} -eq 0 ] && [ ${#not_green[@]} -eq 0 ] && [ -z "$pending_checks" ] && [ -z "$pending_statuses" ]; then
+              echo "Alle CI-checks zijn groen voor PR #$PR_NUMBER ($head_sha). Bezig met mergen..."
+              GH_TOKEN="$MERGE_TOKEN" gh pr merge "$PR_NUMBER" \
+                --repo "$GITHUB_REPOSITORY" \
+                --squash \
+                --delete-branch \
+                --match-head-commit "$head_sha"
+              echo "Audit-fix PR #$PR_NUMBER is automatisch gemerged."
+              exit 0
+            fi
+
+            if [ "$i" -ge "$startup_grace_polls" ] && [ ${#missing[@]} -gt 0 ]; then
+              echo "::error::Vereiste CI-checks zijn na 3 minuten niet gestart op PR #$PR_NUMBER: ${missing[*]}. Controleer DEPS_BOT_TOKEN."
+              exit 1
+            fi
+
+            echo "[$i/$max_polls] Wachten... ontbrekend: [${missing[*]:-geen}] | lopend: [${pending_checks:-geen}]${pending_statuses:+ | statuses: [$pending_statuses]}"
+            sleep "$poll_interval"
+          done
+
+          echo "::error::Time-out bij het wachten op CI voor PR #$PR_NUMBER. PR blijft open voor nazicht."
+          exit 1

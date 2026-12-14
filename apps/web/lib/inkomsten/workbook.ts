@@ -174,7 +174,9 @@ export function wallClock(date: Date): Date {
   return new Date(Date.UTC(day.year, day.month - 1, day.day, Math.floor(minutes / 60), minutes % 60, date.getUTCSeconds()));
 }
 
-function euro(cents: number, style: CellObject = {}): CellObject {
+type CellStyle = Omit<CellObject, "value" | "type">;
+
+function euro(cents: number, style: CellStyle = {}): CellObject {
   return { value: cents / 100, type: Number, format: SHEET_STYLE.euro, ...style };
 }
 
@@ -279,10 +281,10 @@ export function quarterSheet(model: WorkbookModel, options: { formulas: boolean 
     sums.set(key, (sums.get(key) ?? 0) + tx.amountCents);
   }
 
-  const head: CellObject = { backgroundColor: SHEET_STYLE.headFill, textColor: SHEET_STYLE.headText };
-  const headBold: CellObject = { ...head, fontWeight: "bold" };
-  const totalHead: CellObject = { backgroundColor: SHEET_STYLE.totalHeadFill, textColor: SHEET_STYLE.totalHeadText };
-  const row: CellObject = { backgroundColor: SHEET_STYLE.rowFill };
+  const head: CellStyle = { backgroundColor: SHEET_STYLE.headFill, textColor: SHEET_STYLE.headText };
+  const headBold: CellStyle = { ...head, fontWeight: "bold" };
+  const totalHead: CellStyle = { backgroundColor: SHEET_STYLE.totalHeadFill, textColor: SHEET_STYLE.totalHeadText };
+  const row: CellStyle = { backgroundColor: SHEET_STYLE.rowFill };
   const firstSource = QUARTER_FIRST_SOURCE;
   const lastSource = firstSource + columns.length - 1;
   const firstAccount = lastSource + 1;
@@ -291,7 +293,7 @@ export function quarterSheet(model: WorkbookModel, options: { formulas: boolean 
   const sourceRange = (r: number) => `$${columnLetter(firstSource)}${r}:$${columnLetter(lastSource)}${r}`;
   /** De rekening per bronkolom staat in rij 3: daar zoekt het totaalblok op. */
   const accountHeaderRange = `$${columnLetter(firstSource)}$3:$${columnLetter(lastSource)}$3`;
-  const accountBorders = (index: number, extra: CellObject = {}): CellObject => ({
+  const accountBorders = (index: number, extra: CellStyle = {}): CellStyle => ({
     ...(index === 0 ? { leftBorderStyle: "thin", leftBorderColor: "#000000" } : {}),
     ...(index === accounts.length - 1 ? { rightBorderStyle: "thin", rightBorderColor: "#000000" } : {}),
     ...extra,
@@ -325,7 +327,10 @@ export function quarterSheet(model: WorkbookModel, options: { formulas: boolean 
     { value: "", ...head },
     { value: "", ...head },
     ...columns.map((column) => ({ value: SOURCE_NAMES[column.source], ...head })),
-    ...accounts.map((account, index) => accountBorders(index, { value: account, ...totalHead, rowSpan: 2, bottomBorderStyle: "thin" })),
+    ...accounts.map((account, index) => ({
+      value: account,
+      ...accountBorders(index, { ...totalHead, rowSpan: 2, bottomBorderStyle: "thin" }),
+    })),
   ]);
   // Rij 3: de koppen van de rijen, en per bronkolom haar rekening.
   data.push([
@@ -524,7 +529,7 @@ export function sourceSheet(model: WorkbookModel, source: IncomeSourceCode, quar
   const kinds = range("K");
   const counts = range("L");
 
-  const formula = (value: string, style: CellObject = {}): CellObject => ({ type: "Formula", value, format: SHEET_STYLE.euro, ...style });
+  const formula = (value: string, style: CellStyle = {}): CellObject => ({ type: "Formula", value, format: SHEET_STYLE.euro, ...style });
   const summary: Array<[string, CellObject]> = [];
   const kindTotals: Record<IncomeKindCode, [string, string]> = {
     PAYMENT: ["Betalingen", "Payments"],
