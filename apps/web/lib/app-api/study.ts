@@ -359,10 +359,17 @@ export async function settleBuilds(userId: string, now: Date): Promise<SettledBu
   return settled;
 }
 
-/** De vrije dagen die dit lid kocht, als `yyyy-mm-dd`. */
+/**
+ * De dagen waarop dit lid zijn dagdoel niet hoeft te halen, als `yyyy-mm-dd`: de vrije
+ * dagen die het kocht, en sinds december 2026 de dagen van zijn examens (`StudyExam`, de
+ * kopie van zijn blokkalender). Een examendag breekt de reeks dus niet, zonder te kopen.
+ */
 export async function freeDaysOf(userId: string): Promise<Set<string>> {
-  const rows = await prisma.studyFreeDay.findMany({ where: { userId }, select: { date: true } });
-  return new Set(rows.map((row) => row.date));
+  const [rows, exams] = await Promise.all([
+    prisma.studyFreeDay.findMany({ where: { userId }, select: { date: true } }),
+    prisma.studyExam.findMany({ where: { userId }, select: { date: true } }),
+  ]);
+  return new Set([...rows.map((row) => row.date), ...exams.map((exam) => exam.date)]);
 }
 
 /** De taken zoals ze in de databank staan; iets anders dan een lijst taken is leeg. */

@@ -864,6 +864,8 @@ model User {
   almaRatings             AlmaRating[]
   studyNotesSent          StudyNote[]                 @relation("StudyNoteFrom")
   studyNotesReceived      StudyNote[]                 @relation("StudyNoteTo")
+  studyExams              StudyExam[]                 @relation("StudyExamUser")
+  studyExamWishesSent     StudyExamWish[]             @relation("StudyExamWishFrom")
   planningFriendLink      PlanningFriendLink?         @relation("PlanningFriendLinkUser")
 
   fakbarEvenings        FakbarEvening[]        @relation("FakbarHoofdtapper")
@@ -9353,6 +9355,9 @@ model StudyProfile {
   /// uitgestapt. Een nieuw werkingsjaar is een nieuw praesidium, en dan zit je er
   /// weer in.
   praesidiumLeftYear Int?
+  /// Of je groepen in Samen blokken je examens zien (december 2026). Standaard wel; uit
+  /// te zetten in de app onder Kalender › Planning › Blok. Enkel het vak, de dag en het uur.
+  shareExams         Boolean   @default(true)
   /// Het weekdoel in minuten; null = geen.
   weeklyGoalMinutes  Int?
   /// Het saldo aan muntjes. Geen VTK-bonnetjes: je verdient ze met studeren (en een
@@ -9462,6 +9467,49 @@ model StudyFreeDay {
 
   @@unique([userId, date])
   @@unique([userId, week])
+}
+
+/// Een examen van een lid, zoals het in zijn blokkalender op Burgieclan staat (december 2026).
+///
+/// Een kopie: Burgieclan is de bron. vtk.be zet ze hier telkens de planning van dit lid
+/// langs vtk.be komt (`runPlanning` in `lib/burgieclan/planning.ts`, ook bij het openen
+/// van Home), zodat zijn groepen in Samen blokken ze zien zonder per lid een aanvraag naar
+/// Burgieclan, en zodat een examendag zijn reeks niet breekt (`freeDaysOf`).
+model StudyExam {
+  id           String   @id @default(cuid())
+  userId       String
+  /// De id van het examen bij Burgieclan; blijft gelijk wanneer het examen verschuift.
+  externalId   String
+  subjectLabel String
+  /// `yyyy-mm-dd`, de dag van het examen.
+  date         String
+  /// "HH:MM", of null zonder uur.
+  time         String?
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+
+  user   User            @relation("StudyExamUser", fields: [userId], references: [id], onDelete: Cascade)
+  wishes StudyExamWish[]
+
+  @@unique([userId, externalId])
+  @@index([date])
+}
+
+/// "Wens succes" op een examen van een groepsgenoot: één keer per examen per persoon, met
+/// of zonder eigen berichtje (`lib/app-api/studyExams.ts`).
+model StudyExamWish {
+  id        String   @id @default(cuid())
+  examId    String
+  fromId    String
+  /// Null: het standaardbericht. Anders wat de afzender zelf schreef, hoogstens 140 tekens.
+  message   String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  exam StudyExam @relation(fields: [examId], references: [id], onDelete: Cascade)
+  from User      @relation("StudyExamWishFrom", fields: [fromId], references: [id], onDelete: Cascade)
+
+  @@unique([examId, fromId])
+  @@index([fromId])
 }
 
 /// Een behaalde prestatie. Ze blijft behaald, ook wanneer je later je doel verlegt.

@@ -337,6 +337,44 @@ async function praesidiumGroupFor(
   };
 }
 
+/**
+ * De groepen van dit lid met hun leden, de praesidiumgroep inbegrepen (als laatste), en
+ * daar per lid zijn posten. Voor wat over alle groepen heen gaat, zoals de examens op Home.
+ */
+export async function memberGroupsOf(
+  userId: string,
+  locale: AppLocale,
+): Promise<{ id: string; name: string; kind: "friends" | "praesidium"; members: string[]; postsOf: Map<string, PraesidiumPostRow[]> }[]> {
+  const [rows, praesidium] = await Promise.all([
+    prisma.studyGroupMember.findMany({
+      where: { userId },
+      orderBy: { joinedAt: "asc" },
+      select: { group: { select: { id: true, name: true, members: { select: { userId: true } } } } },
+    }),
+    praesidiumGroupFor(userId, locale),
+  ]);
+  const groups = rows.map(({ group }) => ({
+    id: group.id,
+    name: group.name,
+    kind: "friends" as const,
+    members: group.members.map((member) => member.userId),
+    postsOf: new Map<string, PraesidiumPostRow[]>(),
+  }));
+  if (praesidium.row) {
+    return [
+      ...groups,
+      {
+        id: praesidium.row.id,
+        name: praesidium.row.name,
+        kind: "praesidium" as const,
+        members: praesidium.row.members.map((member) => member.userId),
+        postsOf: praesidium.postsOf,
+      },
+    ];
+  }
+  return groups;
+}
+
 /** Of dit lid nu in de praesidiumgroep zit. */
 export async function inPraesidiumGroup(userId: string): Promise<boolean> {
   return (await praesidiumGroupFor(userId, "nl")).state === "member";
@@ -478,6 +516,14 @@ export async function studyOverview(
     landmarkStates(userId, now),
     lockedBuildingsOf(userId),
   ]);
+  // Je examendagen staan al in `freeDays` (`freeDaysOf`); hier apart, om ze "examen" te noemen.
+  const examDays = [
+    ...new Set(
+      (await prisma.studyExam.findMany({ where: { userId }, select: { date: true }, orderBy: { date: "asc" } })).map(
+        (exam) => exam.date,
+      ),
+    ),
+  ];
 
   const dailyGoalMinutes = profile?.dailyGoalMinutes ?? 240;
   const open = mine.find((session) => session.endedAt === null) ?? null;
@@ -540,6 +586,7 @@ export async function studyOverview(
     look: readStudyLook(profile?.look),
     weeklyGoalMinutes: profile?.weeklyGoalMinutes ?? null,
     freeDays: [...freeDays].filter((date) => date >= week[0].date).sort(),
+    examDays: examDays.filter((date) => date >= week[0].date),
     landmark: landmarks.find((landmark) => landmark.key === currentLandmarkKey(profile?.landmark) && !landmark.completed)?.key ?? null,
     landmarks,
     lockedBuildings,

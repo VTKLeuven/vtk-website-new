@@ -9618,6 +9618,19 @@ bakstenen: die kwamen al voor de tijd. Het eerste houdt zijn eigen duur. Een kee
 een ander begin en einde geven, zet de overuren terug bij het eerste (anders telde die tijd
 twee keer als gebouw); weggooien neemt ze mee (`ON DELETE CASCADE`).
 
+**Examens in je groep** (14 december 2026, op vraag van een lid: "zodat mensen weten
+wanneer je examens hebt en je succes kunnen wensen"). Je examens vul je in je blokkalender
+in (Planning › Blok), en die staat op Burgieclan. Om ze aan een groep van vijftien of het
+praesidium van tachtig te tonen, zou vtk.be per lid Burgieclan moeten vragen, en die
+aanvraag synchroniseert soms eerst het lessenrooster. Daarom houdt vtk.be een kopie bij
+(`StudyExam`), telkens iemands planning langs vtk.be komt (`mirrorExams` in `runPlanning`;
+Home laadt die al voor je lessen). Wat je enkel op de site van Burgieclan wijzigt, komt mee
+bij je volgende planning. Je groepen zien standaard het vak, de dag en het uur
+(`shareExams`, uit te zetten); je taken niet. Succes wensen kan één keer per examen per
+persoon tot het begint, met het standaardbericht of een eigen berichtje (140 tekens), en
+de melding volgt `study.luck`. Een examendag telt als vrije dag voor je reeks
+(`freeDaysOf`), zonder te kopen: wie die dag niet studeert, faalt niet.
+
 **Wat er bewust niet in zit:** een VTK-brede ranglijst, betalen voor muntjes, en een
 straf voor wie stopt.
 

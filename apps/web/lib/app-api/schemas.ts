@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   APP_PUSH_TOKEN_PATTERN,
   STUDY_DRAWING_SLOTS,
+  STUDY_EXAM_MESSAGE_MAX,
   STUDY_LOOK_BODIES,
   STUDY_LOOK_ITEMS,
   STUDY_LOOK_MAX_EXTRAS,
@@ -259,6 +260,15 @@ export const appStudyNudgeSchema = z.union([
   z.object({ kind: z.literal("pause") }),
   z.object({ kind: z.enum(["cheer", "nudge"]), userId: z.string().max(60) }),
 ]);
+
+/** Succes wensen voor een examen; zonder berichtje het standaardbericht. */
+export const appStudyExamWishSchema = z.object({
+  examId: z.string().min(1).max(60),
+  message: z.string().trim().max(STUDY_EXAM_MESSAGE_MAX).nullable().optional(),
+});
+
+/** Of je groepen je examens zien. */
+export const appStudyExamShareSchema = z.object({ share: z.boolean() });
 
 /** Iets achterlaten op het eiland van een groepsgenoot; de tekst enkel bij een briefje. */
 export const appStudyNoteSchema = z.object({
