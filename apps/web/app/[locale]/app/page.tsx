@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
+import { after } from "next/server";
 import { hasLocale } from "@/lib/locale";
 import { buildMetadata } from "@/lib/seo";
 import { getAppLinks, platformFromUserAgent } from "@/lib/appLinks";
+import { cleanVia, recordAppPageVisit } from "@/lib/appPageVisits";
 
 export const dynamic = "force-dynamic";
 
@@ -29,24 +31,34 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
  * (de links staan onder Admin › Website › App). Al de rest, en een toestel waarvoor
  * nog geen link ingesteld is, krijgt deze pagina met de knoppen die er zijn.
  * `?toon=1` toont de pagina altijd, voor de voorvertoning in de admin.
+ *
+ * Elk bezoek telt in de statistieken van de app, met de verkorte link waarlangs het
+ * kwam (`?via=`, lib/appPageVisits.ts); de voorvertoning en een prefetch niet.
  */
 export default async function AppPage({
   params,
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ toon?: string }>;
+  searchParams: Promise<{ toon?: string; via?: string }>;
 }) {
   const { locale } = await params;
   if (!hasLocale(locale)) notFound();
   const nl = locale === "nl";
   const links = await getAppLinks();
-  const show = (await searchParams).toon === "1";
+  const query = await searchParams;
+  const show = query.toon === "1";
 
   if (!show) {
-    const platform = platformFromUserAgent((await headers()).get("user-agent") ?? "");
-    if (platform === "ios" && links.ios) redirect(links.ios);
-    if (platform === "android" && links.android) redirect(links.android);
+    const requestHeaders = await headers();
+    const userAgent = requestHeaders.get("user-agent");
+    const platform = platformFromUserAgent(userAgent ?? "");
+    const store = platform === "ios" ? links.ios : platform === "android" ? links.android : null;
+    if (requestHeaders.get("next-router-prefetch") !== "1") {
+      // Na het antwoord: de doorverwijzing naar de winkel wacht niet op de databank.
+      after(() => recordAppPageVisit({ via: cleanVia(query.via), userAgent, toStore: Boolean(store) }));
+    }
+    if (store) redirect(store);
   }
 
   return (

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@vtk/db";
+import { withVia } from "@/lib/appPageVisits";
 
 // Resolves a short-link slug to its target URL and redirects.
 // Reached either directly (`/api/go/<slug>`) or via the proxy rewrite when the
@@ -21,5 +22,7 @@ export async function GET(
     .update({ where: { id: link.id }, data: { clicks: { increment: 1 } } })
     .catch(() => {});
 
-  return NextResponse.redirect(link.url, 307);
+  // Wijst de link naar vtk.be/app, dan geeft ze haar slug mee als `?via=`: zo ziet
+  // de statistiek van de app langs welke link iemand kwam (lib/appPageVisits.ts).
+  return NextResponse.redirect(withVia(link.url, link.slug), 307);
 }

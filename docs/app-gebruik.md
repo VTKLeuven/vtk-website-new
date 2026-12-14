@@ -92,3 +92,68 @@ dus daar toont het beheer enkel wat uit de app kwam.
 
 Alle dagen zijn dagen in Brussel. De cijfers beginnen op de dag van de eerste
 installatie; een periode die vroeger begint, wordt ingekort.
+
+## Leden met de app per dag
+
+Een lid heeft de app vanaf zijn eerste sessie waarin hij ingelogd was
+(`min(AppSession.startedAt)` per `userId`). De grafiek loopt altijd per dag, ook
+wanneer de rest van de pagina per week tekent. Wie de app enkel had van voor 24
+november 2026 en ze sindsdien niet opende, staat er niet in; die staat wel onder
+Wie heeft de app (via `AppPushDevice`).
+
+## Waar de downloads vandaan komen
+
+Sinds 14 december 2026 telt `vtk.be/app` elk bezoek (`AppPageVisit`,
+`lib/appPageVisits.ts`), met de bron erbij:
+
+- **Een verkorte link** op on.vtk.be die naar `vtk.be/app` wijst, geeft zijn
+  slug mee als `?via=` (`app/api/go/[slug]/route.ts`). Discord kreeg
+  `on.vtk.be/app-d` en Instagram `on.vtk.be/app`, zodat die twee los staan van
+  het gewone adres. Zet in de notitie van zo'n link waar ze staat; de
+  statistiek toont die notitie. Een nieuwe link naar `vtk.be/app` verschijnt
+  vanzelf als bron.
+- **Rechtstreeks**: wie `vtk.be/app` zelf intikt of de QR-code op de affiches
+  scant. Een `via` die geen verkorte link naar de app is, telt ook zo.
+
+Per bezoek staat er enkel het soort toestel (iPhone, Android, computer), de app
+waarin de link openging (Instagram, Facebook, TikTok, ... aan de user-agent; de
+user-agent zelf wordt niet bewaard), en of de pagina meteen naar de winkel
+doorstuurde. Geen IP, geen account. Niet geteld: een linkvoorbeeld (Discord,
+WhatsApp, een zoekrobot, `isLinkPreviewAgent`), de voorvertoning met `?toon=1`
+en een prefetch.
+
+**Een download zelf ziet de site niet.** De App Store en Google Play zeggen niet
+wie de app installeerde. Wat we wel weten: een telefoon die op `vtk.be/app` komt,
+gaat meteen door naar de winkel. Daarom staat "naar de winkel gestuurd" naast
+de nieuwe installaties per dag. Wil je een download echt aan een link koppelen,
+dan kan dat enkel op Android, met de install referrer van Google Play in de app
+(`?referrer=` op de Play-link, uit te lezen met `expo-application`), en voor
+iPhones enkel in de campagnestatistieken van App Store Connect.
+
+`ShortLink.clicks` blijft de teller van de link onder Links. Die telt ook de
+linkvoorbeelden en alles van voor 14 december; de kolom "Kliks ooit" toont hem,
+zodat de statistiek en het linkoverzicht naast elkaar te leggen zijn.
+
+## Blokken
+
+Admin › Website › App › Blokken (`lib/study-stats.ts`) toont hoe het studeren in
+de app gebruikt wordt. **Enkel totalen, nooit wie**: geen namen, geen lijst per
+lid, ook niet van wie het meest studeerde (zie "Samen blokken" in
+`docs/design-decisions.md`).
+
+- **Tegelijk aan het studeren** (`lib/study-concurrency.ts`): per lid de stukken
+  waarin een sessie liep, zonder de pauzes met de knop. Een sessie die aan het
+  slot geknipt werd en twee toestellen tellen één keer. Per kwartier staat het
+  hoogste aantal in dat kwartier; de piek per dag is het hoogste moment van de
+  dag. Hier hoort de tijd bij de dag waarop ze viel. Een rij van voor december
+  2026 heeft geen tijdstippen van haar pauzes en telt van begin tot einde; een
+  pauze van een pomodoro staat nergens opgeslagen en telt mee.
+- **Uren per dag** volgen de regel van de app: een sessie hoort bij de dag
+  waarop ze begon.
+- **Een studeerbeurt** is één keer studeren: de rijen die aan het slot geknipt
+  werden (`endedReason` = `lock`, zelfde gebouw), samengevoegd
+  (`chainSessions`). Zonder dat telt wie zijn slot wisselt twee korte sessies.
+- **Vakken** staan er pas wanneer minstens drie leden het vak zo noemden
+  (`SUBJECT_MIN_MEMBERS`), en nooit wanneer het verborgen was.
+- Per kwartier gaan hoogstens de laatste 92 dagen naar de browser
+  (`MAX_DETAIL_DAYS`); de piek per dag dekt de hele periode.

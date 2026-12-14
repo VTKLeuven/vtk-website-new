@@ -9592,6 +9592,14 @@ dag. Dat is de enige manier om muntjes te krijgen zonder te studeren, dus het bl
 een avatar kost er zestig of meer. Bij een bestaande persoon staat enkel een controleerbaar
 feit. Wil iemand er niet in, haal dan de sleutel uit de lijst.
 
+**Ook het beheer ziet enkel totalen** (december 2026, Admin › Website › App › Blokken).
+Hoeveel leden tegelijk studeren, hoeveel uur, welke gebouwen, hoeveel berichten: ja. Wie
+hoeveel studeerde of wie bovenaan staat: nergens, ook niet voor het bestuur. Anders bestaat
+de VTK-brede ranglijst toch, alleen zonder dat de leden het weten. Een vak verschijnt pas
+wanneer minstens drie leden het zo noemden en nooit wanneer het verborgen was, zodat een
+eigen vak (of "sollicitatie bij ...") niet naar één persoon wijst. De uitzondering die al
+bestond, blijft: onder Wie heeft de app staat per persoon het totaal aan studie-uren.
+
 **Wat er bewust niet in zit:** een VTK-brede ranglijst, betalen voor muntjes, en een
 straf voor wie stopt.
 

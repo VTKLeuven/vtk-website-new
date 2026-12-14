@@ -1,4 +1,4 @@
-import Link from "@/components/ui/Link";
+import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { hasPermission } from "@vtk/auth";
 import {
@@ -9,46 +9,40 @@ import {
   Clock3,
   Download,
   Lightbulb,
+  Link2,
   MonitorSmartphone,
   Repeat,
   ShoppingCart,
   Smartphone,
   Timer,
   UsersRound,
-  type LucideIcon,
 } from "lucide-react";
 import type { Locale } from "@vtk/i18n";
 import { hasLocale } from "@/lib/locale";
 import { getCurrentSession, requirePermission } from "@/lib/session";
 import { loadAppUsageStats, COHORT_WEEKS, type ChannelStats } from "@/lib/app-usage-stats";
 import { screenLabel, tabLabel } from "@/lib/app-usage-labels";
-import { currentWorkingYear, formatWorkingYear, workingYearStart } from "@/lib/workingYear";
+import { publicRequestHost } from "@/lib/requestHost";
+import { shortlinkDisplayHost } from "@/lib/shortlinks";
 import { DailyChart } from "@/components/admin/DailyChart";
 import { AdminMetric } from "@/components/ticketing/admin/AdminMetric";
 import { formatMoney, formatNumber, formatPercent } from "@/components/ticketing/admin/format";
+import { PeriodNav, SectionHead, periodFrom, periodStart } from "./StatsParts";
 
 import "@/app/design/vtk-ticket-admin.css";
 
-type Period = "7d" | "30d" | "90d" | "jaar" | "alles";
-
-function periodFrom(raw: string | undefined): Period {
-  return raw === "7d" || raw === "90d" || raw === "jaar" || raw === "alles" ? raw : "30d";
-}
-
-function SectionHead({ id, icon: Icon, title, intro }: { id: string; icon: LucideIcon; title: string; intro?: string }) {
-  return (
-    <div className="ticket-admin-section-head">
-      <div className="ticket-admin-section-heading">
-        <span className="ticket-admin-section-icon">
-          <Icon aria-hidden="true" size={17} />
-        </span>
-        <div>
-          <h2 id={id}>{title}</h2>
-          {intro ? <p>{intro}</p> : null}
-        </div>
-      </div>
-    </div>
-  );
+/** De app waarin een link openging (`AppPageVisit.inApp`), of de gewone browser. */
+function inAppLabel(app: string): string {
+  const names: Record<string, string> = {
+    browser: "browser",
+    instagram: "Instagram",
+    facebook: "Facebook",
+    tiktok: "TikTok",
+    snapchat: "Snapchat",
+    linkedin: "LinkedIn",
+    discord: "Discord",
+  };
+  return names[app] ?? app;
 }
 
 /**
@@ -84,26 +78,9 @@ export default async function AdminApp({
 
   const period = periodFrom((await searchParams).periode);
   const now = new Date();
-  const year = currentWorkingYear(now);
-  const from =
-    period === "7d"
-      ? new Date(now.getTime() - 7 * 86_400_000)
-      : period === "30d"
-        ? new Date(now.getTime() - 30 * 86_400_000)
-        : period === "90d"
-          ? new Date(now.getTime() - 90 * 86_400_000)
-          : period === "jaar"
-            ? workingYearStart(year)
-            : null;
+  const from = periodStart(period, now);
   const stats = await loadAppUsageStats({ from, to: now }, now);
-
-  const periods: Array<{ key: Period; label: string }> = [
-    { key: "7d", label: t("Laatste 7 dagen", "Last 7 days") },
-    { key: "30d", label: t("Laatste 30 dagen", "Last 30 days") },
-    { key: "90d", label: t("Laatste 90 dagen", "Last 90 days") },
-    { key: "jaar", label: t(`Werkingsjaar ${formatWorkingYear(year)}`, `Working year ${formatWorkingYear(year)}`) },
-    { key: "alles", label: t("Alles", "All time") },
-  ];
+  const shortHost = shortlinkDisplayHost(publicRequestHost(await headers(), "on.vtk.be"));
 
   const n = (value: number) => formatNumber(value, locale);
   const n1 = (value: number | null) => (value === null ? "–" : formatNumber(Math.round(value * 10) / 10, locale));
@@ -134,22 +111,7 @@ export default async function AdminApp({
         )}
       </p>
 
-      <nav className="flex flex-wrap gap-2" aria-label={t("Periode", "Period")}>
-        {periods.map((option) => (
-          <Link
-            key={option.key}
-            href={`${base}/admin/app${option.key === "30d" ? "" : `?periode=${option.key}`}`}
-            aria-current={period === option.key ? "page" : undefined}
-            className={`rounded-full border px-3 py-1.5 text-sm ${
-              period === option.key
-                ? "border-vtk-ink bg-vtk-ink text-vtk-surface"
-                : "border-vtk-blue/15 text-vtk-ink hover:bg-vtk-blue-soft/60"
-            }`}
-          >
-            {option.label}
-          </Link>
-        ))}
-      </nav>
+      <PeriodNav period={period} href={`${base}/admin/app`} nl={nl} now={now} />
 
       {stats ? (
         <div className="ticket-admin space-y-5">{statsBody(stats)}</div>
@@ -176,6 +138,9 @@ export default async function AdminApp({
       shiften: t("Shiften (inschrijvingen)", "Shifts (sign-ups)"),
       piano: t("Piano (reservaties)", "Piano (reservations)"),
     };
+
+    const sourceName = (source: string) => (source === "" ? "vtk.be/app" : `${shortHost}/${source}`);
+    const sourceColors = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--muted)"];
 
     // ---- Opvallend: zinnen die uit de cijfers volgen
     const insights: string[] = [];
@@ -229,6 +194,18 @@ export default async function AdminApp({
         t(
           `Na de tabs zelf is ${screenLabel(topScreen.screen)} het meest geopende scherm: ${n(topScreen.views)} keer, door ${n(topScreen.installs)} toestellen.`,
           `After the tabs themselves, ${screenLabel(topScreen.screen)} is the most opened screen: ${n(topScreen.views)} times, by ${n(topScreen.installs)} devices.`,
+        ),
+      );
+    }
+
+    const linkSources = s.downloads.sources.filter((row) => row.source !== "" && row.visits > 0);
+    const visitTotal = s.downloads.sources.reduce((sum, row) => sum + row.visits, 0);
+    if (visitTotal >= 10 && linkSources.length > 0) {
+      const best = [...s.downloads.sources].sort((x, y) => y.visits - x.visits)[0]!;
+      insights.push(
+        t(
+          `${pct(ratio(best.visits, visitTotal))} van wie op vtk.be/app kwam, kwam via ${sourceName(best.source)} (${n(best.visits)} van ${n(visitTotal)} bezoeken).`,
+          `${pct(ratio(best.visits, visitTotal))} of those who reached vtk.be/app came through ${sourceName(best.source)} (${n(best.visits)} of ${n(visitTotal)} visits).`,
         ),
       );
     }
@@ -384,6 +361,52 @@ export default async function AdminApp({
           </section>
         </div>
 
+
+        <section className="ticket-admin-section space-y-4" aria-labelledby="app-members">
+          <SectionHead
+            id="app-members"
+            icon={UsersRound}
+            title={t("Leden met de app per dag", "Members with the app per day")}
+            intro={t(
+              "Een lid heeft de app vanaf de eerste keer dat die ingelogd een sessie had. Wie de app enkel had van voor de update van 24 november 2026 en ze sindsdien niet opende, staat hier niet; die staat wel onder Wie heeft de app.",
+              "A member has the app from the first time they had a signed-in session. Someone who only had the app from before the update of 24 November 2026 and has not opened it since is not counted here; they are under Who has the app.",
+            )}
+          />
+          <div className="ticket-admin-grid" data-columns="2">
+            <div>
+              <h3 className="mb-2 text-sm font-semibold">{t("Leden met de app, in totaal", "Members with the app, in total")}</h3>
+              <DailyChart
+                kind="lines"
+                days={s.members.dayKeys}
+                series={[{ key: "members", label: t("Leden met de app", "Members with the app"), color: "var(--chart-3)", values: s.members.cumulative }]}
+                locale={locale}
+                title={t("Leden met de app per dag", "Members with the app per day")}
+                labels={chartLabels}
+              />
+            </div>
+            <div>
+              <h3 className="mb-2 text-sm font-semibold">{t("Nieuwe leden en leden die de app openden", "New members and members who opened the app")}</h3>
+              <DailyChart
+                kind="lines"
+                days={s.members.dayKeys}
+                series={[
+                  { key: "active", label: t("Openden de app", "Opened the app"), color: "var(--chart-1)", values: s.members.active },
+                  { key: "new", label: t("Nieuw in de app", "New in the app"), color: "var(--chart-2)", values: s.members.new },
+                ]}
+                locale={locale}
+                title={t("Nieuwe en actieve leden per dag", "New and active members per day")}
+                labels={chartLabels}
+              />
+            </div>
+          </div>
+          <p className="ticket-admin-help mt-2">
+            {t(
+              `${n(s.members.cumulative[s.members.cumulative.length - 1] ?? 0)} leden op de laatste dag, ${n(s.members.cumulative[s.members.cumulative.length - 1]! - s.members.before)} erbij in deze periode.`,
+              `${n(s.members.cumulative[s.members.cumulative.length - 1] ?? 0)} members on the last day, ${n(s.members.cumulative[s.members.cumulative.length - 1]! - s.members.before)} added in this period.`,
+            )}
+          </p>
+        </section>
+
         <div className="ticket-admin-grid" data-columns="2">
           <section className="ticket-admin-section" aria-labelledby="app-new">
             <SectionHead
@@ -426,6 +449,108 @@ export default async function AdminApp({
             />
           </section>
         </div>
+
+        <section className="ticket-admin-section space-y-4" aria-labelledby="app-sources">
+          <SectionHead
+            id="app-sources"
+            icon={Link2}
+            title={t("Waar de downloads vandaan komen", "Where downloads come from")}
+            intro={t(
+              `Bezoeken aan vtk.be/app per verkorte link en rechtstreeks (de QR-code op de affiches). Een iPhone of Android-toestel gaat van daar meteen naar de App Store of Google Play; een computer krijgt de pagina met de knoppen. Of iemand de app daarna ook installeerde, zegt de winkel niet; vergelijk daarvoor met de nieuwe installaties eronder. Een linkvoorbeeld van Discord of WhatsApp telt niet.`,
+              `Visits to vtk.be/app per short link and direct (the QR code on the posters). An iPhone or Android device goes straight on to the App Store or Google Play; a computer gets the page with the buttons. Whether someone then installed the app, the store does not tell; compare with the new installs below. A link preview from Discord or WhatsApp does not count.`,
+            )}
+          />
+          {s.downloads.measuringSince === null ? (
+            <p className="ticket-admin-help">
+              {t(
+                "Nog geen bezoeken geteld. De telling per dag begon op 14 december 2026; wat de links daarvoor kregen, staat enkel als totaal in de tabel.",
+                "No visits counted yet. Counting per day started on 14 December 2026; what the links got before that is only a total in the table.",
+              )}
+            </p>
+          ) : null}
+          <div className="ticket-admin-table-wrap">
+            <table className="ticket-admin-table ticket-stats-table" data-compact>
+              <thead>
+                <tr>
+                  <th>{t("Bron", "Source")}</th>
+                  <th data-num>{t("Bezoeken", "Visits")}</th>
+                  <th data-num>iPhone</th>
+                  <th data-num>Android</th>
+                  <th data-num>{t("Computer", "Computer")}</th>
+                  <th>{t("Geopend in", "Opened in")}</th>
+                  <th data-num>{t("Kliks ooit", "Clicks ever")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {s.downloads.sources.map((row) => (
+                  <tr key={row.source || "direct"}>
+                    <td data-wrap="true">
+                      <span className="ticket-stats-bar-label">
+                        <strong className="whitespace-nowrap">{sourceName(row.source)}</strong>
+                        <span className="block text-xs font-medium text-[#5c667f]">
+                          {row.source === "" ? t("rechtstreeks, de QR-code", "direct, the QR code") : (row.note ?? t("geen notitie", "no note"))}
+                        </span>
+                        <span
+                          className="ticket-stats-bar"
+                          style={{ width: `${Math.round((ratio(row.visits, Math.max(1, ...s.downloads.sources.map((x) => x.visits))) ?? 0) * 100)}%` }}
+                          aria-hidden="true"
+                        />
+                      </span>
+                    </td>
+                    <td data-num>{n(row.visits)}</td>
+                    <td data-num>{n(row.ios)}</td>
+                    <td data-num>{n(row.android)}</td>
+                    <td data-num>{n(row.other)}</td>
+                    <td data-wrap="true">
+                      {row.inApp.length === 0
+                        ? "–"
+                        : row.inApp.map(([app, value]) => `${inAppLabel(app)} ${n(value)}`).join(", ")}
+                    </td>
+                    <td data-num>{row.clicksAllTime === null ? "–" : n(row.clicksAllTime)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="ticket-admin-help mt-2">
+            {t(
+              `"Kliks ooit" is de teller van de link onder Links, ook van voor de telling per dag begon en met de linkvoorbeelden erbij. Een verkorte link telt hier zodra ze naar vtk.be/app wijst; zet in de notitie van de link waar ze staat (Discord, Instagram), dan staat dat erbij.`,
+              `"Clicks ever" is the link's counter under Links, including before daily counting began and with link previews. A short link counts here as soon as it points to vtk.be/app; put where it is posted (Discord, Instagram) in the link's note and it shows here.`,
+            )}
+          </p>
+          <div className="ticket-admin-grid pt-3" data-columns="2">
+            <div>
+              <h3 className="mb-2 text-sm font-semibold">{t("Bezoeken per bron per dag", "Visits per source per day")}</h3>
+              <DailyChart
+                kind="bars"
+                days={s.downloads.dayKeys}
+                series={s.downloads.sources.map((row, index) => ({
+                  key: row.source || "direct",
+                  label: sourceName(row.source),
+                  color: sourceColors[index % sourceColors.length]!,
+                  values: row.series,
+                }))}
+                locale={locale}
+                title={t("Bezoeken aan vtk.be/app per bron", "Visits to vtk.be/app per source")}
+                labels={chartLabels}
+              />
+            </div>
+            <div>
+              <h3 className="mb-2 text-sm font-semibold">{t("Naar de winkel tegenover nieuwe installaties", "To the store versus new installs")}</h3>
+              <DailyChart
+                kind="lines"
+                days={s.downloads.dayKeys}
+                series={[
+                  { key: "store", label: t("Naar de winkel gestuurd", "Sent to the store"), color: "var(--chart-2)", values: s.downloads.toStore },
+                  { key: "installs", label: t("Nieuwe installaties", "New installs"), color: "var(--chart-1)", values: s.downloads.installs },
+                ]}
+                locale={locale}
+                title={t("Naar de winkel en nieuwe installaties per dag", "To the store and new installs per day")}
+                labels={chartLabels}
+              />
+            </div>
+          </div>
+        </section>
 
         <section className="ticket-admin-section" aria-labelledby="app-retention">
           <SectionHead

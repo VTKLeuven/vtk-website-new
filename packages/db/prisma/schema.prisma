@@ -4473,6 +4473,27 @@ model ShortLink {
   updatedAt   DateTime  @updatedAt
 }
 
+/// Een bezoek aan `vtk.be/app` (december 2026), om te zien langs waar mensen de app
+/// vinden: een verkorte link (`via` = de slug, zoals `app-d` voor Discord) of het adres
+/// zelf (`via` null, de QR-code op de affiches). De verkorte link zet `?via=` op zijn
+/// doel, zie `app/api/go/[slug]/route.ts`.
+///
+/// Bewust zonder IP, user-agent of iets van een account: enkel het soort toestel en de
+/// app waarin de link openging. Een linkvoorbeeld van Discord of WhatsApp telt niet.
+model AppPageVisit {
+  id        String   @id @default(cuid())
+  via       String?
+  /// `ios`, `android` of `other` (een computer, of een iPad die zich als Mac voordoet).
+  platform  String
+  /// De app waarin de link openging, zoals `instagram`; null voor een gewone browser.
+  inApp     String?
+  /// Meteen doorgestuurd naar de App Store of Google Play, in plaats van de pagina te zien.
+  toStore   Boolean  @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([createdAt])
+}
+
 // -----------------------------------------------------------------------------
 // Theokot (cafetaria / broodjesbar) reservatiesysteem
 //
