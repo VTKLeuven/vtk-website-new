@@ -241,6 +241,12 @@ export const appStudyBoardSchema = z.object({
   terug: z.coerce.number().int().min(0).max(400),
 });
 
+/** Het eiland van een groep: ook de lopende periode (het semester of de blok), enkel met `terug=0`. */
+export const appStudyGroupCitySchema = z.object({
+  periode: z.enum(["dag", "week", "maand", "periode"]),
+  terug: z.coerce.number().int().min(0).max(400),
+});
+
 /** Een keer gaan zitten inkorten: de nieuwe netto duur, minstens een minuut. */
 export const appStudySittingSchema = z.union([
   z.object({ startedAt: z.string().datetime({ offset: true }), endedAt: z.string().datetime({ offset: true }) }),

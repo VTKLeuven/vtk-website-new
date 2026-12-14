@@ -9600,6 +9600,15 @@ wanneer minstens drie leden het zo noemden en nooit wanneer het verborgen was, z
 eigen vak (of "sollicitatie bij ...") niet naar één persoon wijst. De uitzondering die al
 bestond, blijft: onder Wie heeft de app staat per persoon het totaal aan studie-uren.
 
+**Het eiland van een groep** (14 december 2026) toont wat de groep bouwde in de dag, week,
+maand of blok die in de ranglijst open staat (`GET /studeren/groepen/:id/eiland`,
+`studyGroupCity` in `studyStats.ts`): elk gebouw dat af raakte, elke ruïne die niet geruimd
+is, en in de lopende periode de werven van wie nu bezig is. Tot dan stond er enkel wat iemand
+op dat moment bouwde, en verdween een gebouw zodra het af was, zodat leden dachten dat hun werk
+niet bewaard werd. Een open werf zonder levensteken staat er niet, want of ze af raakt, weet
+niemand tot dat lid terugkomt. Hoogstens `STUDY_GROUP_CITY_MAX` (120) gebouwen, de nieuwste, en
+een werf van nu altijd. Dezelfde grens als de ranglijst: niets van voor de groep bestond.
+
 **Wat er bewust niet in zit:** een VTK-brede ranglijst, betalen voor muntjes, en een
 straf voor wie stopt.
 

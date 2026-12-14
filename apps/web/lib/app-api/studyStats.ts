@@ -3,10 +3,15 @@ import "server-only";
 import { prisma } from "@vtk/db";
 
 import {
+  STUDY_GROUP_CITY_MAX,
   STUDY_SITTING_BUCKETS,
+  stopwatchBuilding,
   type AppLocale,
   type AppStudyCityPeriod,
   type AppStudyGroupBoard,
+  type AppStudyGroupBuild,
+  type AppStudyGroupCity,
+  type AppStudyGroupCityPeriod,
   type AppStudyMemberStats,
   type AppStudyMode,
   type AppStudyPause,
@@ -28,7 +33,8 @@ import {
   type StudySessionRow,
 } from "@/lib/app-api/study";
 import { cityRange, longestStreak, secondsPerSubject } from "@/lib/app-api/studyCity";
-import { groupForHistory, StudyGroupError } from "@/lib/app-api/studyGroups";
+import { groupForHistory, StudyGroupError, studyPeriod } from "@/lib/app-api/studyGroups";
+import { lockedBuildingsFor } from "@/lib/app-api/studyLocks";
 import { brusselsMinutesOfDay, brusselsWallClockMinutes, brusselsYMD, parseYMD, shiftYMD, ymdKey, type YMD } from "@/lib/brussels";
 
 /**
@@ -406,6 +412,92 @@ export async function studyGroupBoard(
       slug,
       averageSeconds: Math.round(values.reduce((total, value) => total + value, 0) / values.length),
     })),
+  };
+}
+
+/**
+ * Wat een groep in een dag, week, maand of de lopende periode bouwde (december 2026): elk
+ * gebouw dat af raakte, elke ruïne die niet geruimd is, en in de lopende periode de werven
+ * van wie nu bezig is. Tot dan toonde het eiland van een groep enkel die werven, en
+ * verdween een gebouw van het eiland op het moment dat het af raakte. Dezelfde grenzen als
+ * de ranglijst: niets van voor de groep bestond.
+ */
+export async function studyGroupCity(
+  userId: string,
+  groupId: string,
+  period: AppStudyGroupCityPeriod,
+  requestedBack: number,
+  locale: AppLocale,
+  now: Date = new Date(),
+): Promise<AppStudyGroupCity> {
+  const group = await groupForHistory(userId, groupId, locale);
+  const back = period === "periode" ? 0 : requestedBack;
+  const range =
+    period === "periode"
+      ? { from: parseYMD(studyPeriod(now).period.from) ?? brusselsYMD(now), to: brusselsYMD(now) }
+      : cityRange(period, back, now);
+  const { gte, lt } = bounds(range);
+  const empty: AppStudyGroupCity = {
+    period,
+    back,
+    from: ymdKey(range.from),
+    to: ymdKey(range.to),
+    hasOlder: period !== "periode" && gte > group.since,
+    total: 0,
+    builds: [],
+  };
+  if (lt <= group.since || group.members.length === 0) return empty;
+
+  const [rows, lockedOf] = await Promise.all([
+    prisma.studyBuild.findMany({
+      where: {
+        userId: { in: group.members },
+        clearedAt: null,
+        // Een werf die gisteren begon en nog loopt, staat ook vandaag op het eiland.
+        OR: [{ startedAt: { gte, lt } }, ...(back === 0 ? [{ endedAt: null }] : [])],
+      },
+      orderBy: { startedAt: "desc" },
+      take: 2000,
+      select: { id: true, userId: true, building: true, mode: true, startedAt: true, endedAt: true, seconds: true, completed: true },
+    }),
+    lockedBuildingsFor(group.members),
+  ]);
+  const openIds = rows.filter((row) => row.endedAt === null).map((row) => row.id);
+  const openSessions = openIds.length
+    ? await prisma.studySession.findMany({ where: { buildId: { in: openIds } } })
+    : [];
+
+  // Met het begin erbij om te sorteren; enkel `build` gaat naar de app.
+  const builds: { at: number; build: AppStudyGroupBuild }[] = [];
+  for (const row of rows) {
+    const at = row.startedAt.getTime();
+    if (row.endedAt !== null) {
+      builds.push({
+        at,
+        build: { id: row.id, userId: row.userId, building: row.building, seconds: row.seconds ?? 0, completed: row.completed, live: false },
+      });
+      continue;
+    }
+    // Een werf zonder levensteken sluit pas wanneer dat lid terugkomt; tot dan weet niemand
+    // of ze af raakt, dus staat ze er niet.
+    const sessions = openSessions.filter((session) => session.buildId === row.id);
+    if (!sessions.some((session) => isLive(session, now))) continue;
+    const seconds = sessions.reduce((total, session) => total + netSeconds(session, now), 0);
+    const locked = (lockedOf.get(row.userId) ?? []).map((entry) => entry.key);
+    const building = row.mode === "stopwatch" ? stopwatchBuilding(seconds, row.id, locked) : row.building;
+    builds.push({ at, build: { id: row.id, userId: row.userId, building, seconds, completed: false, live: true } });
+  }
+
+  // De nieuwste houden, en een werf van nu altijd.
+  const live = builds.filter((entry) => entry.build.live);
+  const done = builds
+    .filter((entry) => !entry.build.live)
+    .sort((a, b) => b.at - a.at)
+    .slice(0, Math.max(0, STUDY_GROUP_CITY_MAX - live.length));
+  return {
+    ...empty,
+    total: builds.length,
+    builds: [...live, ...done].sort((a, b) => a.at - b.at).map((entry) => entry.build),
   };
 }
 
