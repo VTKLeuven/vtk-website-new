@@ -270,6 +270,24 @@ export const appStudyExamWishSchema = z.object({
 /** Of je groepen je examens zien. */
 export const appStudyExamShareSchema = z.object({ share: z.boolean() });
 
+/**
+ * Je examens zoals Burgieclan ze toont, vanuit de Blokken-tab daar: wie ze enkel op de site
+ * van Burgieclan invult, laat zijn planning nooit langs vtk.be komen. Enkel je eigen examens.
+ */
+export const appStudyExamCopySchema = z.object({
+  exams: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(100),
+        subject: z.string().max(300),
+        subjectLabel: z.string().max(200),
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        time: z.string().max(5).nullable(),
+      }),
+    )
+    .max(80),
+});
+
 /** Iets achterlaten op het eiland van een groepsgenoot; de tekst enkel bij een briefje. */
 export const appStudyNoteSchema = z.object({
   kind: z.enum(["bloem", "tekening", "briefje"]),

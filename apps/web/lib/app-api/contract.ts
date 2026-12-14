@@ -2584,6 +2584,11 @@ export type AppStudyExamsSoon = {
   shareExams: boolean;
 };
 
+/**
+ * `PUT /studeren/examens/kopie` met `{ exams: AppPlanningExam[] }`: de Blokken-tab van
+ * Burgieclan stuurt je eigen examens door, want wie ze enkel daar invult, laat zijn planning
+ * nooit langs vtk.be komen. De app hoeft dit niet: die laadt de planning via vtk.be.
+ */
 /** `POST /studeren/examens/succes`: zonder `message` het standaardbericht, met het klavertje. */
 export type AppStudyExamWishInput = { examId: string; message?: string | null };
 export const STUDY_EXAM_MESSAGE_MAX = 140;
