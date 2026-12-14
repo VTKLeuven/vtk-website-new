@@ -3,6 +3,7 @@ import { requireStudyMember } from "@/lib/burgieclan/member";
 import { appError, appErrorResponse, appJson, readAppJson } from "@/lib/app-api/respond";
 import { appStudySittingSchema } from "@/lib/app-api/schemas";
 import {
+  chooseOvertimeBuilding,
   chooseStopwatchBuilding,
   deleteStudySitting,
   editStudySitting,
@@ -21,18 +22,21 @@ const STATUS = {
   NOT_REACHED: 400,
   OVERLAP: 409,
   BAD_RANGE: 400,
+  NO_OVERTIME: 400,
 } as const;
 
 /**
  * Een vorige keer zitten een ander begin en einde geven (`{ startedAt, endedAt }`, sinds 13
  * december 2026; tijd erbij levert geen bakstenen op), inkorten zoals een oudere app dat
- * vraagt (`{ seconds }`), of na een stopwatch het gebouw kiezen (`{ building }`).
+ * vraagt (`{ seconds }`), na een stopwatch het gebouw kiezen (`{ building }`), of na een timer
+ * of pomodoro van je overuren een tweede gebouw maken (`{ overtime }`).
  */
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     const session = await requireStudyMember(request);
     const { id } = await context.params;
     const input = appStudySittingSchema.parse(await readAppJson(request));
+    if ("overtime" in input) return appJson(request, await chooseOvertimeBuilding(session.user.id, id, input.overtime));
     if ("building" in input) return appJson(request, await chooseStopwatchBuilding(session.user.id, id, input.building));
     if ("startedAt" in input) {
       const range = { startedAt: new Date(input.startedAt), endedAt: new Date(input.endedAt) };

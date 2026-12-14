@@ -9405,17 +9405,23 @@ model StudyBuild {
   /// `timer`, `stopwatch` of `pomodoro`.
   mode     String
 
-  startedAt DateTime  @db.Timestamptz(3)
-  endedAt   DateTime? @db.Timestamptz(3)
-  seconds   Int?
+  startedAt    DateTime    @db.Timestamptz(3)
+  endedAt      DateTime?   @db.Timestamptz(3)
+  seconds      Int?
   /// Niet afgewerkt kan je het nooit meer afmaken: op het eiland staat het als ruïne.
-  completed Boolean   @default(false)
-  coins     Int       @default(0)
+  completed    Boolean     @default(false)
+  coins        Int         @default(0)
   /// Een ruïne die het lid voor `STUDY_RUIN_CLEAR_PRICE` bakstenen liet ruimen: weg van
   /// het eiland, maar de tijd, de muntjes en de cijfers blijven.
-  clearedAt DateTime? @db.Timestamptz(3)
+  clearedAt    DateTime?   @db.Timestamptz(3)
   /// Hoogstens drie taken: `[{ text, done }]`.
-  tasks     Json      @default("[]")
+  tasks        Json        @default("[]")
+  /// Een gebouw uit de overuren van een timer of pomodoro (december 2026): de tijd na het
+  /// einde werd een tweede gebouw. Het heeft geen eigen sessies; die blijven bij het gebouw
+  /// waar dit naar wijst, en dat houdt enkel zijn eigen duur als `seconds`.
+  overtimeOfId String?     @unique
+  overtimeOf   StudyBuild? @relation("StudyBuildOvertime", fields: [overtimeOfId], references: [id], onDelete: Cascade)
+  overtime     StudyBuild? @relation("StudyBuildOvertime")
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 

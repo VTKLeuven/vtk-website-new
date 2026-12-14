@@ -9609,6 +9609,15 @@ niet bewaard werd. Een open werf zonder levensteken staat er niet, want of ze af
 niemand tot dat lid terugkomt. Hoogstens `STUDY_GROUP_CITY_MAX` (120) gebouwen, de nieuwste, en
 een werf van nu altijd. Dezelfde grens als de ranglijst: niets van voor de groep bestond.
 
+**Overuren als gebouw** (14 december 2026, op vraag van een gebruiker): na een timer of
+pomodoro loopt de tijd door, maar wat je langer zat, werd nergens iets. Nu kies je na het
+stoppen een tweede gebouw uit alles wat niet langer duurt dan je overuren (`{ overtime }` op
+`PATCH /studeren/sessies/:id`, `chooseOvertimeBuilding` in `studySittings.ts`). Het is een
+eigen `StudyBuild` met `overtimeOfId` naar het eerste, zonder eigen sessies en zonder
+bakstenen: die kwamen al voor de tijd. Het eerste houdt zijn eigen duur. Een keer inkorten of
+een ander begin en einde geven, zet de overuren terug bij het eerste (anders telde die tijd
+twee keer als gebouw); weggooien neemt ze mee (`ON DELETE CASCADE`).
+
 **Wat er bewust niet in zit:** een VTK-brede ranglijst, betalen voor muntjes, en een
 straf voor wie stopt.
 
