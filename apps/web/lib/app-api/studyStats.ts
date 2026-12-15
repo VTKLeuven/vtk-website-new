@@ -19,13 +19,17 @@ import {
   type AppStudyStats,
 } from "@/lib/app-api/contract";
 import {
+  activeSpans,
+  clipSession,
   closeAbandonedSessions,
   countsOnBoard,
   cutoffFor,
   freeDaysOf,
   isLive,
   netSeconds,
+  overlapping,
   pausesOf,
+  secondsWithin,
   streakFrom,
   studyLockRequiredFrom,
   totalsPerDay,
@@ -49,24 +53,7 @@ const bounds = (range: { from: YMD; to: YMD }) => ({
   lt: brusselsWallClockMinutes(shiftYMD(range.to, 1), 0),
 });
 
-/**
- * Wanneer een rij echt liep, als `[van, tot]` in milliseconden: van haar begin tot haar
- * einde, zonder haar pauzes. Weten we niet waar die vielen (een rij van voor december
- * 2026), dan is het haar hele duur.
- */
-export function activeSpans(session: StudySessionRow, now: Date): StudyPause[] {
-  const start = session.startedAt.getTime();
-  const end = cutoffFor(session, now).getTime();
-  const spans: StudyPause[] = [];
-  let at = start;
-  for (const [from, to] of pausesOf(session, now) ?? []) {
-    const pauseFrom = Math.max(at, from);
-    if (pauseFrom > at) spans.push([at, Math.min(pauseFrom, end)]);
-    at = Math.max(at, Math.min(to, end));
-  }
-  if (end > at) spans.push([at, end]);
-  return spans.filter(([from, to]) => to > from);
-}
+export { activeSpans };
 
 /**
  * Seconden per uur van de dag, in Brussel. De netto tijd ligt gelijk uitgesmeerd over
@@ -282,6 +269,11 @@ function best<T extends { seconds: number }>(entries: T[]): T | null {
   return entries.reduce<T | null>((top, entry) => (entry.seconds > (top?.seconds ?? 0) ? entry : top), null);
 }
 
+/** Elke rij geknipt tot `[gte, lt)`; wat er niet in valt, valt weg. */
+function clipAll(rows: StudySessionRow[], gte: Date, lt: Date, now: Date): StudySessionRow[] {
+  return rows.flatMap((row) => clipSession(row, gte, lt, now) ?? []);
+}
+
 export async function studyStats(
   userId: string,
   period: AppStudyCityPeriod,
@@ -292,15 +284,20 @@ export async function studyStats(
   const range = cityRange(period, back, now);
   const { gte, lt } = bounds(range);
 
-  const [sessions, previous, older, everything, profile, freeDays] = await Promise.all([
-    prisma.studySession.findMany({ where: { userId, startedAt: { gte, lt } }, orderBy: { startedAt: "asc" } }),
-    prisma.studySession.findMany({ where: { userId, startedAt: bounds(cityRange(period, back + 1, now)) } }),
+  const before = bounds(cityRange(period, back + 1, now));
+  const [whole, previousRows, older, everything, profile, freeDays] = await Promise.all([
+    prisma.studySession.findMany({ where: { userId, ...overlapping(gte, lt) }, orderBy: { startedAt: "asc" } }),
+    prisma.studySession.findMany({ where: { userId, ...overlapping(before.gte, before.lt) } }),
     prisma.studySession.findFirst({ where: { userId, startedAt: { lt: gte } }, select: { id: true } }),
     prisma.studySession.findMany({ where: { userId } }),
     prisma.studyProfile.findUnique({ where: { userId }, select: { dailyGoalMinutes: true } }),
     freeDaysOf(userId),
   ]);
 
+  // Elk cijfer telt enkel wat binnen de periode liep (15 december 2026): een keer van 23:00 tot
+  // 2:00 telt twee uur voor de dag erna. De lijst om aan te passen toont wel elke keer heel.
+  const sessions = clipAll(whole, gte, lt, now);
+  const previous = clipAll(previousRows, before.gte, before.lt, now);
   const goal = (profile?.dailyGoalMinutes ?? 240) * 60;
   const totals = totalsPerDay(sessions, now);
   const allTotals = totalsPerDay(everything, now);
@@ -313,7 +310,7 @@ export async function studyStats(
   const sittings = sittingsOf(sessions);
   const everySitting = sittingsOf(everything);
   const allSittings = everySitting.map((rows) => ({ seconds: sittingSeconds(rows, now) }));
-  const buildIds = [...new Set(sessions.flatMap((session) => (session.buildId ? [session.buildId] : [])))];
+  const buildIds = [...new Set(whole.flatMap((session) => (session.buildId ? [session.buildId] : [])))];
   const builds = new Map(
     (
       await prisma.studyBuild.findMany({
@@ -324,6 +321,8 @@ export async function studyStats(
   );
   const sum = (rows: StudySessionRow[]) => rows.reduce((total, session) => total + netSeconds(session, now), 0);
   const list = sittings.map((rows) => toSitting(rows, builds, now));
+  // Om aan te passen: elke keer heel, ook wie voor het begin van de periode begon.
+  const editable = sittingsOf(whole).map((rows) => toSitting(rows, builds, now));
 
   const modes = new Map<AppStudyMode, number>();
   for (const sitting of list) modes.set(sitting.mode ?? "stopwatch", (modes.get(sitting.mode ?? "stopwatch") ?? 0) + sitting.seconds);
@@ -364,7 +363,7 @@ export async function studyStats(
       unfinished: ended.filter((build) => !build.completed).length,
       coins: ended.reduce((total, build) => total + build.coins, 0),
     },
-    sittings: period === "jaar" ? undefined : list,
+    sittings: period === "jaar" ? undefined : editable,
   };
 }
 
@@ -387,13 +386,13 @@ export async function studyGroupBoard(
   const lockFrom = studyLockRequiredFrom();
   const sessions =
     lt > group.since
-      ? await prisma.studySession.findMany({ where: { userId: { in: group.members }, startedAt: { gte, lt } } })
+      ? await prisma.studySession.findMany({ where: { userId: { in: group.members }, ...overlapping(gte, lt) } })
       : [];
 
   const seconds = new Map(group.members.map((member) => [member, 0]));
   for (const session of sessions) {
     if (!countsOnBoard(session, lockFrom)) continue;
-    seconds.set(session.userId, (seconds.get(session.userId) ?? 0) + netSeconds(session, now));
+    seconds.set(session.userId, (seconds.get(session.userId) ?? 0) + secondsWithin(session, gte, lt, now));
   }
 
   const posts = new Map<string, number[]>();
@@ -523,13 +522,15 @@ export async function studyMemberStats(
   const lockFrom = studyLockRequiredFrom();
   const [rows, profile] = await Promise.all([
     lt > group.since
-      ? prisma.studySession.findMany({ where: { userId: memberId, startedAt: { gte, lt } }, orderBy: { startedAt: "asc" } })
+      ? prisma.studySession.findMany({ where: { userId: memberId, ...overlapping(gte, lt) }, orderBy: { startedAt: "asc" } })
       : Promise.resolve([]),
     prisma.studyProfile.findUnique({ where: { userId: memberId }, select: { allowedApps: true, allowedAppCount: true } }),
   ]);
-  const sessions = rows
-    .filter((session) => countsOnBoard(session, lockFrom))
-    .map((session) => (session.subjectHidden ? { ...session, subject: null } : session));
+  // Enkel wat binnen de periode liep, zoals in de ranglijst: wie tot drie uur 's nachts
+  // doorging, heeft die uren op de nieuwe dag (15 december 2026).
+  const sessions = clipAll(rows.filter((session) => countsOnBoard(session, lockFrom)), gte, lt, now).map((session) =>
+    session.subjectHidden ? { ...session, subject: null } : session,
+  );
 
   const totals = totalsPerDay(sessions, now);
   const days: AppStudyMemberStats["days"] = [];

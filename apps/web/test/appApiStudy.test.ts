@@ -19,11 +19,13 @@ import {
   STUDY_MAX_SECONDS,
   actionApplies,
   actionMoment,
+  clipSession,
   closesAt,
   countsOnBoard,
   isLive,
   lockChangePoint,
   netSeconds,
+  secondsWithin,
   streakFrom,
   studyLockRequiredFrom,
   totalsPerDay,
@@ -169,17 +171,60 @@ describe("een lopende sessie", () => {
 });
 
 describe("dagen en weken", () => {
-  it("rekent een sessie toe aan de dag waarop ze begon", () => {
-    // Half twaalf 's avonds Brusselse tijd, doorgaand tot na middernacht. Dat is
-    // één avond en geen twee halve dagen, anders breekt een reeks die niemand brak.
+  it("splitst een sessie op middernacht", () => {
+    // 23:30 tot 2:30 Brusselse tijd (zomeruur), drie uur zonder pauze: een half uur op de
+    // dag waarop ze begon, de rest op de dag erna (15 december 2026).
     const late = session({
       startedAt: new Date("2026-08-24T21:30:00.000Z"),
       endedAt: new Date("2026-08-25T00:30:00.000Z"),
       seconds: 3 * 60 * 60,
     });
     const totals = totalsPerDay([late], NOW);
-    expect(totals.get("2026-08-24")).toBe(3 * 60 * 60);
-    expect(totals.has("2026-08-25")).toBe(false);
+    expect(totals.get("2026-08-24")).toBe(30 * 60);
+    expect(totals.get("2026-08-25")).toBe(150 * 60);
+  });
+
+  it("legt een pauze na middernacht niet op de nieuwe dag", () => {
+    // 23:00 tot 2:00, met een pauze van 0:00 tot 1:30: anderhalf uur gestudeerd, waarvan
+    // een uur voor middernacht.
+    const start = new Date("2026-08-24T21:00:00.000Z").getTime();
+    const paused = session({
+      startedAt: new Date(start),
+      endedAt: new Date(start + 3 * 60 * 60 * 1000),
+      seconds: 90 * 60,
+      pausedSeconds: 90 * 60,
+      pauses: [[start + 60 * 60 * 1000, start + 150 * 60 * 1000]],
+    });
+    const totals = totalsPerDay([paused], NOW);
+    expect(totals.get("2026-08-24")).toBe(60 * 60);
+    expect(totals.get("2026-08-25")).toBe(30 * 60);
+  });
+
+  it("telt een lopende sessie van gisteren vanaf middernacht mee voor vandaag", () => {
+    const running = session({
+      startedAt: new Date("2026-08-24T21:50:00.000Z"),
+      lastSeenAt: new Date("2026-08-24T22:30:00.000Z"),
+    });
+    const at = new Date("2026-08-24T22:30:00.000Z");
+    const midnight = new Date("2026-08-24T22:00:00.000Z");
+    expect(secondsWithin(running, midnight, new Date(8.64e15), at)).toBe(30 * 60);
+    const piece = clipSession(running, midnight, new Date("2026-08-25T22:00:00.000Z"), at);
+    expect(piece?.startedAt).toEqual(midnight);
+    expect(piece?.endedAt).toBeNull();
+    expect(piece && netSeconds(piece, at)).toBe(30 * 60);
+    expect(piece && isLive(piece, at)).toBe(true);
+  });
+
+  it("knipt het einde van een sessie af op de grens", () => {
+    const late = session({
+      startedAt: new Date("2026-08-24T21:30:00.000Z"),
+      endedAt: new Date("2026-08-25T00:30:00.000Z"),
+      seconds: 3 * 60 * 60,
+    });
+    const piece = clipSession(late, new Date("2026-08-23T22:00:00.000Z"), new Date("2026-08-24T22:00:00.000Z"), NOW);
+    expect(piece?.endedAt).toEqual(new Date("2026-08-24T22:00:00.000Z"));
+    expect(piece?.seconds).toBe(30 * 60);
+    expect(clipSession(late, new Date("2026-08-25T22:00:00.000Z"), new Date("2026-08-26T22:00:00.000Z"), NOW)).toBeNull();
   });
 
   it("laat de week op maandag beginnen", () => {

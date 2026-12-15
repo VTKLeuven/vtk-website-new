@@ -41,11 +41,14 @@ import {
 } from "@/lib/app-api/contract";
 import { appStudyLookSchema } from "@/lib/app-api/schemas";
 import {
+  clipSession,
   closeAbandonedSessions,
   dayStart,
   freeDaysOf,
   landmarkStates,
   netSeconds,
+  overlapping,
+  secondsWithin,
   totalsPerDay,
   type StudySessionRow,
 } from "@/lib/app-api/study";
@@ -156,7 +159,7 @@ export async function studyCity(
       include: buildInclude,
     }),
     prisma.studySession.findMany({
-      where: { userId, startedAt: { gte: start, lt: end } },
+      where: { userId, ...overlapping(start, end) },
       orderBy: { startedAt: "asc" },
     }),
     prisma.studySession.findFirst({ where: { userId, startedAt: { lt: start } }, select: { id: true } }),
@@ -170,9 +173,13 @@ export async function studyCity(
     back,
     from: ymdKey(from),
     to: ymdKey(to),
-    seconds: sessions.reduce((total, session) => total + netSeconds(session, now), 0),
+    // Enkel wat binnen de periode liep; na middernacht telt voor de dag erna (15 december 2026).
+    seconds: sessions.reduce((total, session) => total + secondsWithin(session, start, end, now), 0),
     builds: builds.reverse().map(toAppBuild),
-    subjects: secondsPerSubject(sessions, now),
+    subjects: secondsPerSubject(
+      sessions.flatMap((session) => clipSession(session, start, end, now) ?? []),
+      now,
+    ),
     hasOlder: older !== null,
     landmarks: landmarks.filter((landmark) => landmark.seconds > 0),
     visitors,

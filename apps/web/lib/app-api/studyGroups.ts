@@ -30,6 +30,7 @@ import {
   landmarkStates,
   netSeconds,
   pomodoroPosition,
+  secondsWithin,
   streakFrom,
   studyLockRequiredFrom,
   totalsPerDay,
@@ -492,7 +493,7 @@ export async function studyOverview(
   const since = new Date(dayStart(now).getTime() - HISTORY_DAYS * 24 * 60 * 60 * 1000);
   const [mine, memberships, profile, freeDays, landmarks, lockedBuildings] = await Promise.all([
     prisma.studySession.findMany({
-      where: { userId, OR: [{ startedAt: { gte: since } }, { endedAt: null }] },
+      where: { userId, OR: [{ startedAt: { gte: since } }, { endedAt: null }, { endedAt: { gt: since } }] },
       orderBy: { startedAt: "desc" },
     }),
     prisma.studyGroupMember.findMany({
@@ -593,11 +594,15 @@ export async function studyOverview(
   };
 }
 
+/**
+ * Wat er sinds `from` gestudeerd werd. Een sessie die ervoor begon, telt met het stuk erna
+ * (15 december 2026): wie om 23:50 begon, stond anders tot zijn volgende pauze op nul.
+ */
 function sumFrom(sessions: StudySessionRow[], from: Date, now: Date): number {
-  return sessions
-    .filter((session) => session.startedAt >= from)
-    .reduce((total, session) => total + netSeconds(session, now), 0);
+  return sessions.reduce((total, session) => total + secondsWithin(session, from, FAR_FUTURE, now), 0);
 }
+
+const FAR_FUTURE = new Date(8.64e15);
 
 /** De vakken die dit lid eerder intikte, meest recent eerst. */
 function recentSubjects(sessions: StudySessionRow[]): string[] {
@@ -650,7 +655,8 @@ async function groupStates(
     prisma.studySession.findMany({
       where: {
         userId: { in: everyone },
-        OR: [{ startedAt: { gte: since } }, { endedAt: null }],
+        // Ook wat voor `since` begon en erna doorliep: dat stuk telt mee.
+        OR: [{ startedAt: { gte: since } }, { endedAt: null }, { endedAt: { gt: since } }],
       },
       orderBy: { startedAt: "desc" },
       include: { build: { select: { id: true, building: true, mode: true } } },

@@ -3,7 +3,7 @@ import "server-only";
 import { prisma } from "@vtk/db";
 
 import { brusselsYMD, shiftYMD, ymdKey } from "@/lib/brussels";
-import { closeAbandonedSessions, dayStart, netSeconds, totalsPerDay } from "@/lib/app-api/study";
+import { clipSession, closeAbandonedSessions, dayStart, netSeconds, totalsPerDay } from "@/lib/app-api/study";
 import { studyOverview } from "@/lib/app-api/studyGroups";
 
 /** Hoe ver de dagtotalen voor de kalender van Burgieclan teruggaan: een blok en wat marge. */
@@ -47,7 +47,7 @@ export async function burgieclanStudy(request: Request, userId: string, now: Dat
   const [overview, sessions] = await Promise.all([
     studyOverview(request, userId),
     prisma.studySession.findMany({
-      where: { userId, OR: [{ startedAt: { gte: since } }, { endedAt: null }] },
+      where: { userId, OR: [{ startedAt: { gte: since } }, { endedAt: null }, { endedAt: { gt: since } }] },
       orderBy: { startedAt: "asc" },
     }),
   ]);
@@ -60,8 +60,9 @@ export async function burgieclanStudy(request: Request, userId: string, now: Dat
   }
 
   const todayFrom = dayStart(now);
+  // Ook het stuk van vandaag van een sessie die gisteren begon (15 december 2026).
   const today = sessions
-    .filter((session) => session.startedAt >= todayFrom)
+    .flatMap((session) => clipSession(session, todayFrom, new Date(todayFrom.getTime() + 2 * 864e5), now) ?? [])
     .map((session) => ({
       startedAt: session.startedAt.toISOString(),
       endedAt: session.endedAt?.toISOString() ?? null,

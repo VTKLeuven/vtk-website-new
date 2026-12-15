@@ -324,8 +324,10 @@ export async function settleBuilds(userId: string, now: Date): Promise<SettledBu
 
     const day = ymdKey(brusselsYMD(build.startedAt));
     const dayTotal = totals.get(day) ?? 0;
+    // Enkel wat dit gebouw op die dag zelf bijdroeg: wat na middernacht viel, telt voor de dag erna.
+    const ownToday = totalsPerDay(build.sessions, now).get(day) ?? 0;
     const streak =
-      dayTotal >= goal && dayTotal - seconds < goal ? streakFrom(totals, goal, build.startedAt, freeDays) : 0;
+      dayTotal >= goal && dayTotal - ownToday < goal ? streakFrom(totals, goal, build.startedAt, freeDays) : 0;
     const earlier = all
       .filter((session) => session.buildId !== build.id && session.startedAt < build.startedAt)
       .filter((session) => ymdKey(brusselsYMD(session.startedAt)) === day)
@@ -455,17 +457,135 @@ export async function landmarkGain(userId: string, buildId: string, now: Date): 
 export type DayTotal = { key: string; seconds: number };
 
 /**
+ * Wanneer een rij echt liep, als `[van, tot]` in milliseconden: van haar begin tot haar
+ * einde, zonder haar pauzes. Weten we niet waar die vielen (een rij van voor december
+ * 2026), dan is het haar hele duur.
+ */
+export function activeSpans(session: StudySessionRow, now: Date): StudyPause[] {
+  const start = session.startedAt.getTime();
+  const end = cutoffFor(session, now).getTime();
+  const spans: StudyPause[] = [];
+  let at = start;
+  for (const [from, to] of pausesOf(session, now) ?? []) {
+    const pauseFrom = Math.max(at, from);
+    if (pauseFrom > at) spans.push([at, Math.min(pauseFrom, end)]);
+    at = Math.max(at, Math.min(to, end));
+  }
+  if (end > at) spans.push([at, end]);
+  return spans.filter(([from, to]) => to > from);
+}
+
+/**
+ * Hoeveel van de netto tijd van een rij binnen `[from, to)` valt (15 december 2026). De
+ * netto tijd ligt gelijk uitgesmeerd over de tijd dat de rij liep, buiten haar pauzes,
+ * zoals `secondsPerHour`. Een rij die helemaal binnen valt, telt precies.
+ */
+export function secondsWithin(session: StudySessionRow, from: Date, to: Date, now: Date): number {
+  const start = session.startedAt.getTime();
+  const end = cutoffFor(session, now).getTime();
+  if (start >= from.getTime() && end <= to.getTime()) return start < to.getTime() ? netSeconds(session, now) : 0;
+  if (end <= from.getTime() || start >= to.getTime()) return 0;
+  const spans = activeSpans(session, now);
+  const length = spans.reduce((total, [a, b]) => total + (b - a), 0);
+  if (length <= 0) return start >= from.getTime() && start < to.getTime() ? netSeconds(session, now) : 0;
+  const inside = spans.reduce(
+    (total, [a, b]) => total + Math.max(0, Math.min(b, to.getTime()) - Math.max(a, from.getTime())),
+    0,
+  );
+  return Math.round((netSeconds(session, now) * inside) / length);
+}
+
+/** De netto seconden van een rij per Brusselse kalenderdag; samen precies `netSeconds`. */
+export function secondsPerDay(session: StudySessionRow, now: Date): Map<string, number> {
+  const net = netSeconds(session, now);
+  const startDay = brusselsYMD(session.startedAt);
+  const days = new Map<string, number>();
+  const spans = activeSpans(session, now);
+  const length = spans.reduce((total, [a, b]) => total + (b - a), 0);
+  const nextMidnight = brusselsWallClockMinutes(shiftYMD(startDay, 1), 0).getTime();
+  if (net <= 0 || length <= 0 || cutoffFor(session, now).getTime() <= nextMidnight) {
+    if (net > 0) days.set(ymdKey(startDay), net);
+    return days;
+  }
+  const ms = new Map<string, number>();
+  for (const [a, b] of spans) {
+    for (let at = a; at < b; ) {
+      const day = brusselsYMD(new Date(at));
+      const next = Math.min(b, brusselsWallClockMinutes(shiftYMD(day, 1), 0).getTime());
+      const key = ymdKey(day);
+      ms.set(key, (ms.get(key) ?? 0) + (next - at));
+      at = next;
+    }
+  }
+  // Afronden per dag, en wat daarbij verloren gaat op de laatste dag zetten.
+  let given = 0;
+  const keys = [...ms.keys()];
+  keys.forEach((key, index) => {
+    const seconds = index === keys.length - 1 ? net - given : Math.round((net * (ms.get(key) ?? 0)) / length);
+    given += seconds;
+    if (seconds > 0) days.set(key, seconds);
+  });
+  return days;
+}
+
+/**
+ * Het stuk van een rij binnen `[from, to)` (15 december 2026), als rij met haar netto tijd
+ * daarbinnen vastgelegd in `seconds`; `null` als er niets binnen valt. Loopt de rij nog en
+ * valt enkel haar begin ervoor, dan blijft ze open: wie nu bezig is, blijft bezig.
+ */
+export function clipSession(session: StudySessionRow, from: Date, to: Date, now: Date): StudySessionRow | null {
+  const start = session.startedAt.getTime();
+  const end = cutoffFor(session, now).getTime();
+  if (start >= from.getTime() && end <= to.getTime()) return start < to.getTime() ? session : null;
+  if (end <= from.getTime() || start >= to.getTime()) return null;
+  const seconds = secondsWithin(session, from, to, now);
+  const clipFrom = Math.max(start, from.getTime());
+  const clipTo = Math.min(end, to.getTime());
+  const stillOpen = !session.endedAt && end <= to.getTime();
+  const known = stillOpen ? storedPauses(session) : pausesOf(session, now);
+  const inside = known
+    ?.map(([a, b]): StudyPause => [Math.max(a, clipFrom), Math.min(b, clipTo)])
+    .filter(([a, b]) => b > a);
+  const paused = inside
+    ? Math.round(inside.reduce((total, [a, b]) => total + (b - a), 0) / 1000)
+    : end > start
+      ? Math.round((session.pausedSeconds * (clipTo - clipFrom)) / (end - start))
+      : 0;
+  return {
+    ...session,
+    startedAt: new Date(clipFrom),
+    endedAt: stillOpen ? null : new Date(clipTo),
+    pausedAt: stillOpen ? session.pausedAt : null,
+    lastSeenAt: stillOpen ? session.lastSeenAt : new Date(clipTo),
+    seconds,
+    pausedSeconds: paused,
+    pauses: inside ?? null,
+  };
+}
+
+/**
+ * De rijen die in `[from, to)` liepen, ook wie ervoor begon: voor een `where` van Prisma
+ * samen met `userId`. Een sessie van voor middernacht die erna doorliep, hoort er ook bij.
+ */
+export function overlapping(from: Date, to: Date): Prisma.StudySessionWhereInput {
+  return {
+    AND: [{ startedAt: { lt: to } }, { OR: [{ startedAt: { gte: from } }, { endedAt: null }, { endedAt: { gt: from } }] }],
+  };
+}
+
+/**
  * Totalen per Brusselse kalenderdag, over de sessies die je meegeeft.
  *
- * Een sessie hoort bij de dag waarop ze **begon**. Wie om half twaalf 's avonds
- * begint en tot twee uur doorgaat, heeft dat op één avond gedaan; die tijd over
- * twee dagen splitsen zou een reeks breken die niemand gebroken heeft.
+ * **Een sessie telt op de dag waarin ze liep** (15 december 2026). Tot dan hoorde ze bij de
+ * dag waarop ze begon, zodat een avond niet als twee halve dagen telde. Maar zo stond wie
+ * om 23:50 begon en tot drie uur doorging de hele nacht op nul in de ranglijst van
+ * vandaag, tot hij pauzeerde en een nieuwe rij begon, en vroeg iedereen zich af waar zijn
+ * tijd bleef. Tijd na middernacht telt nu voor de nieuwe dag.
  */
 export function totalsPerDay(sessions: StudySessionRow[], now: Date): Map<string, number> {
   const totals = new Map<string, number>();
   for (const session of sessions) {
-    const key = ymdKey(brusselsYMD(session.startedAt));
-    totals.set(key, (totals.get(key) ?? 0) + netSeconds(session, now));
+    for (const [key, seconds] of secondsPerDay(session, now)) totals.set(key, (totals.get(key) ?? 0) + seconds);
   }
   return totals;
 }
