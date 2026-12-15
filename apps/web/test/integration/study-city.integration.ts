@@ -91,6 +91,31 @@ describe('samen blokken als pixelstad', () => {
     expect(city.builds).toMatchObject([{ building: 'cba', completed: true, subject: 'Analyse', coins: 7 }]);
   });
 
+  it('laat je van vak wisselen zonder dat het gebouw stopt', async () => {
+    const [, daan] = people;
+    await startStudySession(daan, { subject: 'Analyse', mode: 'timer', building: 'cba' }, START);
+    // In de eerste minuut is het nog een verbetering van je keuze, geen wissel.
+    await updateStudySession(daan, { action: 'heartbeat', subject: 'Algebra' }, new Date(START.getTime() + 30_000));
+    await updateStudySession(daan, { action: 'heartbeat', subject: 'Mechanica' }, after(30));
+    const overview = await studyOverview(request, daan, after(40));
+    expect(overview.session).toMatchObject({ subject: 'Mechanica' });
+    expect(overview.session?.build).toMatchObject({ building: 'cba', seconds: 40 * 60 });
+    const buildId = overview.session!.build!.id;
+
+    await stopStudySession(daan, after(50));
+    const rows = await prisma.studySession.findMany({ where: { buildId }, orderBy: { startedAt: 'asc' } });
+    expect(rows.map((row) => [row.subject, row.endedReason])).toEqual([
+      ['Algebra', 'subject'],
+      ['Mechanica', 'user'],
+    ]);
+    const city = await studyCity(daan, 'dag', 0, after(60));
+    expect(city.subjects).toEqual([
+      { name: 'Algebra', seconds: 30 * 60 },
+      { name: 'Mechanica', seconds: 20 * 60 },
+    ]);
+    expect(city.builds).toMatchObject([{ building: 'cba', completed: true }]);
+  });
+
   it('schrijft muntjes maar één keer bij, ook wanneer twee aanvragen tegelijk afsluiten', async () => {
     const [lotte] = people;
     await startStudySession(lotte, { locked: true, mode: 'timer', building: 'kot' }, START);

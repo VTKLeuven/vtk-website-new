@@ -80,8 +80,8 @@ export function secondsPerHour(sessions: StudySessionRow[], now: Date): number[]
 type BuildInfo = { id: string; mode: string; building: string; completed: boolean; coins: number; endedAt: Date | null };
 
 /**
- * De rijen per keer zitten: een wissel van het slot knipt een sessie in rijen met hetzelfde
- * gebouw, en voor het lid is dat één keer. Oudste eerst.
+ * De rijen per keer zitten: een wissel van het slot of van vak knipt een sessie in rijen met
+ * hetzelfde gebouw, en voor het lid is dat één keer. Oudste eerst.
  */
 export function sittingsOf(sessions: StudySessionRow[]): StudySessionRow[][] {
   const groups = new Map<string, StudySessionRow[]>();

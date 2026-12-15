@@ -658,11 +658,17 @@ export function lockChangePoint(session: StudySessionRow, reported: Date | null,
 }
 
 /**
- * Het slot ging aan of viel weg: deze sessie stopt hier en loopt verder in een
- * nieuwe. Zo is een rij altijd helemaal met of helemaal zonder slot, en blijft
- * het rekenwerk hierboven voor allebei hetzelfde.
+ * Het slot ging aan of viel weg, of je wisselde van vak: deze sessie stopt hier en
+ * loopt verder in een nieuwe rij aan hetzelfde gebouw. Zo is een rij altijd helemaal
+ * met of helemaal zonder slot en over één vak, en blijft het rekenwerk hierboven voor
+ * allebei hetzelfde. `chainSessions` maakt er voor de cijfers weer één keer studeren van.
  */
-async function splitOnLock(session: StudySessionRow, locked: boolean, at: Date): Promise<StudySessionRow> {
+async function splitSession(
+  session: StudySessionRow,
+  at: Date,
+  reason: "lock" | "subject",
+  change: { locked?: boolean; subject?: string | null; subjectHidden?: boolean },
+): Promise<StudySessionRow> {
   const position = pomodoroPosition(session, at);
   const [, next] = await prisma.$transaction([
     prisma.studySession.update({
@@ -670,7 +676,7 @@ async function splitOnLock(session: StudySessionRow, locked: boolean, at: Date):
       data: {
         endedAt: at,
         seconds: netSeconds(session, at),
-        endedReason: "lock",
+        endedReason: reason,
         pausedAt: null,
         pauses: closePause(session, at),
       },
@@ -678,13 +684,13 @@ async function splitOnLock(session: StudySessionRow, locked: boolean, at: Date):
     prisma.studySession.create({
       data: {
         userId: session.userId,
-        subject: session.subject,
-        subjectHidden: session.subjectHidden,
+        subject: change.subject === undefined ? session.subject : change.subject,
+        subjectHidden: change.subjectHidden ?? session.subjectHidden,
         startedAt: at,
         lastSeenAt: at,
         pausedAt: session.pausedAt ? at : null,
         pauses: [],
-        locked,
+        locked: change.locked ?? session.locked,
         buildId: session.buildId,
         landmark: session.landmark,
         focusSeconds: session.focusSeconds,
@@ -695,6 +701,9 @@ async function splitOnLock(session: StudySessionRow, locked: boolean, at: Date):
   ]);
   return next;
 }
+
+/** Pas je je vak aan na zoveel seconden, dan telt de tijd ervoor nog bij het vorige. */
+export const STUDY_SUBJECT_SPLIT_SECONDS = 60;
 
 /**
  * Wanneer een actie echt gebeurde die de app zonder netwerk deed en later doorstuurt
@@ -866,7 +875,7 @@ export async function updateStudySession(
 
   if (input.locked !== undefined && input.locked !== session.locked) {
     const reported = !input.locked && input.lockLostAt ? new Date(input.lockLostAt) : null;
-    session = await splitOnLock(session, input.locked, lockChangePoint(session, reported, now));
+    session = await splitSession(session, lockChangePoint(session, reported, now), "lock", { locked: input.locked });
   }
 
   const subject = input.subject?.trim();
@@ -874,6 +883,16 @@ export async function updateStudySession(
     ...(input.subject === undefined ? {} : { subject: subject ? subject : null }),
     ...(input.subjectHidden === undefined ? {} : { subjectHidden: input.subjectHidden }),
   };
+
+  // Van vak wisselen zonder te stoppen (december 2026): wat je tot nu deed, blijft bij
+  // het vorige vak, en het gebouw bouwt gewoon verder. Wie het in de eerste minuut nog
+  // aanpast, verbetert enkel zijn keuze; daar hoort geen rij van een paar seconden bij.
+  if (text.subject !== undefined && (text.subject ?? "") !== (session.subject?.trim() ?? "")) {
+    if (text.subject) await rememberSubject(userId, text.subject);
+    if (netSeconds(session, now) >= STUDY_SUBJECT_SPLIT_SECONDS) {
+      session = await splitSession(session, now, "subject", text);
+    }
+  }
 
   if (input.action === "pause") {
     await prisma.studySession.update({
