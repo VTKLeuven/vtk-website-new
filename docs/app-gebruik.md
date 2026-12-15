@@ -38,8 +38,16 @@ Het tabblad Wie heeft de app (`/admin/app/gebruikers`, `lib/app-users.ts`) toont
 per persoon óf die de app heeft: op welk toestel, sinds wanneer, wanneer laatst
 geopend, de appversie en of meldingen aan staan, en hoeveel uur die al via de
 app heeft gestudeerd. Voor het praesidium van dit werkingsjaar (standaard), de
-leden van dit academiejaar, of elk account met de app. Wie de app niet heeft,
-staat bovenaan.
+leden van dit academiejaar, elk account met de app, wie de app heeft maar niet in
+het praesidium zit, of wie de app heeft maar niet aan de faculteit studeert. Wie
+de app niet heeft, staat bovenaan.
+
+- **Niet aan de faculteit** (`?groep=andere-faculteit`) is elk account met de app
+  waarbij `User.firwStudent` uit staat: studenten die niet tot de kring horen.
+  Wie nooit gecontroleerd werd (`firwStudentChangedAt` leeg, geen KU
+  Leuven-login met userinfo sinds die kolom bestaat), staat er ook bij, maar met
+  "nooit gecontroleerd" in de kolom Faculteit en een eigen telling: dat is "niet
+  gevraagd", niet "een andere faculteit".
 
 - **De app hebben is ooit ingelogd in de app.** Een installatie zonder login is
   van niemand; die persoon staat bij "zonder de app".
