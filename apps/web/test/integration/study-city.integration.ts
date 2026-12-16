@@ -14,7 +14,7 @@ const { StudyShopError, buyFreeDay, buyStudyItem, clearStudyRuin, newAchievement
 const { PRAESIDIUM_GROUP_PREFIX, createStudyGroup, inPraesidiumGroup, joinStudyGroup, studyOverview } = await import('@/lib/app-api/studyGroups');
 const { findVisitor, visitorsOn } = await import('@/lib/app-api/studyVisitors');
 const { studyGroupBoard, studyMemberStats, studyStats } = await import('@/lib/app-api/studyStats');
-const { deleteStudySitting, editStudySitting, shortenStudySitting } = await import('@/lib/app-api/studySittings');
+const { deleteStudySitting, editStudySitting, setSittingSubject, shortenStudySitting } = await import('@/lib/app-api/studySittings');
 const { notificationPreferences, setNotificationPreference } = await import('@/lib/app-api/notificationPrefs');
 const { currentWorkingYear } = await import('@/lib/workingYear');
 const { StudyPauseError, replyToPause, sendStudyNudge, studyPause } = await import('@/lib/app-api/studyNudges');
@@ -114,6 +114,26 @@ describe('samen blokken als pixelstad', () => {
       { name: 'Mechanica', seconds: 20 * 60 },
     ]);
     expect(city.builds).toMatchObject([{ building: 'cba', completed: true }]);
+  });
+
+  it('geeft een keer achteraf een vak, zonder een gekozen vak te overschrijven', async () => {
+    const [lotte, daan] = people;
+    await startStudySession(lotte, { mode: 'stopwatch' }, START);
+    const forgot = (await stopStudySession(lotte, after(40)))!.settled!.id;
+    await setSittingSubject(lotte, forgot, ' Fysica ');
+    expect((await prisma.studySession.findMany({ where: { buildId: forgot } })).map((row) => row.subject)).toEqual(['Fysica']);
+    await expect(setSittingSubject(daan, forgot, 'Algebra')).rejects.toThrow('NOT_FOUND');
+
+    // Gewisseld van vak: enkel wat nog geen vak had, krijgt het.
+    await startStudySession(lotte, { mode: 'timer', building: 'cba' }, after(60));
+    await updateStudySession(lotte, { action: 'heartbeat', subject: 'Mechanica' }, after(80));
+    const mixed = (await stopStudySession(lotte, after(100)))!.settled!.id;
+    await setSittingSubject(lotte, mixed, 'Analyse');
+    const rows = await prisma.studySession.findMany({ where: { buildId: mixed }, orderBy: { startedAt: 'asc' } });
+    expect(rows.map((row) => row.subject)).toEqual(['Analyse', 'Mechanica']);
+    // Had alles al een vak, dan is het een verbetering voor de hele keer.
+    await setSittingSubject(lotte, mixed, 'Algebra');
+    expect((await prisma.studySession.findMany({ where: { buildId: mixed } })).map((row) => row.subject)).toEqual(['Algebra', 'Algebra']);
   });
 
   it('schrijft muntjes maar één keer bij, ook wanneer twee aanvragen tegelijk afsluiten', async () => {
@@ -408,7 +428,9 @@ describe('samen blokken als pixelstad', () => {
 
     await expect(send(noor, { kind: 'nudge', userId: lotte }, START)).rejects.toThrow('NOT_FOUND');
     await expect(send(lotte, { kind: 'cheer', userId: noor }, START)).rejects.toThrow('NOT_FOUND');
-    await expect(send(lotte, { kind: 'pause' }, START)).rejects.toThrow('NOT_STUDYING');
+    // Pauze vragen kan ook wie zelf niet bezig is (16 december 2026).
+    await send(daan, { kind: 'pause' }, after(-60));
+    expect(vi.mocked(sendPushToUsers).mock.lastCall?.[0]).toEqual([lotte]);
     await expect(send(lotte, { kind: 'nudge', userId: daan }, new Date('2026-12-03T22:30:00Z'))).rejects.toThrow('QUIET_HOURS');
 
     await send(lotte, { kind: 'nudge', userId: daan }, START);

@@ -27,7 +27,8 @@ import { brusselsMinutesOfDay, brusselsYMD, ymdKey } from "@/lib/brussels";
  * - aanmoedigen en porren: één per dag per persoon van dezelfde persoon;
  * - porren: hoogstens drie per dag bij wie het ontvangt, en niet 's avonds laat of
  *   's nachts;
- * - een pauze voorstellen: enkel wie zelf bezig is, één per halfuur per groep;
+ * - een pauze voorstellen: één per halfuur per groep, ook wie zelf niet bezig is (in de
+ *   praesidiumgroep wel enkel wie bezig is);
  * - uit de praesidiumgroep komt het enkel bij wie `study.praesidium` aan laat: daar zit je
  *   vanzelf in en niet omdat je het vroeg, dus je moet het kunnen uitzetten. Standaard aan
  *   sinds 12 december 2026; toen het standaard uit stond, kwam er bijna geen por aan.
@@ -102,7 +103,11 @@ export async function sendStudyNudge(
   let slot: string;
   let toId: string | null = null;
   if (input.kind === "pause") {
-    if (!(await isStudying(userId, now))) throw new StudyNudgeError("NOT_STUDYING");
+    // Sinds 16 december 2026 ook wie niet bezig is of zelf pauzeert: net wie pauze neemt,
+    // zoekt gezelschap, en een knop die enkel tijdens het opnemen bestond, vond een lid
+    // averechts. De grens van één per halfuur per groep blijft. In de praesidiumgroep
+    // blijft het voor wie bezig is, zoals daar ook enkel wie bezig is het krijgt.
+    if (group.kind === "praesidium" && !(await isStudying(userId, now))) throw new StudyNudgeError("NOT_STUDYING");
     receivers = others;
     // De praesidiumgroep telt zestig mensen die zich er niet voor opgaven: daar
     // enkel wie nu zelf bezig is.

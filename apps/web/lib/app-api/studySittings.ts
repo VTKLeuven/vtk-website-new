@@ -207,6 +207,23 @@ export async function chooseStopwatchBuilding(userId: string, id: string, buildi
 }
 
 /**
+ * Een vorige keer achteraf een vak geven (16 december 2026): een lid vergat het te kiezen en
+ * kon het daarna nergens meer zetten. Had een deel van die keer nog geen vak, dan krijgt enkel
+ * dat deel dit vak; had alles al een vak, dan wordt het overal dit (een verbetering).
+ * Bakstenen en tijd blijven gelijk.
+ */
+export async function setSittingSubject(userId: string, id: string, subject: string): Promise<AppStudySittingChange> {
+  const { build, sessions } = await sittingOf(userId, id);
+  const value = subject.trim() || null;
+  const empty = sessions.filter((session) => !session.subject?.trim()).map((session) => session.id);
+  const ids = empty.length > 0 ? empty : sessions.map((session) => session.id);
+  if (ids.length > 0) await prisma.studySession.updateMany({ where: { id: { in: ids }, userId }, data: { subject: value } });
+  const profile = await prisma.studyProfile.findUnique({ where: { userId }, select: { coins: true } });
+  const seconds = build?.seconds ?? sessions.reduce((total, session) => total + (session.seconds ?? 0), 0);
+  return { seconds, coinsLost: 0, coins: profile?.coins ?? 0 };
+}
+
+/**
  * Na een timer of pomodoro van je overuren een tweede gebouw maken (december 2026): de tijd
  * die je langer zat dan het gebouw duurde, wordt elk gebouw dat niet langer duurt. Het
  * eerste gebouw houdt zijn eigen duur, het tweede krijgt de rest en geen bakstenen (die

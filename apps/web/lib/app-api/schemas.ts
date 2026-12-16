@@ -254,6 +254,8 @@ export const appStudySittingSchema = z.union([
   z.object({ seconds: z.number().int().min(60) }),
   z.object({ building: z.string().min(1).max(40) }),
   z.object({ overtime: z.string().min(1).max(40).nullable() }),
+  // Achteraf een vak geven (16 december 2026); leeg haalt het weg.
+  z.object({ subject: z.string().trim().max(60) }),
 ]);
 
 export const appStudyNudgeSchema = z.union([
