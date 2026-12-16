@@ -341,7 +341,13 @@ const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 /** "course:<id>" of "name:<naam>", zoals de sleutels in `subjects`. */
 const planningSubject = z.string().trim().min(1).max(210);
-const planningExamInput = z.object({ subject: planningSubject, date: isoDate, time: hhmm.nullable() });
+const planningExamInput = z.object({
+  subject: planningSubject,
+  date: isoDate,
+  time: hhmm.nullable(),
+  // Minuten, null voor drie uur; weggelaten laat Burgieclan staan wat er was.
+  duration: z.number().int().min(15).max(720).nullable().optional(),
+});
 const planningTaskInput = z
   .object({ date: isoDate, subject: planningSubject.nullable(), title: z.string().trim().max(200) })
   .refine((task) => task.subject !== null || task.title !== "", { message: "Een taak heeft een vak of een titel." });

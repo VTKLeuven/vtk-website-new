@@ -95,6 +95,7 @@ function toBlock(raw: unknown): AppPlanningBlock {
       subjectLabel: str(e.subjectLabel),
       date: str(e.date),
       time: strOrNull(e.time),
+      duration: typeof e.duration === "number" && Number.isFinite(e.duration) ? e.duration : null,
     })),
     tasks: list(block.tasks).map((t) => ({
       id: str(t.id),

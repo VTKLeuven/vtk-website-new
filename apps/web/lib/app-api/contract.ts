@@ -3199,6 +3199,8 @@ export type AppPlanningExam = {
   date: string;
   /** "HH:MM", of null wanneer er geen uur ingevuld is. */
   time: string | null;
+  /** Hoe lang het duurt, in minuten; null of afwezig voor drie uur (december 2026). */
+  duration?: number | null;
 };
 
 /** Wat iemand op een dag van de blok wil doen; voorbij en niet afgevinkt = in te halen. */
@@ -3357,7 +3359,8 @@ export type AppFriendTimetable = {
 };
 
 /** Een vak bij een examen of een taak: "course:<id>" of "name:<naam>". */
-export type AppPlanningExamInput = { subject: string; date: string; time: string | null };
+/** `duration` in minuten, null voor drie uur; weggelaten blijft wat er was. */
+export type AppPlanningExamInput = { subject: string; date: string; time: string | null; duration?: number | null };
 /** `subject` null en een lege titel mag niet; een vak zonder titel wordt de naam van het vak. */
 export type AppPlanningTaskInput = { date: string; subject: string | null; title: string };
 
