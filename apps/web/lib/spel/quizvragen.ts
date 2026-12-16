@@ -1,4 +1,14 @@
-import type { SpelTopic } from "./topics";
+import { BOUWKUNDE } from "./quizbank/bouwkunde";
+import { CHEMIE } from "./quizbank/chemie";
+import { ELEKTRO } from "./quizbank/elektro";
+import { FYSICA } from "./quizbank/fysica";
+import { GESCHIEDENIS } from "./quizbank/geschiedenis";
+import { INFORMATICA } from "./quizbank/informatica";
+import { LEUVEN } from "./quizbank/leuven";
+import { MATERIALEN } from "./quizbank/materialen";
+import type { Rij } from "./quizbank/types";
+import { WERKTUIGKUNDE } from "./quizbank/werktuigkunde";
+import { WISKUNDE } from "./quizbank/wiskunde";
 import type { Vraag } from "./vragen/types";
 
 /**
@@ -19,10 +29,12 @@ import type { Vraag } from "./vragen/types";
  * De id volgt uit de plaats (`q001`). **Enkel achteraan toevoegen**, en nooit een
  * rij schrappen: een quiz die loopt, bewaart de id's van zijn vragen. Moet een
  * vraag weg, vervang ze dan op dezelfde plek door een andere.
+ *
+ * Sinds 16 december 2026 is de helft van elke quiz met de hand geschreven, en
+ * daarom kwamen er per onderwerp een eigen bank bij in `quizbank/`, met een eigen
+ * voorvoegsel in de id (`wi001` is de eerste uit `quizbank/wiskunde.ts`). Daar
+ * geldt hetzelfde: enkel achteraan in een bank toevoegen.
  */
-type Vier = [string, string, string, string];
-type Rij = [SpelTopic, string, string, Vier, (Vier | null)?, [string, string]?];
-
 const RIJEN: Rij[] = [
   // ── Wiskunde ──────────────────────────────────────────────────────────────
   ["wiskunde", "Je snijdt een pizza met zes rechte sneden. Hoeveel stukken kan je maximaal krijgen?", "You cut a pizza with six straight cuts. What's the most pieces you can get?", ["22", "12", "16", "21"], null, ["Met n sneden is het maximum n(n + 1)/2 + 1, dus 21 + 1. Zolang elke snede alle vorige kruist, en nooit drie in één punt.", "With n cuts the maximum is n(n + 1)/2 + 1, so 21 + 1. As long as every cut crosses all the previous ones, and never three at one point."]],
@@ -238,13 +250,36 @@ const RIJEN: Rij[] = [
   ["leuven", "Sinds wanneer horen Heverlee en Kessel-Lo bij Leuven?", "Since when have Heverlee and Kessel-Lo been part of Leuven?", ["Sinds 1977", "Sinds 1830", "Sinds 1425", "Sinds 2001"], null, ["Bij de fusie van gemeenten. Toen je grootouders studeerden, lag Campus Arenberg dus nog in een andere gemeente.", "In the merger of municipalities. When your grandparents studied, Campus Arenberg was in a different municipality."]],
 ];
 
-export const QUIZVRAGEN: Vraag[] = RIJEN.map(([topic, nl, en, nlOpts, enOpts, why], index) => ({
-  id: `q${String(index + 1).padStart(3, "0")}`,
-  topic,
-  nl: [nl, ...nlOpts],
-  en: [en, ...(enOpts ?? nlOpts)],
-  ...(why ? { why: { nl: why[0], en: why[1] } } : {}),
-}));
+/** De banken uit `quizbank/`, met het voorvoegsel van hun id's. Een nieuwe bank komt achteraan. */
+const BANKEN: [string, Rij[]][] = [
+  ["wi", WISKUNDE],
+  ["fy", FYSICA],
+  ["ch", CHEMIE],
+  ["in", INFORMATICA],
+  ["el", ELEKTRO],
+  ["bo", BOUWKUNDE],
+  ["wt", WERKTUIGKUNDE],
+  ["ma", MATERIALEN],
+  ["ge", GESCHIEDENIS],
+  ["le", LEUVEN],
+];
+
+function toVraag(id: string, [topic, nl, en, nlOpts, enOpts, why]: Rij): Vraag {
+  return {
+    id,
+    topic,
+    nl: [nl, ...nlOpts],
+    en: [en, ...(enOpts ?? nlOpts)],
+    ...(why ? { why: { nl: why[0], en: why[1] } } : {}),
+  };
+}
+
+const number = (index: number) => String(index + 1).padStart(3, "0");
+
+export const QUIZVRAGEN: Vraag[] = [
+  ...RIJEN.map((rij, index) => toVraag(`q${number(index)}`, rij)),
+  ...BANKEN.flatMap(([prefix, rijen]) => rijen.map((rij, index) => toVraag(`${prefix}${number(index)}`, rij))),
+];
 
 /** Voor wie nog de oude naam gebruikt. */
 export type QuizVraag = Vraag;
