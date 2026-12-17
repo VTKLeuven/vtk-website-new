@@ -102,6 +102,7 @@ export async function loadStudyStats(range: StudyRange, now = new Date()) {
           cycleSkip: true,
           landmark: true,
           endedReason: true,
+          build: { select: { building: true, mode: true } },
         },
       }),
       prisma.studyBuild.findMany({

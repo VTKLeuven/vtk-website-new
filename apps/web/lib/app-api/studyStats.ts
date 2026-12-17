@@ -19,6 +19,7 @@ import {
   type AppStudyStats,
 } from "@/lib/app-api/contract";
 import {
+  STUDY_SESSION_BUILD_INCLUDE,
   activeSpans,
   clipSession,
   closeAbandonedSessions,
@@ -286,10 +287,10 @@ export async function studyStats(
 
   const before = bounds(cityRange(period, back + 1, now));
   const [whole, previousRows, older, everything, profile, freeDays] = await Promise.all([
-    prisma.studySession.findMany({ where: { userId, ...overlapping(gte, lt) }, orderBy: { startedAt: "asc" } }),
+    prisma.studySession.findMany({ where: { userId, ...overlapping(gte, lt) }, orderBy: { startedAt: "asc" }, include: STUDY_SESSION_BUILD_INCLUDE }),
     prisma.studySession.findMany({ where: { userId, ...overlapping(before.gte, before.lt) } }),
     prisma.studySession.findFirst({ where: { userId, startedAt: { lt: gte } }, select: { id: true } }),
-    prisma.studySession.findMany({ where: { userId } }),
+    prisma.studySession.findMany({ where: { userId }, include: STUDY_SESSION_BUILD_INCLUDE }),
     prisma.studyProfile.findUnique({ where: { userId }, select: { dailyGoalMinutes: true } }),
     freeDaysOf(userId),
   ]);
@@ -386,7 +387,10 @@ export async function studyGroupBoard(
   const lockFrom = studyLockRequiredFrom();
   const sessions =
     lt > group.since
-      ? await prisma.studySession.findMany({ where: { userId: { in: group.members }, ...overlapping(gte, lt) } })
+      ? await prisma.studySession.findMany({
+          where: { userId: { in: group.members }, ...overlapping(gte, lt) },
+          include: STUDY_SESSION_BUILD_INCLUDE,
+        })
       : [];
 
   const seconds = new Map(group.members.map((member) => [member, 0]));
@@ -463,7 +467,7 @@ export async function studyGroupCity(
   ]);
   const openIds = rows.filter((row) => row.endedAt === null).map((row) => row.id);
   const openSessions = openIds.length
-    ? await prisma.studySession.findMany({ where: { buildId: { in: openIds } } })
+    ? await prisma.studySession.findMany({ where: { buildId: { in: openIds } }, include: STUDY_SESSION_BUILD_INCLUDE })
     : [];
 
   // Met het begin erbij om te sorteren; enkel `build` gaat naar de app.
@@ -522,7 +526,11 @@ export async function studyMemberStats(
   const lockFrom = studyLockRequiredFrom();
   const [rows, profile] = await Promise.all([
     lt > group.since
-      ? prisma.studySession.findMany({ where: { userId: memberId, ...overlapping(gte, lt) }, orderBy: { startedAt: "asc" } })
+      ? prisma.studySession.findMany({
+          where: { userId: memberId, ...overlapping(gte, lt) },
+          orderBy: { startedAt: "asc" },
+          include: STUDY_SESSION_BUILD_INCLUDE,
+        })
       : Promise.resolve([]),
     prisma.studyProfile.findUnique({ where: { userId: memberId }, select: { allowedApps: true, allowedAppCount: true } }),
   ]);

@@ -48,11 +48,21 @@ import { brusselsYMD, brusselsWallClockMinutes, shiftYMD, ymdKey, type YMD } fro
 /**
  * Zo lang telt een sessie door zonder dat de app zich meldt: de telefoon ligt
  * weg terwijl je studeert. Daarna is ze afgebroken, op dit punt na het laatste
- * levensteken.
+ * levensteken. Voor een lopend gekozen gebouw (timer of pomodoro) dat langer
+ * duurt dan dit, rekt die grens mee tot het gebouw af is plus
+ * `STUDY_FINISH_GRACE_SECONDS`; een pauze blijft altijd op deze grens staan.
  */
 export const STUDY_AWAY_SECONDS = 3 * 60 * 60;
+/**
+ * Zo lang na het voorziene einde van een gebouw blijft een lopende sessie nog
+ * open zonder levensteken, zodat een gebouw van meer dan drie uur netjes af
+ * raakt zonder dat je de app tussendoor moet openen.
+ */
+export const STUDY_FINISH_GRACE_SECONDS = 30 * 60;
 /** Een pauze korter dan dit telt niet. Even iets opzoeken is geen pauze. */
 export const STUDY_PAUSE_GRACE_SECONDS = 60;
+/** Mee op te halen met open sessies zodat `awayLimit` de duur van het gebouw kent. */
+export const STUDY_SESSION_BUILD_INCLUDE = { build: { select: { building: true, mode: true } } } as const;
 
 /**
  * Vanaf wanneer enkel een sessie met de apps op slot meetelt in de ranglijsten,
@@ -153,30 +163,97 @@ export type StudySessionRow = {
   cycleOffset: number;
   cycleSkip: number;
   landmark: string | null;
+  /** Het gekozen gebouw, nodig om lopende gebouwen langer dan drie uur niet te vroeg af te breken. */
+  build?: { building: string; mode: string } | null;
 };
 
-/** Of deze sessie nu loopt: open, en het laatste levensteken is niet te lang geleden. */
-export function isLive(session: StudySessionRow, now: Date): boolean {
-  if (session.endedAt) return false;
-  return now.getTime() - session.lastSeenAt.getTime() <= STUDY_AWAY_SECONDS * 1000;
+/** Hoelang deze sessie op `at` al liep, zonder de pauzes die het lid zelf nam. */
+function activeAt(session: StudySessionRow, at: Date): number {
+  const gross = (at.getTime() - session.startedAt.getTime()) / 1000;
+
+  let paused = session.pausedSeconds;
+  if (session.pausedAt && !session.endedAt) {
+    const open = (at.getTime() - session.pausedAt.getTime()) / 1000;
+    paused += Math.max(0, open - pauseGrace(session));
+  }
+  return Math.max(0, gross - paused);
 }
 
-/** Waar een sessie zonder levensteken ophoudt met tellen. */
+/** Hoeveel netto studietijd deze sessie op `at` al telde. */
+function focusedAt(session: StudySessionRow, at: Date): number {
+  let seconds = activeAt(session, at);
+  const { focusSeconds: focus, breakSeconds: rest, cycleOffset } = session;
+  if (focus && rest !== null) {
+    seconds =
+      focusedIn(cycleOffset + session.cycleSkip + seconds, focus, rest) - focusedIn(cycleOffset, focus, rest);
+  }
+  return Math.max(0, Math.min(STUDY_MAX_SECONDS, Math.round(seconds)));
+}
+
+/**
+ * Hoeveel kloktijd (in seconden) een pomodoro vanaf cycluspositie `pos` nog nodig
+ * heeft om `needed` seconden zuivere studietijd op te bouwen.
+ */
+function wallSecondsForFocus(needed: number, pos: number, focus: number, rest: number): number {
+  if (needed <= 0) return 0;
+  const cycle = focus + rest;
+  let wall = 0;
+  let at = ((pos % cycle) + cycle) % cycle;
+  if (at >= focus) {
+    wall += cycle - at;
+    at = 0;
+  }
+  const inCurrent = focus - at;
+  if (needed <= inCurrent) return wall + needed;
+  wall += inCurrent + rest;
+  const remaining = needed - inCurrent;
+  const full = Math.floor((remaining - 1) / focus);
+  return wall + full * cycle + (remaining - full * focus);
+}
+
+/** Of deze sessie nu loopt: open, en nog voor haar uiterste tijd zonder levensteken of pauze. */
+export function isLive(session: StudySessionRow, now: Date): boolean {
+  if (session.endedAt) return false;
+  return now.getTime() <= awayLimit(session).getTime();
+}
+
+/**
+ * Waar een sessie zonder levensteken (of met een te lange pauze) ophoudt met tellen.
+ *
+ * - Gepauzeerd: hoogstens `STUDY_AWAY_SECONDS` na het begin van de pauze (en nooit
+ *   langer dan `STUDY_AWAY_SECONDS` na het laatste levensteken), zodat een lange pauze
+ *   een onafgewerkt gebouw altijd doet instorten.
+ * - Lopend aan een gekozen gebouw (timer of pomodoro): minstens `STUDY_AWAY_SECONDS`
+ *   na het laatste levensteken, maar genoeg om het gebouw af te werken plus
+ *   `STUDY_FINISH_GRACE_SECONDS`.
+ * - Stopwatch of zonder gebouw: `STUDY_AWAY_SECONDS` na het laatste levensteken.
+ */
 function awayLimit(session: StudySessionRow): Date {
-  return new Date(session.lastSeenAt.getTime() + STUDY_AWAY_SECONDS * 1000);
+  if (session.pausedAt) {
+    const anchor = Math.min(session.lastSeenAt.getTime(), session.pausedAt.getTime());
+    return new Date(anchor + STUDY_AWAY_SECONDS * 1000);
+  }
+  let allowance = STUDY_AWAY_SECONDS;
+  const build = session.build;
+  if (build && build.mode !== "stopwatch") {
+    const target = (studyBuildingMinutes(build.building) ?? 0) * 60;
+    const needed = Math.max(0, target - focusedAt(session, session.lastSeenAt));
+    if (needed > 0) {
+      let wall = needed;
+      if (session.focusSeconds && session.breakSeconds !== null) {
+        const cycle = session.focusSeconds + session.breakSeconds;
+        const pos = (session.cycleOffset + session.cycleSkip + activeAt(session, session.lastSeenAt)) % cycle;
+        wall = wallSecondsForFocus(needed, pos, session.focusSeconds, session.breakSeconds);
+      }
+      allowance = Math.max(allowance, wall + STUDY_FINISH_GRACE_SECONDS);
+    }
+  }
+  return new Date(session.lastSeenAt.getTime() + allowance * 1000);
 }
 
 /** Hoelang deze sessie al liep, zonder de pauzes die het lid zelf nam. */
 function activeSeconds(session: StudySessionRow, now: Date): number {
-  const cutoff = cutoffFor(session, now);
-  const gross = (cutoff.getTime() - session.startedAt.getTime()) / 1000;
-
-  let paused = session.pausedSeconds;
-  if (session.pausedAt && !session.endedAt) {
-    const open = (cutoff.getTime() - session.pausedAt.getTime()) / 1000;
-    paused += Math.max(0, open - pauseGrace(session));
-  }
-  return Math.max(0, gross - paused);
+  return activeAt(session, cutoffFor(session, now));
 }
 
 /**
@@ -242,6 +319,7 @@ export async function closeAbandonedSessions(userId: string, now: Date): Promise
   const open = await prisma.studySession.findMany({
     where: { userId, endedAt: null },
     orderBy: { startedAt: "desc" },
+    include: STUDY_SESSION_BUILD_INCLUDE,
   });
   if (open.length === 0) return [];
 
@@ -404,7 +482,7 @@ export async function landmarkStates(userId: string, now: Date, before?: Date): 
   const where = { userId, landmark: { not: null }, ...(before ? { startedAt: { lt: before } } : {}) };
   const [ended, open] = await Promise.all([
     prisma.studySession.groupBy({ by: ["landmark"], where: { ...where, seconds: { not: null } }, _sum: { seconds: true } }),
-    prisma.studySession.findMany({ where: { ...where, seconds: null } }),
+    prisma.studySession.findMany({ where: { ...where, seconds: null }, include: STUDY_SESSION_BUILD_INCLUDE }),
   ]);
   return STUDY_LANDMARKS.map(({ key }) => {
     const total =
@@ -699,7 +777,7 @@ async function splitSession(
       },
     }),
   ]);
-  return next;
+  return { ...next, build: session.build };
 }
 
 /** Pas je je vak aan na zoveel seconden, dan telt de tijd ervoor nog bij het vorige. */
@@ -738,6 +816,7 @@ export async function openSessionOf(userId: string): Promise<StudySessionRow | n
   return prisma.studySession.findFirst({
     where: { userId, endedAt: null },
     orderBy: { startedAt: "desc" },
+    include: STUDY_SESSION_BUILD_INCLUDE,
   });
 }
 
@@ -750,7 +829,7 @@ export async function activeBuild(session: StudySessionRow, now: Date) {
   });
   if (!build) return null;
 
-  const seconds = build.sessions.reduce((total, row) => total + netSeconds(row, now), 0);
+  const seconds = build.sessions.reduce((total, row) => total + netSeconds({ ...row, build }, now), 0);
   const mode = build.mode as AppStudyMode;
   const position = pomodoroPosition(session, now);
   const locked = mode === "stopwatch" ? (await lockedBuildingsOf(session.userId)).map((entry) => entry.key) : [];

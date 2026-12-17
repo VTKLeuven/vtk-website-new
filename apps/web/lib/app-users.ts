@@ -1,5 +1,5 @@
 import { prisma } from "@vtk/db";
-import { netSeconds } from "@/lib/app-api/study";
+import { STUDY_SESSION_BUILD_INCLUDE, netSeconds } from "@/lib/app-api/study";
 import { currentStudyYear, currentWorkingYear } from "@/lib/workingYear";
 
 /**
@@ -219,7 +219,7 @@ async function studyUsageByUser(userIds: string[], now: Date): Promise<Map<strin
       WHERE "userId" = ANY(${userIds}::text[])
       GROUP BY "userId"
     `,
-    prisma.studySession.findMany({ where: { userId: { in: userIds }, endedAt: null } }),
+    prisma.studySession.findMany({ where: { userId: { in: userIds }, endedAt: null }, include: STUDY_SESSION_BUILD_INCLUDE }),
   ]);
   const usage = new Map<string, AppStudyUsage>();
   for (const row of settled) usage.set(row.userId, { seconds: row.seconds });

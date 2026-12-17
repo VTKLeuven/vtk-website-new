@@ -3,7 +3,7 @@ import "server-only";
 import { prisma } from "@vtk/db";
 
 import { brusselsYMD, shiftYMD, ymdKey } from "@/lib/brussels";
-import { clipSession, closeAbandonedSessions, dayStart, netSeconds, totalsPerDay } from "@/lib/app-api/study";
+import { STUDY_SESSION_BUILD_INCLUDE, clipSession, closeAbandonedSessions, dayStart, netSeconds, totalsPerDay } from "@/lib/app-api/study";
 import { studyOverview } from "@/lib/app-api/studyGroups";
 
 /** Hoe ver de dagtotalen voor de kalender van Burgieclan teruggaan: een blok en wat marge. */
@@ -49,6 +49,7 @@ export async function burgieclanStudy(request: Request, userId: string, now: Dat
     prisma.studySession.findMany({
       where: { userId, OR: [{ startedAt: { gte: since } }, { endedAt: null }, { endedAt: { gt: since } }] },
       orderBy: { startedAt: "asc" },
+      include: STUDY_SESSION_BUILD_INCLUDE,
     }),
   ]);
 

@@ -12,7 +12,7 @@ import type {
 } from "@/lib/app-api/contract";
 import { usersWantingTopic } from "@/lib/app-api/notificationPrefs";
 import { sendPushToUsers, type PushMessage } from "@/lib/app-api/push";
-import { isLive, openSessionOf } from "@/lib/app-api/study";
+import { STUDY_SESSION_BUILD_INCLUDE, isLive, openSessionOf } from "@/lib/app-api/study";
 import { StudyGroupError, groupMemberIds } from "@/lib/app-api/studyGroups";
 import { STUDY_BREAK_OPEN_MS, pauseById, pauseGroupId } from "@/lib/app-api/studyPauses";
 import { brusselsMinutesOfDay, brusselsYMD, ymdKey } from "@/lib/brussels";
@@ -112,7 +112,10 @@ export async function sendStudyNudge(
     // De praesidiumgroep telt zestig mensen die zich er niet voor opgaven: daar
     // enkel wie nu zelf bezig is.
     if (group.kind === "praesidium") {
-      const open = await prisma.studySession.findMany({ where: { userId: { in: others }, endedAt: null } });
+      const open = await prisma.studySession.findMany({
+        where: { userId: { in: others }, endedAt: null },
+        include: STUDY_SESSION_BUILD_INCLUDE,
+      });
       receivers = [...new Set(open.filter((session) => isLive(session, now)).map((session) => session.userId))];
     }
     slot = `pause:${groupId}:${Math.floor(now.getTime() / PAUSE_WINDOW_MS)}`;

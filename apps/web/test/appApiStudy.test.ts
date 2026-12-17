@@ -16,6 +16,7 @@ vi.mock("@vtk/db", () => ({ prisma: { studySession: { findFirst } } }));
 
 import {
   STUDY_AWAY_SECONDS,
+  STUDY_FINISH_GRACE_SECONDS,
   STUDY_MAX_SECONDS,
   actionApplies,
   actionMoment,
@@ -147,6 +148,64 @@ describe("een lopende sessie", () => {
     });
     expect(isLive(forgotten, NOW)).toBe(false);
     expect(netSeconds(forgotten, NOW)).toBe(60 * 60 + STUDY_AWAY_SECONDS);
+  });
+
+  it("laat een lopend gebouw langer dan drie uur afwerken zonder de app te openen", () => {
+    // Sint-Michielskerk (3u30): telefoon meteen weggelegd, na 3u37 teruggekeken.
+    const start = new Date("2026-08-25T08:30:00.000Z");
+    const michiel = session({
+      startedAt: start,
+      lastSeenAt: new Date("2026-08-25T08:30:10.000Z"),
+      build: { building: "michiel", mode: "timer" },
+    });
+    const back = new Date("2026-08-25T12:07:00.000Z");
+    expect(isLive(michiel, back)).toBe(true);
+    expect(netSeconds(michiel, back)).toBe(217 * 60);
+    expect(closesAt(michiel, start).getTime()).toBe(start.getTime() + (210 * 60 + STUDY_FINISH_GRACE_SECONDS) * 1000);
+
+    // Wie de telefoon de hele nacht vergeet, krijgt niet meer dan het gebouw + de marge.
+    const nextMorning = new Date("2026-08-26T08:00:00.000Z");
+    expect(isLive(michiel, nextMorning)).toBe(false);
+    expect(netSeconds(michiel, nextMorning)).toBe(210 * 60 + STUDY_FINISH_GRACE_SECONDS);
+  });
+
+  it("rekent bij een pomodoro ook de pauzerondes mee voor het einde van het gebouw", () => {
+    // Universiteitshal (6u focus) met pomodoro 50/10: 7 pauzes van 10 min = 7u10 kloktijd.
+    const start = new Date("2026-08-25T08:00:00.000Z");
+    const hal = session({
+      startedAt: start,
+      lastSeenAt: start,
+      focusSeconds: 50 * 60,
+      breakSeconds: 10 * 60,
+      build: { building: "hal", mode: "pomodoro" },
+    });
+    const done = new Date("2026-08-25T15:15:00.000Z");
+    expect(isLive(hal, done)).toBe(true);
+    expect(netSeconds(hal, done)).toBe(365 * 60);
+    expect(closesAt(hal, start).getTime()).toBe(start.getTime() + (430 * 60 + STUDY_FINISH_GRACE_SECONDS) * 1000);
+  });
+
+  it("breekt een lange pauze ook bij een groot gebouw na drie uur af", () => {
+    // Gepauzeerd na een half uur en pas de volgende dag terug: het gebouw stort in.
+    const paused = session({
+      startedAt: new Date("2026-08-25T19:00:00.000Z"),
+      pausedAt: new Date("2026-08-25T19:30:00.000Z"),
+      lastSeenAt: new Date("2026-08-25T21:00:00.000Z"),
+      build: { building: "michiel", mode: "timer" },
+    });
+    // Zelfs met een levensteken om 21:00 loopt de pauze sinds 19:30, dus om 22:31 is het gedaan.
+    expect(isLive(paused, new Date("2026-08-25T22:29:00.000Z"))).toBe(true);
+    expect(isLive(paused, new Date("2026-08-25T22:31:00.000Z"))).toBe(false);
+    expect(closesAt(paused, new Date("2026-08-25T21:00:00.000Z")).toISOString()).toBe("2026-08-25T22:30:00.000Z");
+  });
+
+  it("houdt een stopwatch en een kort gebouw gewoon op drie uur zonder levensteken", () => {
+    const start = new Date("2026-08-25T08:00:00.000Z");
+    const stopwatch = session({ startedAt: start, lastSeenAt: start, build: { building: "michiel", mode: "stopwatch" } });
+    const kot = session({ startedAt: start, lastSeenAt: start, build: { building: "kot", mode: "timer" } });
+    const later = new Date("2026-08-25T11:05:00.000Z");
+    expect(isLive(stopwatch, later)).toBe(false);
+    expect(isLive(kot, later)).toBe(false);
   });
 
   it("trekt een pauze af, maar pas na de marge van een minuut", () => {

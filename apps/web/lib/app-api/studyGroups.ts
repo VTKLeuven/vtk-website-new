@@ -20,6 +20,7 @@ import {
 } from "@/lib/app-api/contract";
 import {
   STUDY_MAX_SECONDS,
+  STUDY_SESSION_BUILD_INCLUDE,
   activeBuild,
   closeAbandonedSessions,
   closesAt,
@@ -495,6 +496,7 @@ export async function studyOverview(
     prisma.studySession.findMany({
       where: { userId, OR: [{ startedAt: { gte: since } }, { endedAt: null }, { endedAt: { gt: since } }] },
       orderBy: { startedAt: "desc" },
+      include: STUDY_SESSION_BUILD_INCLUDE,
     }),
     prisma.studyGroupMember.findMany({
       where: { userId },
