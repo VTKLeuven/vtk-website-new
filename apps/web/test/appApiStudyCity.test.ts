@@ -598,6 +598,9 @@ describe("varianten van een avatar", () => {
     expect(studyAvatarBase("raket.bamboe")).toBeNull();
     expect(studyAvatarVariants("panda")).toEqual(["panda", "panda.bamboe", "panda.gluurt"]);
     expect(studyAvatarVariants("raket")).toEqual(["raket"]);
+    expect(studyAvatarBase("eend.cowboy")).toBe("eend");
+    expect(studyAvatarBase("eendvrouw.koning")).toBe("eendvrouw");
+    expect(studyAvatarBase("woerd.cowboy")).toBeNull();
   });
 
   it("heeft enkel varianten van avatars die te koop zijn", () => {
