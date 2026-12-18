@@ -65,14 +65,14 @@ describe('samen blokken als pixelstad', () => {
     const [lotte] = people;
     await startStudySession(
       lotte,
-      { subject: 'Analyse', locked: true, mode: 'timer', building: 'cba', tasks: [{ text: 'Reeks 4', done: false }] },
+      { subject: 'Analyse', locked: true, mode: 'timer', building: 'waaiberg', tasks: [{ text: 'Reeks 4', done: false }] },
       START,
     );
     await updateStudySession(lotte, { action: 'heartbeat', locked: true }, after(30));
     await updateStudySession(lotte, { action: 'heartbeat', locked: false, lockLostAt: after(30).toISOString() }, after(31));
 
     const overview = await studyOverview(request, lotte, after(40));
-    expect(overview.session?.build).toMatchObject({ building: 'cba', seconds: 40 * 60, targetSeconds: 45 * 60 });
+    expect(overview.session?.build).toMatchObject({ building: 'waaiberg', seconds: 40 * 60, targetSeconds: 45 * 60 });
     const buildId = overview.session!.build!.id;
     await setStudyTasks(lotte, buildId, [{ text: 'Reeks 4', done: true }]);
 
@@ -88,18 +88,18 @@ describe('samen blokken als pixelstad', () => {
 
     const city = await studyCity(lotte, 'dag', 0, after(60));
     expect(city).toMatchObject({ seconds: 50 * 60, hasOlder: false, subjects: [{ name: 'Analyse', seconds: 50 * 60 }] });
-    expect(city.builds).toMatchObject([{ building: 'cba', completed: true, subject: 'Analyse', coins: 7 }]);
+    expect(city.builds).toMatchObject([{ building: 'waaiberg', completed: true, subject: 'Analyse', coins: 7 }]);
   });
 
   it('laat je van vak wisselen zonder dat het gebouw stopt', async () => {
     const [, daan] = people;
-    await startStudySession(daan, { subject: 'Analyse', mode: 'timer', building: 'cba' }, START);
+    await startStudySession(daan, { subject: 'Analyse', mode: 'timer', building: 'waaiberg' }, START);
     // In de eerste minuut is het nog een verbetering van je keuze, geen wissel.
     await updateStudySession(daan, { action: 'heartbeat', subject: 'Algebra' }, new Date(START.getTime() + 30_000));
     await updateStudySession(daan, { action: 'heartbeat', subject: 'Mechanica' }, after(30));
     const overview = await studyOverview(request, daan, after(40));
     expect(overview.session).toMatchObject({ subject: 'Mechanica' });
-    expect(overview.session?.build).toMatchObject({ building: 'cba', seconds: 40 * 60 });
+    expect(overview.session?.build).toMatchObject({ building: 'waaiberg', seconds: 40 * 60 });
     const buildId = overview.session!.build!.id;
 
     await stopStudySession(daan, after(50));
@@ -113,7 +113,7 @@ describe('samen blokken als pixelstad', () => {
       { name: 'Algebra', seconds: 30 * 60 },
       { name: 'Mechanica', seconds: 20 * 60 },
     ]);
-    expect(city.builds).toMatchObject([{ building: 'cba', completed: true }]);
+    expect(city.builds).toMatchObject([{ building: 'waaiberg', completed: true }]);
   });
 
   it('geeft een keer achteraf een vak, zonder een gekozen vak te overschrijven', async () => {
@@ -247,7 +247,7 @@ describe('samen blokken als pixelstad', () => {
   it('werkt ook voor een oudere app die geen gebouw kiest', async () => {
     const [lotte] = people;
     await startStudySession(lotte, { subject: 'Chemie' }, START);
-    expect((await stopStudySession(lotte, after(62)))?.settled?.reward.total).toBe(0);
+    expect((await stopStudySession(lotte, after(82)))?.settled?.reward.total).toBe(0);
     const { builds } = await studyCity(lotte, 'dag', 0, after(70));
     expect(['begijnhof', 'totem']).toContain(builds[0].building);
   });
@@ -379,7 +379,7 @@ describe('samen blokken als pixelstad', () => {
     const [lotte, daan] = people;
     await startStudySession(lotte, { mode: 'timer', building: 'hal' }, START);
     await stopStudySession(lotte, after(40));
-    await startStudySession(lotte, { mode: 'timer', building: 'kot' }, after(50));
+    await startStudySession(lotte, { mode: 'timer', building: 'kot' }, after(45));
     await stopStudySession(lotte, after(80));
     const [ruin, done] = (await studyCity(lotte, 'dag', 0, after(90))).builds;
     expect([ruin.completed, done.completed]).toEqual([false, true]);
@@ -399,7 +399,7 @@ describe('samen blokken als pixelstad', () => {
     const city = await studyCity(lotte, 'dag', 0, after(95));
     expect(city.builds.map((build) => build.id)).toEqual([done.id]);
     // De tijd van de ruïne blijft meetellen.
-    expect(city.seconds).toBe(70 * 60);
+    expect(city.seconds).toBe(75 * 60);
   });
 
   it('verkoopt hoogstens één vrije dag per week', async () => {
