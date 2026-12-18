@@ -22,7 +22,7 @@ vi.mock("@vtk/db", () => ({
 vi.mock("@/lib/app-api/studyLocks", () => ({ lockedBuildingsOf: vi.fn(async () => []) }));
 
 import { STUDY_BUILDINGS, studyBuildingMinutes } from "@/lib/app-api/contract";
-import { chooseOvertimeBuilding } from "@/lib/app-api/studySittings";
+import { chooseOvertimeBuilding, chooseStopwatchBuilding } from "@/lib/app-api/studySittings";
 
 const BIG = STUDY_BUILDINGS[STUDY_BUILDINGS.length - 1].key;
 const SMALL = STUDY_BUILDINGS[0];
@@ -72,8 +72,27 @@ describe("chooseOvertimeBuilding", () => {
   });
 
   it("weigert een gebouw dat langer duurt dan de overuren", async () => {
-    findFirst.mockResolvedValue(build({ seconds: own + SMALL.minutes * 60 - 120 }));
+    // Ook langer dan de duur van voor 18 december 2026 (10 minuten voor het park).
+    findFirst.mockResolvedValue(build({ seconds: own + 8 * 60 }));
     await expect(chooseOvertimeBuilding("u1", "b1", SMALL.key)).rejects.toMatchObject({ code: "NOT_REACHED" });
+  });
+
+  it("aanvaardt de oude duur, want een oudere app biedt die nog aan", async () => {
+    // Het park duurt nu 15 minuten; een app van voor 18 december 2026 kent er 10.
+    findFirst.mockResolvedValue(build({ seconds: own + 12 * 60 }));
+    await chooseOvertimeBuilding("u1", "b1", SMALL.key);
+    expect(create.mock.calls[0][0]).toMatchObject({ data: { building: SMALL.key, minutes: 10, seconds: 12 * 60 } });
+    // Een gebouw dat toen nog niet bestond, heeft geen oude duur.
+    findFirst.mockResolvedValue(build({ seconds: own + 40 * 60 }));
+    await expect(chooseOvertimeBuilding("u1", "b1", "waaiberg")).rejects.toMatchObject({ code: "NOT_REACHED" });
+  });
+
+  it("laat na een stopwatch ook een gebouw kiezen dat met de oude duur volstond", async () => {
+    // 50 minuten: de CBA duurt nu 60, voor 18 december 2026 was dat 45.
+    findFirst.mockResolvedValue(build({ mode: "stopwatch", building: "waaiberg", minutes: 45, seconds: 50 * 60 }));
+    expect(await chooseStopwatchBuilding("u1", "b1", "cba")).toMatchObject({ building: "cba" });
+    expect(update).toHaveBeenCalledWith({ where: { id: "b1" }, data: { building: "cba", minutes: 45, completed: true } });
+    await expect(chooseStopwatchBuilding("u1", "b1", "begijnhof")).rejects.toMatchObject({ code: "NOT_REACHED" });
   });
 
   it("niet bij een stopwatch of een werf die niet af raakte", async () => {
