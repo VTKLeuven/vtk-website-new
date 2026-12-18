@@ -6,6 +6,7 @@ import { appStudyActionSchema, appStudyStartSchema } from "@/lib/app-api/schemas
 import { actionApplies, actionMoment, landmarkGain, startStudySession, stopStudySession, updateStudySession } from "@/lib/app-api/study";
 import { StudyBuildingLockedError } from "@/lib/app-api/studyLocks";
 import { newAchievements, studyBuild } from "@/lib/app-api/studyCity";
+import { isAppRequest } from "@/lib/app-api/usage";
 import { studyOverview } from "@/lib/app-api/studyGroups";
 
 export const runtime = "nodejs";
@@ -29,7 +30,7 @@ export async function POST(request: Request) {
     const input = appStudyStartSchema.parse(await readAppJson(request));
     // Starten stuurt de groep bewust geen bericht meer (december 2026): wie in een
     // grote groep zat, kreeg er elke dag een, en dat zet iedereen uit.
-    await startStudySession(session.user.id, input);
+    await startStudySession(session.user.id, { ...input, fromApp: isAppRequest(request) });
 
     return appJson(request, await studyOverview(request, session.user.id));
   } catch (error) {

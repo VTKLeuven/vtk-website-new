@@ -142,6 +142,11 @@ export const appStudyStartSchema = z.object({
     .optional(),
   /** De index in `STUDY_POMODOROS`. */
   pomodoro: z.number().int().min(0).max(STUDY_POMODOROS.length - 1).optional(),
+  /**
+   * De duur die de app bij het gebouw toonde (sinds 18 december 2026). Zonder is het een oudere
+   * app, die de duur van voor die dag toont (`studyStartMinutes`).
+   */
+  minutes: z.number().int().min(1).max(24 * 60).optional(),
   tasks: studyTasksSchema.optional(),
   ...studyAllowedAppsSchema,
 });

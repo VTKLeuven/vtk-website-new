@@ -8,6 +8,7 @@ import {
   currentLandmarkKey,
   STUDY_POMODOROS,
   builtMinutes,
+  STUDY_BUILDINGS_BEFORE_2026_12_18,
   stopwatchBuilding,
   studyBuildingMinutes,
   studyLandmarkSeconds,
@@ -865,6 +866,22 @@ async function rememberAllowedApps(userId: string, input: AllowedAppsInput): Pro
 }
 
 /**
+ * Hoelang een nieuw gebouw duurt: wat de app erbij toonde.
+ *
+ * Een app van voor 18 december 2026 kent enkel de oude duur (`STUDY_BUILDINGS_BEFORE_2026_12_18`)
+ * en zegt niet welke ze toont: zo'n toestel heeft een oudere store-build, of haalde de update
+ * nog niet op. Met de duur van nu liep haar timer een derde langer dan wat er stond (intake #38).
+ * Een nieuwere app stuurt `minutes` mee; dat geldt enkel als het een duur is die het gebouw had.
+ * Burgieclan stuurt geen app-kop en kent de nieuwe duur al.
+ */
+export function studyStartMinutes(building: string, shown: number | undefined, fromApp: boolean): number | null {
+  const current = studyBuildingMinutes(building);
+  const before = STUDY_BUILDINGS_BEFORE_2026_12_18[building];
+  if (shown !== undefined) return before !== undefined && shown === before ? before : current;
+  return fromApp ? (before ?? current) : current;
+}
+
+/**
  * Gaan zitten.
  *
  * Loopt er al een sessie, dan gebeurt er niets en krijg je die terug. Twee keer
@@ -881,6 +898,10 @@ export async function startStudySession(
     building?: string;
     pomodoro?: number;
     tasks?: AppStudyTask[];
+    /** De duur die de app bij het gebouw toonde (sinds 18 december 2026). */
+    minutes?: number;
+    /** De aanvraag kwam van de app (`isAppRequest`), niet van Burgieclan. */
+    fromApp?: boolean;
   } & AllowedAppsInput,
   now: Date = new Date(),
 ): Promise<{ session: StudySessionRow; started: boolean }> {
@@ -904,8 +925,8 @@ export async function startStudySession(
       userId,
       building: mode === "stopwatch" ? stopwatchBuilding(0, "") : (input.building as string),
       mode,
-      // De duur van nu, zodat een latere wijziging van `STUDY_BUILDINGS` dit gebouw niet raakt.
-      minutes: mode === "stopwatch" ? null : studyBuildingMinutes(input.building as string),
+      // Bewaard, zodat een latere wijziging van `STUDY_BUILDINGS` dit gebouw niet raakt.
+      minutes: mode === "stopwatch" ? null : studyStartMinutes(input.building as string, input.minutes, input.fromApp ?? false),
       startedAt: now,
       tasks: input.tasks ?? [],
       sessions: {
