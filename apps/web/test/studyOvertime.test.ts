@@ -32,6 +32,7 @@ const build = (overrides: Record<string, unknown> = {}) => ({
   id: "b1",
   userId: "u1",
   building: BIG,
+  minutes: studyBuildingMinutes(BIG),
   mode: "timer",
   startedAt: START,
   endedAt: new Date(START.getTime() + (own + 3600) * 1000),
@@ -59,7 +60,7 @@ describe("chooseOvertimeBuilding", () => {
     findFirst.mockResolvedValue(build({ seconds: own, overtime: { id: "o1", seconds: 3600 } }));
     await chooseOvertimeBuilding("u1", "b1", SMALL.key);
     expect(create).not.toHaveBeenCalled();
-    expect(update).toHaveBeenCalledWith({ where: { id: "o1" }, data: { building: SMALL.key, seconds: 3600 } });
+    expect(update).toHaveBeenCalledWith({ where: { id: "o1" }, data: { building: SMALL.key, minutes: SMALL.minutes, seconds: 3600 } });
   });
 
   it("geeft de tijd terug met null", async () => {

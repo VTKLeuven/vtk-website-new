@@ -6,6 +6,7 @@ import { prisma } from "@vtk/db";
 import {
   STUDY_BUILDINGS,
   stopwatchBuilding,
+  builtMinutes,
   studyBuildingMinutes,
   type AppStudySittingChange,
   type AppStudySittingErrorCode,
@@ -137,7 +138,7 @@ export async function shortenStudySitting(
   let lost = 0;
   let buildWrite: ((tx: Prisma.TransactionClient) => Promise<unknown>) | null = null;
   if (build) {
-    const before = await earned(userId, build, sessions, studyBuildingMinutes(build.building) ?? 0, build.completed);
+    const before = await earned(userId, build, sessions, builtMinutes(build) ?? 0, build.completed);
     if (target < STUDY_MIN_BUILD_SECONDS) {
       // Te kort om als gebouw te bewaren, zoals bij het afsluiten; de tijd zelf blijft.
       lost = build.coins;
@@ -145,9 +146,10 @@ export async function shortenStudySitting(
     } else {
       const locked = build.mode === "stopwatch" ? (await lockedBuildingsOf(userId)).map((entry) => entry.key) : [];
       // Een stopwatch krijgt het gebouw dat de kortere tijd waard is, tenzij het gekozen gebouw nog past.
-      const fits = (studyBuildingMinutes(build.building) ?? Infinity) * 60 <= target && !locked.includes(build.building);
+      const fits = (builtMinutes(build) ?? Infinity) * 60 <= target && !locked.includes(build.building);
       const building = build.mode === "stopwatch" && !fits ? stopwatchBuilding(target, build.id, locked) : build.building;
-      const minutes = studyBuildingMinutes(building) ?? 0;
+      // Hetzelfde gebouw houdt zijn duur van toen, ook als `STUDY_BUILDINGS` sindsdien veranderde.
+      const minutes = (building === build.building ? builtMinutes(build) : studyBuildingMinutes(building)) ?? 0;
       const completed = target + FINISH_MARGIN_SECONDS >= minutes * 60;
       const after = await earned(userId, build, kept, minutes, completed);
       lost = Math.min(build.coins, Math.max(0, before - after));
@@ -156,7 +158,7 @@ export async function shortenStudySitting(
         await tx.studyBuild.deleteMany({ where: { overtimeOfId: build.id } });
         await tx.studyBuild.update({
           where: { id: build.id },
-          data: { seconds: target, building, completed, coins: build.coins - lost, endedAt: kept.at(-1)?.endedAt ?? build.endedAt },
+          data: { seconds: target, building, minutes, completed, coins: build.coins - lost, endedAt: kept.at(-1)?.endedAt ?? build.endedAt },
         });
       };
     }
@@ -201,7 +203,7 @@ export async function chooseStopwatchBuilding(userId: string, id: string, buildi
   if (minutes === undefined || minutes * 60 > (build.seconds ?? 0) + FINISH_MARGIN_SECONDS || locked.includes(building)) {
     throw new StudySittingError("NOT_REACHED");
   }
-  await prisma.studyBuild.update({ where: { id: build.id }, data: { building, completed: true } });
+  await prisma.studyBuild.update({ where: { id: build.id }, data: { building, minutes, completed: true } });
   const profile = await prisma.studyProfile.findUnique({ where: { userId }, select: { coins: true } });
   return { seconds: build.seconds ?? 0, coinsLost: 0, coins: profile?.coins ?? 0, building };
 }
@@ -233,7 +235,7 @@ export async function chooseOvertimeBuilding(userId: string, id: string, buildin
   const build = await prisma.studyBuild.findFirst({ where: { id, userId, overtimeOfId: null }, include: { overtime: true } });
   if (!build) throw new StudySittingError("NOT_FOUND");
   if (!build.endedAt) throw new StudySittingError("RUNNING");
-  const own = studyBuildingMinutes(build.building);
+  const own = builtMinutes(build);
   if (build.mode === "stopwatch" || !build.completed || own == null) throw new StudySittingError("NO_OVERTIME");
   const target = own * 60;
   const total = (build.seconds ?? 0) + (build.overtime?.seconds ?? 0);
@@ -261,11 +263,12 @@ export async function chooseOvertimeBuilding(userId: string, id: string, buildin
   await prisma.$transaction([
     prisma.studyBuild.update({ where: { id: build.id }, data: { seconds: target } }),
     build.overtime
-      ? prisma.studyBuild.update({ where: { id: build.overtime.id }, data: { building, seconds: spare } })
+      ? prisma.studyBuild.update({ where: { id: build.overtime.id }, data: { building, minutes, seconds: spare } })
       : prisma.studyBuild.create({
           data: {
             userId,
             building,
+            minutes,
             mode: build.mode,
             startedAt,
             endedAt,
@@ -383,15 +386,16 @@ export async function editStudySitting(
   let lost = 0;
   let buildWrite: ((tx: Prisma.TransactionClient) => Promise<unknown>) | null = null;
   if (build) {
-    const before = await earned(userId, build, sessions, studyBuildingMinutes(build.building) ?? 0, build.completed);
+    const before = await earned(userId, build, sessions, builtMinutes(build) ?? 0, build.completed);
     if (target < STUDY_MIN_BUILD_SECONDS) {
       lost = build.coins;
       buildWrite = (tx) => tx.studyBuild.delete({ where: { id: build.id } });
     } else {
       const locked = build.mode === "stopwatch" ? (await lockedBuildingsOf(userId)).map((entry) => entry.key) : [];
-      const fits = (studyBuildingMinutes(build.building) ?? Infinity) * 60 <= target && !locked.includes(build.building);
+      const fits = (builtMinutes(build) ?? Infinity) * 60 <= target && !locked.includes(build.building);
       const building = build.mode === "stopwatch" && !fits ? stopwatchBuilding(target, build.id, locked) : build.building;
-      const minutes = studyBuildingMinutes(building) ?? 0;
+      // Hetzelfde gebouw houdt zijn duur van toen, ook als `STUDY_BUILDINGS` sindsdien veranderde.
+      const minutes = (building === build.building ? builtMinutes(build) : studyBuildingMinutes(building)) ?? 0;
       // Af blijft af zolang de tijd volstaat; wat niet af was, raakt het met tijd erbij niet.
       const completed = build.completed && target + FINISH_MARGIN_SECONDS >= minutes * 60;
       const after = await earned(userId, { ...build, startedAt: start }, kept, minutes, completed);
@@ -401,7 +405,7 @@ export async function editStudySitting(
         await tx.studyBuild.deleteMany({ where: { overtimeOfId: build.id } });
         await tx.studyBuild.update({
           where: { id: build.id },
-          data: { seconds: target, building, completed, coins: build.coins - lost, startedAt: start, endedAt: end },
+          data: { seconds: target, building, minutes, completed, coins: build.coins - lost, startedAt: start, endedAt: end },
         });
       };
     }

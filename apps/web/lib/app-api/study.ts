@@ -7,6 +7,7 @@ import {
   STUDY_LANDMARKS,
   currentLandmarkKey,
   STUDY_POMODOROS,
+  builtMinutes,
   stopwatchBuilding,
   studyBuildingMinutes,
   studyLandmarkSeconds,
@@ -62,7 +63,7 @@ export const STUDY_FINISH_GRACE_SECONDS = 30 * 60;
 /** Een pauze korter dan dit telt niet. Even iets opzoeken is geen pauze. */
 export const STUDY_PAUSE_GRACE_SECONDS = 60;
 /** Mee op te halen met open sessies zodat `awayLimit` de duur van het gebouw kent. */
-export const STUDY_SESSION_BUILD_INCLUDE = { build: { select: { building: true, mode: true } } } as const;
+export const STUDY_SESSION_BUILD_INCLUDE = { build: { select: { building: true, mode: true, minutes: true } } } as const;
 
 /**
  * Vanaf wanneer enkel een sessie met de apps op slot meetelt in de ranglijsten,
@@ -164,7 +165,7 @@ export type StudySessionRow = {
   cycleSkip: number;
   landmark: string | null;
   /** Het gekozen gebouw, nodig om lopende gebouwen langer dan drie uur niet te vroeg af te breken. */
-  build?: { building: string; mode: string } | null;
+  build?: { building: string; mode: string; minutes?: number | null } | null;
 };
 
 /** Hoelang deze sessie op `at` al liep, zonder de pauzes die het lid zelf nam. */
@@ -236,7 +237,7 @@ function awayLimit(session: StudySessionRow): Date {
   let allowance = STUDY_AWAY_SECONDS;
   const build = session.build;
   if (build && build.mode !== "stopwatch") {
-    const target = (studyBuildingMinutes(build.building) ?? 0) * 60;
+    const target = (builtMinutes(build) ?? 0) * 60;
     const needed = Math.max(0, target - focusedAt(session, session.lastSeenAt));
     if (needed > 0) {
       let wall = needed;
@@ -397,7 +398,8 @@ export async function settleBuilds(userId: string, now: Date): Promise<SettledBu
     }
 
     const building = build.mode === "stopwatch" ? stopwatchBuilding(seconds, build.id, locked) : build.building;
-    const minutes = studyBuildingMinutes(building) ?? 0;
+    // Een timer houdt de duur van toen hij begon; een stopwatch krijgt die van wat hij haalde.
+    const minutes = (build.mode === "stopwatch" ? studyBuildingMinutes(building) : builtMinutes(build)) ?? 0;
     const completed = seconds + FINISH_MARGIN_SECONDS >= minutes * 60;
 
     const day = ymdKey(brusselsYMD(build.startedAt));
@@ -422,7 +424,7 @@ export async function settleBuilds(userId: string, now: Date): Promise<SettledBu
     const won = await prisma.$transaction(async (tx) => {
       const { count } = await tx.studyBuild.updateMany({
         where: { id: build.id, endedAt: null },
-        data: { endedAt: last.endedAt ?? now, seconds, building, completed, coins: reward.total },
+        data: { endedAt: last.endedAt ?? now, seconds, building, minutes, completed, coins: reward.total },
       });
       if (count === 0) return false;
       if (reward.total > 0) {
@@ -839,7 +841,7 @@ export async function activeBuild(session: StudySessionRow, now: Date) {
     building: mode === "stopwatch" ? stopwatchBuilding(seconds, build.id, locked) : build.building,
     startedAt: build.startedAt.toISOString(),
     seconds,
-    targetSeconds: mode === "stopwatch" ? null : (studyBuildingMinutes(build.building) ?? 0) * 60,
+    targetSeconds: mode === "stopwatch" ? null : (builtMinutes(build) ?? 0) * 60,
     tasks: parseTasks(build.tasks),
     pomodoro:
       position === null
@@ -902,6 +904,8 @@ export async function startStudySession(
       userId,
       building: mode === "stopwatch" ? stopwatchBuilding(0, "") : (input.building as string),
       mode,
+      // De duur van nu, zodat een latere wijziging van `STUDY_BUILDINGS` dit gebouw niet raakt.
+      minutes: mode === "stopwatch" ? null : studyBuildingMinutes(input.building as string),
       startedAt: now,
       tasks: input.tasks ?? [],
       sessions: {

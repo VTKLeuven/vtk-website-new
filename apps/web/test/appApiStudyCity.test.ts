@@ -12,6 +12,7 @@ import {
   STUDY_AVATARS,
   STUDY_AVATAR_VARIANTS,
   STUDY_BUILDINGS,
+  STUDY_BUILDINGS_BEFORE_2026_12_18,
   STUDY_DRAWING_EMPTY,
   STUDY_DRAWING_PALETTE,
   STUDY_DRAWING_PRICE,
@@ -23,6 +24,7 @@ import {
   currentLandmarkKey,
   isStudyDrawing,
   parseStudyLookKey,
+  builtMinutes,
   stopwatchBuilding,
   studyAvatarBase,
   studyAvatarVariants,
@@ -33,7 +35,7 @@ import {
   studyLookPrice,
 } from "@/lib/app-api/contract";
 import { appStudyLookSchema, appStudyShopSchema } from "@/lib/app-api/schemas";
-import { netSeconds, pomodoroPosition, streakFrom, type StudySessionRow } from "@/lib/app-api/study";
+import { STUDY_MAX_SECONDS, netSeconds, pomodoroPosition, streakFrom, type StudySessionRow } from "@/lib/app-api/study";
 import {
   StudyShopError,
   achievementProgress,
@@ -165,11 +167,28 @@ describe("gebouwen", () => {
 
   it("geeft bij een stopwatch het grootste waar je tijd voor volstaat", () => {
     expect(stopwatchBuilding(0, "a")).toBe("bos");
-    expect(stopwatchBuilding(44 * 60, "a")).toBe("alma3");
+    expect(stopwatchBuilding(59 * 60, "a")).toBe("alma3");
     expect(stopwatchBuilding(10 * 3600, "a")).toBe("hal");
-    expect(stopwatchBuilding(6 * 3600 - 1, "a")).toBe("pieter");
-    const sixty = new Set(["a", "b", "c"].map((seed) => stopwatchBuilding(3600, seed)));
-    expect(sixty).toEqual(new Set(["begijnhof", "totem"]));
+    expect(stopwatchBuilding(8 * 3600 - 1, "a")).toBe("abinbev");
+    const eighty = new Set(["a", "b", "c"].map((seed) => stopwatchBuilding(80 * 60, seed)));
+    expect(eighty).toEqual(new Set(["begijnhof", "totem"]));
+  });
+
+  it("laat de Universiteitshal het langst duren, en past ze in de langste sessie", () => {
+    expect(STUDY_BUILDINGS.at(-1)).toEqual({ key: "hal", minutes: 480 });
+    expect((STUDY_BUILDINGS.at(-1)?.minutes ?? 0) * 60).toBeLessThanOrEqual(STUDY_MAX_SECONDS);
+  });
+
+  it("laat een gebouw van voor 18 december 2026 zijn oude duur houden", () => {
+    expect(builtMinutes({ building: "kot" })).toBe(25);
+    expect(builtMinutes({ building: "kot", minutes: null })).toBe(25);
+    expect(builtMinutes({ building: "kot", minutes: 35 })).toBe(35);
+    expect(builtMinutes({ building: "waaiberg" })).toBe(45);
+    expect(builtMinutes({ building: "imec" })).toBe(150);
+    expect(builtMinutes({ building: "bestaatniet" })).toBeNull();
+    for (const [key, old] of Object.entries(STUDY_BUILDINGS_BEFORE_2026_12_18)) {
+      expect(old).toBeLessThan(studyBuildingMinutes(key) ?? 0);
+    }
   });
 });
 
@@ -184,7 +203,7 @@ describe("grote bouwwerken", () => {
     expect(studyLandmarkSeconds("stadhuis")).toBe(250 * 3600);
     expect(studyLandmarkSeconds("oudemarkt")).toBe(150 * 3600);
     expect(studyLandmarkSeconds("gasthuis")).toBe(100 * 3600);
-    expect(studyBuildingMinutes("wtk")).toBe(165);
+    expect(studyBuildingMinutes("wtk")).toBe(220);
     expect(studyLandmarkSeconds("cba")).toBeNull();
   });
 
@@ -322,8 +341,8 @@ describe("vergrendelde gebouwen", () => {
   });
 
   it("laat een stopwatch een gebouw dat dicht is overslaan", () => {
-    expect(stopwatchBuilding(270 * 60, "x")).toBe("kbc");
-    expect(stopwatchBuilding(270 * 60, "x", ["kbc"])).not.toBe("kbc");
+    expect(stopwatchBuilding(360 * 60, "x")).toBe("kbc");
+    expect(stopwatchBuilding(360 * 60, "x", ["kbc"])).not.toBe("kbc");
   });
 });
 

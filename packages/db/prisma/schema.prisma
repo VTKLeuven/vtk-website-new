@@ -9409,6 +9409,9 @@ model StudyBuild {
   building String
   /// `timer`, `stopwatch` of `pomodoro`.
   mode     String
+  /// Hoeveel minuten dit gebouw duurde toen het begon. Leeg voor een gebouw van voor
+  /// 18 december 2026: dat houdt de oude duur (`builtMinutes` in het contract).
+  minutes  Int?
 
   startedAt    DateTime    @db.Timestamptz(3)
   endedAt      DateTime?   @db.Timestamptz(3)
