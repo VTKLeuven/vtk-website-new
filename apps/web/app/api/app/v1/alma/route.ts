@@ -28,7 +28,7 @@ export async function GET(request: Request) {
     const now = new Date();
     const [alma, session] = await Promise.all([loadAlma(locale, params.get("datum"), now, { all }), getCurrentSession()]);
     const nl = locale === "nl" ? alma : await loadAlma("nl", alma.date, now, { all });
-    return appJson(request, await withAlmaRatings(alma, nl, session?.user.id ?? null, now));
+    return appJson(request, await withAlmaRatings(alma, nl, session?.user.id ?? null));
   } catch (error) {
     return appErrorResponse(request, error);
   }

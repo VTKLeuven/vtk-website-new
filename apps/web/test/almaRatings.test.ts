@@ -25,12 +25,20 @@ describe("almaRateable", () => {
   const priced = { prices: { kuleuven: 615, student: null, other: null } };
   const free = { prices: { kuleuven: 0, student: null, other: null } };
 
-  it("enkel wat wisselt, in beide talen", () => {
+  it("alles met een prijs, ook zonder foto, in beide talen", () => {
     expect(almaRateable("Warm buffet", priced)).toBe(true);
     expect(almaRateable("Soep", priced)).toBe(true);
     expect(almaRateable("Soup", priced)).toBe(true);
-    expect(almaRateable("Broodjes", priced)).toBe(false);
+    expect(almaRateable("Broodjes", priced)).toBe(true);
+    expect(almaRateable("Sandwiches", priced)).toBe(true);
+    expect(almaRateable("Diverse snacks", priced)).toBe(true);
+    expect(almaRateable("Dessert", priced)).toBe(true);
+  });
+
+  it("geen drank en niets uit Diversen", () => {
     expect(almaRateable("Drank", priced)).toBe(false);
+    expect(almaRateable("Drinks", priced)).toBe(false);
+    expect(almaRateable("Diversen", priced)).toBe(false);
   });
 
   it("geen gratis extra", () => {
@@ -39,20 +47,13 @@ describe("almaRateable", () => {
 });
 
 describe("almaRatingOpen", () => {
-  // Donderdag 10 december 2026, 13:00 in Brussel.
-  const now = new Date("2026-12-10T12:00:00Z");
-
-  it("vanaf de dag zelf tot zes dagen erna", () => {
-    expect(almaRatingOpen("2026-12-10", now)).toBe(true);
-    expect(almaRatingOpen("2026-12-04", now)).toBe(true);
-    expect(almaRatingOpen("2026-12-03", now)).toBe(false);
-  });
-
-  it("niet voor een menu dat nog moet komen", () => {
-    expect(almaRatingOpen("2026-12-11", now)).toBe(false);
+  it("elke dag, ook vroeger en later", () => {
+    expect(almaRatingOpen("2026-12-10")).toBe(true);
+    expect(almaRatingOpen("2026-11-03")).toBe(true);
+    expect(almaRatingOpen("2027-01-11")).toBe(true);
   });
 
   it("niet voor iets dat geen datum is", () => {
-    expect(almaRatingOpen("gisteren", now)).toBe(false);
+    expect(almaRatingOpen("gisteren")).toBe(false);
   });
 });

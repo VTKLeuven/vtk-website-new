@@ -2,9 +2,8 @@ import "server-only";
 
 import { prisma } from "@vtk/db";
 
-import { brusselsYMD, parseYMD, shiftYMD, ymdKey } from "@/lib/brussels";
+import { parseYMD } from "@/lib/brussels";
 import {
-  ALMA_RATING_DAYS,
   ALMA_RATING_MIN,
   type AppAlma,
   type AppAlmaDish,
@@ -17,14 +16,18 @@ import { loadAlma } from "./index";
  * Scores voor Alma-gerechten (december 2026): elke student geeft een gerecht 1 tot
  * 5, en de app toont het gemiddelde bij het menu.
  *
- * - **Wat te scoren valt**, beslist de server: wat wisselt (de warme maaltijden en
- *   de soep), geen gratis extra zoals geraspte kaas. Dezelfde regel als de ster
- *   (nu de bel) in de app, `almaRotates` en `isExtra` in `vtk-app/src/alma.ts`.
+ * - **Wat te scoren valt**, beslist de server: elk gerecht met een prijs (sinds 18
+ *   december 2026 ook broodjes, salades, snacks en desserts, met of zonder foto),
+ *   maar geen gratis extra zoals geraspte kaas, geen drank en niets uit Diversen
+ *   (snoep, een wafel uit de verpakking). Tot dan enkel de warme maaltijden en de
+ *   soep, en die hadden bijna altijd een foto: het leek of je enkel kon scoren wat
+ *   een foto had. De bel in de app volgt nog de oude regel (`almaRotates`).
  * - **Herkend aan de naam**, zoals die favorieten: de id van alma.be geldt maar
  *   voor één menu. Altijd de Nederlandse naam, zodat een score in het Engels bij
  *   dezelfde telt; de ids zijn in beide talen dezelfde, en daarlangs vertalen we.
- * - **Wanneer**: vanaf de dag zelf tot `ALMA_RATING_DAYS` dagen erna. Een menu van
- *   volgende week kan je nog niet gegeten hebben.
+ * - **Wanneer**: altijd (sinds 18 december 2026). Een score hoort bij het gerecht
+ *   en niet bij de dag, dus wie het vorige week at, scoort het ook op het menu van
+ *   volgende week. Tot dan enkel vanaf de dag zelf tot een week erna.
  * - Een gemiddelde vanaf `ALMA_RATING_MIN` scores, sinds 10 december 2026 vanaf de
  *   eerste: met vijf stond er onder vijf niets, en vond niemand dat je kon scoren.
  *   Het aantal staat er altijd naast, zodat "5,0 (1)" leest als wat het is.
@@ -43,17 +46,15 @@ export function almaDishKey(name: string): string {
   return vegan ? `${base} .` : base;
 }
 
-/** Of een gerecht een score kan krijgen: wat elke dag wisselt, en geen gratis extra. */
+/** Of een gerecht een score kan krijgen: alles met een prijs, behalve drank en Diversen. */
 export function almaRateable(sectionTitle: string, dish: Pick<AppAlmaDish, "prices">): boolean {
-  const rotates = /warm/i.test(sectionTitle) || /^so(e|u)p/i.test(sectionTitle);
-  return rotates && dish.prices.kuleuven !== 0;
+  const packaged = /^(drank|drinks?|diversen|misc)/i.test(sectionTitle.trim());
+  return !packaged && dish.prices.kuleuven !== 0;
 }
 
-/** Of het menu van `date` nu te scoren valt. */
-export function almaRatingOpen(date: string, now = new Date()): boolean {
-  const today = brusselsYMD(now);
-  const first = ymdKey(shiftYMD(today, -(ALMA_RATING_DAYS - 1)));
-  return Boolean(parseYMD(date)) && date <= ymdKey(today) && date >= first;
+/** Of het menu van `date` te scoren valt: elke dag, zolang het een datum is. */
+export function almaRatingOpen(date: string): boolean {
+  return Boolean(parseYMD(date));
 }
 
 type Summary = { average: number | null; count: number; mine: number | null };
@@ -92,7 +93,7 @@ async function summaries(keys: string[], userId: string | null): Promise<Map<str
  * het Nederlands (of `alma` zelf, als dat al Nederlands is): daaruit komt de naam
  * waaraan een gerecht herkend wordt.
  */
-export async function withAlmaRatings(alma: AppAlma, nl: AppAlma, userId: string | null, now = new Date()): Promise<AppAlma> {
+export async function withAlmaRatings(alma: AppAlma, nl: AppAlma, userId: string | null): Promise<AppAlma> {
   const nlNames = new Map<string, string>();
   for (const restaurant of nl.restaurants) {
     for (const section of restaurant.menu) {
@@ -110,7 +111,7 @@ export async function withAlmaRatings(alma: AppAlma, nl: AppAlma, userId: string
     }
   }
   const byKey = await summaries([...keys], userId);
-  const open = almaRatingOpen(alma.date, now);
+  const open = almaRatingOpen(alma.date);
 
   return {
     ...alma,
@@ -136,7 +137,7 @@ export type AlmaRatingError = "NOT_FOUND" | "RATING_CLOSED";
 
 /**
  * Een score geven, aanpassen of (met 0) wissen. Het gerecht moet op dat menu
- * staan en te scoren zijn; de dag moet binnen het venster liggen. Geeft de nieuwe
+ * staan en te scoren zijn. Geeft de nieuwe
  * stand terug, zoals `/alma` ze bij het gerecht zet.
  */
 export async function rateAlmaDish(
@@ -144,7 +145,7 @@ export async function rateAlmaDish(
   input: AppAlmaRatingInput,
   now = new Date(),
 ): Promise<AppAlmaRating | AlmaRatingError> {
-  if (!almaRatingOpen(input.date, now)) return "RATING_CLOSED";
+  if (!almaRatingOpen(input.date)) return "RATING_CLOSED";
 
   const alma = await loadAlma("nl", input.date, now, { all: true });
   const restaurant = alma.restaurants.find((entry) => entry.slug === input.restaurant);
