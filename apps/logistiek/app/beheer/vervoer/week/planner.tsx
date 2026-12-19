@@ -566,10 +566,11 @@ export function TransportPlanner({
                     Lijst
                   </Link>
                   <Link
-                    href="/vervoer/bezetting"
+                    href="/vervoer/planning"
+                    title="De transportplanning zoals leden ze zien"
                     className="font-semibold text-vtk-navy underline decoration-vtk-yellow underline-offset-4"
                   >
-                    Bezetting
+                    Ledenweergave
                   </Link>
                 </p>
               </div>

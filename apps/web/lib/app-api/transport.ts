@@ -144,7 +144,7 @@ export async function transportWeek(
     })),
     weekNumber: isoWeekNumber(monday),
     trips,
-    logistiekUrl: `${logistiekUrl()}/vervoer/bezetting?week=${weekStart}`,
+    logistiekUrl: `${logistiekUrl()}/vervoer/planning?week=${weekStart}`,
   };
 }
 

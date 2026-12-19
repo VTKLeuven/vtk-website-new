@@ -10,7 +10,7 @@ import type { LogistiekLocale } from '@/lib/i18n-shared';
 
 /**
  * Alles wat Logistiek over één rit te zien krijgt op het bezettingsoverzicht
- * (/vervoer/bezetting), in het kaartje naast het blok.
+ * (/vervoer/planning), in het kaartje naast het blok.
  *
  * Waarom dit hier bestaat naast het paneel van de teamplanning: dat paneel is
  * een werkblad (beslissen, schuiven, chauffeur kiezen, verwijderen) en dit is

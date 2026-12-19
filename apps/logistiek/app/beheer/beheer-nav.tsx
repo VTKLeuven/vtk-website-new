@@ -18,7 +18,7 @@ const nodes: AdminNavNode[] = [
     item: { key: 'requests', href: '/beheer/aanvragen', label: 'Materiaalaanvragen' },
   },
   {
-    // exact: /beheer/vervoer/week (Weekplanning) heeft zijn eigen
+    // exact: /beheer/vervoer/week (Transportplanning) heeft zijn eigen
     // hoofdnavigatie-item; zonder exact zou dat subpad ook "Ritaanvragen" als
     // actief markeren, wat de twee juist verwarrend naast elkaar zet.
     type: 'item',
@@ -34,7 +34,7 @@ const nodes: AdminNavNode[] = [
   },
   {
     type: 'item',
-    item: { key: 'transportplanning', href: '/beheer/vervoer/week', label: 'Weekplanning' },
+    item: { key: 'transportplanning', href: '/beheer/vervoer/week', label: 'Transportplanning' },
   },
   {
     type: 'group',
@@ -62,7 +62,7 @@ const nodes: AdminNavNode[] = [
 //
 // Tweede ronde, om dezelfde reden. Sjablonen, Teksten en Instellingen droegen
 // alle drie het potlood van de groep "Overig" waarin ze staan, en Ritaanvragen,
-// Weekplanning en Collect&Go alle drie dezelfde bestelwagen. Een icoon dat
+// Transportplanning en Collect&Go alle drie dezelfde bestelwagen. Een icoon dat
 // naast zijn buur hetzelfde is, is geen icoon meer maar een opvulling.
 const icons = {
   overview: <LogisticsIcon name="dashboard" className="h-4 w-4 shrink-0" />,

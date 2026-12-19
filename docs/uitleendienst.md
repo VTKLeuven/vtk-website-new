@@ -51,12 +51,20 @@ Daarvoor heette de publieke bezettingspagina "Transportplanning",
 | Materiaal | De catalogus, en een materiaalaanvraag indienen | `/materiaal` |
 | Transport | Een rit aanvragen met de kar, de auto of de bakfiets | `/vervoer` |
 | Mijn aanvragen | Alles wat je aanvroeg: materiaal, flesserke en ritten | `/reservaties` |
-| Bezetting | Publiek: wanneer een voertuig bezet is | `/vervoer/bezetting` |
+| Transportplanning | Publiek: wanneer een voertuig bezet is (in het beheer: "Ledenweergave") | `/vervoer/planning` |
 | Materiaalaanvragen | Beheer: materiaal- en flesserke-aanvragen beslissen | `/beheer/aanvragen` |
 | Ritaanvragen | Beheer: ritten beslissen en opvolgen | `/beheer/vervoer` |
-| Weekplanning | Beheer: de week per voertuig, met chauffeurs | `/beheer/vervoer/week` |
+| Transportplanning | Beheer: de week per voertuig, met chauffeurs en beheeracties | `/beheer/vervoer/week` |
 
-De adressen bleven staan: ze staan in mails, bladwijzers en de agendafeed. In de
+Sinds december 2026 (M12 uit de meeting) heten de publieke bezetting en de
+weekplanning van het team allebei "Transportplanning": voor Logistiek is het één
+planning, met meer of minder details naargelang wie kijkt. Waar het team beide
+naast elkaar ziet (de knoppen bij Ritaanvragen, de link in de planning), heet de
+publieke kant "Ledenweergave". `/vervoer/bezetting` stuurt door naar
+`/vervoer/planning` (`redirects()` in `apps/logistiek/next.config.ts`, met
+`?week=` erbij), omdat dat adres in mails, bladwijzers en de app staat.
+
+De andere adressen bleven staan: ze staan in mails, bladwijzers en de agendafeed. In de
 code heet het vervoer nog `van`/`transport`; dat ziet niemand.
 
 ## Twee talen
@@ -331,7 +339,7 @@ de same-origin `publicUrl`.
   heeft** (`vehiclesToDraw`): een gehuurd busje dat achteraf op non-actief
   gaat, houdt zo zijn naam, icoon en arcering in de week waarin het reed.
   Kiezen gebeurt wel enkel uit de actieve (`activeVehicles`).
-  Het tijdrooster is gedeeld met het publieke `/vervoer/bezetting`. De zoom is
+  Het tijdrooster is gedeeld met het publieke `/vervoer/planning`. De zoom is
   een factor op "de hele dag past in beeld" en geen pixelmaat
   (`components/transport-calendar/types.ts`, getest in `test/calendar-zoom.test.ts`);
   waarom, staat in `docs/design-decisions.md`.

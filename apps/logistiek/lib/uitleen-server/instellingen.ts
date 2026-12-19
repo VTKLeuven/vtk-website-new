@@ -102,19 +102,22 @@ export async function getLogistiekSettings(): Promise<LogistiekSettings> {
 }
 
 /**
- * Het scherm in `UserViewPreference` voor de keuze "Bezetting opent de
- * weekplanning". Een eigen sleutel per scherm, zoals "bestuursorgaan" op
- * vtk.be; `view` is "planning" wanneer het aanstaat.
+ * Het scherm in `UserViewPreference` voor de keuze "Transportplanning opent
+ * de planning in het beheer" (tot december 2026 "Bezetting opent de
+ * weekplanning"; de sleutel bleef staan, anders verliest wie het aanzette zijn
+ * keuze). Een eigen sleutel per scherm, zoals "bestuursorgaan" op vtk.be;
+ * `view` is "planning" wanneer het aanstaat.
  */
 export const PLANNING_SHORTCUT_SCREEN = 'logistiek.bezetting';
 
 /**
- * Opent "Bezetting" in de kop voor deze persoon de weekplanning?
+ * Opent "Transportplanning" in de kop voor deze persoon de planning in het
+ * beheer?
  *
  * Een keuze per teamlid en niet voor heel het team: wie de hele dag plant, wil
- * met die link in de planning landen, maar een collega die er de bezetting zoekt
- * om iemand te antwoorden, niet. Per account bewaard, dus op elk toestel gelijk.
- * Standaard uit: zonder rij opent "Bezetting" gewoon de bezetting.
+ * met die link in de planning landen, maar een collega die er de ledenweergave
+ * zoekt om iemand te antwoorden, niet. Per account bewaard, dus op elk toestel
+ * gelijk. Standaard uit: zonder rij opent de link de ledenweergave.
  */
 export async function bezettingOpensPlanning(userId: string): Promise<boolean> {
   const row = await prisma.userViewPreference.findUnique({

@@ -147,7 +147,7 @@ export function canAddHelpersEverywhere(session: SessionPayload): boolean {
 /**
  * Mag deze persoon de bijrijders van élke rit aanpassen? Het team, en wie
  * `logistiek.helpers` heeft: hetzelfde recht zonder de rest van het beheer, in
- * het ritkaartje op /vervoer/bezetting. Zie docs/design-decisions.md.
+ * het ritkaartje op /vervoer/planning. Zie docs/design-decisions.md.
  */
 export function canEditAllHelpers(session: SessionPayload): boolean {
   return canManage(session) || hasPermission(session, 'logistiek.helpers');

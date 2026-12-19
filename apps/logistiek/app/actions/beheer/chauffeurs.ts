@@ -288,7 +288,7 @@ export async function setDriverColorAction(
 
   revalidateBeheer();
   // Ook het publieke bezettingsoverzicht draagt deze kleuren.
-  revalidatePath('/vervoer/bezetting');
+  revalidatePath('/vervoer/planning');
   return { ok: true, message: colorIndex === null ? 'Terug op de standaardkleur.' : 'Kleur opgeslagen.' };
 }
 
@@ -328,7 +328,7 @@ export async function setDriverCustomColorAction(
   });
 
   revalidateBeheer();
-  revalidatePath('/vervoer/bezetting');
+  revalidatePath('/vervoer/planning');
   return { ok: true, message: 'Eigen kleur opgeslagen.' };
 }
 

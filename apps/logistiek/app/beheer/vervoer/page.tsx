@@ -48,8 +48,8 @@ type SearchParams = {
 };
 
 const TOOLBAR_LINKS = [
-  { href: '/beheer/vervoer/week', label: 'Weekplanning', title: 'Weekraster per voertuig, met beheeracties' },
-  { href: '/vervoer/bezetting', label: 'Bezetting', title: 'De publieke bezetting, met enkel de goedgekeurde ritten' },
+  { href: '/beheer/vervoer/week', label: 'Transportplanning', title: 'De week per voertuig, met beheeracties' },
+  { href: '/vervoer/planning', label: 'Ledenweergave', title: 'De transportplanning zoals leden ze zien, met enkel de goedgekeurde ritten' },
 ];
 
 /** Wacht deze rit nog op een chauffeur? Enkel wanneer Logistiek het voertuig rijdt (T13). */

@@ -32,6 +32,12 @@ const nextConfig: NextConfig = {
   // De Content-Security-Policy staat niet hier maar in proxy.ts: ze noemt de URL
   // van Umami, en die is pas bekend wanneer de server start, niet bij de build.
   poweredByHeader: false,
+  // De publieke planning heette tot december 2026 "Bezetting" en woonde op
+  // /vervoer/bezetting (M12 uit de meeting van december 2026). Dat adres staat
+  // in mails, bladwijzers en de app; het blijft werken, met `?week=` erbij.
+  async redirects() {
+    return [{ source: "/vervoer/bezetting", destination: "/vervoer/planning", permanent: true }];
+  },
   async headers() {
     return [
       {

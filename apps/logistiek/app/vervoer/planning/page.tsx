@@ -83,7 +83,7 @@ export const generateMetadata = localizedTitle(
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export default async function VervoerBezettingPage({
+export default async function VervoerPlanningPage({
   searchParams,
 }: {
   searchParams: Promise<{
@@ -172,10 +172,10 @@ export default async function VervoerBezettingPage({
   // waar je naar kijkt, niet bij wanneer. Zelfde regel als op /beheer/vervoer/week.
   const filterQuery = new URLSearchParams(filtersToQuery(filters)).toString();
   const weekHref = (monday: Date) =>
-    `/vervoer/bezetting?week=${toDateInputValue(monday)}${filterQuery ? `&${filterQuery}` : ''}`;
+    `/vervoer/planning?week=${toDateInputValue(monday)}${filterQuery ? `&${filterQuery}` : ''}`;
   const previousHref = weekHref(new Date(monday.getTime() - 7 * DAY_MS));
   const nextHref = weekHref(nextMonday);
-  const thisWeekHref = filterQuery ? `/vervoer/bezetting?${filterQuery}` : '/vervoer/bezetting';
+  const thisWeekHref = filterQuery ? `/vervoer/planning?${filterQuery}` : '/vervoer/planning';
 
   // Precies één van de vier lijsten is gevuld; welke, hangt af van wie er kijkt.
   const shownBookings = teamBookings ?? postBookings ?? memberBookings ?? publicBookings ?? [];
@@ -423,7 +423,8 @@ export default async function VervoerBezettingPage({
 
   return (
     <PageShell
-      title={en ? 'When is a vehicle free?' : 'Wanneer is een voertuig vrij?'}
+      title={copy[locale].navPlanning}
+      intro={en ? 'When is a vehicle free?' : 'Wanneer is een voertuig vrij?'}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>

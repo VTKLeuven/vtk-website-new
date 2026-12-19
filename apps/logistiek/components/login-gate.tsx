@@ -72,7 +72,7 @@ export async function LoginGate({
         {variant === 'van' ? (
           <p className="mt-4 text-sm text-vtk-muted">
             <Link
-              href="/vervoer/bezetting"
+              href="/vervoer/planning"
               className="font-semibold text-vtk-navy underline decoration-vtk-yellow underline-offset-4"
             >
               {locale === 'en' ? 'When is a vehicle free?' : 'Wanneer is een voertuig vrij?'}

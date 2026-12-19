@@ -4586,11 +4586,12 @@ woord en dezelfde parameters als de aangepaste periode op de statistieken.
   mogen afbreken (vijf segmenten op één regel pasten niet meer), en daar breken
   de twee datums onder het woord Aangepast af.
 
-### "Bezetting" kan de weekplanning openen, per teamlid
+### "Transportplanning" kan de planning in het beheer openen, per teamlid
 
 Wie logistiek beheert, kan bij Beheer › Instellingen › Voor jezelf aanzetten dat
-"Bezetting" in de kop meteen de weekplanning opent in plaats van het
-bezettingsoverzicht.
+"Transportplanning" in de kop meteen de planning in het beheer opent in plaats
+van de ledenweergave. Tot december 2026 heette dat "Bezetting opent de
+weekplanning"; zie "Bezetting heet Transportplanning" hieronder.
 
 - **Per persoon, niet voor het team.** Wie de hele dag plant, wil met die link in
   de planning landen; een collega die de bezetting opzoekt om iemand te
@@ -4598,11 +4599,35 @@ bezettingsoverzicht.
   `logistiek.bezetting`, weergave `planning`), dus per account en op elk toestel
   gelijk, zoals de weergavekeuze van het Bestuursorgaan op vtk.be. Geen rij
   betekent uit.
-- **Enkel de link verandert, er is geen doorverwijzing.** De bezetting blijft
-  bereikbaar, en de weekplanning linkt er zelf naartoe; een doorverwijzing op
-  `/vervoer/bezetting` zou die link in een lus laten lopen.
+- **Enkel de link verandert, er is geen doorverwijzing naar het beheer.** De
+  ledenweergave blijft bereikbaar, en de planning in het beheer linkt er zelf
+  naartoe; een doorverwijzing op `/vervoer/planning` zou die link in een lus
+  laten lopen. (De doorverwijzing van het oude adres `/vervoer/bezetting` naar
+  `/vervoer/planning` is iets anders: die gaat voor iedereen naar dezelfde
+  pagina.)
 - **Een schakelaar die meteen bewaart**, met een melding, zoals Beschikbaarheid
   in de planning: één keuze heeft geen "Opslaan" nodig.
+
+### Bezetting heet Transportplanning (december 2026)
+
+Op de meeting van Logistiek in december 2026 (M12): "bezetting veranderen naar
+transportplanning". Het team sprak al over "de transportplanning", ook wanneer
+het de publieke pagina bedoelde, en een post die "Bezetting" las, zocht er geen
+planning achter.
+
+- **Eén naam voor beide kanten.** De publieke pagina (`/vervoer/planning`) en de
+  planning van het team (`/beheer/vervoer/week`, tot dan "Weekplanning") heten
+  allebei "Transportplanning", in de kop, de zijbalk en de titel van het
+  tabblad. Het is één planning met meer of minder details naargelang wie kijkt.
+- **"Ledenweergave" enkel waar het team beide naast elkaar ziet**: de knoppen
+  bij Ritaanvragen en de link in de kop van de planning. Twee links met
+  hetzelfde woord zouden daar niet zeggen welke wat opent.
+- **Het oude adres blijft werken.** `/vervoer/bezetting` stuurt door met een
+  308 (`redirects()` in `apps/logistiek/next.config.ts`), met `?week=` erbij:
+  het staat in mails, bladwijzers en de app.
+- **Wat niemand ziet, bleef staan**: de sleutel `logistiek.bezetting` in
+  `UserViewPreference` en de filters in `localStorage`. Een nieuwe naam daar
+  had iedereen zijn keuze laten verliezen.
 
 ### Het filterpaneel: twee kolommen, de posten apart
 

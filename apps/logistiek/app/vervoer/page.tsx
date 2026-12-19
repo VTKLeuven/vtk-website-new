@@ -85,7 +85,7 @@ export default async function VervoerPage() {
             ))}
           </ul>
           <Link
-            href="/vervoer/bezetting"
+            href="/vervoer/planning"
             className="mt-5 inline-flex font-semibold text-vtk-navy underline decoration-vtk-yellow underline-offset-4"
           >
             {en ? 'When is a vehicle free?' : 'Wanneer is een voertuig vrij?'}

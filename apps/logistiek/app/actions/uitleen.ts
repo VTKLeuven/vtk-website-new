@@ -1747,7 +1747,7 @@ async function noteTrip(session: SessionLike, bookingId: string) {
 
 function revalidateTripNotes() {
   revalidatePath('/ritten');
-  revalidatePath('/vervoer/bezetting');
+  revalidatePath('/vervoer/planning');
   revalidatePath('/beheer/vervoer');
   revalidatePath('/beheer/vervoer/week');
 }
@@ -1862,7 +1862,7 @@ async function addTripHelperActionImpl(
   revalidatePath('/ritten');
   // Ook het bezettingsoverzicht: daar werkt een post de bijrijders van zijn
   // eigen rit bij, en `revalidatePath('/vervoer')` raakt die subroute niet.
-  revalidatePath('/vervoer/bezetting');
+  revalidatePath('/vervoer/planning');
   revalidatePath('/beheer/vervoer');
   revalidatePath('/beheer/vervoer/week');
   return { ok: true, message: 'Bijrijder toegevoegd.' };
@@ -1889,7 +1889,7 @@ async function removeTripHelperActionImpl(helperId: string): Promise<ActionResul
 
   revalidateMember();
   revalidatePath('/ritten');
-  revalidatePath('/vervoer/bezetting');
+  revalidatePath('/vervoer/planning');
   revalidatePath('/beheer/vervoer');
   revalidatePath('/beheer/vervoer/week');
   return { ok: true, message: 'Bijrijder weggehaald.' };

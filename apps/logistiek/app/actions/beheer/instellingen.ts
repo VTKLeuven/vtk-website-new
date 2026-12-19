@@ -74,8 +74,8 @@ export async function saveVehicleAction(_prev: SaveState, formData: FormData): P
   }
 
   revalidateBeheer();
-  // De arcering staat ook op het publieke bezettingsoverzicht.
-  revalidatePath('/vervoer/bezetting');
+  // De arcering staat ook op de transportplanning voor leden.
+  revalidatePath('/vervoer/planning');
   return saveOk();
 }
 
@@ -155,9 +155,9 @@ export async function saveLogistiekSettingsAction(_prev: SaveState, formData: Fo
 }
 
 /**
- * "Bezetting opent de weekplanning" aan of uit, voor wie dit zelf instelt.
+ * "Transportplanning opent de planning in het beheer" aan of uit, voor wie dit zelf instelt.
  *
- * Enkel voor wie logistiek beheert: voor een ander lid bestaat de weekplanning
+ * Enkel voor wie logistiek beheert: voor een ander lid bestaat de planning in het beheer
  * niet. De kop van elke pagina leest de keuze, dus de hele layout wordt
  * opnieuw opgebouwd.
  */
@@ -173,7 +173,7 @@ export async function setBezettingOpensPlanningAction(on: boolean): Promise<Acti
   return {
     ok: true,
     message: on
-      ? '"Bezetting" in de kop opent nu de weekplanning.'
-      : '"Bezetting" in de kop opent weer het bezettingsoverzicht.',
+      ? '"Transportplanning" in de kop opent nu de planning in het beheer.'
+      : '"Transportplanning" in de kop opent weer de ledenweergave.',
   };
 }

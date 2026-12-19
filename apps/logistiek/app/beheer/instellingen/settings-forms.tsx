@@ -211,7 +211,7 @@ function VehicleFields({ vehicle }: { vehicle?: UitleenVehicle }) {
           Leden mogen dit voertuig zelf aanvragen
           <span className="mt-0.5 block text-xs font-normal text-vtk-muted">
             Zet dit uit voor een gehuurd busje of een voertuig dat enkel Logistiek inplant. Het blijft
-            in de planning en op het bezettingsoverzicht staan; enkel het aanvraagformulier toont het
+            in de transportplanning staan, ook in de ledenweergave; enkel het aanvraagformulier toont het
             niet meer.
           </span>
         </span>
