@@ -9,6 +9,7 @@ import {
 } from '@/lib/uitleen';
 import { adminEvent } from '@/lib/uitleen-server';
 import { PrintButton } from '../../../aanvragen/print-button';
+import { CheckCells, CheckHeads } from '../../../aanvragen/print-checks';
 import { manageTitle } from '@/lib/page-title';
 import { prisma } from '@vtk/db';
 
@@ -26,7 +27,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
  * De bestaande klaarzetlijst is per aanvraag; die volstaat aan het rek, maar wie
  * de dag zelf vertrekt, heeft drie of vier van die blaadjes en geen overzicht.
  * Dit blad zet het logi-materiaal, het materiaal van elders, de flesserke, de
- * boodschappen en de ritten onder elkaar, met een vinkvakje per regel.
+ * boodschappen en de ritten onder elkaar, met per regel de vakjes Klaar, Mee en
+ * Terug (M16, `print-checks.tsx`).
  *
  * Liggend A4: de kolommen (aantal, item, plaats, nota, vinkje) passen staand
  * niet zonder de nota af te knippen, en die nota is precies waarvoor het blad
@@ -69,9 +71,6 @@ export default async function EvenementPrintPage({
   const moment = formatEventMoment(event);
   const th = 'border-b border-vtk-navy/30 py-1.5 text-left font-semibold';
   const td = 'border-b border-vtk-navy/10 py-1.5 align-top';
-  const tick = (
-    <span className="inline-block h-4 w-4 border border-vtk-navy/50" aria-hidden />
-  );
 
   return (
     <div>
@@ -122,7 +121,7 @@ export default async function EvenementPrintPage({
             <table className="mt-2 w-full border-collapse text-sm">
               <thead>
                 <tr>
-                  <th className={`${th} w-10`}>✓</th>
+                  <CheckHeads th={th} />
                   <th className={`${th} w-14 text-right`}>Aantal</th>
                   <th className={`${th} pl-4`}>Item</th>
                   <th className={`${th} w-28`}>Plaats</th>
@@ -133,7 +132,7 @@ export default async function EvenementPrintPage({
               <tbody>
                 {materialLines.map((line) => (
                   <tr key={line.id}>
-                    <td className={td}>{tick}</td>
+                    <CheckCells td={td} prepared={line.preparedAt !== null} />
                     <td className={`${td} text-right tabular-nums`}>{line.quantity}×</td>
                     <td className={`${td} pl-4`}>
                       {line.itemName}
@@ -160,7 +159,7 @@ export default async function EvenementPrintPage({
             <table className="mt-2 w-full border-collapse text-sm">
               <thead>
                 <tr>
-                  <th className={`${th} w-10`}>✓</th>
+                  <CheckHeads th={th} />
                   <th className={`${th} w-14 text-right`}>Aantal</th>
                   <th className={`${th} pl-4`}>Item</th>
                   <th className={`${th} w-40`}>Van wie</th>
@@ -170,7 +169,7 @@ export default async function EvenementPrintPage({
               <tbody>
                 {event.extraItems.map((item) => (
                   <tr key={item.id}>
-                    <td className={td}>{tick}</td>
+                    <CheckCells td={td} />
                     <td className={`${td} text-right tabular-nums`}>{item.quantity}×</td>
                     <td className={`${td} pl-4`}>{item.itemName}</td>
                     <td className={td}>{item.source}</td>
@@ -188,7 +187,7 @@ export default async function EvenementPrintPage({
             <table className="mt-2 w-full border-collapse text-sm">
               <thead>
                 <tr>
-                  <th className={`${th} w-10`}>✓</th>
+                  <CheckHeads th={th} unopened />
                   <th className={`${th} w-14 text-right`}>Aantal</th>
                   <th className={`${th} pl-4`}>Item</th>
                   <th className={`${th} w-40`}>Aangevraagd door</th>
@@ -197,7 +196,7 @@ export default async function EvenementPrintPage({
               <tbody>
                 {drinkLines.map((line) => (
                   <tr key={line.id}>
-                    <td className={td}>{tick}</td>
+                    <CheckCells td={td} unopened />
                     <td className={`${td} text-right tabular-nums`}>{line.quantity}×</td>
                     <td className={`${td} pl-4`}>{line.itemName}</td>
                     <td className={td}>{line.requester}</td>
@@ -219,7 +218,7 @@ export default async function EvenementPrintPage({
             <table className="mt-2 w-full border-collapse text-sm">
               <thead>
                 <tr>
-                  <th className={`${th} w-10`}>✓</th>
+                  <CheckHeads th={th} />
                   <th className={`${th} w-20 text-right`}>Aantal</th>
                   <th className={`${th} pl-4`}>Product</th>
                 </tr>
@@ -227,7 +226,7 @@ export default async function EvenementPrintPage({
               <tbody>
                 {groceries.map((line, index) => (
                   <tr key={`${line.productName}-${index}`}>
-                    <td className={td}>{tick}</td>
+                    <CheckCells td={td} />
                     <td className={`${td} text-right tabular-nums`}>
                       {line.quantityText || `${line.quantity}${line.unit ? ` ${line.unit}` : ''}`}
                     </td>

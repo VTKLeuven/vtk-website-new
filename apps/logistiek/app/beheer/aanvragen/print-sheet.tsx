@@ -5,6 +5,7 @@ import {
   REQUESTER_TYPE_LABELS,
 } from '@/lib/uitleen';
 import type { UitleenRequesterType } from '@prisma/client';
+import { CheckCells, CheckHeads } from './print-checks';
 
 /**
  * Eén A4 per aanvraag, om aan het rek te hangen.
@@ -14,8 +15,9 @@ import type { UitleenRequesterType } from '@prisma/client';
  * dit blad is een afdruk van wat op het scherm staat en niet een document dat
  * bewaard moet worden.
  *
- * De vakjes zijn met opzet leeg: online afvinken en op papier afvinken zijn twee
- * manieren om hetzelfde te doen, en welke van de twee de waarheid is, staat in
+ * Per regel drie vakjes, Klaar, Mee en Terug (M16, `print-checks.tsx`). Klaar
+ * staat al aangevinkt als de lijn op het scherm klaargezet is; de rest vult de
+ * pen in. Welke van de twee de waarheid is wanneer ze verschillen, staat in
  * `docs/design-decisions.md` (het scherm).
  */
 export type PrintSheetReservation = {
@@ -122,7 +124,7 @@ export function PrintSheet({ reservation }: { reservation: PrintSheetReservation
         <table className="mt-5 w-full border-collapse text-sm">
           <thead>
             <tr className="border-b border-vtk-navy/20 text-left">
-              <th className="w-10 py-1.5 font-semibold">✓</th>
+              <CheckHeads th="py-1.5" />
               <th className="w-14 py-1.5 text-right font-semibold">Aantal</th>
               <th className="py-1.5 pl-4 font-semibold">Materiaal</th>
               <th className="w-28 py-1.5 font-semibold">Plaats</th>
@@ -131,14 +133,7 @@ export function PrintSheet({ reservation }: { reservation: PrintSheetReservation
           <tbody>
             {granted.map((line) => (
               <tr key={line.id} className="border-b border-vtk-navy/10 align-top">
-                <td className="py-2">
-                  <span
-                    className={`inline-block h-4 w-4 border border-vtk-navy/50 ${
-                      line.preparedAt ? 'bg-vtk-navy/20' : ''
-                    }`}
-                    aria-hidden
-                  />
-                </td>
+                <CheckCells td="py-2" prepared={line.preparedAt !== null} />
                 <td className="py-2 text-right tabular-nums">{line.quantity}×</td>
                 <td className="py-2 pl-4">
                   {line.itemName}
@@ -162,7 +157,7 @@ export function PrintSheet({ reservation }: { reservation: PrintSheetReservation
         <table className="mt-4 w-full border-collapse text-sm">
           <thead>
             <tr className="border-b border-vtk-navy/20 text-left">
-              <th className="w-10 py-1.5 font-semibold">✓</th>
+              <CheckHeads th="py-1.5" unopened />
               <th className="w-14 py-1.5 text-right font-semibold">Aantal</th>
               <th className="py-1.5 pl-4 font-semibold">Flesserke</th>
             </tr>
@@ -170,9 +165,7 @@ export function PrintSheet({ reservation }: { reservation: PrintSheetReservation
           <tbody>
             {reservation.flesserkeLines.map((line) => (
               <tr key={line.id} className="border-b border-vtk-navy/10">
-                <td className="py-2">
-                  <span className="inline-block h-4 w-4 border border-vtk-navy/50" aria-hidden />
-                </td>
+                <CheckCells td="py-2" unopened />
                 <td className="py-2 text-right tabular-nums">{line.quantity}×</td>
                 <td className="py-2 pl-4">{line.itemName}</td>
               </tr>

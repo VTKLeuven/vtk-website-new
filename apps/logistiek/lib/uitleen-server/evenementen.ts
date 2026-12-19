@@ -70,6 +70,8 @@ const eventInclude = {
           note: true,
           adminNote: true,
           lineStatus: true,
+          // Vinkt Klaar al aan op het afdrukbare blad (M16).
+          preparedAt: true,
           // `volumeLiters` voor de ladingberekening, de plaats voor het
           // afdrukbare blad per evenement (E4).
           item: {
