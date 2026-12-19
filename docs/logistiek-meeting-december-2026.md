@@ -57,29 +57,29 @@ nagekeken, in licht én donker. Raak je het gedrag van een rit aan, draai dan
 
 | Code | Taak | Fase | Prio | Tekens | Status | Wie | Commit | Opmerking |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 🗄️ | Schema-slot (wie schrijft nu een migratie) | - | - | - | 🟡 bezet | agent A (worktree, M5) | | | |
+| 🗄️ | Schema-slot (wie schrijft nu een migratie) | - | - | - | ⬜ vrij | | | | |
 | B4 | Afhaaldatum na de startdatum van het evenement wordt niet tegengehouden | 2 | P2 | | ⬜ open | | | gevonden door de testdata |
 | B5 | Een rit die het team inplant, staat op naam van het teamlid | 6 | P3 | 🗄️ | ⬜ open | | | gevonden door de testdata; eerst vragen |
 | T1 | Integratietests laten groepen achter in de lokale database | - | P3 | | ⬜ open | | | `integration-<uuid>`, `scan-<uuid>` |
 | M1 | Flesserke blijft in de site | 0 | - | 📝 | ⬜ open | | | enkel een beslissing opschrijven |
-| B1 | Teambewerking wist lijnbeslissingen | 2 | P1 | | 🟡 bezig | agent A (worktree) | | bevestigd door `scenarios.integration.ts` |
-| B2 | Teambewerking weigert door een afgewezen lijn | 2 | P1 | | 🟡 bezig | agent A (worktree) | | gevonden door `scenarios.integration.ts` |
-| B3 | Nota voor het lid ontbreekt in de goedkeuringsmail | 2 | P1 | ✉️ | 🟡 bezig | agent A (worktree) | | gevonden door `scenarios.integration.ts` |
+| B1 | Teambewerking wist lijnbeslissingen | 2 | P1 | | 🔍 review | | | bevestigd door `scenarios.integration.ts` |
+| B2 | Teambewerking weigert door een afgewezen lijn | 2 | P1 | | 🔍 review | | | gevonden door `scenarios.integration.ts` |
+| B3 | Nota voor het lid ontbreekt in de goedkeuringsmail | 2 | P1 | ✉️ | 🔍 review | | | gevonden door `scenarios.integration.ts` |
 | M2 | Scanner om voorraad toe te voegen | 1 | P2 | 🗄️ 📦 | ⬜ open | | | |
 | M3 | Reserveren bij het aanvragen | 1 | P1 | 📝 | 🟡 bezig | agent C (worktree) | | | |
 | M4 | Materiaal en flesserke apart in beheer | 2 | P2 | | ⬜ open | | | |
-| M5 | Hoeveelheden snel aanpassen + kleurcode | 2 | P1 | 🗄️ | 🟡 bezig | agent A (worktree) | | | na B1 |
+| M5 | Hoeveelheden snel aanpassen + kleurcode | 2 | P1 | 🗄️ | 🔍 review | | | | na B1 |
 | M6 | "Jouw aanvraag" hangt over de lijst | 1 | P1 | | 🟡 bezig | agent C (worktree) | | | |
 | M7 | Totaal, gereserveerd, beschikbaar | 1 | P1 | | 🟡 bezig | agent C (worktree) | | | na M3 |
 | M8 | Overzicht klaargezet per aanvraag | 3 | P2 | | ⬜ open | | | |
 | M9 | Budget nakijken tegen flesserke | 7 | P3 | | ⬜ open | | | na M3 |
 | M10 | C&G-ordernummer in de aanvraag | 7 | P2 | 🗄️ | ⬜ open | | | |
 | M11 | Filter op vervaldatum | 1 | P2 | | 🟡 bezig | agent C (worktree) | | | |
-| M12 | Bezetting heet Transportplanning | 6 | P1 | | 🟡 bezig | agent D (worktree) | | | |
-| M13 | "Mijn"-tabbladen onder één tab | 6 | P2 | 📝 | 🟡 bezig | agent D (worktree) | | | |
-| M14 | Beschikbaarheid op pc als op mobiel | 6 | P1 | 📝 | 🟡 bezig | agent B (worktree) | | | volledige herwerking, zie D5 |
+| M12 | Bezetting heet Transportplanning | 6 | P1 | | 🔍 review | | | | |
+| M13 | "Mijn"-tabbladen onder één tab | 6 | P2 | 📝 | 🔍 review | | | | |
+| M14 | Beschikbaarheid op pc als op mobiel | 6 | P1 | 📝 | 🔍 review | | | | volledige herwerking, zie D5 |
 | M15 | Alle materiaallijsten van de week downloaden | 3 | P2 | 📦 | ⬜ open | | | na M16 |
-| M16 | Vakjes Klaar, Mee en Terug op de lijst | 3 | P1 | | 🟡 bezig | agent D (worktree) | | | |
+| M16 | Vakjes Klaar, Mee en Terug op de lijst | 3 | P1 | | 🔍 review | | | | |
 | M17 | Aanduiden hoeveel je liefst rijdt | 6 | P2 | 🗄️ 📝 | ⬜ open | | | samen met M20, na M14 |
 | M18 | Opmerkingen bij een aanvraag | 2 | P2 | 🗄️ | ⬜ open | | | |
 | M19 | Groot overzicht van alle aanvragen | 4 | P2 | | ⬜ open | | | samen met M22 |
@@ -137,6 +137,15 @@ de volgorde waarin ik ze zou bouwen.
   hij of zij wil rijden, los van de beschikbaarheid.
 - **M19 en M22 zijn één taak.** Beide vragen één overzicht per week waarin je
   ziet welke aanvragen en evenementen tegelijk materiaal nodig hebben.
+
+## Te vragen aan Logistiek (uit het bouwen)
+
+- **M14:** mist iemand de kwartieren? Zijn rijen van 18 px op een laptop groot
+  genoeg? Shift-klik vult een blok (dezelfde uren op meerdere dagen), geen
+  doorlopende tijd: is dat wat ze verwachten?
+- **M5:** een aanvraag met een afgewezen tap naast toegekende tafels heet
+  "deels" toegekend, niet "niet". Een aantal wijzigen vóór de goedkeuring stuurt
+  geen aparte mail; het staat in de goedkeuringsmail als "(12 gevraagd)".
 
 ## Open vragen
 
