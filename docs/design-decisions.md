@@ -5131,6 +5131,46 @@ vakje dat je penseel al droeg, dan wis je.
   liever een rij van twintig pixels dan een scherm dat lekt. Klap je de nacht
   open, dan worden de rijen kleiner in plaats van dat er iets buiten valt.
 
+### Beschikbaarheid intekenen gaat op elk scherm met het raster, per heel uur (M14)
+
+Sinds december 2026 is het raster van uurvakjes hierboven ook de weergave op een
+computer. Logistiek vond het op een telefoon goed en op een laptop niet: daar
+stond het tijdrooster van de transportplanning, met balken om te trekken en te
+rekken, een menuutje per balk, twee tijdvelden en een lijst van vensters. Drie
+manieren om hetzelfde te doen, op een rooster dat voor ritten gemaakt is
+(beslissing D5 in `docs/logistiek-meeting-december-2026.md`). De twee secties
+hieronder over het tijdrooster beschrijven dus wat er tot dan stond.
+
+- **Eén component, twee vormen, gekozen in CSS** (`planner.css`, onder en boven
+  700px) en niet met `matchMedia`: dan rendert de server meteen de juiste vorm.
+  Op een telefoon blijft het een volledig scherm; op een computer staat het in
+  de pagina onder een kleinere paginakop (`compact` op `PageShell` geldt nu op
+  elke breedte).
+- **Het raster scrolt nooit zelf.** Op een computer is het zo hoog als wat er
+  onder de paginakop overblijft, maar niet lager dan vierentwintig rijen van
+  achttien pixels en niet hoger dan een scherm onder de vaste sitekop. Op een
+  laptop van 800 pixels scrolt de pagina dus één keer een stukje (tot de kop weg
+  is); "altijd onder de kop passen" gaf daar rijen van twaalf pixels.
+- **Extra voor muis en toetsenbord.** Shift-klik vult het blok (dagen maal uren)
+  tussen het vorige aangeklikte vakje en dit, met wat dat vorige vakje kreeg. Een
+  klik op een dagkop of een uurkop vult de hele kolom of rij, en wist ze als ze
+  al helemaal je penseel droeg. Het raster is een ARIA-grid met één tabstop:
+  pijltjes, Home, End, Page Up en Page Down lopen over vakjes en koppen, Spatie
+  of Enter zet het penseel, Shift+pijl vult het blok zoals in een rekenblad.
+  Dat is ook het alternatief zonder slepen (WCAG 2.5.7).
+- **Hele uren, geen kwartieren meer.** Met het tijdrooster verdwijnen de
+  kwartieren. Een bestaand venster dat niet op een uur valt (08:30), toont het
+  raster als de uren die het raakt, en het blijft in de databank ongewijzigd tot
+  iemand die dag opnieuw inkleurt; dan wordt die dag hele uren. Gemist? Dan komt
+  er een uitzondering via een klik op een vakje, niet het tijdrooster terug.
+- **Je ritten van die week staan als stip in de vakjes** die ze raken, met "je
+  rit" in de legende. Op elke breedte: een stip kost geen plaats.
+- **Een opslag die mislukt, zet die dag terug** zoals ze voor het gebaar stond,
+  met een rode melding; ook wanneer de opslag de server nooit bereikte. De
+  "Ongedaan maken" per gewiste balk en de bevestiging per weggehaald venster
+  verdwijnen met het tijdrooster: wissen is hier dezelfde veeg nog eens, en die
+  zie je onder je cursor gebeuren.
+
 ### Vanaf vrijdag opent de beschikbaarheid op de volgende week
 
 De karchauffeurs geven hun beschikbaarheid op het einde van de week door voor de
@@ -5251,6 +5291,9 @@ Twee dingen lieten dat er los uitzien, en allebei zijn ze weg:
   zichtbare rand in plaats van een toevalligheid.
 
 ### Beschikbaarheid tekenen werkt als een Let's Meet
+
+*Tot december 2026, op een computer; vervangen door het raster (M14, zie
+"Beschikbaarheid intekenen gaat op elk scherm met het raster").*
 
 Sleep een venster in de week en het staat er meteen; sleep er nog eens over en
 het gaat weer weg. Geen tweede handeling, geen knop, geen nota.
