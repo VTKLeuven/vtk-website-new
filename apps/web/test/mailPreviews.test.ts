@@ -28,7 +28,11 @@ describe("mailPreviews", () => {
       "uitleen-rit-geannuleerd-chauffeur",
       "uitleen-team-nieuw",
       "uitleen-team-geannuleerd",
+      "uitleen-team-aangepast",
     ]);
+    // M21: de aanpassing komt uit dezelfde template als de bundel, met een eigen kopje.
+    const changed = group!.mails.find((mail) => mail.id === "uitleen-team-aangepast")!;
+    expect(changed.subject).toBe("VTK Logistiek: materiaalaanvraag aangepast, Voorbeeldgala");
     const driver = group!.mails.find((mail) => mail.id === "uitleen-rit-geannuleerd-chauffeur")!;
     expect(driver.subject).toBe("VTK Logistiek: rit geannuleerd, Tafels naar de voorbeeldzaal (za 3 okt. 2026)");
     // Geen eigen kopie van de tekst: de logistiekmails staan buiten het maillogboek.

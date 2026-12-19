@@ -1626,6 +1626,12 @@ function uitleendienstPreviews(): MailPreview[] {
     requests: [reservation()],
     cancellations: [reservation({ wasApproved: true })],
   });
+  const digestChanged = teamDigestMail({
+    kind: "materiaal",
+    baseUrl: LOGISTIEK_URL,
+    requests: [],
+    changes: [reservation()],
+  });
 
   const decisionNotes = [
     "Zelfde mail bij \"aangepast\" en \"terug open\", met een andere eerste zin; bij een wijziging staat er wat er veranderde.",
@@ -1685,11 +1691,15 @@ function uitleendienstPreviews(): MailPreview[] {
     {
       id: "uitleen-team-nieuw",
       title: "Nieuwe aanvraag, aan het team",
-      when: "Hoogstens één keer per uur per soort (materiaal, flesserke, transport), meteen als het binnen het etmaal begint.",
-      to: "De adressen per soort uit /beheer/instellingen",
+      when: "Hoogstens één keer per uur per soort (materiaal, flesserke, transport), meteen als het binnen het etmaal begint. Wie op Mijn meldingen \"meteen\" koos, krijgt ze per aanvraag zodra ze binnenkomt.",
+      to: "De adressen per soort uit /beheer/instellingen, en elk teamlid volgens Mijn meldingen",
       file: LOGISTIEK_FILE,
       ...digest,
-      notes: ["Met meer aanvragen staan ze genummerd onder elkaar, elk met hun eigen beslislink."],
+      notes: [
+        "Met meer aanvragen staan ze genummerd onder elkaar, elk met hun eigen beslislink.",
+        "Een teamlid dat zelf koos, valt voor die soort uit de gedeelde lijst: niemand krijgt dezelfde mail twee keer. Over je eigen aanvraag krijg je niets.",
+        "Van de vierde gebeurtenis van één aanvrager binnen het uur vertrekt niets meteen; die wacht op de bundel, ook bij \"meteen\".",
+      ],
     },
     {
       id: "uitleen-team-geannuleerd",
@@ -1701,6 +1711,19 @@ function uitleendienstPreviews(): MailPreview[] {
       notes: [
         "Een aanvraag die het team nog nooit te zien kreeg, verdwijnt bij het annuleren zonder melding.",
         "Enkel annulaties kan ook: dan heet de mail \"materiaalaanvraag geannuleerd\".",
+      ],
+    },
+    {
+      id: "uitleen-team-aangepast",
+      title: "Aanvraag aangepast, aan een teamlid",
+      when: "Wanneer de aanvrager een materiaal-, flesserke- of ritaanvraag aanpast, meteen of in de bundel per uur.",
+      to: "Enkel de teamleden die op Mijn meldingen (/beheer/instellingen/meldingen) om aanpassingen vroegen; de gedeelde adressen nooit",
+      file: LOGISTIEK_FILE,
+      ...digestChanged,
+      notes: [
+        "De samenvatting is de aanvraag zoals ze nu staat, niet wat er veranderde.",
+        "Naast nieuwe of geannuleerde aanvragen in dezelfde bundel staan ze onder een eigen kopje \"Aangepast\", met één nummering.",
+        "Een aanpassing aan een aanvraag die het teamlid nog niet zag, valt weg: de bundel brengt dan de aanvraag zoals ze nu is.",
       ],
     },
   ];
