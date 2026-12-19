@@ -14,6 +14,7 @@ import {
   restoreFlesserkeStock,
 } from '@/lib/uitleen-server';
 import { buildReservationData, type ReservationFormInput } from '@/lib/reservation-form';
+import { carryLineDecisions } from '@/lib/line-grant';
 import { runSerializable } from '@/lib/tx';
 import type { ActionResult } from '@/app/actions/uitleen';
 import { BLOCKING_PAYMENT_STATUSES, revalidateBeheer } from './shared';
@@ -536,6 +537,8 @@ export async function adminEditReservationAction(
               itemId: true,
               itemName: true,
               quantity: true,
+              lineStatus: true,
+              adminNote: true,
               preparedAt: true,
               preparedById: true,
             },
@@ -555,16 +558,27 @@ export async function adminEditReservationAction(
         return { error: 'PAYMENT_LOCKED' };
       }
 
+      // De lijnen worden vervangen, maar de beslissing per lijn en de nota van het
+      // team horen bij het item, niet bij de rij (B1): een afgewezen tap blijft
+      // afgewezen, met de reden erbij, ook als het team enkel de tafels aanpast.
+      // Een item dat het team op een goedgekeurde aanvraag toevoegt, is meteen
+      // toegekend; het doorstaat hieronder dezelfde voorraadcontrole.
+      const lineCreates = carryLineDecisions(existing.lines, built.lineCreates, existing.status === 'APPROVED');
+
       if (existing.status === 'APPROVED') {
         const reserved = await reservedQuantities(tx, built.scalars.pickupDate, built.scalars.returnDate, {
           excludeReservationId: reservationId,
         });
         const items = await tx.uitleenItem.findMany({
-          where: { id: { in: built.lineCreates.map((l) => l.itemId) } },
+          where: { id: { in: lineCreates.map((l) => l.itemId) } },
           select: { id: true, quantity: true, name: true },
         });
         const byId = new Map(items.map((i) => [i.id, i]));
-        for (const line of built.lineCreates) {
+        // Enkel wat toegekend is, neemt voorraad in (B2), zoals bij het
+        // goedkeuren: een tap die "op" is, mag de rest van de aanvraag niet
+        // blokkeren.
+        for (const line of lineCreates) {
+          if (line.lineStatus === 'REJECTED') continue;
           const item = byId.get(line.itemId);
           const available = (item?.quantity ?? 0) - (reserved.get(line.itemId) ?? 0);
           if (line.quantity > available) {
@@ -589,7 +603,7 @@ export async function adminEditReservationAction(
         data: {
           ...built.scalars,
           lines: {
-            create: built.lineCreates.map((line) => {
+            create: lineCreates.map((line) => {
               const kept = preparedBefore.get(`${line.itemId}:${line.quantity}`);
               return kept
                 ? { ...line, preparedAt: kept.preparedAt, preparedById: kept.preparedById }

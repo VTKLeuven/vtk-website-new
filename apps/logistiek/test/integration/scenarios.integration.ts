@@ -386,9 +386,8 @@ describe('TEST Galabal: aanvragen, bijsturen, goedkeuren, verzetten, afhalen, te
   });
 
   // B3: het veld heet "Nota voor het lid (optioneel)" met als voorbeeld "afhalen
-  // kan tussen 18u en 19u", maar de goedkeuringsmail neemt enkel de betaalzin mee
-  // (`notifyReservation` geeft `adminNote` enkel door bij een afwijzing).
-  it.fails('B3: de nota voor het lid bij het goedkeuren staat in de mail', async () => {
+  // kan tussen 18u en 19u"; de goedkeuringsmail zet die nota onder de betaalzin.
+  it('B3: de nota voor het lid bij het goedkeuren staat in de mail', async () => {
     as('team');
     const name = `TEST Galabal nota ${tag}`;
     as('galabal');
@@ -554,10 +553,10 @@ describe('TEST Cantus en TEST BBQ: de tapinstallaties zijn op', () => {
     expect(state).toMatchObject({ status: 'error', code: 'ALL_REJECTED' });
   });
 
-  // B2: bij een goedgekeurde aanvraag telt de voorraadcontrole van de
-  // teambewerking ook de afgewezen lijn mee. Met de tap op 0 kan het team dus
-  // zelfs het aantal tafels niet meer aanpassen ("Onvoldoende voorraad").
-  it.fails('B2: een teambewerking van een goedgekeurde aanvraag met een afgewezen lijn lukt', async () => {
+  // B2: de voorraadcontrole van een teambewerking telt enkel de toegekende
+  // lijnen, zoals het goedkeuren. Met de tap op 0 kan het team de tafels nog
+  // aanpassen.
+  it('B2: een teambewerking van een goedgekeurde aanvraag met een afgewezen lijn lukt', async () => {
     as('team');
     const reservation = await reservationByEvent(cantus);
     const edit = await adminEditReservationAction(
@@ -573,13 +572,19 @@ describe('TEST Cantus en TEST BBQ: de tapinstallaties zijn op', () => {
       )
     );
     expect(edit.ok).toBe(true);
+    const after = await reservationByEvent(cantus);
+    expect(after.status).toBe('APPROVED');
+    expect(after.lines.find((l) => l.itemId === ids.tap)).toMatchObject({
+      lineStatus: 'REJECTED',
+      adminNote: 'Op: beide taps zijn die dag bij de BBQ.',
+    });
+    expect(after.lines.find((l) => l.itemId === ids.tafel)).toMatchObject({ quantity: 5, lineStatus: 'APPROVED' });
   });
 
-  // B1: de lijnen worden opnieuw aangemaakt zonder `lineStatus` en `adminNote`;
-  // enkel `preparedAt` wordt overgenomen. Een afgewezen lijn staat daarna weer
-  // op "aangevraagd". Hier op een aanvraag die nog open staat, zodat B2 niet in
-  // de weg zit.
-  it.fails('B1: een teambewerking houdt een afgewezen lijn afgewezen, met de reden', async () => {
+  // B1: een teambewerking maakt de lijnen opnieuw aan, maar neemt de
+  // beslissing en de nota van het team per item over. Hier op een aanvraag die
+  // nog open staat; B2 hierboven doet hetzelfde op een goedgekeurde.
+  it('B1: een teambewerking houdt een afgewezen lijn afgewezen, met de reden', async () => {
     as('cantus');
     const name = `TEST Cantus B1 ${tag}`;
     await createReservationAction(
