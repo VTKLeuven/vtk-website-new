@@ -64,16 +64,16 @@ nagekeken, in licht én donker. Raak je het gedrag van een rit aan, draai dan
 | B4 | Afhaaldatum na de startdatum van het evenement wordt niet tegengehouden | 2 | P2 | | 🔍 review | | | gevonden door de testdata |
 | B5 | Een rit die het team inplant, staat op naam van het teamlid | 6 | P3 | 🗄️ | ⬜ open | | | gevonden door de testdata; eerst vragen |
 | T1 | Integratietests laten groepen achter in de lokale database | - | P3 | | 🔍 review | | | `integration-<uuid>`, `scan-<uuid>` |
-| U1 | Datum en dagdeel delen één label | 2 | P2 | | ⬜ open | | | `e2e/03-ambiguiteit.spec.ts`, `test.fail()` |
-| U2 | Categoriefilter zonder naam | 1 | P2 | | ⬜ open | | | idem |
-| U3 | Fotolink op een categoriekaart zonder tekst | 1 | P3 | | ⬜ open | | | idem |
-| U4 | Verplichte velden niet als verplicht gemarkeerd | 2 | P2 | | ⬜ open | | | idem |
-| U5 | Een leeg verplicht veld wijst het veld niet aan | 2 | P2 | | ⬜ open | | | vervoer doet het al goed; idem |
-| U6 | Nota per lijn heet overal "Logi:" | 2 | P3 | | ⬜ open | | | idem |
-| U7 | Aantal op twee plaatsen tegelijk aan te passen | 2 | P3 | | ⬜ open | | | idem |
-| U8 | Knop "Reservatie annuleren" op een "aanvraag" | 2 | P3 | | ⬜ open | | | idem |
-| U9 | Uitleg voor externen verschilt per pagina | 1 | P3 | | ⬜ open | | | wellicht bewust |
-| U10 | Stepper flesserke zonder labels | 1 | P3 | | ⬜ open | | | idem |
+| U1 | Datum en dagdeel delen één label | 2 | P2 | | 🟡 bezig | agent lid, 20/12 | | `e2e/03-ambiguiteit.spec.ts`, `test.fail()` |
+| U2 | Categoriefilter zonder naam | 1 | P2 | | 🟡 bezig | agent lid, 20/12 | | idem |
+| U3 | Fotolink op een categoriekaart zonder tekst | 1 | P3 | | 🟡 bezig | agent lid, 20/12 | | idem |
+| U4 | Verplichte velden niet als verplicht gemarkeerd | 2 | P2 | | 🟡 bezig | agent lid + beheer, 20/12 | | idem |
+| U5 | Een leeg verplicht veld wijst het veld niet aan | 2 | P2 | | 🟡 bezig | agent lid + beheer, 20/12 | | vervoer doet het al goed; idem |
+| U6 | Nota per lijn heet overal "Logi:" | 2 | P3 | | 🟡 bezig | agent beheer, 20/12 | | idem |
+| U7 | Aantal op twee plaatsen tegelijk aan te passen | 2 | P3 | | 🟡 bezig | agent beheer, 20/12 | | idem |
+| U8 | Knop "Reservatie annuleren" op een "aanvraag" | 2 | P3 | | 🟡 bezig | agent beheer, 20/12 | | idem |
+| U9 | Uitleg voor externen verschilt per pagina | 1 | P3 | | 🟡 bezig | agent lid, 20/12 | | wellicht bewust |
+| U10 | Stepper flesserke zonder labels | 1 | P3 | | 🟡 bezig | agent lid, 20/12 | | idem |
 | M1 | Flesserke blijft in de site | 0 | - | 📝 | ⛔ geblokkeerd | | | de reden staat niet in de notities; vraag ze aan Logistiek |
 | B1 | Teambewerking wist lijnbeslissingen | 2 | P1 | | 🔍 review | | | bevestigd door `scenarios.integration.ts` |
 | B2 | Teambewerking weigert door een afgewezen lijn | 2 | P1 | | 🔍 review | | | gevonden door `scenarios.integration.ts` |
@@ -95,10 +95,10 @@ nagekeken, in licht én donker. Raak je het gedrag van een rit aan, draai dan
 | M16 | Vakjes Klaar, Mee en Terug op de lijst | 3 | P1 | | 🔍 review | | | | |
 | M17 | Aanduiden hoeveel je liefst rijdt | 6 | P2 | 🗄️ 📝 | 🔍 review | | | samen met M20, na M14 |
 | M18 | Opmerkingen bij een aanvraag | 2 | P2 | 🗄️ | 🔍 review | | | |
-| M19 | Groot overzicht van alle aanvragen | 4 | P2 | | ⬜ open | | | samen met M22 |
+| M19 | Groot overzicht van alle aanvragen | 4 | P2 | | 🟡 bezig | agent overzicht, 20/12 | | samen met M22 |
 | M20 | Ritten per week | 6 | P2 | | 🔍 review | | | is M17 |
 | M21 | Mail bij een nieuwe aanvraag, instelbaar | 5 | P2 | 🗄️ ✉️ | 🔍 review | | | |
-| M22 | Evenementen in een week, overlap materiaal | 4 | P2 | | ⬜ open | | | is M19 |
+| M22 | Evenementen in een week, overlap materiaal | 4 | P2 | | 🟡 bezig | agent overzicht, 20/12 | | is M19 |
 | M23 | Beheer van Logistiek in de app | 8 | P3 | | 💤 later | | | beslist: later |
 | M24 | Provinciale uitleendienst (Leuven, Bekkevoort, Asse) | 7 | P3 | 🗄️ 📝 | ⬜ open | | | deel A kan nu; deel B wacht op een netwerkopname, zie Open vragen |
 | M25 | Bijrijder kiezen uit de leden van de post | 6 | P2 | 🗄️ | 🔍 review | | | enkel bij een bestaande rit, niet in het aanvraagformulier |
