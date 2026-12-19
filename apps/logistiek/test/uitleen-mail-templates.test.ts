@@ -49,6 +49,32 @@ describe('naar de aanvrager', () => {
     );
   });
 
+  it('goedgekeurd met een nota voor het lid: die staat onder de betaalzin (B3)', () => {
+    const mail = reservationDecisionMail({
+      locale: 'nl',
+      recipientName: 'Arthur',
+      event: 'APPROVED',
+      requestName: 'Galabal',
+      pickupDate: 'vr 9 okt 2026',
+      returnDate: 'ma 12 okt 2026',
+      lines: [{ quantity: 4, name: 'Tafel' }],
+      detail: 'Betalen gebeurt aan de balie bij het afhalen.',
+      teamNote: 'Afhalen kan tussen 18u en 19u.',
+      baseUrl: BASE,
+    });
+    expect(mail.text).toBe(
+      [
+        'Dag Arthur,',
+        'Je aanvraag is goedgekeurd.',
+        'Aanvraag: Galabal\nPeriode: vr 9 okt 2026 - ma 12 okt 2026',
+        'Materiaal:\n- 4 x Tafel',
+        'Betalen gebeurt aan de balie bij het afhalen.',
+        'Nota van Logistiek: Afhalen kan tussen 18u en 19u.',
+        `Je aanvraag bekijken: ${BASE}/reservaties\n\nGroeten,\nLogistiek VTK`,
+      ].join('\n\n')
+    );
+  });
+
   it('afgewezen in het Engels, met de reden', () => {
     const mail = reservationDecisionMail({
       locale: 'en',

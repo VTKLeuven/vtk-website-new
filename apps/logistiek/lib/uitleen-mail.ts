@@ -204,6 +204,9 @@ export async function notifyReservation(
         name: line.itemName,
       })),
       detail: reason,
+      // Bij een goedkeuring is `note` de betaalzin; de nota die het team bij het
+      // goedkeuren voor het lid schreef, staat op de aanvraag zelf (B3).
+      teamNote: event === 'APPROVED' ? reservation.adminNote : null,
       baseUrl: logistiekBaseUrl(),
     });
     await deliver(recipient, mail.subject, mail.text);

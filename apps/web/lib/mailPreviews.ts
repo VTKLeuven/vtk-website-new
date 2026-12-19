@@ -1583,6 +1583,8 @@ function uitleendienstPreviews(): MailPreview[] {
       { quantity: 1, name: "Rookmachine", adminNote: "is in herstelling", refused: true },
     ],
     flesserkeLines: [{ quantity: 3, name: "Bak cola" }],
+    detail: "Betalen gebeurt aan de balie bij het afhalen.",
+    teamNote: "Afhalen kan tussen 18u en 19u.",
     baseUrl: LOGISTIEK_URL,
   });
   const rejected = reservationDecisionMail({
@@ -1628,6 +1630,7 @@ function uitleendienstPreviews(): MailPreview[] {
   const decisionNotes = [
     "Zelfde mail bij \"aangepast\" en \"terug open\", met een andere eerste zin; bij een wijziging staat er wat er veranderde.",
     "In de taal van de aanvrager, en in kopie naar het extra adres uit de aanvraag. Wie zelf de actie deed, krijgt niets.",
+    "Bij een goedkeuring staat eerst de betaalzin, daarna de \"Nota voor het lid\" die het team bij het goedkeuren schreef (als die er is).",
   ];
   return [
     {

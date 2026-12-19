@@ -161,11 +161,18 @@ export function reservationDecisionMail(input: {
   flesserkeLines?: Array<{ quantity: number; name: string }>;
   /** De reden (bij een afwijzing) of wat er veranderde (bij een wijziging). */
   detail?: string | null;
+  /**
+   * De nota van het team voor het lid bij een goedkeuring ("afhalen kan tussen
+   * 18u en 19u"). Apart van `detail`, dat bij een goedkeuring de betaalzin is:
+   * het veld heet in het beheer "Nota voor het lid", dus het hoort in de mail.
+   */
+  teamNote?: string | null;
   baseUrl: string;
 }): UitleenMail {
   const { locale } = input;
   const nl = locale !== 'en';
   const words = eventWords(input.event, 'reservation', locale);
+  const teamNote = input.teamNote?.trim();
 
   const lineText = (line: { quantity: number; name: string; note?: string | null; adminNote?: string | null }) => {
     const notes = [line.note, line.adminNote].filter(Boolean).join(' | ');
@@ -187,6 +194,7 @@ export function reservationDecisionMail(input: {
     `${nl ? 'Aanvraag' : 'Request'}: ${input.requestName}\n${nl ? 'Periode' : 'Period'}: ${input.pickupDate} - ${input.returnDate}`,
     items ? `${nl ? 'Materiaal' : 'Items'}:\n${items}${refusedBlock}` : refusedBlock.trim() || null,
     detailBlock(input.detail, input.event, locale),
+    teamNote ? `${nl ? 'Nota van Logistiek:' : 'Note from Logistics:'} ${teamNote}` : null,
     memberFooter('reservation', locale, input.baseUrl),
   ]);
 
