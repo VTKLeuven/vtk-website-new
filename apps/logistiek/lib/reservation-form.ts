@@ -3,6 +3,7 @@ import 'server-only';
 import { prisma } from '@vtk/db';
 import {
   DAY_PARTS,
+  formatDateOnly,
   parseDateOnly,
   parseNotifyEmails,
   todayDateOnly,
@@ -117,6 +118,41 @@ export function parseBrusselsDateTime(value: string): Date | null {
 }
 
 /**
+ * B4: een afhaaldatum na de start van het evenement.
+ *
+ * Dat is bijna altijd een tikfout (de maand van het evenement in plaats van de
+ * dag ervoor), en het team vond hem pas bij het afwijzen. Het startmoment komt
+ * uit het formulier; staat dat leeg en hangt de aanvraag aan een bestaand
+ * evenement, dan uit dat evenement. Afhalen op de dag zelf mag. Een
+ * terugbrengdatum voor het einde houden we bewust niet tegen: wie enkel de
+ * opbouw nodig heeft, brengt eerder terug.
+ */
+async function pickupAfterEventError(
+  pickupDate: Date,
+  eventStart: Date | null,
+  input: Pick<ReservationFormInput, 'eventId' | 'createEvent'>,
+  locale: LogistiekLocale
+): Promise<string | null> {
+  let start = eventStart;
+  const chosenEvent = str(input.eventId).trim();
+  if (!start && chosenEvent && input.createEvent !== true) {
+    const event = await prisma.uitleenEvent.findUnique({
+      where: { id: chosenEvent },
+      select: { startAt: true },
+    });
+    start = event?.startAt ?? null;
+  }
+  if (!start) return null;
+  // De Belgische kalenderdag van het startmoment, als datum zonder uur.
+  const startDay = todayDateOnly(start);
+  if (pickupDate <= startDay) return null;
+  return FORM_MESSAGES[locale].pickupAfterEvent(
+    formatDateOnly(pickupDate, locale),
+    formatDateOnly(startDay, locale)
+  );
+}
+
+/**
  * Valideert het aanvraagformulier en normaliseert het naar de scalaire
  * reservatievelden + lijnen. Gedeeld door lid-aanmaken/bewerken en team-bewerken.
  * `allowedGroupIds` beperkt de INTERN-postkeuze; geef `null` om elke post toe te
@@ -194,6 +230,8 @@ export async function buildReservationData(
   if (input.eventStart && !eventStart) {
     return { ok: false, error: m.eventStartInvalid };
   }
+  const pickupAfterEvent = await pickupAfterEventError(pickupDate, eventStart, input, locale);
+  if (pickupAfterEvent) return { ok: false, error: pickupAfterEvent };
 
   // Meerdere adressen mogen, gescheiden door een komma: een werkgroep heeft
   // vaak zowel een gedeelde mailbox als een verantwoordelijke die meeleest.

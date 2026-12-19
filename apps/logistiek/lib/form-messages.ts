@@ -33,6 +33,9 @@ export const FORM_MESSAGES = {
       `Een reservatie kan maximaal ${days} dagen duren; mail logistiek@vtk.be voor langere periodes.`,
     attendancePositive: 'De verwachte opkomst moet een positief getal zijn.',
     eventStartInvalid: 'Het startmoment van het evenement is ongeldig.',
+    /** B4: afhalen na de start van het evenement is bijna altijd een tikfout. */
+    pickupAfterEvent: (pickup: string, start: string) =>
+      `De afhaaldatum (${pickup}) ligt na de start van het evenement (${start}). Kies een afhaaldatum op of voor ${start}.`,
     itemTwice: 'Elk item mag maar één keer in de aanvraag staan.',
     itemGone: 'Een van de gekozen items bestaat niet meer; herlaad de catalogus.',
     itemAvailable: (name: string, quantity: number) => `Van "${name}" zijn er maar ${quantity} beschikbaar.`,
@@ -69,6 +72,8 @@ export const FORM_MESSAGES = {
       `A reservation can last at most ${days} days; mail logistiek@vtk.be for longer periods.`,
     attendancePositive: 'The expected attendance must be a positive number.',
     eventStartInvalid: 'The start time of the event is not valid.',
+    pickupAfterEvent: (pickup: string, start: string) =>
+      `The pickup date (${pickup}) is after the start of the event (${start}). Choose a pickup date on or before ${start}.`,
     itemTwice: 'Each item can only appear once in the request.',
     itemGone: 'One of the chosen items no longer exists; reload the catalogue.',
     itemAvailable: (name: string, quantity: number) => `Only ${quantity} of "${name}" are available.`,
