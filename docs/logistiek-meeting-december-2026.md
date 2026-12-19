@@ -28,11 +28,14 @@ Dit bestand is het bord. Elke agent (of sessie) houdt zich aan deze regels.
    "Wat er gebouwd is" een paar regels over waar het afweek van het plan.
 4. **Eén taak, één commit** (of een paar kleine). Geen push zonder dat Maxime
    het vraagt.
-5. **Migraties na elkaar, niet tegelijk.** Taken met 🗄️ raken
-   `packages/db/prisma/schema.prisma`. Twee agents die tegelijk een migratie
-   schrijven, krijgen een conflict in de schema en in de volgorde van de mappen.
-   Claim daarom ook de rij "🗄️ Schema-slot" in het statusbord zolang je migratie
-   niet gecommit is, en geef hem daarna vrij. Mapnaam: `YYYYMMDDHHMMSS_uitleen_<wat>`.
+5. **Migraties: enkel toevoegen, elk in een eigen map.** Taken met 🗄️ raken
+   `packages/db/prisma/schema.prisma`. Sinds de tweede ronde werken agents in een
+   eigen worktree en schrijven ze tegelijk migraties, op voorwaarde dat die enkel
+   iets toevoegen (een nullable kolom, een nieuwe tabel, een nieuwe enumwaarde)
+   en een model raken dat geen andere lopende taak raakt. Ze gaan met
+   `prisma migrate deploy` op de gedeelde lokale database. Mapnaam:
+   `YYYYMMDDHHMMSS_uitleen_<wat>`, met het uur waarop je ze schrijft. Wie de takken
+   samenvoegt, kijkt de volgorde van de mappen na.
 6. **Gedeelde bestanden.** Zie "Bestanden waar taken elkaar raken" onderaan:
    twee taken die hetzelfde bestand raken, draaien niet tegelijk.
 7. **Iets onduidelijk?** Zet het onder "Open vragen", status `⛔`, en ga verder
@@ -57,38 +60,38 @@ nagekeken, in licht én donker. Raak je het gedrag van een rit aan, draai dan
 
 | Code | Taak | Fase | Prio | Tekens | Status | Wie | Commit | Opmerking |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 🗄️ | Schema-slot (wie schrijft nu een migratie) | - | - | - | ⬜ vrij | | | | |
-| B4 | Afhaaldatum na de startdatum van het evenement wordt niet tegengehouden | 2 | P2 | | ⬜ open | | | gevonden door de testdata |
+| 🗄️ | Schema-slot | - | - | - | vervallen | | | zie regel 5 |
+| B4 | Afhaaldatum na de startdatum van het evenement wordt niet tegengehouden | 2 | P2 | | 🟡 bezig | agent E (worktree, ronde 2) | | gevonden door de testdata |
 | B5 | Een rit die het team inplant, staat op naam van het teamlid | 6 | P3 | 🗄️ | ⬜ open | | | gevonden door de testdata; eerst vragen |
-| T1 | Integratietests laten groepen achter in de lokale database | - | P3 | | ⬜ open | | | `integration-<uuid>`, `scan-<uuid>` |
-| M1 | Flesserke blijft in de site | 0 | - | 📝 | ⬜ open | | | enkel een beslissing opschrijven |
+| T1 | Integratietests laten groepen achter in de lokale database | - | P3 | | 🟡 bezig | agent F (worktree, ronde 2) | | `integration-<uuid>`, `scan-<uuid>` |
+| M1 | Flesserke blijft in de site | 0 | - | 📝 | ⛔ geblokkeerd | | | de reden staat niet in de notities; vraag ze aan Logistiek |
 | B1 | Teambewerking wist lijnbeslissingen | 2 | P1 | | 🔍 review | | | bevestigd door `scenarios.integration.ts` |
 | B2 | Teambewerking weigert door een afgewezen lijn | 2 | P1 | | 🔍 review | | | gevonden door `scenarios.integration.ts` |
 | B3 | Nota voor het lid ontbreekt in de goedkeuringsmail | 2 | P1 | ✉️ | 🔍 review | | | gevonden door `scenarios.integration.ts` |
-| M2 | Scanner om voorraad toe te voegen | 1 | P2 | 🗄️ 📦 | ⬜ open | | | |
+| M2 | Scanner om voorraad toe te voegen | 1 | P2 | 🗄️ 📦 | 🟡 bezig | agent I (worktree, ronde 2) | | |
 | M3 | Reserveren bij het aanvragen | 1 | P1 | 📝 | 🔍 review | | | | |
-| M4 | Materiaal en flesserke apart in beheer | 2 | P2 | | ⬜ open | | | |
+| M4 | Materiaal en flesserke apart in beheer | 2 | P2 | | 🟡 bezig | agent E (worktree, ronde 2) | | |
 | M5 | Hoeveelheden snel aanpassen + kleurcode | 2 | P1 | 🗄️ | 🔍 review | | | | na B1 |
 | M6 | "Jouw aanvraag" hangt over de lijst | 1 | P1 | | 🔍 review | | | | |
 | M7 | Totaal, gereserveerd, beschikbaar | 1 | P1 | | 🔍 review | | | | na M3 |
-| M8 | Overzicht klaargezet per aanvraag | 3 | P2 | | ⬜ open | | | |
-| M9 | Budget nakijken tegen flesserke | 7 | P3 | | ⬜ open | | | na M3 |
-| M10 | C&G-ordernummer in de aanvraag | 7 | P2 | 🗄️ | ⬜ open | | | |
+| M8 | Overzicht klaargezet per aanvraag | 3 | P2 | | 🟡 bezig | agent E (worktree, ronde 2) | | |
+| M9 | Budget nakijken tegen flesserke | 7 | P3 | | 🟡 bezig | agent I (worktree, ronde 2) | | na M3 |
+| M10 | C&G-ordernummer in de aanvraag | 7 | P2 | 🗄️ | 🟡 bezig | agent I (worktree, ronde 2) | | |
 | M11 | Filter op vervaldatum | 1 | P2 | | 🔍 review | | | | |
 | M12 | Bezetting heet Transportplanning | 6 | P1 | | 🔍 review | | | | |
 | M13 | "Mijn"-tabbladen onder één tab | 6 | P2 | 📝 | 🔍 review | | | | |
 | M14 | Beschikbaarheid op pc als op mobiel | 6 | P1 | 📝 | 🔍 review | | | | volledige herwerking, zie D5 |
-| M15 | Alle materiaallijsten van de week downloaden | 3 | P2 | 📦 | ⬜ open | | | na M16 |
+| M15 | Alle materiaallijsten van de week downloaden | 3 | P2 | 📦 | 🟡 bezig | agent F (worktree, ronde 2) | | na M16 |
 | M16 | Vakjes Klaar, Mee en Terug op de lijst | 3 | P1 | | 🔍 review | | | | |
-| M17 | Aanduiden hoeveel je liefst rijdt | 6 | P2 | 🗄️ 📝 | ⬜ open | | | samen met M20, na M14 |
-| M18 | Opmerkingen bij een aanvraag | 2 | P2 | 🗄️ | ⬜ open | | | |
+| M17 | Aanduiden hoeveel je liefst rijdt | 6 | P2 | 🗄️ 📝 | 🟡 bezig | agent G (worktree, ronde 2) | | samen met M20, na M14 |
+| M18 | Opmerkingen bij een aanvraag | 2 | P2 | 🗄️ | 🟡 bezig | agent E (worktree, ronde 2) | | |
 | M19 | Groot overzicht van alle aanvragen | 4 | P2 | | ⬜ open | | | samen met M22 |
-| M20 | Ritten per week | 6 | P2 | | ⬜ open | | | is M17 |
-| M21 | Mail bij een nieuwe aanvraag, instelbaar | 5 | P2 | 🗄️ ✉️ | ⬜ open | | | |
+| M20 | Ritten per week | 6 | P2 | | 🟡 bezig | agent G (worktree, ronde 2) | | is M17 |
+| M21 | Mail bij een nieuwe aanvraag, instelbaar | 5 | P2 | 🗄️ ✉️ | 🟡 bezig | agent H (worktree, ronde 2) | | |
 | M22 | Evenementen in een week, overlap materiaal | 4 | P2 | | ⬜ open | | | is M19 |
 | M23 | Beheer van Logistiek in de app | 8 | P3 | | 💤 later | | | beslist: later |
 | M24 | Provinciale uitleendienst (Leuven, Bekkevoort, Asse) | 7 | P3 | 🗄️ 📝 | ⬜ open | | | deel A kan nu; deel B wacht op een netwerkopname, zie Open vragen |
-| M25 | Bijrijder kiezen uit de leden van de post | 6 | P2 | 🗄️ | ⬜ open | | | |
+| M25 | Bijrijder kiezen uit de leden van de post | 6 | P2 | 🗄️ | 🟡 bezig | agent G (worktree, ronde 2) | | |
 
 **Wat kan tegelijk.** Fase 1, 3, 5 en 6 raken nauwelijks dezelfde bestanden en
 kunnen elk een eigen agent krijgen. Fase 2 en 4 delen
