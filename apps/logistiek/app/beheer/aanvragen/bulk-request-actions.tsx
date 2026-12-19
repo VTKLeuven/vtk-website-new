@@ -126,7 +126,16 @@ type PendingAction = 'pickedUp' | 'returned' | null;
  * de rest van de batch niet: de server action verwerkt wat kan en de toast
  * meldt hoeveel er gelukt zijn.
  */
-export function BulkActionBar() {
+export function BulkActionBar({
+  allowReturn = true,
+}: {
+  /**
+   * In de lijst van flesserke (M4) kan niets in bulk terug: daar moet je per
+   * lijn tellen wat er ongeopend terugkwam, en de knop sloeg dus elke aanvraag
+   * over.
+   */
+  allowReturn?: boolean;
+}) {
   const { selected, flesserkeIds, clear } = useSelection();
   const router = useRouter();
   const showToast = useToast();
@@ -180,15 +189,17 @@ export function BulkActionBar() {
         >
           Markeer als afgehaald ({count})
         </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => setConfirmAction('returned')}
-          disabled={pending}
-        >
-          Markeer als teruggebracht ({count})
-        </Button>
+        {allowReturn ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setConfirmAction('returned')}
+            disabled={pending}
+          >
+            Markeer als teruggebracht ({count})
+          </Button>
+        ) : null}
       </div>
 
       <ConfirmDialog

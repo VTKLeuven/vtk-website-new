@@ -33,9 +33,16 @@ export default async function BeheerDashboardPage() {
   const tasks: Array<{ label: string; hint: string; count: number; href: string; urgent?: boolean }> = [
     {
       label: 'Materiaalaanvragen te beslissen',
-      hint: 'Materiaal en flesserke die op een ja of nee wachten.',
+      hint: 'Materiaal dat op een ja of nee wacht.',
       count: work.decideMaterial,
       href: '/beheer/aanvragen',
+      urgent: true,
+    },
+    {
+      label: 'Flesserke-aanvragen te beslissen',
+      hint: 'Drank en verbruiksgoederen die op een ja of nee wachten.',
+      count: work.decideFlesserke,
+      href: '/beheer/flesserke/aanvragen',
       urgent: true,
     },
     {

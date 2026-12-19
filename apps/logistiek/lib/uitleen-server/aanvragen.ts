@@ -344,9 +344,25 @@ export const OPEN_RESERVATION_WHERE: Prisma.UitleenReservationWhereInput = {
   ],
 };
 
-export async function adminReservationsOpen(requesterType?: UitleenRequesterType) {
+/**
+ * Materiaal of flesserke (M4): het beheer toont ze in twee lijsten. Een gemengde
+ * aanvraag staat in beide, en een aanvraag zonder enige lijn (kan niet meer
+ * ingediend worden, maar oude rijen bestaan) bij materiaal, zodat ze nergens
+ * uit beeld valt.
+ */
+export type ReservationKind = 'material' | 'flesserke';
+
+export function reservationKindWhere(kind: ReservationKind): Prisma.UitleenReservationWhereInput {
+  return kind === 'flesserke'
+    ? { flesserkeLines: { some: {} } }
+    : { OR: [{ lines: { some: {} } }, { flesserkeLines: { none: {} } }] };
+}
+
+export async function adminReservationsOpen(requesterType?: UitleenRequesterType, kind?: ReservationKind) {
   return prisma.uitleenReservation.findMany({
-    where: { AND: [OPEN_RESERVATION_WHERE, requesterType ? { requesterType } : {}] },
+    where: {
+      AND: [OPEN_RESERVATION_WHERE, requesterType ? { requesterType } : {}, kind ? reservationKindWhere(kind) : {}],
+    },
     orderBy: [{ createdAt: 'desc' }],
     include: adminReservationInclude,
   });
@@ -355,12 +371,18 @@ export async function adminReservationsOpen(requesterType?: UitleenRequesterType
 export const RESERVATION_ARCHIVE_PAGE_SIZE = 50;
 
 /** Het archief: al de rest, per werkingsjaar van de afhaaldatum, met pagina's. */
-export async function adminReservationsArchive(year: number, page: number, requesterType?: UitleenRequesterType) {
+export async function adminReservationsArchive(
+  year: number,
+  page: number,
+  requesterType?: UitleenRequesterType,
+  kind?: ReservationKind
+) {
   // `pickupDate` is een datum zonder uur, als middernacht UTC bewaard.
   const where: Prisma.UitleenReservationWhereInput = {
     pickupDate: { gte: new Date(Date.UTC(year, 6, 15)), lt: new Date(Date.UTC(year + 1, 6, 15)) },
     NOT: OPEN_RESERVATION_WHERE,
     ...(requesterType ? { requesterType } : {}),
+    ...(kind ? { AND: [reservationKindWhere(kind)] } : {}),
   };
   const total = await prisma.uitleenReservation.count({ where });
   const pageCount = Math.max(1, Math.ceil(total / RESERVATION_ARCHIVE_PAGE_SIZE));

@@ -67,12 +67,14 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
 export default async function BeheerAanvraagDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ lijst?: string }>;
 }) {
   await requireManage();
 
-  const { id } = await params;
+  const [{ id }, { lijst }] = await Promise.all([params, searchParams]);
   const reservation = await adminReservation(id);
   if (!reservation) notFound();
 
@@ -118,6 +120,9 @@ export default async function BeheerAanvraagDetailPage({
   // Een aanvraag is materiaal- of flesserke-type; elk heeft zijn eigen editor,
   // want de lijnen en de voorraadcheck verschillen.
   const isFlesserke = reservation.flesserkeLines.length > 0 && reservation.lines.length === 0;
+  // Terug naar de lijst waar je vandaan kwam (M4). Een gemengde aanvraag staat
+  // in beide; de lijst van flesserke geeft `?lijst=flesserke` mee.
+  const backToFlesserke = isFlesserke || (lijst === 'flesserke' && reservation.flesserkeLines.length > 0);
   const editable = reservation.status === 'REQUESTED' || reservation.status === 'APPROVED';
   const [catalog, flesserkeCatalog, groups, settings] = editable
     ? await Promise.all([
@@ -261,8 +266,11 @@ export default async function BeheerAanvraagDetailPage({
             evenement en niet naar de volledige aanvragenlijst. Beide staan er,
             zodat geen van de twee wegen doodloopt. */}
         <p className="flex flex-wrap items-center gap-2 text-sm text-vtk-muted">
-          <Link href="/beheer/aanvragen" className="hover:underline">
-            ← Aanvragen
+          <Link
+            href={backToFlesserke ? '/beheer/flesserke/aanvragen' : '/beheer/aanvragen'}
+            className="hover:underline"
+          >
+            {backToFlesserke ? '← Flesserke-aanvragen' : '← Materiaalaanvragen'}
           </Link>
           {reservation.event ? (
             <>

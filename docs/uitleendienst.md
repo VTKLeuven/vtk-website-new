@@ -19,7 +19,8 @@ zelf doet staat in `docs/logistiek-ingebruikname.md`.
    prijzen/waarborgen gesnapshot. Een lid mag zijn aanvraag bewerken zolang ze
    `REQUESTED` is.
 2. **Beslissen**: het team (`logistiek.manage`) keurt goed of wijst af in
-   `/beheer/aanvragen` (tabs per aanvragertype, last-minute badge) en
+   `/beheer/aanvragen` (materiaal) of `/beheer/flesserke/aanvragen` (tabs per
+   aanvragertype, last-minute badge; een gemengde aanvraag staat in beide) en
    `/beheer/vervoer`. Bij goedkeuring kiest het team `ONLINE`/`OFFLINE`. De
    **harde voorraadcheck** loopt in een Serializable-transactie: materiaal =
    quantity min overlappende `APPROVED`/`PICKED_UP` in de periode; flesserke =
@@ -55,7 +56,8 @@ Daarvoor heette de publieke bezettingspagina "Transportplanning",
 | Transport | Een rit aanvragen met de kar, de auto of de bakfiets | `/vervoer` |
 | Mijn aanvragen | Alles wat je aanvroeg: materiaal, flesserke en ritten | `/reservaties` |
 | Transportplanning | Publiek: wanneer een voertuig bezet is (in het beheer: "Ledenweergave") | `/vervoer/planning` |
-| Materiaalaanvragen | Beheer: materiaal- en flesserke-aanvragen beslissen | `/beheer/aanvragen` |
+| Materiaalaanvragen | Beheer: materiaalaanvragen beslissen | `/beheer/aanvragen` |
+| Flesserke › Aanvragen | Beheer: flesserke-aanvragen beslissen (M4); een gemengde aanvraag staat ook bij materiaal | `/beheer/flesserke/aanvragen` |
 | Ritaanvragen | Beheer: ritten beslissen en opvolgen | `/beheer/vervoer` |
 | Transportplanning | Beheer: de week per voertuig, met chauffeurs en beheeracties | `/beheer/vervoer/week` |
 

@@ -15,6 +15,7 @@ export function revalidateBeheer() {
   revalidatePath('/beheer/materiaal');
   revalidatePath('/beheer/sjablonen');
   revalidatePath('/beheer/flesserke');
+  revalidatePath('/beheer/flesserke/aanvragen');
   revalidatePath('/beheer/evenementen');
   revalidatePath('/beheer/kalender');
   revalidatePath('/beheer/instellingen');

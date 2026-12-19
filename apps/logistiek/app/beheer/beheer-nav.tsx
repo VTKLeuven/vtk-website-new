@@ -25,8 +25,15 @@ const nodes: AdminNavNode[] = [
     item: { key: 'trips', href: '/beheer/vervoer', label: 'Ritaanvragen', exact: true },
   },
   {
-    type: 'item',
-    item: { key: 'drinks', href: '/beheer/flesserke', label: 'Flesserke' },
+    // Twee lijsten sinds M4: wat er in de kast staat, en wie er wat van vraagt.
+    // `exact` op Voorraad, anders licht die ook op bij de aanvragen eronder.
+    type: 'group',
+    key: 'drinks',
+    label: 'Flesserke',
+    items: [
+      { key: 'drinksStock', href: '/beheer/flesserke', label: 'Voorraad', exact: true },
+      { key: 'drinksRequests', href: '/beheer/flesserke/aanvragen', label: 'Aanvragen' },
+    ],
   },
   {
     type: 'item',
@@ -71,6 +78,8 @@ const icons = {
   inventory: <LogisticsIcon name="material" className="h-4 w-4 shrink-0" />,
   templates: <LogisticsIcon name="template" className="h-4 w-4 shrink-0" />,
   drinks: <LogisticsIcon name="bottle" className="h-4 w-4 shrink-0" />,
+  drinksStock: <LogisticsIcon name="bottle" className="h-4 w-4 shrink-0" />,
+  drinksRequests: <LogisticsIcon name="request" className="h-4 w-4 shrink-0" />,
   collectengo: <LogisticsIcon name="basket" className="h-4 w-4 shrink-0" />,
   trips: <LogisticsIcon name="van" className="h-4 w-4 shrink-0" />,
   transportplanning: <LogisticsIcon name="planning" className="h-4 w-4 shrink-0" />,

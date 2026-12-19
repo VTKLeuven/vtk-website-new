@@ -1,6 +1,7 @@
 import 'server-only';
 import { prisma } from '@vtk/db';
 import type { Prisma } from '@prisma/client';
+import { reservationKindWhere } from './aanvragen';
 
 /**
  * Wat de startpagina van een lid toont (C1): zijn openstaande aanvragen en ritten,
@@ -87,9 +88,12 @@ export async function memberStartOverview(userId: string, groupIds: string[] = [
 export async function adminWorkCounts(now = new Date()) {
   const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const unpaid = { paidOfflineAt: null, payments: { none: { status: 'SUCCEEDED' as const } } };
-  const [decideMaterial, tripRequests, overdue, noDriver, unpaidReservations, unpaidTrips, deposits] =
+  const [decideMaterial, decideFlesserke, tripRequests, overdue, noDriver, unpaidReservations, unpaidTrips, deposits] =
     await Promise.all([
-      prisma.uitleenReservation.count({ where: { status: 'REQUESTED' } }),
+      // Twee lijsten in het beheer (M4), dus ook twee tellers; een gemengde
+      // aanvraag telt in beide, net als ze in beide lijsten staat.
+      prisma.uitleenReservation.count({ where: { status: 'REQUESTED', ...reservationKindWhere('material') } }),
+      prisma.uitleenReservation.count({ where: { status: 'REQUESTED', ...reservationKindWhere('flesserke') } }),
       prisma.uitleenTransportBooking.findMany({
         where: { status: 'REQUESTED' },
         select: { id: true, tripGroupId: true },
@@ -115,7 +119,7 @@ export async function adminWorkCounts(now = new Date()) {
     ]);
   // Heen en terug zijn twee ritten maar één aanvraag.
   const decideTrips = new Set(tripRequests.map((trip) => trip.tripGroupId ?? trip.id)).size;
-  return { decideMaterial, decideTrips, overdue, noDriver, unpaid: unpaidReservations + unpaidTrips, deposits };
+  return { decideMaterial, decideFlesserke, decideTrips, overdue, noDriver, unpaid: unpaidReservations + unpaidTrips, deposits };
 }
 
 /**
