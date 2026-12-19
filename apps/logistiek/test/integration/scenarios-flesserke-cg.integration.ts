@@ -71,6 +71,8 @@ const {
 const { adminEditFlesserkeReservationAction } = await import('@/app/actions/beheer/terugdraaien');
 const { storeParsedOrder } = await import('@/lib/collectengo/store');
 const { collectGoOrdersForReservation } = await import('@/lib/collectgo-link');
+const { addScannedStockAction } = await import('@/app/actions/beheer/flesserke-scan');
+const { SAVE_IDLE } = await import('@vtk/ui/save-state');
 
 const DAY = 24 * 60 * 60 * 1000;
 const tag = randomUUID().slice(0, 8);
@@ -182,6 +184,8 @@ async function reservationByEvent(eventName: string) {
 }
 
 const storedNumbers: string[] = [];
+/** Codes die met `VTKTEST` beginnen, zodat ze nooit een echt product in de gedeelde database raken. */
+const scanCodes = [`VTKTEST-${tag.toUpperCase()}-A`, `VTKTEST-${tag.toUpperCase()}-B`, `VTKTEST-${tag.toUpperCase()}-C`];
 
 beforeAll(async () => {
   await prisma.user.createMany({
@@ -211,8 +215,11 @@ afterAll(async () => {
   await prisma.uitleenReservationLine.deleteMany({ where: { reservationId: { in: reservationIds } } });
   await prisma.uitleenReservation.deleteMany({ where: { id: { in: reservationIds } } });
   await prisma.uitleenEvent.deleteMany({ where: { createdById: { in: users } } });
-  await prisma.uitleenFlesserkeBatch.deleteMany({ where: { itemId: ids.cola } });
-  await prisma.uitleenFlesserkeItem.deleteMany({ where: { id: ids.cola } });
+  const scanned = await prisma.uitleenFlesserkeBarcode.findMany({ where: { code: { in: scanCodes } }, select: { itemId: true } });
+  const scannedItems = [...new Set([ids.cola, ...scanned.map((b) => b.itemId)])];
+  await prisma.uitleenFlesserkeBarcode.deleteMany({ where: { itemId: { in: scannedItems } } });
+  await prisma.uitleenFlesserkeBatch.deleteMany({ where: { itemId: { in: scannedItems } } });
+  await prisma.uitleenFlesserkeItem.deleteMany({ where: { id: { in: scannedItems } } });
   await prisma.uitleenItem.deleteMany({ where: { id: ids.tafel } });
   await prisma.group.deleteMany({ where: { id: ids.feest } });
   await prisma.user.deleteMany({ where: { id: { in: users } } });
@@ -356,5 +363,95 @@ describe('M10: het Collect&Go-ordernummer in de aanvraag', () => {
     await cancelReservationAction(reservation.id);
     const stored = await storeMail(number);
     expect(stored.order.reservationId).toBeNull();
+  });
+});
+
+function scanForm(fields: Record<string, string>): FormData {
+  const data = new FormData();
+  for (const [key, value] of Object.entries(fields)) data.set(key, value);
+  return data;
+}
+
+describe('M2: voorraad toevoegen met de scanner', () => {
+  const inAMonth = dayFromNow(30);
+
+  it('een onbekende code koppelen aan een bestaand product maakt een lading en onthoudt de code', async () => {
+    as('team');
+    const before = await prisma.uitleenFlesserkeItem.findUniqueOrThrow({ where: { id: ids.cola } });
+    const result = await addScannedStockAction(
+      SAVE_IDLE,
+      scanForm({ code: ` ${scanCodes[0].toLowerCase()} `, itemId: ids.cola, quantity: '6', expiryDate: inAMonth })
+    );
+    expect(result).toMatchObject({ status: 'success', detail: expect.stringContaining('6 × Cola') });
+    const after = await prisma.uitleenFlesserkeItem.findUniqueOrThrow({ where: { id: ids.cola } });
+    expect(after.quantity).toBe(before.quantity + 6);
+    expect(await prisma.uitleenFlesserkeBarcode.findUnique({ where: { code: scanCodes[0] } })).toMatchObject({ itemId: ids.cola });
+    const batch = await prisma.uitleenFlesserkeBatch.findFirstOrThrow({ where: { itemId: ids.cola, note: 'Gescand' } });
+    expect(toDateInputValue(batch.expiryDate!)).toBe(inAMonth);
+  });
+
+  it('de volgende scan van die code herkent het product, ook zonder keuze', async () => {
+    as('team');
+    const before = await prisma.uitleenFlesserkeItem.findUniqueOrThrow({ where: { id: ids.cola } });
+    const result = await addScannedStockAction(SAVE_IDLE, scanForm({ code: scanCodes[0], quantity: '2', expiryDate: inAMonth }));
+    expect(result.status).toBe('success');
+    const after = await prisma.uitleenFlesserkeItem.findUniqueOrThrow({ where: { id: ids.cola } });
+    expect(after.quantity).toBe(before.quantity + 2);
+  });
+
+  it('zonder vervaldatum en zonder "Vervalt niet" weigert het, met een melding en zonder lading', async () => {
+    as('team');
+    const before = await prisma.uitleenFlesserkeBatch.count({ where: { itemId: ids.cola } });
+    expect(await addScannedStockAction(SAVE_IDLE, scanForm({ code: scanCodes[0], quantity: '1' }))).toMatchObject({
+      status: 'error',
+      code: 'DATE_REQUIRED',
+    });
+    expect(await addScannedStockAction(SAVE_IDLE, scanForm({ code: scanCodes[0], quantity: '0', expiryDate: inAMonth }))).toMatchObject({
+      status: 'error',
+      code: 'QUANTITY_INVALID',
+    });
+    expect(await addScannedStockAction(SAVE_IDLE, scanForm({ code: 'a;b', quantity: '1', noExpiry: 'on' }))).toMatchObject({
+      status: 'error',
+      code: 'CODE_INVALID',
+    });
+    expect(await prisma.uitleenFlesserkeBatch.count({ where: { itemId: ids.cola } })).toBe(before);
+  });
+
+  it('een gekende code aan een ander product koppelen gaat niet stil door', async () => {
+    as('team');
+    const other = await prisma.uitleenFlesserkeItem.create({ data: { name: `Fanta ${tag}`, quantity: 0 } });
+    try {
+      const result = await addScannedStockAction(
+        SAVE_IDLE,
+        scanForm({ code: scanCodes[0], itemId: other.id, quantity: '1', expiryDate: inAMonth })
+      );
+      expect(result).toMatchObject({ status: 'error', code: 'CODE_TAKEN' });
+    } finally {
+      await prisma.uitleenFlesserkeItem.delete({ where: { id: other.id } });
+    }
+  });
+
+  it('een nieuw product aanmaken vanuit de scanner, zonder vervaldatum voor kuisgerief', async () => {
+    as('team');
+    expect(await addScannedStockAction(SAVE_IDLE, scanForm({ code: scanCodes[1], quantity: '3', noExpiry: 'on' }))).toMatchObject({
+      status: 'error',
+      code: 'NAME_REQUIRED',
+    });
+    const result = await addScannedStockAction(
+      SAVE_IDLE,
+      scanForm({ code: scanCodes[1], newName: `Dweil ${tag}`, newBrand: 'Vileda', quantity: '3', noExpiry: 'on' })
+    );
+    expect(result.status).toBe('success');
+    const code = await prisma.uitleenFlesserkeBarcode.findUniqueOrThrow({ where: { code: scanCodes[1] }, include: { item: { include: { batches: true } } } });
+    expect(code.item).toMatchObject({ name: `Dweil ${tag}`, brand: 'Vileda', quantity: 3, expiryDate: null });
+    expect(code.item.batches).toHaveLength(1);
+  });
+
+  it('enkel Logistiek mag scannen', async () => {
+    as('lid');
+    await expect(
+      addScannedStockAction(SAVE_IDLE, scanForm({ code: scanCodes[2], itemId: ids.cola, quantity: '1', noExpiry: 'on' }))
+    ).rejects.toThrow('FORBIDDEN');
+    expect(await prisma.uitleenFlesserkeBarcode.findUnique({ where: { code: scanCodes[2] } })).toBeNull();
   });
 });

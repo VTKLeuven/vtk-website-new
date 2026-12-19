@@ -6466,6 +6466,7 @@ model UitleenFlesserkeItem {
   batches        UitleenFlesserkeBatch[]
   collectEnGo    CollectEnGoOrderLine[]
   collectEnGoKey CollectEnGoProductMatch[]
+  barcodes       UitleenFlesserkeBarcode[]
 
   @@index([categoryId, active])
 }
@@ -6493,6 +6494,26 @@ model UitleenFlesserkeBatch {
   item UitleenFlesserkeItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
 
   @@index([itemId, expiryDate])
+}
+
+/// Een streepjescode die bij een flesserke-item hoort (M2), voor de scanner op
+/// /beheer/flesserke/scannen.
+///
+/// Een eigen tabel en geen kolom op het item: een bak en een losse fles hebben
+/// een andere EAN en horen bij hetzelfde product, en een merk wisselt soms van
+/// code. De code is uniek: één code wijst naar één product. Gekoppeld wordt de
+/// eerste keer dat een onbekende code gescand wordt.
+model UitleenFlesserkeBarcode {
+  id     String @id @default(cuid())
+  /// Zoals de scanner ze leest, zonder spaties (`normalizeBarcode`).
+  code   String @unique
+  itemId String
+
+  createdAt DateTime @default(now())
+
+  item UitleenFlesserkeItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([itemId])
 }
 
 model UitleenFlesserkeLine {

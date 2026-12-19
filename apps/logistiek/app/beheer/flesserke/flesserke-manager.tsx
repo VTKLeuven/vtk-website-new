@@ -441,6 +441,13 @@ export function FlesserkeManager({
               </Link>{' '}
               in plaats van elk product apart toe te voegen.
             </p>
+            {/* M2: voorraad toevoegen met een scanner (of de streepjescode intikken). */}
+            <Link
+              href="/beheer/flesserke/scannen"
+              className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-full bg-vtk-navy px-4 py-2 text-sm font-semibold text-vtk-on-emphasis transition hover:bg-vtk-navy/90"
+            >
+              Scannen
+            </Link>
           </div>
           <div className="grid grid-cols-3 divide-x divide-vtk-navy/10 overflow-hidden rounded-[14px] border border-vtk-navy/10 text-center">
             <div className="px-3 py-2.5"><p className="text-lg font-semibold text-vtk-ink">{active.length}</p><p className="text-[11px] text-vtk-muted">items</p></div>
