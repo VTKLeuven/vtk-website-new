@@ -4629,6 +4629,35 @@ planning achter.
   `UserViewPreference` en de filters in `localStorage`. Een nieuwe naam daar
   had iedereen zijn keuze laten verliezen.
 
+### De Mijn-tabbladen onder één ingang (december 2026)
+
+Op de meeting van Logistiek in december 2026 (M13): "'mijn' tabjes zetten onder
+1 tab". In de kop stonden "Mijn aanvragen", "Mijn evenementen" en "Mijn ritten"
+naast Materiaal, Transport, Transportplanning en Flesserke: zeven links, waarvan
+drie met hetzelfde eerste woord, en Beschikbaarheid zat nog een klik dieper als
+knop op "Mijn ritten".
+
+- **Eén ingang "Mijn" in de kop, ook in het menu op een telefoon.** Ze opent
+  Mijn aanvragen, want dat heeft elk ingelogd lid.
+- **Tabbladen in de donkere paginakop, onder de titel**, zoals een beheermodule
+  haar tabbladen onder haar naam heeft: Aanvragen, Evenementen, Ritten,
+  Beschikbaarheid. Geen uitklappaneel in de kop zoals op vtk.be: daar staan
+  pagina's onder een categorie, hier vier lijsten van jezelf waartussen je
+  wisselt, en een tabbalk toont waar je bent.
+- **Je ziet enkel wat je mag openen** (`lib/my-tabs.ts`), met dezelfde regels als
+  de losse links ervoor: Evenementen voor wie bij een groep hoort, Ritten voor
+  een chauffeur of een post met een komende rit, Beschikbaarheid voor een
+  karchauffeur. Eén zichtbaar tabblad toont geen balk.
+- **Enkel op de vier lijsten, niet op een detailpagina** (`/reservaties/<id>`):
+  daar is de weg terug de terugknop.
+- **De adressen bleven staan** (`/reservaties`, `/evenementen`, `/ritten`,
+  `/ritten/beschikbaarheid`): ze staan in mails en in de app. De drie mappen
+  exporteren elk dezelfde layout (`components/my-tabs-layout.tsx`) in plaats van
+  samen in een route-groep `(mijn)` te verhuizen; dat laatste had elk bestand en
+  elk importpad in die mappen verplaatst voor hetzelfde resultaat.
+- **De knop Beschikbaarheid op Mijn ritten is weg**: het tabblad staat er net
+  boven.
+
 ### Het filterpaneel: twee kolommen, de posten apart
 
 Het paneel achter "Filters" (planning en bezetting, `components/transport-calendar/filters.tsx`)

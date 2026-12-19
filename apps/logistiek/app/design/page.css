@@ -134,6 +134,64 @@
   filter: brightness(0.94);
 }
 
+/* De tabbladen onder "Mijn" (M13): pillen in de donkere kop, onder de titel,
+   zoals de tabbladen van een beheermodule onder haar naam. Het gekozen
+   tabblad keert om naar een lichte pil, zoals de primaire knop op een donkere
+   band; de rest is een haarlijn. Op een telefoon breken ze af naar een tweede
+   regel in plaats van zijwaarts te schuiven: een verborgen tabblad is geen
+   keuze. */
+.logistics-my-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 28px;
+}
+
+.logistics-my-tabs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid color-mix(in oklab, var(--on-chrome) 28%, transparent);
+  border-radius: 999px;
+  color: var(--on-chrome);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.logistics-my-tabs a:hover {
+  border-color: color-mix(in oklab, var(--on-chrome) 60%, transparent);
+}
+
+.logistics-my-tabs a[aria-current='page'] {
+  border-color: var(--on-chrome);
+  background: var(--on-chrome);
+  color: var(--chrome);
+  font-weight: 600;
+}
+
+@media (max-width: 700px) {
+  .logistics-my-tabs {
+    gap: 6px;
+    margin-top: 20px;
+  }
+
+  .logistics-my-tabs a {
+    padding: 0 12px;
+  }
+
+  .logistics-page-head.is-compact .logistics-my-tabs {
+    margin-top: 12px;
+  }
+
+  .logistics-page-head.is-compact .logistics-my-tabs a {
+    min-height: 32px;
+    font-size: 13px;
+  }
+}
+
 .logistics-eyebrow {
   display: flex;
   align-items: center;

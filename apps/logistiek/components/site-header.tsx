@@ -2,7 +2,7 @@ import Image from 'next/image';
 import Link from '@vtk/ui/link';
 import { canManage, canUseTestLogin, getSession } from '@/lib/session';
 import { copy, getLocale } from '@/lib/i18n';
-import { bezettingOpensPlanning, driverStatus, showsMyTrips } from '@/lib/uitleen-server';
+import { bezettingOpensPlanning } from '@/lib/uitleen-server';
 import { HeaderMenu } from './header-menu';
 import { LanguageSwitcher } from './language-switcher';
 import { ProfileMenu } from './profile-menu';
@@ -33,8 +33,6 @@ function AnonymousUserIcon({ className }: { className?: string }) {
 export async function SiteHeader() {
   const [session, locale] = await Promise.all([getSession(), getLocale()]);
   const t = copy[locale];
-  // "Mijn ritten" is er enkel voor chauffeurs; voor de rest bestaat de link niet.
-  const showTrips = session ? showsMyTrips(await driverStatus(session.user.id, session.groups.map((group) => group.id))) : false;
   // Op een testomgeving verwijst de login naar de test-picker in plaats van naar
   // de KU Leuven-login op de hoofdsite; enkel voor wie er iets mee kan, anders is
   // het een menu-item dat 404 geeft. Zie lib/session.ts.
@@ -50,18 +48,19 @@ export async function SiteHeader() {
     : `${MAIN_URL}/inloggen?next=${encodeURIComponent(publicUrl)}`;
 
   const navLabel = locale === 'nl' ? 'Hoofdnavigatie' : 'Main navigation';
-  const links: Array<{ href: string; label: string }> = [
+  const links: Array<{ href: string; label: string; match?: string[] }> = [
     { href: '/materiaal', label: t.navMaterial },
     { href: '/vervoer', label: t.navVan },
     // Voor iedereen: zonder login toont de pagina enkel voertuig, dag en uur,
     // dus ook wie niet ingelogd is, ziet of de kar vrij is.
     { href: planningShortcut ? '/beheer/vervoer/week' : '/vervoer/planning', label: t.navPlanning },
     ...(session && session.groups.length > 0 ? [{ href: '/flesserke', label: t.navFlesserke }] : []),
-    ...(session ? [{ href: '/reservaties', label: t.navReservations }] : []),
-    // Enkel voor wie bij een groep hoort: een externe heeft geen evenementen en
-    // zou een leeg scherm openen (N5, E3).
-    ...(session && session.groups.length > 0 ? [{ href: '/evenementen', label: t.navEvents }] : []),
-    ...(showTrips ? [{ href: '/ritten', label: t.navTrips }] : []),
+    // Eén ingang voor wat van jou is (M13): aanvragen, evenementen, ritten en
+    // beschikbaarheid zijn tabbladen op de pagina zelf (`lib/my-tabs.ts` beslist
+    // welke je ziet). Aanvragen heeft elk ingelogd lid, dus daar opent "Mijn".
+    ...(session
+      ? [{ href: '/reservaties', label: t.navMine, match: ['/reservaties', '/evenementen', '/ritten'] }]
+      : []),
   ];
 
   return (

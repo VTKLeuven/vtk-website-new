@@ -16,11 +16,17 @@ import Link from '@vtk/ui/link';
  * De links komen van de server (`SiteHeader`), die weet wie er ingelogd is;
  * dit component houdt enkel open of dicht bij.
  */
+function isCurrent(pathname: string, link: { href: string; match?: string[] }): boolean {
+  if (pathname === link.href) return true;
+  return (link.match ?? []).some((path) => pathname === path || pathname.startsWith(`${path}/`));
+}
+
 export function HeaderMenu({
   links,
   labels,
 }: {
-  links: Array<{ href: string; label: string }>;
+  /** `match`: de paden die ook bij deze ingang horen, zoals de tabbladen onder "Mijn". */
+  links: Array<{ href: string; label: string; match?: string[] }>;
   labels: { open: string; close: string; nav: string };
 }) {
   const pathname = usePathname();
@@ -66,7 +72,7 @@ export function HeaderMenu({
             <Link
               key={link.href}
               href={link.href}
-              aria-current={pathname === link.href ? 'page' : undefined}
+              aria-current={isCurrent(pathname, link) ? 'page' : undefined}
               onClick={() => setOpen(false)}
             >
               {link.label}

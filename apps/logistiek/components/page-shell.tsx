@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { MyTabsBar } from './my-tabs';
 
 /* Gedeeld pagina-skelet. Functionele pagina's gebruiken dezelfde vaste donkere
    paginakop als vtk.be, zonder een eigen fotohero of afwijkende typografie. */
@@ -49,6 +50,8 @@ export function PageShell({
             </div>
             {action ? <div className="logistics-page-head-action">{action}</div> : null}
           </div>
+          {/* De tabbladen onder "Mijn" (M13), enkel binnen hun layout. */}
+          <MyTabsBar />
         </div>
       </header>
       <div className={`logistics-page-content${compact ? ' is-compact' : ''}`}>{children}</div>

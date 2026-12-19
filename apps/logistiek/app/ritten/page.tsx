@@ -1,5 +1,3 @@
-import Link from '@vtk/ui/link';
-import { LogisticsIcon } from '@/components/logistics-icon';
 import { LoginGate } from '@/components/login-gate';
 import { PageShell } from '@/components/page-shell';
 import { FeedTokens } from '@/components/feed-tokens';
@@ -20,7 +18,6 @@ import {
   feedTokensForUser,
   groupMemberOptions,
   isDriver,
-  isVanDriver,
   postMembersWithPhones,
   tripNotesFor,
   tripsForDriver,
@@ -100,13 +97,12 @@ export default async function RittenPage({ searchParams }: { searchParams: Promi
   const userId = session.user.id;
   const myGroupIds = session.groups.map((group) => group.id);
 
-  const [trips, groupTrips, driver, vanDriver, feedTokens] = await Promise.all([
+  const [trips, groupTrips, driver, feedTokens] = await Promise.all([
     tripsForDriver(userId),
     // Wat je post aanvroeg, wat je medepostleden rijden, en wat er nog een
     // chauffeur mist omdat Logistiek de rit aan jouw post doorgaf.
     tripsForGroups(myGroupIds),
     isDriver(userId),
-    isVanDriver(userId),
     feedTokensForUser(userId),
   ]);
 
@@ -317,17 +313,8 @@ export default async function RittenPage({ searchParams }: { searchParams: Promi
           {t.pageTripsTitle} {t.pageTripsAccent}
         </>
       }
-      /* V1: laten weten wanneer je kan rijden. In de kop en niet als paneel
-         tussen de ritten: het is de enige actie op dit scherm en de rest is
-         lezen, en als paneel las het als een mededeling die je wegscrolt. */
-      action={
-        vanDriver ? (
-          <Link href="/ritten/beschikbaarheid" className="logistics-head-button">
-            <LogisticsIcon name="reservation" className="h-4 w-4" />
-            {en ? 'My availability' : 'Beschikbaarheid'}
-          </Link>
-        ) : null
-      }
+      /* V1 (laten weten wanneer je kan rijden) was een knop in de kop; sinds
+         M13 is Beschikbaarheid een tabblad onder "Mijn", net onder de titel. */
     >
       {!driver && trips.length === 0 && groupTrips.length === 0 ? (
         <p className="rounded-[16px] border border-vtk-navy/10 bg-vtk-surface px-5 py-4 text-sm leading-7 text-vtk-body">
