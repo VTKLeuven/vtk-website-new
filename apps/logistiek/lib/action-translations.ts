@@ -105,6 +105,7 @@ const EN: Record<string, string> = {
   'Je kan deze rit niet aanpassen.': 'You cannot change this trip.',
   'Deze rit is afgerond of geannuleerd.': 'This trip is completed or cancelled.',
   'Bijrijder toegevoegd.': 'Passenger added.',
+  'Dit lid hoort niet bij de post van deze rit.': 'This member is not part of the post of this trip.',
   'Deze bijrijder staat er niet (meer).': 'This passenger is not on the trip (anymore).',
   'Bijrijder weggehaald.': 'Passenger removed.',
   'Een bijrijdshift kan zodra Logistiek de rit goedkeurt.':
@@ -152,6 +153,7 @@ const EN_PATTERNS: Array<[RegExp, (...groups: string[]) => string]> = [
   [/^Je hebt al (\d+) sjablonen\. Vraag Logistiek om er een op te ruimen\.$/, (count) =>
     `You already have ${count} templates. Ask Logistics to remove one.`],
   [/^Er passen er maximaal (\d+) op een rit\.$/, (count) => `At most ${count} fit on one trip.`],
+  [/^(.+) rijdt al mee\.$/, (name) => `${name} is already riding along.`],
   [/^Hou het bij (\d+) tekens; dit staat naast je naam in de planning\.$/, (count) =>
     `Keep it to ${count} characters; it appears next to your name in the planning.`],
   [/^Sjabloon "(.+)" bewaard\. Iedereen kan het nu kiezen\.$/, (name) =>

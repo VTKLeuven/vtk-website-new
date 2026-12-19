@@ -18,6 +18,7 @@ import {
   feedTokensForUser,
   groupMemberOptions,
   isDriver,
+  postMemberNames,
   postMembersWithPhones,
   tripNotesFor,
   tripsForDriver,
@@ -140,7 +141,12 @@ export default async function RittenPage({ searchParams }: { searchParams: Promi
   // blijven bij haar post en bij wie ze rijdt, en een post kent haar eigen leden.
   const withoutHelpers = (trip: DriverTrip) =>
     trip.driverId === userId && trip.helpers.length === 0 && !trip.helpersNote && !trip.helpersPhone;
-  const [phones, membersPerGroup, notesPerTrip, colors, postMembers] = await Promise.all([
+  // De leden van je eigen post om een bijrijder uit te kiezen (M25): enkel
+  // namen, en enkel voor de ritten die je post zelf aanvroeg.
+  const pickGroupIds = upcoming
+    .filter((trip) => postIds.has(trip.id) && trip.status === 'APPROVED' && trip.groupId && myGroupIds.includes(trip.groupId))
+    .map((trip) => trip.groupId);
+  const [phones, membersPerGroup, notesPerTrip, colors, postMembers, memberNames] = await Promise.all([
     driverPhones(otherDriverIds),
     Promise.all(
       assignedGroupIds.map(async (groupId) => [groupId, await groupMemberOptions(groupId)] as const)
@@ -158,6 +164,7 @@ export default async function RittenPage({ searchParams }: { searchParams: Promi
     // uitziet. Enkel nodig wanneer iemand anders dan jij rijdt.
     otherDriverIds.length > 0 ? driverColorOverrides() : Promise.resolve({}),
     postMembersWithPhones(upcoming.filter(withoutHelpers).map((trip) => trip.groupId)),
+    postMemberNames(pickGroupIds),
   ]);
 
   const words = dateWords(locale);
@@ -223,6 +230,10 @@ export default async function RittenPage({ searchParams }: { searchParams: Promi
       // Dezelfde regel als `canEditHelpers` op de server: je eigen post, of een
       // rit die aan je post doorgegeven is. Een gereden rit niet meer.
       canEditHelpers: post && !isPast && trip.status === 'APPROVED',
+      pickMembers:
+        post && !isPast && trip.groupId && requesterGroup && memberNames.get(trip.groupId)?.length
+          ? { groupName: requesterGroup, members: memberNames.get(trip.groupId)! }
+          : null,
       notes: notesPerTrip.get(trip.id) ?? [],
       mine: trip.driverId === userId,
       post,

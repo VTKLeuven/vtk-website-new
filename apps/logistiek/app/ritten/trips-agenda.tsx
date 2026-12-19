@@ -510,6 +510,7 @@ function TripItem({
                 locale={locale}
                 variant="people"
                 postMembers={trip.postMembers}
+                pickMembers={trip.pickMembers}
               />
             </section>
 

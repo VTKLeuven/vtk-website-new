@@ -36,6 +36,7 @@ import {
   driverColorOverrides,
   driverOptions,
   driverPhones,
+  postMemberNames,
   transportRange,
   transportWeekForMembers,
   transportWeekForPraesidium,
@@ -252,6 +253,20 @@ export default async function VervoerPlanningPage({
       ? cardBookings.filter((booking) => onTripForNotes(booking, viewer)).map((booking) => booking.id)
       : []
   );
+  // De leden van de post om een bijrijder uit te kiezen (M25), enkel namen. Het
+  // team voor elke rit; een post enkel voor de ritten van haar eigen post: zo
+  // ziet niemand wie er in een andere post zit.
+  const pickGroupIds = cardBookings
+    .filter((booking) => booking.status === 'REQUESTED' || booking.status === 'APPROVED')
+    .map((booking) => booking.groupId)
+    .filter((groupId): groupId is string =>
+      Boolean(groupId) && (Boolean(teamBookings) || (viewer?.groupIds.includes(groupId as string) ?? false))
+    );
+  const memberNames = await postMemberNames(pickGroupIds);
+  const pickMembersFor = (booking: { groupId: string | null; group: { nameNl: string } | null }) => {
+    const members = booking.groupId ? memberNames.get(booking.groupId) : undefined;
+    return members && members.length > 0 && booking.group ? { groupName: booking.group.nameNl, members } : null;
+  };
   const [notesPerTrip, ownAdminNotes] = await Promise.all([
     session && cardBookings.length > 0
       ? tripNotesFor(teamBookings ? cardBookings.map((booking) => booking.id) : [...onTripIds], {
@@ -292,6 +307,7 @@ export default async function VervoerPlanningPage({
     helpersNote: booking.helpersNote,
     helpersPhone: booking.helpersPhone,
     canEditHelpers: booking.status === 'REQUESTED' || booking.status === 'APPROVED',
+    pickMembers: pickMembersFor(booking),
     contactPhone: booking.contactPhone,
     memberNote: booking.memberNote,
     adminNote: booking.adminNote,
@@ -332,9 +348,11 @@ export default async function VervoerPlanningPage({
         name: helper.name,
         phone: own || allHelpers ? helper.phone : null,
         removable: own || allHelpers || helper.addedById === viewer?.userId,
+        userId: helper.userId,
       })),
       helpersNote: booking.helpersNote,
       canEditHelpers: helpersEditable(booking),
+      pickMembers: helpersEditable(booking) ? pickMembersFor(booking) : null,
       // Van het team: een nummer en een kotadres zijn van een persoon. De nota van
       // het lid blijft ook weg. "Extra info van Logistiek" en de nota's staan er
       // enkel bij een rit van je eigen post (F6.16); andermans rit krijgt niets.

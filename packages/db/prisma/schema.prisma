@@ -891,6 +891,7 @@ model User {
   uitleenAvailability      UitleenDriverAvailability[]     @relation("UitleenDriverAvailabilityUser")
   uitleenAvailabilityNotes UitleenDriverAvailabilityNote[] @relation("UitleenDriverAvailabilityNoteUser")
   uitleenHelpersAdded      UitleenTransportHelper[]        @relation("UitleenTransportHelperAddedBy")
+  uitleenHelperOf          UitleenTransportHelper[]        @relation("UitleenTransportHelperUser")
   uitleenTripNotes         UitleenTransportNote[]          @relation("UitleenTransportNoteAuthor")
   uitleenReservationNotes  UitleenReservationNote[]        @relation("UitleenReservationNoteAuthor")
   uitleenDriversAdded      UitleenDriver[]                 @relation("UitleenDriverAddedBy")
@@ -6334,12 +6335,24 @@ model UitleenTransportHelper {
   /// Wie deze bijrijder toevoegde. Kan de aanvrager zijn, een collega van
   /// dezelfde post, of iemand van het team.
   addedById String?
+
+  /// Het lid dat meerijdt, wanneer het uit de leden van de post gekozen werd
+  /// (M25). `name` en `phone` staan er dan ook, zoals ze waren bij het kiezen:
+  /// de chauffeur leest wat er op de rit staat, en een naamswijziging achteraf
+  /// verandert een rit van vorige maand niet.
+  ///
+  /// `null` voor een bijrijder die met de hand ingetikt werd ("Iemand anders"),
+  /// en voor elke bijrijder van vóór december 2026: dat was vrije tekst, en een
+  /// naam koppelen aan een lid zou bij een naamgenoot het verkeerde lid geven.
+  userId    String?
   createdAt DateTime @default(now())
 
   booking UitleenTransportBooking @relation(fields: [transportBookingId], references: [id], onDelete: Cascade)
   addedBy User?                   @relation("UitleenTransportHelperAddedBy", fields: [addedById], references: [id], onDelete: SetNull)
+  user    User?                   @relation("UitleenTransportHelperUser", fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([transportBookingId])
+  @@index([userId])
 }
 
 /// Wie deze nota mag lezen.

@@ -6437,6 +6437,16 @@ naam en een optioneel nummer.
   bijrijders komen enkel nog in de tabel.
 - **Een gereden of afgewezen rit staat op slot.** Wie er toen meereed, verandert
   achteraf niet meer.
+- **Eerst de leden van de post, dan "Iemand anders"** (M25, december 2026). Wie
+  meerijdt, is bijna altijd iemand van de post die de rit aanvroeg; het
+  formulier toont hen (de aanvrager inbegrepen) als knoppen, één klik voegt toe.
+  De keuzelijst krijgt **enkel namen**, en enkel wie bij die post hoort of het
+  team ziet ze: een post ziet de nummers van haar leden in de uitleendienst
+  niet. De server vult naam en nummer zelf in (`driverPhones`, dezelfde bronnen
+  als bij een chauffeur) en zet het lid op `UitleenTransportHelper.userId`.
+  Bijrijders van daarvoor blijven vrije tekst zonder lid, en tonen zoals ze
+  stonden. In de lijst "Leden van X" bij een rit zonder bijrijder staat per naam
+  "Rijdt mee".
 
 ### Beschikbaarheid is een hint, geen belofte en geen rooster
 

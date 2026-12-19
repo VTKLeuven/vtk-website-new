@@ -188,3 +188,80 @@ export async function postMembersWithPhones(
   }
   return result;
 }
+
+/** Een lid van de post, om als bijrijder te kiezen: enkel de naam. */
+export type PostMemberName = { id: string; name: string };
+
+/**
+ * De leden van een post om er een bijrijder uit te kiezen (M25): dit
+ * werkingsjaar, actieve accounts, met **enkel de naam**.
+ *
+ * Anders dan {@link postMembersWithPhones} gaat dit ook naar de post zelf, en
+ * die ziet de nummers van haar eigen leden niet in de uitleendienst (zie
+ * "Zonder bijrijder staan de leden van de post er" in
+ * docs/design-decisions.md). Het nummer vult de server zelf in bij het opslaan
+ * (`addTripHelperAction`); de keuzelijst krijgt het nooit.
+ *
+ * Volgorde zoals op /praesidium: de verantwoordelijken, de volgorde die de post
+ * koos, dan de naam.
+ */
+export async function postMemberNames(
+  groupIds: Array<string | null | undefined>
+): Promise<Map<string, PostMemberName[]>> {
+  const ids = [...new Set(groupIds.filter((id): id is string => Boolean(id)))];
+  if (ids.length === 0) return new Map();
+
+  const memberships = await prisma.groupMembership.findMany({
+    where: {
+      groupId: { in: ids },
+      year: currentWorkingYear(),
+      user: { active: true, deletedAt: null },
+    },
+    select: { groupId: true, role: true, displayOrder: true, user: { select: { id: true, name: true } } },
+  });
+
+  const byGroup = new Map<string, Array<PostMemberName & { lead: boolean; order: number }>>();
+  for (const membership of memberships) {
+    const list = byGroup.get(membership.groupId) ?? [];
+    if (list.some((member) => member.id === membership.user.id)) continue;
+    list.push({
+      id: membership.user.id,
+      name: membership.user.name,
+      lead: membership.role === 'LEAD',
+      order: membership.displayOrder,
+    });
+    byGroup.set(membership.groupId, list);
+  }
+
+  const result = new Map<string, PostMemberName[]>();
+  for (const [groupId, members] of byGroup) {
+    members.sort(
+      (a, b) => Number(b.lead) - Number(a.lead) || a.order - b.order || a.name.localeCompare(b.name, 'nl')
+    );
+    result.set(groupId, members.map(({ id, name }) => ({ id, name })));
+  }
+  return result;
+}
+
+/**
+ * Mag dit lid als bijrijder gekozen worden op een rit van deze post? Een lid
+ * van de post dit werkingsjaar, of de aanvrager zelf (M25). Server-side
+ * nagekeken: een id uit de browser is geen bewijs.
+ */
+export async function isPickableHelper(
+  booking: { groupId: string | null; userId: string },
+  memberId: string
+): Promise<{ id: string; name: string } | null> {
+  const user = await prisma.user.findFirst({
+    where: { id: memberId, active: true, deletedAt: null },
+    select: { id: true, name: true },
+  });
+  if (!user) return null;
+  if (user.id === booking.userId) return user;
+  if (!booking.groupId) return null;
+  const membership = await prisma.groupMembership.findFirst({
+    where: { groupId: booking.groupId, userId: memberId, year: currentWorkingYear() },
+    select: { id: true },
+  });
+  return membership ? user : null;
+}

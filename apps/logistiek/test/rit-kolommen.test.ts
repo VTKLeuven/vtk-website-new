@@ -110,6 +110,9 @@ const BIJRIJDER_KOLOMMEN: Record<string, Beslissing> = {
   name: 'verplicht',
   phone: 'nullable',
   addedById: 'nullable',
+  // M25 (20261219205700). Bestaande bijrijders zijn vrije tekst en niet aan een
+  // lid te koppelen: `NULL`, en ze tonen zoals voordien. Geen backfill.
+  userId: 'nullable',
 };
 
 /**

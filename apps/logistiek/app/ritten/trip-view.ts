@@ -1,5 +1,5 @@
 import type { TripHelper } from '@/components/trip-helpers';
-import type { TripPostMembers } from '@/lib/trip-post-members';
+import type { TripPickMembers, TripPostMembers } from '@/lib/trip-post-members';
 import type { TripNoteView } from '@/components/trip-notes';
 import type { VehicleIcon } from '@/lib/vehicle-icon';
 
@@ -50,6 +50,8 @@ export type TripView = {
   canEditHelpers: boolean;
   /** Zonder bijrijder en jij rijdt: de leden van de post, om te bellen. */
   postMembers: TripPostMembers | null;
+  /** De leden van je eigen post om een bijrijder uit te kiezen (M25), enkel namen. */
+  pickMembers: TripPickMembers | null;
   notes: TripNoteView[];
   /** Jij rijdt deze rit. */
   mine: boolean;

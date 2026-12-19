@@ -15,7 +15,13 @@ import { reconcilePayments } from '@/lib/payments';
 import { getLocale } from '@/lib/i18n';
 import { canManage, getSession } from '@/lib/session';
 import { formatDateTime, formatPriceCents, toDatetimeLocalValue } from '@/lib/uitleen';
-import { hasSucceededPayment, teamEditsForTransport, tripShifts, vanBookingForMember } from '@/lib/uitleen-server';
+import {
+  hasSucceededPayment,
+  postMemberNames,
+  teamEditsForTransport,
+  tripShifts,
+  vanBookingForMember,
+} from '@/lib/uitleen-server';
 import { localizedTitle } from '@/lib/page-title';
 
 export const generateMetadata = localizedTitle({ nl: 'Ritaanvraag', en: 'Trip request' });
@@ -53,10 +59,24 @@ export default async function VanBookingDetailPage({
 
   // Wat Logistiek aan deze aanvraag veranderde (F6.11). Voor wie ze indiende: een
   // collega ziet haar enkel, en wat hij zelf wijzigde telt niet mee.
-  const [teamEditMap, shiftMap] = await Promise.all([
+  // De leden van de post om een bijrijder uit te kiezen (M25): enkel voor wie
+  // zelf bij die post hoort of de rit aanvroeg, en enkel namen. Een post kent
+  // haar eigen leden; een ander ziet hier niet wie er in een post zit.
+  const pickGroupId =
+    booking.groupId &&
+    (booking.status === 'REQUESTED' || booking.status === 'APPROVED') &&
+    (isOwner || session.groups.some((group) => group.id === booking.groupId))
+      ? booking.groupId
+      : null;
+  const [teamEditMap, shiftMap, memberNames] = await Promise.all([
     teamEditsForTransport([{ id: booking.id, userId: booking.user.id }]),
     tripShifts([booking.id]),
+    postMemberNames([pickGroupId]),
   ]);
+  const pickMembers =
+    pickGroupId && booking.group && (memberNames.get(pickGroupId)?.length ?? 0) > 0
+      ? { groupName: en ? booking.group.nameEn : booking.group.nameNl, members: memberNames.get(pickGroupId)! }
+      : null;
   const teamChanges = teamEditMap.get(booking.id) ?? [];
   const shifts = shiftMap.get(booking.id) ?? [];
   // De shift telt voor de post die de rit aanvroeg; een post waaraan ze enkel
@@ -220,6 +240,7 @@ export default async function VanBookingDetailPage({
                 legacyNote={booking.helpersNote}
                 canEdit
                 locale={locale}
+                pickMembers={pickMembers}
               />
               <div className="mt-4 empty:hidden">
                 <TripShift

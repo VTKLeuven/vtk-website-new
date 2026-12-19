@@ -20,6 +20,13 @@ export type TripPostMembers = {
   members: Array<{ id: string; name: string; phone: string | null }>;
 };
 
+/**
+ * De leden van de post om als bijrijder te kiezen (M25): **enkel namen**, ook
+ * voor wie de nummers wel mag zien. Komt van `postMemberNames`; het nummer vult
+ * de server zelf in bij het opslaan.
+ */
+export type TripPickMembers = { groupName: string; members: Array<{ id: string; name: string }> };
+
 /** De leden van de post, zonder de aanvrager; `null` wanneer er niemand overblijft. */
 export function withoutRequester(
   groupName: string,

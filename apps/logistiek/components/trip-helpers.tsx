@@ -9,7 +9,9 @@ import { Avatar } from '@/components/person-avatar';
 import { PhoneLink } from '@/components/phone-link';
 import { useToast } from '@vtk/ui/toast';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
-import type { TripPostMembers } from '@/lib/trip-post-members';
+import type { TripPickMembers, TripPostMembers } from '@/lib/trip-post-members';
+
+export type { TripPickMembers };
 
 /**
  * De bijrijders van een rit (V2): wie er meerijdt en op welk nummer.
@@ -28,6 +30,8 @@ export type TripHelper = {
   id: string;
   name: string;
   phone: string | null;
+  /** Het lid, wanneer het uit de post gekozen werd (M25); anders leeg. */
+  userId?: string | null;
   /**
    * Mag deze bijrijder weg? Standaard volgt dat `canEdit`. Een praesidiumlid mag
    * bij elke rit toevoegen maar enkel de eigen toevoegingen weghalen (F6.24),
@@ -47,6 +51,7 @@ export function TripHelpers({
   locale = 'nl',
   variant = 'list',
   postMembers = null,
+  pickMembers = null,
 }: {
   bookingId: string;
   helpers: TripHelper[];
@@ -61,12 +66,21 @@ export function TripHelpers({
    */
   variant?: 'list' | 'people';
   postMembers?: TripPostMembers | null;
+  /**
+   * De leden van de aanvragende post om als bijrijder te kiezen (M25), met
+   * enkel hun naam. Enkel meegeven aan wie bij die post hoort (of het team): de
+   * lijst noemt wie er in een post zit. Zonder dit valt het formulier terug op
+   * `postMembers` waar die er staan, en anders op de twee tekstvelden.
+   */
+  pickMembers?: TripPickMembers | null;
 }) {
   const en = locale === 'en';
   const showToast = useToast();
   const [pending, startTransition] = useTransition();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState({ name: '', phone: '' });
+  // "Iemand anders": de twee tekstvelden in plaats van de leden van de post.
+  const [typing, setTyping] = useState(false);
   // Met de rit erbij: in de planning blijft dit blok staan wanneer je een andere
   // rit aanklikt, en die hoort weer met drie te beginnen.
   const [expandedFor, setExpandedFor] = useState<string | null>(null);
@@ -74,15 +88,9 @@ export function TripHelpers({
   // Enkel zolang er niemand staat, ook geen oude vrije tekst: die zegt al wie er
   // meegaat, en dan is een lijst van de hele post ruis.
   const members =
-    helpers.length === 0 && !legacyNote && postMembers && postMembers.members.length > 0
-      ? postMembers
-      : null;
+    helpers.length === 0 && !legacyNote && postMembers && postMembers.members.length > 0 ? postMembers : null;
   const expanded = expandedFor === bookingId;
-  const shownMembers = members
-    ? expanded
-      ? members.members
-      : members.members.slice(0, VISIBLE_POST_MEMBERS)
-    : [];
+  const shownMembers = members ? (expanded ? members.members : members.members.slice(0, VISIBLE_POST_MEMBERS)) : [];
   const hiddenMembers = members ? members.members.length - VISIBLE_POST_MEMBERS : 0;
   const membersIntro = members
     ? en
@@ -106,61 +114,139 @@ export function TripHelpers({
     );
   }
 
-  function add() {
+  // Wie je met één klik kan toevoegen (M25): de leden van de post, zonder wie
+  // al meerijdt. Op naam én op lid, want een bijrijder van vóór M25 heeft geen
+  // lid maar wel dezelfde naam.
+  const taken = new Set(helpers.flatMap((helper) => [helper.userId ?? '', helper.name.trim().toLowerCase()]));
+  const pickSource: TripPickMembers | null =
+    pickMembers ?? (postMembers ? { groupName: postMembers.groupName, members: postMembers.members } : null);
+  const pickable = pickSource
+    ? pickSource.members.filter((member) => !taken.has(member.id) && !taken.has(member.name.trim().toLowerCase()))
+    : [];
+  const [pickingId, setPickingId] = useState<string | null>(null);
+
+  function add(input: { name?: string; phone?: string; memberId?: string } = draft) {
     startTransition(async () => {
-      const result = await unsentGuard.run(() => addTripHelperAction(bookingId, draft));
+      const result = await unsentGuard.run(() => addTripHelperAction(bookingId, input));
+      setPickingId(null);
       if (result === UNSENT) return;
       if (result.ok) {
         showToast({ message: result.message ?? 'Toegevoegd.', variant: 'success' });
         setDraft({ name: '', phone: '' });
         setOpen(false);
+        setTyping(false);
       } else {
         showToast({ message: result.error, variant: 'error', duration: 0 });
       }
     });
   }
 
-  const inputClass =
-    'h-9 w-full rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink';
+  function pick(member: { id: string; name: string }) {
+    setPickingId(member.id);
+    add({ memberId: member.id });
+  }
 
+  /** "Rijdt mee" naast een lid in de lijst "Leden van X" (M25). */
+  function ridesAlongButton(member: { id: string; name: string }, className: string) {
+    if (!canEdit || taken.has(member.id)) return null;
+    return (
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => pick(member)}
+        aria-label={`${member.name} ${en ? 'rides along' : 'rijdt mee'}`}
+        className={className}
+      >
+        {pickingId === member.id ? (en ? 'Adding...' : 'Toevoegen...') : en ? 'Rides along' : 'Rijdt mee'}
+      </button>
+    );
+  }
+
+  const inputClass = 'h-9 w-full rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink';
+
+  const showPicker = pickable.length > 0 && !typing;
   const form = (
     <div className="grid gap-2 rounded-[12px] border border-dashed border-vtk-navy/25 p-3">
-      <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-        {en ? 'Name' : 'Naam'}
-        <input
-          type="text"
-          value={draft.name}
-          onChange={(event) => setDraft((c) => ({ ...c, name: event.target.value }))}
-          className={inputClass}
-        />
-      </label>
-      <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-        {en ? 'Phone (optional)' : 'Telefoon (optioneel)'}
-        <input
-          type="tel"
-          value={draft.phone}
-          onChange={(event) => setDraft((c) => ({ ...c, phone: event.target.value }))}
-          placeholder="+32 4.."
-          className={inputClass}
-        />
-      </label>
-      <div className="flex items-center gap-2">
-        <Button
-          type="button"
-          size="sm"
-          onClick={add}
-          disabled={pending || !draft.name.trim()}
-        >
-          {pending ? (en ? 'Adding...' : 'Toevoegen...') : en ? 'Add' : 'Toevoegen'}
-        </Button>
-        <button
-          type="button"
-          onClick={() => setOpen(false)}
-          className="text-sm font-medium text-vtk-muted underline underline-offset-4"
-        >
-          {en ? 'Cancel' : 'Annuleren'}
-        </button>
-      </div>
+      {showPicker ? (
+        <>
+          {/* Eerst de leden van de post (M25): wie meerijdt, is bijna altijd
+              iemand van de post die de rit aanvroeg. Eén klik voegt toe; het
+              nummer vult de server zelf in. */}
+          <p className="text-xs font-medium text-vtk-muted">
+            {en
+              ? `Who rides along? Members of ${pickSource?.groupName}`
+              : `Wie rijdt mee? Leden van ${pickSource?.groupName}`}
+          </p>
+          <ul className="flex flex-wrap gap-1.5">
+            {pickable.map((member) => (
+              <li key={member.id}>
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => pick(member)}
+                  className="inline-flex min-h-8 items-center gap-1 rounded-full border border-vtk-navy/15 bg-vtk-surface px-3 text-sm font-medium text-vtk-ink transition hover:border-vtk-navy/40 disabled:opacity-60"
+                >
+                  <span aria-hidden>+</span>
+                  {pickingId === member.id ? (en ? 'Adding...' : 'Toevoegen...') : member.name}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <button
+              type="button"
+              onClick={() => setTyping(true)}
+              className="text-sm font-medium text-vtk-navy underline decoration-vtk-yellow underline-offset-4"
+            >
+              {en ? 'Someone else' : 'Iemand anders'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="text-sm font-medium text-vtk-muted underline underline-offset-4"
+            >
+              {en ? 'Cancel' : 'Annuleren'}
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <label className="grid gap-1 text-xs font-medium text-vtk-muted">
+            {en ? 'Name' : 'Naam'}
+            <input
+              type="text"
+              value={draft.name}
+              onChange={(event) => setDraft((c) => ({ ...c, name: event.target.value }))}
+              className={inputClass}
+            />
+          </label>
+          <label className="grid gap-1 text-xs font-medium text-vtk-muted">
+            {en ? 'Phone (optional)' : 'Telefoon (optioneel)'}
+            <input
+              type="tel"
+              value={draft.phone}
+              onChange={(event) => setDraft((c) => ({ ...c, phone: event.target.value }))}
+              placeholder="+32 4.."
+              className={inputClass}
+            />
+          </label>
+          <div className="flex items-center gap-2">
+            <Button type="button" size="sm" onClick={() => add(draft)} disabled={pending || !draft.name.trim()}>
+              {pending ? (en ? 'Adding...' : 'Toevoegen...') : en ? 'Add' : 'Toevoegen'}
+            </Button>
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                setTyping(false);
+              }}
+              className="text-sm font-medium text-vtk-muted underline underline-offset-4"
+            >
+              {en ? 'Cancel' : 'Annuleren'}
+            </button>
+          </div>
+        </>
+      )}
     </div>
   );
 
@@ -203,6 +289,7 @@ export function TripHelpers({
                       </span>
                     </span>
                     <span className="trips-person-actions">
+                      {ridesAlongButton(member, 'trips-add')}
                       {member.phone ? (
                         <a
                           href={`tel:${member.phone.replace(/[^\d+]/g, '')}`}
@@ -290,6 +377,10 @@ export function TripHelpers({
                 ) : (
                   <span className="text-xs text-vtk-muted">{en ? 'no number' : 'geen nummer'}</span>
                 )}
+                {ridesAlongButton(
+                  member,
+                  'ml-auto min-h-7 rounded-full border border-vtk-navy/15 px-2.5 text-xs font-semibold text-vtk-ink transition hover:border-vtk-navy/40 disabled:opacity-60'
+                )}
               </li>
             ))}
           </ul>
@@ -300,11 +391,7 @@ export function TripHelpers({
       ) : helpers.length === 0 && !legacyNote ? (
         <p className="text-sm text-vtk-muted">
           {en ? 'Nobody yet.' : 'Nog niemand.'}
-          {canEdit
-            ? en
-              ? ' You can add them later too.'
-              : ' Je kan ze ook later nog toevoegen.'
-            : ''}
+          {canEdit ? (en ? ' You can add them later too.' : ' Je kan ze ook later nog toevoegen.') : ''}
         </p>
       ) : (
         <ul className="grid gap-1.5">
@@ -314,9 +401,7 @@ export function TripHelpers({
               {helper.phone ? (
                 <PhoneLink number={helper.phone} />
               ) : (
-                <span className="text-xs text-vtk-muted">
-                  {en ? 'no number' : 'geen nummer'}
-                </span>
+                <span className="text-xs text-vtk-muted">{en ? 'no number' : 'geen nummer'}</span>
               )}
               {(helper.removable ?? canEdit) ? removeButton(helper) : null}
             </li>
@@ -324,9 +409,7 @@ export function TripHelpers({
           {/* De vrije tekst van vóór V2 blijft leesbaar staan: ze kan "twee
               helpers van onze werkgroep" zeggen, en dat is informatie die de
               chauffeur onderweg gebruikt. */}
-          {legacyNote ? (
-            <li className="text-sm italic text-vtk-body">{legacyNote}</li>
-          ) : null}
+          {legacyNote ? <li className="text-sm italic text-vtk-body">{legacyNote}</li> : null}
         </ul>
       )}
 

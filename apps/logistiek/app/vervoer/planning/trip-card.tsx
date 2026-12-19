@@ -4,7 +4,7 @@ import Link from '@vtk/ui/link';
 import type { UitleenTransportBookingStatus } from '@prisma/client';
 import { PhoneLink } from '@/components/phone-link';
 import { VanStatusBadge } from '@/components/status-badge';
-import { TripHelpers } from '@/components/trip-helpers';
+import { TripHelpers, type TripPickMembers } from '@/components/trip-helpers';
 import { TripNotes, type TripNoteView } from '@/components/trip-notes';
 import type { LogistiekLocale } from '@/lib/i18n-shared';
 
@@ -74,6 +74,11 @@ export type BezettingTrip = {
    * nog eens (`canEditHelpers` in app/actions/uitleen.ts).
    */
   canEditHelpers: boolean;
+  /**
+   * De leden van de post van de rit, om een bijrijder uit te kiezen (M25):
+   * enkel namen, en enkel voor het team of wie bij die post hoort.
+   */
+  pickMembers: TripPickMembers | null;
   helpersPhone: string | null;
   contactPhone: string | null;
   memberNote: string | null;
@@ -233,6 +238,7 @@ export function TripCard({
             legacyNote={trip.helpersNote}
             canEdit={trip.canEditHelpers}
             locale={locale}
+            pickMembers={trip.pickMembers}
           />
         </div>
       ) : null}

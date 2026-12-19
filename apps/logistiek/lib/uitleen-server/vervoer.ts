@@ -96,7 +96,7 @@ export async function vanBookingForMember(id: string, userId: string, groupIds: 
       assignedGroup: { select: { id: true, nameNl: true, nameEn: true } },
       // Voor wie een bijrijdshift telt (`TripShift`).
       group: { select: { id: true, nameNl: true, nameEn: true } },
-      helpers: { orderBy: { createdAt: 'asc' }, select: { id: true, name: true, phone: true } },
+      helpers: { orderBy: { createdAt: 'asc' }, select: { id: true, name: true, phone: true, userId: true } },
     },
   });
 }
@@ -239,7 +239,7 @@ const ADMIN_TRANSPORT_INCLUDE = {
       // De materiaalaanvraag waarvan dit de levering is, zodat de chauffeur ziet
       // wat er mee moet en het team van hieruit naar die aanvraag kan.
       reservation: { select: { id: true, eventName: true } },
-      helpers: { orderBy: { createdAt: 'asc' as const }, select: { id: true, name: true, phone: true } },
+      helpers: { orderBy: { createdAt: 'asc' as const }, select: { id: true, name: true, phone: true, userId: true } },
 } satisfies Prisma.UitleenTransportBookingInclude;
 
 /** Een rit met alles wat het paneel in het beheer toont (`adminTransportDetail`). */
@@ -535,7 +535,7 @@ export async function transportRange(from: Date, to: Date, filters?: TransportFi
       destination: true,
       helpersNote: true,
       helpersPhone: true,
-      helpers: { orderBy: { createdAt: 'asc' as const }, select: { id: true, name: true, phone: true } },
+      helpers: { orderBy: { createdAt: 'asc' as const }, select: { id: true, name: true, phone: true, userId: true } },
       memberNote: true,
       adminNote: true,
       notifyEmail: true,
@@ -653,7 +653,7 @@ export async function transportWeekForPraesidium(
       group: { select: { nameNl: true } },
       helpers: {
         orderBy: { createdAt: 'asc' as const },
-        select: { id: true, name: true, phone: true, addedById: true },
+        select: { id: true, name: true, phone: true, addedById: true, userId: true },
       },
     },
     orderBy: { startAt: 'asc' },
@@ -714,7 +714,7 @@ const driverTripInclude = {
   driver: { select: { id: true, name: true } },
   // V2: wie er meerijdt en op welk nummer. Dat is precies wat een chauffeur
   // onderweg nodig heeft.
-  helpers: { orderBy: { createdAt: 'asc' as const }, select: { id: true, name: true, phone: true } },
+  helpers: { orderBy: { createdAt: 'asc' as const }, select: { id: true, name: true, phone: true, userId: true } },
 };
 
 /** Eén eigen nota bij een rit, klaar om te tekenen (F4.20). */

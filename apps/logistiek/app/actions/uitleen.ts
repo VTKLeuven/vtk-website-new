@@ -29,7 +29,9 @@ import {
   availabilityForRange,
   checkFlesserkeStock,
   getLogistiekSettings,
+  driverPhones,
   isDriver,
+  isPickableHelper,
   isVanDriver,
   vanBookingForMember,
   type FlesserkeShortage,
@@ -1890,14 +1892,25 @@ async function removeTripNoteActionImpl(noteId: string): Promise<ActionResult> {
   return { ok: true, message: 'Nota weggehaald.' };
 }
 
+/**
+ * Een bijrijder toevoegen: met de hand (naam en nummer), of gekozen uit de leden
+ * van de post (`memberId`, M25).
+ *
+ * Bij een gekozen lid komen de naam en het nummer van de server en niet uit het
+ * formulier: de keuzelijst krijgt enkel namen (een post ziet de nummers van haar
+ * leden hier niet), en het nummer komt uit dezelfde bronnen als dat van een
+ * chauffeur (`driverPhones`). Het lid moet dit werkingsjaar bij de post van de
+ * rit horen, of de aanvrager zelf zijn (`isPickableHelper`).
+ */
 async function addTripHelperActionImpl(
   bookingId: string,
-  input: { name: string; phone?: string }
+  input: { name?: string; phone?: string; memberId?: string }
 ): Promise<ActionResult> {
   const session = await requireSession();
 
-  const name = str(input.name).trim();
-  if (!name) return { ok: false, error: 'Vul de naam van de bijrijder in.' };
+  const memberId = str(input.memberId).trim();
+  const typedName = str(input.name).trim();
+  if (!memberId && !typedName) return { ok: false, error: 'Vul de naam van de bijrijder in.' };
 
   // Elk praesidiumlid mag een bijrijder toevoegen aan elke rit (F6.24).
   if (!(await canEditHelpers(session, bookingId, canAddHelpersEverywhere(session)))) {
@@ -1906,7 +1919,7 @@ async function addTripHelperActionImpl(
 
   const booking = await prisma.uitleenTransportBooking.findUnique({
     where: { id: bookingId },
-    select: { status: true, _count: { select: { helpers: true } } },
+    select: { status: true, groupId: true, userId: true, _count: { select: { helpers: true } } },
   });
   if (!booking) return { ok: false, error: 'Rit niet gevonden.' };
   // Een gereden of afgewezen rit is geschiedenis; wie er toen meereed, verandert
@@ -1918,11 +1931,26 @@ async function addTripHelperActionImpl(
     return { ok: false, error: `Er passen er maximaal ${MAX_HELPERS} op een rit.` };
   }
 
+  let helper: { name: string; phone: string | null; userId: string | null };
+  if (memberId) {
+    const member = await isPickableHelper(booking, memberId);
+    if (!member) return { ok: false, error: 'Dit lid hoort niet bij de post van deze rit.' };
+    const already = await prisma.uitleenTransportHelper.count({
+      where: { transportBookingId: bookingId, userId: member.id },
+    });
+    if (already > 0) return { ok: false, error: `${member.name} rijdt al mee.` };
+    const phone = (await driverPhones([member.id])).get(member.id)?.number ?? null;
+    helper = { name: member.name, phone, userId: member.id };
+  } else {
+    helper = { name: typedName, phone: str(input.phone).trim().slice(0, 60) || null, userId: null };
+  }
+
   await prisma.uitleenTransportHelper.create({
     data: {
       transportBookingId: bookingId,
-      name: name.slice(0, 120),
-      phone: str(input.phone).trim().slice(0, 60) || null,
+      name: helper.name.slice(0, 120),
+      phone: helper.phone,
+      userId: helper.userId,
       addedById: session.user.id,
     },
   });
