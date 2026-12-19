@@ -896,6 +896,7 @@ model User {
   uitleenReservationNotes  UitleenReservationNote[]        @relation("UitleenReservationNoteAuthor")
   uitleenDriversAdded      UitleenDriver[]                 @relation("UitleenDriverAddedBy")
   uitleenAuditLogs         UitleenAuditLog[]               @relation("UitleenAuditActor")
+  uitleenNotifyPreferences UitleenNotifyPreference[]
 
   doorGrants         DoorAccessGrant[]
   doorLogs           DoorAccessLog[]
@@ -5706,6 +5707,88 @@ model UitleenItemUnit {
   item UitleenItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
 
   @@index([itemId, sortIndex])
+}
+
+/// Welke soort aanvraag een melding gaat (M21). De waarden zijn letterlijk de
+/// `NotifyKind` van `apps/logistiek/lib/uitleen.ts`, zodat er niets te vertalen
+/// valt tussen de instelling met adressen en deze tabel.
+enum UitleenNotifyKind {
+  materiaal
+  flesserke
+  transport
+}
+
+/// Wat er met een aanvraag gebeurde: de aanvrager diende ze in, paste ze aan of
+/// annuleerde ze. Wat het team zelf doet, meldt niemand aan het team.
+enum UitleenNotifyEvent {
+  NEW
+  CHANGED
+  CANCELLED
+}
+
+/// Wanneer een teamlid het wil horen. Per uur is de bundel, met dezelfde regel
+/// als de gedeelde adressen: wat binnen 24 uur begint, wacht niet.
+enum UitleenNotifyTiming {
+  IMMEDIATE
+  HOURLY
+  NEVER
+}
+
+/// Wat een teamlid van Logistiek zelf wil horen over aanvragen (M21), per soort
+/// en per gebeurtenis.
+///
+/// Heeft iemand voor een soort geen rijen, dan beslist enkel de lijst adressen
+/// op /beheer/instellingen, zoals voor deze tabel bestond. Zodra er rijen zijn,
+/// gelden die voor de adressen van dat lid, ook als zijn adres in die lijst
+/// staat: zo krijgt niemand dezelfde melding twee keer. De keuze wordt bij het
+/// versturen nog eens tegen `logistiek.manage` gehouden, zodat wie na 15 juli
+/// uit het team is, niets meer krijgt.
+model UitleenNotifyPreference {
+  id        String              @id @default(cuid())
+  userId    String
+  kind      UitleenNotifyKind
+  event     UitleenNotifyEvent
+  timing    UitleenNotifyTiming
+  updatedAt DateTime            @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, kind, event])
+  @@index([kind])
+}
+
+/// De wachtrij van de persoonlijke meldingen (M21): één rij per gebeurtenis op
+/// een aanvraag.
+///
+/// Los van `teamNotifiedAt` op de aanvraag, die de wachtrij van de gedeelde
+/// adressen blijft. Een persoonlijke melding kent twee momenten: meteen
+/// (`instantAt`) voor wie "meteen" koos, en de bundel (`digestAt`) voor wie
+/// "per uur" koos. Een gebeurtenis die door de rem op één aanvrager niet meteen
+/// vertrok, houdt `instantAt` leeg en gaat dan mee in de bundel, ook naar wie
+/// "meteen" koos.
+///
+/// Geen relatie naar de aanvraag: een rij wijst naar een reservatie of naar een
+/// rit, volgens `kind`. Wat verdwenen is, wordt bij het versturen overgeslagen,
+/// en afgehandelde rijen gaan na 30 dagen weg.
+model UitleenTeamNotice {
+  id          String             @id @default(cuid())
+  kind        UitleenNotifyKind
+  event       UitleenNotifyEvent
+  /// De reservatie of de (eerste) rit.
+  requestId   String
+  /// Wat één aanvraag is: bij een heen-en-terugrit de `tripGroupId`.
+  requestKey  String
+  requesterId String
+  /// Afhalen of vertrek; zegt of het binnen 24 uur begint.
+  startsAt    DateTime
+  createdAt   DateTime           @default(now())
+  instantAt   DateTime?
+  digestAt    DateTime?
+
+  @@index([kind, digestAt])
+  @@index([kind, instantAt])
+  @@index([requesterId, createdAt])
+  @@index([requestKey])
 }
 
 model UitleenReservation {
