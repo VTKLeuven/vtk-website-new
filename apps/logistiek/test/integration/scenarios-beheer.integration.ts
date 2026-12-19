@@ -71,6 +71,7 @@ const {
   setAllPreparedAction,
   setLinePreparedAction,
 } = await import('@/app/actions/beheer/aanvragen');
+const { adminEditReservationAction } = await import('@/app/actions/beheer/terugdraaien');
 const { addReservationNoteAction, editReservationNoteAction, removeReservationNoteAction } = await import(
   '@/app/actions/opmerkingen'
 );
@@ -231,6 +232,17 @@ describe('B4: een afhaaldatum na de start van het evenement', () => {
       createEvent: true,
     });
     expect(result.ok).toBe(true);
+  });
+
+  it('het team mag de afhaling bewust na de start zetten', async () => {
+    const reservation = await reservationByEvent(eventName);
+    as('team');
+    const result = await adminEditReservationAction(reservation.id, {
+      ...request(eventName, { pickup: 11, ret: 12, start: 10 }),
+      lines: [{ itemId: ids.tafel, quantity: 2 }],
+    });
+    expect(result.ok).toBe(true);
+    expect(toDateInputValue((await reservationByEvent(eventName)).pickupDate)).toBe(dayFromNow(11));
   });
 
   it('ook bij een flesserke-aanvraag aan een bestaand evenement zonder startuur in het formulier', async () => {

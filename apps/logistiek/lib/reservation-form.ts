@@ -118,7 +118,7 @@ export function parseBrusselsDateTime(value: string): Date | null {
 }
 
 /**
- * B4: een afhaaldatum na de start van het evenement.
+ * B4: een afhaaldatum na de start van het evenement, bij een aanvraag van een lid.
  *
  * Dat is bijna altijd een tikfout (de maand van het evenement in plaats van de
  * dag ervoor), en het team vond hem pas bij het afwijzen. Het startmoment komt
@@ -230,8 +230,14 @@ export async function buildReservationData(
   if (input.eventStart && !eventStart) {
     return { ok: false, error: m.eventStartInvalid };
   }
-  const pickupAfterEvent = await pickupAfterEventError(pickupDate, eventStart, input, locale);
-  if (pickupAfterEvent) return { ok: false, error: pickupAfterEvent };
+  // Enkel bij het lid (`allowedGroupIds` gezet). Het team zet een afhaling soms
+  // bewust na de start ("een dag later afhalen, de walkietalkies komen pas
+  // terug"), en een teambewerking die daarop strandt, kan dan niets meer aan
+  // de aanvraag wijzigen.
+  if (allowedGroupIds !== null) {
+    const pickupAfterEvent = await pickupAfterEventError(pickupDate, eventStart, input, locale);
+    if (pickupAfterEvent) return { ok: false, error: pickupAfterEvent };
+  }
 
   // Meerdere adressen mogen, gescheiden door een komma: een werkgroep heeft
   // vaak zowel een gedeelde mailbox als een verantwoordelijke die meeleest.
