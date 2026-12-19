@@ -58,6 +58,9 @@ nagekeken, in licht én donker. Raak je het gedrag van een rit aan, draai dan
 | Code | Taak | Fase | Prio | Tekens | Status | Wie | Commit | Opmerking |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 🗄️ | Schema-slot (wie schrijft nu een migratie) | - | - | - | 🟡 bezet | agent A (worktree, M5) | | | |
+| B4 | Afhaaldatum na de startdatum van het evenement wordt niet tegengehouden | 2 | P2 | | ⬜ open | | | gevonden door de testdata |
+| B5 | Een rit die het team inplant, staat op naam van het teamlid | 6 | P3 | 🗄️ | ⬜ open | | | gevonden door de testdata; eerst vragen |
+| T1 | Integratietests laten groepen achter in de lokale database | - | P3 | | ⬜ open | | | `integration-<uuid>`, `scan-<uuid>` |
 | M1 | Flesserke blijft in de site | 0 | - | 📝 | ⬜ open | | | enkel een beslissing opschrijven |
 | B1 | Teambewerking wist lijnbeslissingen | 2 | P1 | | 🟡 bezig | agent A (worktree) | | bevestigd door `scenarios.integration.ts` |
 | B2 | Teambewerking weigert door een afgewezen lijn | 2 | P1 | | 🟡 bezig | agent A (worktree) | | gevonden door `scenarios.integration.ts` |
@@ -339,6 +342,26 @@ Het veld bij goedkeuren heet "Nota voor het lid (optioneel)", met als voorbeeld
 (`lib/uitleen-mail.ts`) geeft `adminNote` enkel door bij een afwijzing; bij een
 goedkeuring staat enkel de betaalzin in de mail. Neem de nota mee (onder de
 betaalzin) en kijk de voorvertoning op `/admin/it/flows` na.
+
+### B4. Een afhaaldatum na het evenement wordt niet tegengehouden
+**P2 · gevonden door de testdata**
+
+`buildReservationData` weigert een afhaaldatum in het verleden en een
+terugbrengdatum voor de afhaaldatum, maar vergelijkt de afhaaldatum niet met de
+startdatum van het evenement (`eventStart`). "Foute datum" is daardoor een reden
+die het team pas bij het afwijzen vindt. Plan: een fout op het veld wanneer de
+afhaaldatum na `eventStart` ligt (of na de startdatum van het gekozen
+`UitleenEvent`), met een melding die beide datums noemt. Geen harde fout bij een
+terugbrengdatum voor het einde: dat kan bewust zijn.
+
+### B5. Een rit die het team inplant, staat op naam van het teamlid
+**P3 · 🗄️ · eerst vragen**
+
+`UitleenTransportBooking.userId` is verplicht; een rit die Logistiek voor een post
+inplant, komt op naam van het teamlid en verschijnt bij dat teamlid onder "Mijn
+ritten". `plannedByTeam` bestaat al. Vraag eerst of dat stoort; zo ja, dan
+toont "Mijn aanvragen" geen ritten met `plannedByTeam` en een post die het team
+erop zette, ziet de rit bij de post. Een nieuwe kolom is niet nodig.
 
 ### M5. Hoeveelheden snel aanpassen, en een kleurcode
 **P1 · 🗄️ · na B1**

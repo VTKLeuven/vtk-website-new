@@ -128,6 +128,52 @@ de setting `media.demo.delen` onthoudt wat het script maakte.
 De demostudent is `student.delen@vtk.prototype` met wachtwoord `prototype`: geen
 post, wel lid van Revue in het lopende werkingsjaar.
 
+## 2d. De uitleendienst: aanvragen en ritten in elke toestand
+
+`apps/logistiek/scripts/scenario-testdata.ts` zet testevenementen met
+materiaal-, flesserke- en ritaanvragen in elke toestand die een post of
+Logistiek tegenkomt, zodat je elk scherm kan aanklikken zonder eerst zelf te
+bestellen. De datums lopen vanaf vandaag.
+
+| Wat | Voorbeelden |
+| --- | --- |
+| Inventaris | 10 items en 6 flesserkeproducten met ladingen; Chips en Cola vervallen binnen de maand, Ketchup is al vervallen. |
+| Evenementen | Galabal, Cantus, Career Fair, Sportdag, Quiz, BBQ Mechanix, Revue repetitie, een extern trouwfeest en de Theokot-afterparty (al voorbij). |
+| Materiaal | open (ook last-minute voor morgen), goedgekeurd met een lijn "op", deels klaargezet, afgehaald, teruggebracht, afgewezen (dubbel, foute datum, overlap), geannuleerd, aangepast door het team, verzet, twee aanvragen die om dezelfde statafels vechten, en materiaal met flesserke samen. |
+| Flesserke | open, goedgekeurd, teruggebracht met verbruik (de voorraad is afgeboekt). |
+| Ritten | open, goedgekeurd met chauffeur, heen en terug, twee ritten met de kar die bewust overlappen, afgewezen, geannuleerd, de bakfiets, bijrijders, afgerond met kilometers, een rit van het team gekoppeld aan een aanvraag. |
+| Chauffeurs | drie testchauffeurs met beschikbaarheid voor de komende zeven dagen. |
+
+Alles draagt het voorvoegsel `TEST`. De aanvragers zijn de profielen van
+`/test-login` (Carol, Dave, Frank, Eve) en een paar `@vtk.prototype`-posten;
+beslissingen staan op naam van Alice. Er vertrekt geen mail: het script schrijft
+de rijen zoals de actions, met historiek, en zet `teamNotifiedAt`.
+
+Een nieuwe run vervangt de vorige; `--reset` ruimt enkel op. Dat gebeurt op de
+id's in de instelling `logistiek.scenarioTestdata`, en enkel voor rijen die ook
+`TEST` dragen. Profielen van de test-login die het aanmaakte, blijven staan.
+
+Lokaal:
+
+```bash
+cd apps/logistiek
+npx dotenv -e ../../.env -- tsx scripts/scenario-testdata.ts
+npx dotenv -e ../../.env -- tsx scripts/scenario-testdata.ts --reset
+```
+
+Op dev, in de logistiek-container:
+
+```bash
+cd ~/vtk-website-new
+docker compose -f infra/docker-compose.yml cp \
+  apps/logistiek/scripts/scenario-testdata.ts logistiek:/app/apps/logistiek/scripts/scenario-testdata.ts
+docker compose -f infra/docker-compose.yml exec logistiek sh -lc \
+  "cd /app/apps/logistiek && npx tsx scripts/scenario-testdata.ts"
+```
+
+Draai het niet tegelijk met de E2E-tests: hun opruiming neemt alles van de
+testprofielen dat na hun start ontstond.
+
 ## 3. Immich: albums en foto's
 
 Dev heeft een eigen Immich (`infra-immich-server-1`, poort 2283 op localhost).
