@@ -48,12 +48,15 @@ export function NotifyForm({
       savingLabel="Opslaan..."
       savedMessage={name ? `Meldingen van ${name} opgeslagen.` : 'Je meldingen zijn opgeslagen.'}
       errorMessages={ERRORS}
+      // Na het opslaan blijft staan wat je koos; leegmaken zou de keuzelijsten
+      // terugzetten op wat er vóór het opslaan stond.
+      resetOnSuccess={false}
       className="grid gap-3"
     >
       <input type="hidden" name="userId" value={userId} />
       <div
         aria-hidden="true"
-        className="hidden gap-3 text-xs font-medium text-vtk-muted sm:grid sm:grid-cols-[8rem_repeat(3,minmax(0,1fr))]"
+        className="hidden gap-3 text-xs font-medium text-vtk-muted sm:grid sm:grid-cols-[8rem_repeat(3,minmax(0,11rem))]"
       >
         <span />
         {NOTIFY_EVENTS.map((event) => (
@@ -63,7 +66,7 @@ export function NotifyForm({
       {NOTIFY_KINDS.map((kind) => (
         <fieldset
           key={kind}
-          className="grid gap-2 border-t border-vtk-navy/10 pt-3 sm:grid-cols-[8rem_repeat(3,minmax(0,1fr))] sm:items-center sm:gap-3"
+          className="grid gap-2 border-t border-vtk-navy/10 pt-3 sm:grid-cols-[8rem_repeat(3,minmax(0,11rem))] sm:items-center sm:gap-3"
         >
           <legend className="sr-only">
             {NOTIFY_KIND_LABELS[kind]}

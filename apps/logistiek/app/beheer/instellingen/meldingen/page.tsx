@@ -53,8 +53,9 @@ export default async function MeldingenPage() {
           <Link href="/beheer/instellingen" className="underline">
             Instellingen
           </Link>{' '}
-          staat: die stuurt jou dan niets meer, zodat je niets twee keer krijgt. Dient een lid binnen het uur meer
-          dan drie keer iets in, dan wacht de rest op de bundel, ook bij &quot;meteen&quot;.
+          staat: die stuurt jou dan niets meer, zodat je niets twee keer krijgt. Vertrokken er over de aanvragen
+          van hetzelfde lid het laatste uur al drie mails meteen, dan wacht de volgende op de bundel, ook bij
+          &quot;meteen&quot;.
         </p>
         <div className="mt-4">
           <NotifyForm userId={me.userId} choices={me.choices} inList={me.inList} own={me.own} />
@@ -78,7 +79,9 @@ export default async function MeldingenPage() {
                     Naar {member.address}.{' '}
                     {Object.values(member.own).some(Boolean)
                       ? 'Koos zelf.'
-                      : 'Koos nog niets: wat hier staat, komt uit de gedeelde lijst.'}
+                      : Object.values(member.inList).some(Boolean)
+                        ? 'Koos nog niets: wat hier staat, komt uit de gedeelde lijst.'
+                        : 'Koos nog niets en staat niet in de gedeelde lijst, dus krijgt geen meldingen.'}
                   </p>
                   <NotifyForm
                     userId={member.userId}
