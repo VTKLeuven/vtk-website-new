@@ -12,7 +12,10 @@
 @media print {
   body > header,
   body > footer,
-  nav[aria-label='Beheernavigatie'] {
+  nav[aria-label='Beheernavigatie'],
+  /* De gele balk "Je bekijkt als ..." van een testprofiel: op een liggend blad
+     werd ze een eigen, verder lege staande pagina vooraan. */
+  .impersonation-bar {
     display: none !important;
   }
 
