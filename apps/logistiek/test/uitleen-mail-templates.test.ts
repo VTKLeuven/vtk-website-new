@@ -303,4 +303,34 @@ describe('naar het team', () => {
     // Eén nummering over beide kopjes: "punt 3" is de annulatie.
     expect(mixed.text).toMatch(/Nieuw:\n\n1\. .*\n\n[\s\S]*2\. [\s\S]*Geannuleerd:\n\n3\. /);
   });
+
+  it('aanpassingen (M21), alleen of naast nieuwe en geannuleerde aanvragen', () => {
+    const one = teamDigestMail({ kind: 'flesserke', baseUrl: BASE, requests: [], changes: [reservation()] });
+    expect(one.subject).toBe('VTK Logistiek: flesserkeaanvraag aangepast, Galabal');
+    expect(one.text).toBe(
+      `De aanvrager paste deze flesserkeaanvraag aan. Zo staat ze er nu:\n\n${reservation().text}`
+    );
+
+    const two = teamDigestMail({ kind: 'materiaal', baseUrl: BASE, requests: [], changes: [reservation(), reservation()] });
+    expect(two.subject).toBe('VTK Logistiek: 2 materiaalaanvragen aangepast');
+    expect(two.text.startsWith('Aanvragers pasten 2 materiaalaanvragen aan. Zo staan ze er nu:\n\n1. Galabal')).toBe(
+      true
+    );
+
+    const all = teamDigestMail({
+      kind: 'transport',
+      baseUrl: BASE,
+      requests: [trip()],
+      changes: [trip()],
+      cancellations: [trip({ wasApproved: false })],
+    });
+    expect(all.subject).toBe('VTK Logistiek: 1 nieuwe ritaanvraag, 1 aangepast, 1 geannuleerd');
+    expect(all.text.startsWith(`Er is beweging in de ritaanvragen op ${BASE}.\n\nNieuw:\n\n1. `)).toBe(true);
+    expect(all.text).toMatch(/Aangepast:\n\n2\. [\s\S]*Geannuleerd:\n\n3\. /);
+
+    // Zonder aanpassingen verandert er niets aan de mail van altijd.
+    expect(teamDigestMail({ kind: 'transport', baseUrl: BASE, requests: [trip()], changes: [] })).toEqual(
+      teamDigestMail({ kind: 'transport', baseUrl: BASE, requests: [trip()] })
+    );
+  });
 });
