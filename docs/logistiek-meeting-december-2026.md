@@ -91,7 +91,7 @@ nagekeken, in licht én donker. Raak je het gedrag van een rit aan, draai dan
 | M12 | Bezetting heet Transportplanning | 6 | P1 | | 🔍 review | | | | |
 | M13 | "Mijn"-tabbladen onder één tab | 6 | P2 | 📝 | 🔍 review | | | | |
 | M14 | Beschikbaarheid op pc als op mobiel | 6 | P1 | 📝 | 🔍 review | | | | volledige herwerking, zie D5 |
-| M15 | Alle materiaallijsten van de week downloaden | 3 | P2 | 📦 | 🔍 review | | | `pdf-lib` en `fflate` staan nog niet in `apps/logistiek/package.json`: de Docker-build mist ze |
+| M15 | Alle materiaallijsten van de week downloaden | 3 | P2 | 📦 | 🔍 review | | | `pdf-lib` en `fflate` staan in `apps/logistiek/package.json` |
 | M16 | Vakjes Klaar, Mee en Terug op de lijst | 3 | P1 | | 🔍 review | | | | |
 | M17 | Aanduiden hoeveel je liefst rijdt | 6 | P2 | 🗄️ 📝 | 🔍 review | | | samen met M20, na M14 |
 | M18 | Opmerkingen bij een aanvraag | 2 | P2 | 🗄️ | 🔍 review | | | |
@@ -563,7 +563,7 @@ de kalender. `pdf-lib` zit enkel in `apps/web` (`lib/forms/pdf.ts`),
   Mijn voorkeur: `pdf-lib`, met de velden uit één gedeelde functie
   (`printSheetSelect` en een pure `materialListRows()`), zodat de HTML-afdruk en
   de PDF dezelfde rijen tonen. 📦 `pdf-lib` en (voor de zip) `archiver` of
-  `fflate` als dependency van logistiek; lockfile opnieuw genereren.
+  `fflate` als dependency van logistiek. Gebeurd door enkel de twee regels in de workspace te zetten: beide stonden al bovenaan de lockfile, en opnieuw genereren tilt better-auth naar 1.7.1.
 - Knop "Materiaallijsten van deze week" in `/beheer/kalender` en
   `/beheer/aanvragen`, met de week die je bekijkt.
 - "Automatisch naar de printer" doen we niet: de browser opent de PDF en daar is

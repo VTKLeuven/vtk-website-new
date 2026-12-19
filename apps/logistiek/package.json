@@ -24,9 +24,11 @@
     "@vtk/payments": "*",
     "@vtk/storage": "*",
     "@vtk/ui": "*",
+    "fflate": "^0.8.3",
     "imapflow": "^2.0.0",
     "mailparser": "^3.9.15",
     "next": "16.4.5",
+    "pdf-lib": "^1.17.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "sharp": "^0.35.3"
