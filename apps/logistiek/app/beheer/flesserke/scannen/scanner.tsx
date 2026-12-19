@@ -195,7 +195,7 @@ export function FlesserkeScanner({ items, barcodes }: { items: Item[]; barcodes:
         </p>
 
         <form onSubmit={onScan} className="mt-4 flex flex-wrap items-end gap-3">
-          <label className="grid min-w-0 flex-1 gap-1 text-sm sm:max-w-sm">
+          <label className="grid w-full gap-1 text-sm sm:w-auto sm:min-w-64 sm:max-w-sm sm:flex-1">
             <span className="font-medium text-vtk-ink">Streepjescode</span>
             <input
               ref={scanInput}
@@ -232,6 +232,11 @@ export function FlesserkeScanner({ items, barcodes }: { items: Item[]; barcodes:
         {cameraMessage ? (
           <p role="alert" className="mt-2 text-sm text-vtk-danger">
             {cameraMessage}
+          </p>
+        ) : null}
+        {camera === 'starting' ? (
+          <p role="status" className="mt-2 text-sm text-vtk-muted">
+            Wacht op toegang tot de camera. Vraagt je browser het, sta het dan toe.
           </p>
         ) : null}
         {camera === 'on' || camera === 'starting' ? (
