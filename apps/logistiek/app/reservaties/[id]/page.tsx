@@ -34,6 +34,8 @@ import {
 import { ReservationEditor } from './edit-form';
 import { FlesserkeEditor } from '@/app/flesserke/edit-form';
 import { localizedTitle } from '@/lib/page-title';
+import { CollectGoOrderLines } from '@/components/collectgo-order-lines';
+import { collectGoOrdersForReservation } from '@/lib/collectgo-link';
 
 export const generateMetadata = localizedTitle({ nl: 'Aanvraag', en: 'Request' });
 
@@ -95,6 +97,11 @@ export default async function ReservatieDetailPage({
           : reservation.group.nameNl
         : requesterTypeLabel('INTERN', locale)
       : (reservation.requesterName ?? requesterTypeLabel(reservation.requesterType, locale));
+
+  // M10: enkel opzoeken wanneer er een nummer is of iets gekoppeld kan zijn.
+  const collectGoOrders = reservation.collectGoOrderNumber
+    ? await collectGoOrdersForReservation(reservation.id)
+    : [];
 
   const [catalog, flesserkeCatalog, settings] = editable
     ? await Promise.all([
@@ -288,6 +295,12 @@ export default async function ReservatieDetailPage({
             </>
           ) : null}
 
+          <CollectGoOrderLines
+            orderNumber={reservation.collectGoOrderNumber}
+            orders={collectGoOrders}
+            locale={locale}
+          />
+
           {reservation.memberNote ? (
             <p className="mt-4 rounded-lg bg-vtk-paper px-4 py-3 text-sm text-vtk-body">
               <span className="font-medium text-vtk-ink">{en ? 'Your note:' : 'Jouw nota:'}</span> {reservation.memberNote}
@@ -333,6 +346,7 @@ export default async function ReservatieDetailPage({
                       notifyEmail: reservation.notifyEmail ?? '',
                       delivery: reservation.delivery,
                       deliveryNote: reservation.deliveryNote ?? '',
+                      collectGoOrderNumber: reservation.collectGoOrderNumber ?? '',
                     },
                     pickupDate: toDateInputValue(reservation.pickupDate),
                     returnDate: toDateInputValue(reservation.returnDate),
@@ -364,6 +378,7 @@ export default async function ReservatieDetailPage({
                       notifyEmail: reservation.notifyEmail ?? '',
                       delivery: reservation.delivery,
                       deliveryNote: reservation.deliveryNote ?? '',
+                      collectGoOrderNumber: reservation.collectGoOrderNumber ?? '',
                     },
                     pickupDate: toDateInputValue(reservation.pickupDate),
                     returnDate: toDateInputValue(reservation.returnDate),

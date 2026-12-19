@@ -270,6 +270,32 @@ export function EventRequesterFields({
               : 'Krijgt elke mail over deze aanvraag in kopie. Splits meerdere adressen met een komma.'}
           </span>
         </label>
+        {/* M10: wie voor de activiteit boodschappen bestelt bij Collect&Go, geeft
+            het ordernummer mee; zodra de bestelmail binnen is, staan de
+            producten bij deze aanvraag. Enkel voor het lid: een teambewerking
+            laat het nummer staan. */}
+        {mode === 'member' ? (
+          <label className="grid gap-1 text-sm">
+            <span className="font-medium text-vtk-ink">
+              {en ? 'Collect&Go order number (optional)' : 'Collect&Go-ordernummer (optioneel)'}
+            </span>
+            <input
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              value={value.collectGoOrderNumber ?? ''}
+              onChange={(e) => set('collectGoOrderNumber', e.target.value)}
+              placeholder={en ? 'E.g. 40288042' : 'Bv. 40288042'}
+              data-field="collectGoOrderNumber"
+              className={inputClass}
+            />
+            <span className="text-xs text-vtk-muted">
+              {en
+                ? 'Ordered groceries for this activity? The number is in the Collect&Go confirmation mail. The products then appear with this request.'
+                : 'Boodschappen besteld voor deze activiteit? Het nummer staat in de bevestigingsmail van Collect&Go. De producten komen dan bij deze aanvraag.'}
+            </span>
+          </label>
+        ) : null}
 
         <label className="flex items-center gap-2 text-sm sm:col-span-2">
           <input

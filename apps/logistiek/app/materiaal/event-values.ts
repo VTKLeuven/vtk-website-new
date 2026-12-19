@@ -58,6 +58,11 @@ export type EventReservationValues = {
   notifyEmail: string;
   delivery: boolean;
   deliveryNote: string;
+  /**
+   * Collect&Go-ordernummer (M10). Optioneel in het type: het teamformulier
+   * vraagt het niet, en een bewerking door het team laat het staan.
+   */
+  collectGoOrderNumber?: string;
 };
 
 export function emptyEventValues(groups: RequesterOption[]): EventReservationValues {
@@ -78,5 +83,6 @@ export function emptyEventValues(groups: RequesterOption[]): EventReservationVal
     notifyEmail: '',
     delivery: false,
     deliveryNote: '',
+    collectGoOrderNumber: '',
   };
 }

@@ -45,6 +45,12 @@ export type ReservationFormInput = {
   eventId?: string | null;
   createEvent?: boolean;
   notifyEmail?: string;
+  /**
+   * Collect&Go-ordernummer (M10). Leest `buildReservationData` niet: enkel de
+   * acties van het lid zetten het (`parseCollectGoOrderField`), zodat een
+   * teambewerking het nooit wist.
+   */
+  collectGoOrderNumber?: string;
   note?: string;
   lines: ReservationLineInput[];
   flesserkeLines?: ReservationLineInput[];

@@ -3,6 +3,7 @@ import 'server-only';
 import { prisma } from '@vtk/db';
 import type { CollectEnGoOrder } from '@prisma/client';
 import type { ParsedCollectEnGoOrder } from './parse';
+import { linkOrderToReservation } from '../collectgo-link';
 
 export type StoreSource = 'IMAP' | 'PASTE';
 
@@ -79,11 +80,22 @@ export async function storeParsedOrder(
         data: { ...scalars, lines: { create: lineCreates } },
       });
     });
-    return { status: 'REPLACED', order };
+    return { status: 'REPLACED', order: await withReservation(order) };
   }
 
   const order = await prisma.collectEnGoOrder.create({
     data: { ...scalars, lines: { create: lineCreates } },
   });
-  return { status: 'CREATED', order };
+  return { status: 'CREATED', order: await withReservation(order) };
+}
+
+/**
+ * Gaf een aanvrager dit ordernummer mee in een aanvraag (M10), dan hangt de
+ * bestelling meteen aan die aanvraag. Enkel lezen en koppelen in de eigen
+ * database; er gaat niets naar Collect&Go.
+ */
+async function withReservation(order: CollectEnGoOrder): Promise<CollectEnGoOrder> {
+  const reservationId = await linkOrderToReservation(prisma, order);
+  if (!reservationId || reservationId === order.reservationId) return order;
+  return prisma.collectEnGoOrder.findUniqueOrThrow({ where: { id: order.id } });
 }

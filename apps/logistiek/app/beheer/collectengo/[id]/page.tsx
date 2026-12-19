@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { requireManage } from '@/lib/session';
 import { collectEnGoOrderForImport } from '@/lib/collectengo/server';
 import { EventLink } from '@/components/event-link';
-import { eventOptions } from '@/lib/uitleen';
+import { eventOptions, formatDateOnly } from '@/lib/uitleen';
 import { selectableEvents } from '@/lib/uitleen-server';
 import { ImportOrderForm } from './import-form';
 import { manageTitle } from '@/lib/page-title';
@@ -26,6 +26,14 @@ export default async function BeheerCollectEnGoOrderPage({
   const { id } = await params;
   const [view, events] = await Promise.all([collectEnGoOrderForImport(id), selectableEvents()]);
   if (!view) notFound();
+  // M10: een aanvrager gaf dit ordernummer mee; dan zijn het boodschappen voor
+  // die activiteit, en geen aanvulling van het flesserke.
+  const reservation = view.order.reservationId
+    ? await prisma.uitleenReservation.findUnique({
+        where: { id: view.order.reservationId },
+        select: { id: true, eventName: true, pickupDate: true },
+      })
+    : null;
 
   return (
     <div className="grid gap-6">
@@ -41,6 +49,19 @@ export default async function BeheerCollectEnGoOrderPage({
           current={view.order.event}
         />
       </div>
+      {reservation ? (
+        <p className="rounded-lg border border-vtk-navy/10 bg-vtk-paper px-4 py-3 text-sm text-vtk-body">
+          Hoort bij de aanvraag{' '}
+          <Link
+            href={`/beheer/aanvragen/${reservation.id}`}
+            className="font-medium text-vtk-navy underline underline-offset-4"
+          >
+            {reservation.eventName}
+          </Link>{' '}
+          (afhalen {formatDateOnly(reservation.pickupDate)}): de aanvrager gaf dit ordernummer mee. Dit zijn
+          boodschappen voor die activiteit; importeer ze enkel in het flesserke als ze daar echt terechtkomen.
+        </p>
+      ) : null}
       <ImportOrderForm
         order={{
           id: view.order.id,

@@ -5778,6 +5778,13 @@ model UitleenReservation {
   /// betekent "staat nog in de wachtrij van de uurlijkse bundel".
   teamNotifiedAt DateTime?
 
+  /// Het ordernummer van de Collect&Go-bestelling die de aanvrager voor deze
+  /// activiteit plaatste (M10), enkel cijfers. Zodra de bestelmail
+  /// geïmporteerd is, hangt die bestelling aan deze aanvraag
+  /// (`CollectEnGoOrder.reservationId`) en staan haar producten bij de aanvraag.
+  /// `null` bij een aanvraag van voor dit veld: toen werd het niet gevraagd.
+  collectGoOrderNumber String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -5790,14 +5797,17 @@ model UitleenReservation {
   pickedUpBy User?         @relation("UitleenPickedUpBy", fields: [pickedUpById], references: [id], onDelete: SetNull)
   returnedBy User?         @relation("UitleenReturnedBy", fields: [returnedById], references: [id], onDelete: SetNull)
 
-  lines          UitleenReservationLine[]
-  flesserkeLines UitleenFlesserkeLine[]
-  payments       UitleenPayment[]
-  auditLogs      UitleenAuditLog[]
+  lines             UitleenReservationLine[]
+  flesserkeLines    UitleenFlesserkeLine[]
+  payments          UitleenPayment[]
+  auditLogs         UitleenAuditLog[]
   /// Ritten die Logistiek voor de levering van deze aanvraag aanmaakte.
-  transports     UitleenTransportBooking[]
+  transports        UitleenTransportBooking[]
+  /// Collect&Go-bestellingen met het ordernummer van deze aanvraag (M10).
+  collectEnGoOrders CollectEnGoOrder[]
 
   @@index([userId])
+  @@index([collectGoOrderNumber])
   @@index([status, pickupDate])
   @@index([pickupDate, returnDate])
   @@index([requesterType, status])
@@ -6552,13 +6562,20 @@ model CollectEnGoOrder {
   /// een verwijderd evenement mag de bestelhistoriek niet meenemen.
   eventId String?
 
-  importedBy User?                  @relation("CollectEnGoImportedBy", fields: [importedById], references: [id], onDelete: SetNull)
-  event      UitleenEvent?          @relation(fields: [eventId], references: [id], onDelete: SetNull)
-  lines      CollectEnGoOrderLine[]
+  /// De aanvraag die dit ordernummer meegaf (M10). Gezet bij het opslaan van de
+  /// aanvraag of bij het importeren van de mail, wat het laatst komt. SetNull:
+  /// een verwijderde aanvraag neemt de bestelhistoriek niet mee.
+  reservationId String?
+
+  importedBy  User?                  @relation("CollectEnGoImportedBy", fields: [importedById], references: [id], onDelete: SetNull)
+  event       UitleenEvent?          @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  reservation UitleenReservation?    @relation(fields: [reservationId], references: [id], onDelete: SetNull)
+  lines       CollectEnGoOrderLine[]
 
   @@index([status, receivedAt])
   @@index([reservationNumber])
   @@index([eventId])
+  @@index([reservationId])
 }
 
 /// Eén productlijn uit de mail, met wat het importscherm ervan maakte.

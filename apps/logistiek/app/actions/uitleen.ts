@@ -45,6 +45,8 @@ import {
 import { buildTransportBookings, type TransportFormInput } from '@/lib/transport-form';
 import { expireOpenPayments, logistiekBaseUrl, paymentGateway } from '@/lib/payments';
 import { runSerializable } from '@/lib/tx';
+import { parseCollectGoOrderField } from '@/lib/collectgo-order';
+import { linkOrdersToReservation } from '@/lib/collectgo-link';
 import {
   availabilityDayBounds,
   availabilityWeekBounds,
@@ -248,6 +250,8 @@ async function createReservationActionImpl(input: ReservationFormInput): Promise
     await getLocale()
   );
   if (!built.ok) return built;
+  const orderNumber = parseCollectGoOrderField(input.collectGoOrderNumber, await getLocale());
+  if (!orderNumber.ok) return orderNumber;
 
   const outcome = await runSerializable(async (tx) => {
     const event = await resolveEventId(tx, session, input, built.scalars.groupId);
@@ -257,10 +261,12 @@ async function createReservationActionImpl(input: ReservationFormInput): Promise
         userId: session.user.id,
         ...built.scalars,
         eventId: event.eventId,
+        collectGoOrderNumber: orderNumber.value ?? null,
         lines: { create: built.lineCreates },
       },
       select: { id: true },
     });
+    await linkOrdersToReservation(tx, created.id, orderNumber.value ?? null);
     return { ok: true as const, event, created };
   });
   if (!outcome.ok) return { ok: false, error: outcome.error };
@@ -296,6 +302,8 @@ async function editReservationActionImpl(
     await getLocale()
   );
   if (!built.ok) return built;
+  const orderNumber = parseCollectGoOrderField(input.collectGoOrderNumber, await getLocale());
+  if (!orderNumber.ok) return orderNumber;
 
   // Statusguard en writes horen bij elkaar: een gelijktijdige goedkeuring mag
   // nooit gevolgd worden door een ongecontroleerde ledenedit.
@@ -318,6 +326,7 @@ async function editReservationActionImpl(
       where: { id: reservationId },
       data: {
         ...built.scalars,
+        ...(orderNumber.value !== undefined ? { collectGoOrderNumber: orderNumber.value } : {}),
         lines: { create: built.lineCreates },
         ...(wasApproved
           ? {
@@ -335,6 +344,9 @@ async function editReservationActionImpl(
           : {}),
       },
     });
+    if (orderNumber.value !== undefined) {
+      await linkOrdersToReservation(tx, reservationId, orderNumber.value);
+    }
     if (wasApproved) {
       await writeAudit(tx, { reservationId }, {
         kind: 'STATUS_CHANGED',
@@ -409,6 +421,8 @@ async function createFlesserkeReservationActionImpl(input: ReservationFormInput)
     await getLocale()
   );
   if (!built.ok) return built;
+  const orderNumber = parseCollectGoOrderField(input.collectGoOrderNumber, await getLocale());
+  if (!orderNumber.ok) return orderNumber;
 
   // Evenement en aanvraag samen, zoals bij de materiaalaanvraag (L6). De
   // voorraadcheck zit in dezelfde transactie (M3): flesserke reserveert vanaf het
@@ -430,10 +444,12 @@ async function createFlesserkeReservationActionImpl(input: ReservationFormInput)
         userId: session.user.id,
         ...built.scalars,
         eventId: event.eventId,
+        collectGoOrderNumber: orderNumber.value ?? null,
         flesserkeLines: { create: built.flesserkeLineCreates },
       },
       select: { id: true },
     });
+    await linkOrdersToReservation(tx, created.id, orderNumber.value ?? null);
     return { ok: true as const, event, created };
   });
   if (!outcome.ok) return outcome;
@@ -466,6 +482,8 @@ async function editFlesserkeReservationActionImpl(
     await getLocale()
   );
   if (!built.ok) return built;
+  const orderNumber = parseCollectGoOrderField(input.collectGoOrderNumber, await getLocale());
+  if (!orderNumber.ok) return orderNumber;
 
   const outcome = await runSerializable(async (tx) => {
     const existing = await tx.uitleenReservation.findFirst({
@@ -483,8 +501,15 @@ async function editFlesserkeReservationActionImpl(
     await tx.uitleenFlesserkeLine.deleteMany({ where: { reservationId } });
     await tx.uitleenReservation.update({
       where: { id: reservationId },
-      data: { ...built.scalars, flesserkeLines: { create: built.flesserkeLineCreates } },
+      data: {
+        ...built.scalars,
+        ...(orderNumber.value !== undefined ? { collectGoOrderNumber: orderNumber.value } : {}),
+        flesserkeLines: { create: built.flesserkeLineCreates },
+      },
     });
+    if (orderNumber.value !== undefined) {
+      await linkOrdersToReservation(tx, reservationId, orderNumber.value);
+    }
     return 'OK' as const;
   });
   if (outcome === 'NOT_FOUND') return { ok: false, error: 'Aanvraag niet gevonden.' };
