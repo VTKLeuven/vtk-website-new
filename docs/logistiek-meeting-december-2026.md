@@ -57,24 +57,26 @@ nagekeken, in licht én donker. Raak je het gedrag van een rit aan, draai dan
 
 | Code | Taak | Fase | Prio | Tekens | Status | Wie | Commit | Opmerking |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 🗄️ | Schema-slot (wie schrijft nu een migratie) | - | - | - | ⬜ vrij | | | |
+| 🗄️ | Schema-slot (wie schrijft nu een migratie) | - | - | - | 🟡 bezet | agent A (worktree, M5) | | | |
 | M1 | Flesserke blijft in de site | 0 | - | 📝 | ⬜ open | | | enkel een beslissing opschrijven |
-| B1 | Teambewerking wist lijnbeslissingen | 2 | P1 | | ⬜ open | | | bug, gevonden tijdens het plannen |
+| B1 | Teambewerking wist lijnbeslissingen | 2 | P1 | | 🟡 bezig | agent A (worktree) | | bevestigd door `scenarios.integration.ts` |
+| B2 | Teambewerking weigert door een afgewezen lijn | 2 | P1 | | 🟡 bezig | agent A (worktree) | | gevonden door `scenarios.integration.ts` |
+| B3 | Nota voor het lid ontbreekt in de goedkeuringsmail | 2 | P1 | ✉️ | 🟡 bezig | agent A (worktree) | | gevonden door `scenarios.integration.ts` |
 | M2 | Scanner om voorraad toe te voegen | 1 | P2 | 🗄️ 📦 | ⬜ open | | | |
-| M3 | Reserveren bij het aanvragen | 1 | P1 | 📝 | ⬜ open | | | |
+| M3 | Reserveren bij het aanvragen | 1 | P1 | 📝 | 🟡 bezig | agent C (worktree) | | | |
 | M4 | Materiaal en flesserke apart in beheer | 2 | P2 | | ⬜ open | | | |
-| M5 | Hoeveelheden snel aanpassen + kleurcode | 2 | P1 | 🗄️ | ⬜ open | | | na B1 |
-| M6 | "Jouw aanvraag" hangt over de lijst | 1 | P1 | | ⬜ open | | | |
-| M7 | Totaal, gereserveerd, beschikbaar | 1 | P1 | | ⬜ open | | | na M3 |
+| M5 | Hoeveelheden snel aanpassen + kleurcode | 2 | P1 | 🗄️ | 🟡 bezig | agent A (worktree) | | | na B1 |
+| M6 | "Jouw aanvraag" hangt over de lijst | 1 | P1 | | 🟡 bezig | agent C (worktree) | | | |
+| M7 | Totaal, gereserveerd, beschikbaar | 1 | P1 | | 🟡 bezig | agent C (worktree) | | | na M3 |
 | M8 | Overzicht klaargezet per aanvraag | 3 | P2 | | ⬜ open | | | |
 | M9 | Budget nakijken tegen flesserke | 7 | P3 | | ⬜ open | | | na M3 |
 | M10 | C&G-ordernummer in de aanvraag | 7 | P2 | 🗄️ | ⬜ open | | | |
-| M11 | Filter op vervaldatum | 1 | P2 | | ⬜ open | | | |
-| M12 | Bezetting heet Transportplanning | 6 | P1 | | ⬜ open | | | |
-| M13 | "Mijn"-tabbladen onder één tab | 6 | P2 | 📝 | ⬜ open | | | |
-| M14 | Beschikbaarheid op pc als op mobiel | 6 | P1 | 📝 | ⬜ open | | | volledige herwerking, zie D5 |
+| M11 | Filter op vervaldatum | 1 | P2 | | 🟡 bezig | agent C (worktree) | | | |
+| M12 | Bezetting heet Transportplanning | 6 | P1 | | 🟡 bezig | agent D (worktree) | | | |
+| M13 | "Mijn"-tabbladen onder één tab | 6 | P2 | 📝 | 🟡 bezig | agent D (worktree) | | | |
+| M14 | Beschikbaarheid op pc als op mobiel | 6 | P1 | 📝 | 🟡 bezig | agent B (worktree) | | | volledige herwerking, zie D5 |
 | M15 | Alle materiaallijsten van de week downloaden | 3 | P2 | 📦 | ⬜ open | | | na M16 |
-| M16 | Vakjes Klaar, Mee en Terug op de lijst | 3 | P1 | | ⬜ open | | | |
+| M16 | Vakjes Klaar, Mee en Terug op de lijst | 3 | P1 | | 🟡 bezig | agent D (worktree) | | | |
 | M17 | Aanduiden hoeveel je liefst rijdt | 6 | P2 | 🗄️ 📝 | ⬜ open | | | samen met M20, na M14 |
 | M18 | Opmerkingen bij een aanvraag | 2 | P2 | 🗄️ | ⬜ open | | | |
 | M19 | Groot overzicht van alle aanvragen | 4 | P2 | | ⬜ open | | | samen met M22 |
@@ -306,7 +308,9 @@ telefoon (camera) en met een toetsenbord als scanner.
 ### B1. Een teambewerking wist de beslissingen per lijn
 **P1 · bug · eerst reproduceren**
 
-Gevonden tijdens het plannen. `adminEditReservationAction`
+Gevonden tijdens het plannen, bevestigd door
+`apps/logistiek/test/integration/scenarios.integration.ts` (een `it.fails`).
+`adminEditReservationAction`
 (`app/actions/beheer/terugdraaien.ts:509-640`) verwijdert alle lijnen en maakt ze
 opnieuw aan via `buildReservationData`. `ReservationLineCreate`
 (`lib/reservation-form.ts:53-60`) kent geen `lineStatus` en geen `adminNote`, dus
@@ -316,6 +320,25 @@ is de nota van het team weg. Enkel `preparedAt` wordt overgenomen.
 **Plan.** Bij het opnieuw aanmaken `lineStatus` en `adminNote` overnemen van de
 oude lijn met hetzelfde item (zoals `preparedAt` al gebeurt). Test: lijn
 afwijzen, aanvraag bewerken, lijn is nog afgewezen met dezelfde nota.
+
+### B2. Een teambewerking weigert door een afgewezen lijn
+**P1 · bug · gevonden door de scenariotests**
+
+Bij een goedgekeurde aanvraag loopt de voorraadcontrole van
+`adminEditReservationAction` over alle lijnen, ook de lijn die het team net
+afwees omdat ze op was. Gevolg: zodra een lijn "op" is, kan het team niets meer
+aan die aanvraag wijzigen ("Onvoldoende voorraad voor Tapinstallatie"). De
+controle hoort enkel de toegekende lijnen te tellen, zoals
+`approveReservationAction` al doet (`grantedLines`). Samen met B1 oplossen.
+
+### B3. De nota voor het lid staat niet in de goedkeuringsmail
+**P1 · bug · ✉️ · gevonden door de scenariotests**
+
+Het veld bij goedkeuren heet "Nota voor het lid (optioneel)", met als voorbeeld
+"afhalen kan tussen 18u en 19u" (`[id]/decision-forms.tsx`). `notifyReservation`
+(`lib/uitleen-mail.ts`) geeft `adminNote` enkel door bij een afwijzing; bij een
+goedkeuring staat enkel de betaalzin in de mail. Neem de nota mee (onder de
+betaalzin) en kijk de voorvertoning op `/admin/it/flows` na.
 
 ### M5. Hoeveelheden snel aanpassen, en een kleurcode
 **P1 · 🗄️ · na B1**

@@ -1,0 +1,935 @@
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { prisma } from '@vtk/db';
+import { toDateInputValue } from '@/lib/uitleen';
+
+/**
+ * Een week uit het leven van de uitleendienst, tegen een echte database.
+ *
+ * Postleden en een werkgroep vragen materiaal, flesserke en ritten aan voor een
+ * handvol evenementen; Logistiek past aan, keurt goed, wijst af (op, dubbel,
+ * fout), verzet en lost overlap op; leden annuleren. Elke stap loopt langs de
+ * echte server actions, met enkel de sessie, de mail en de Next-cache
+ * vervangen. Wat de How to logi van 2025-2026 per mail regelde, moet hier
+ * zonder mail kunnen.
+ *
+ * Elke `describe` is één evenement met een eigen verhaal; de stappen erbinnen
+ * lopen na elkaar en bouwen op elkaar voort (`describe.sequential`).
+ *
+ * Een gekende fout staat als `it.fails` met de taakcode uit
+ * `docs/logistiek-meeting-december-2026.md`: is ze opgelost, dan faalt de test
+ * en zet je hem om naar een gewone `it`.
+ */
+
+type SentMail = { to: string; cc?: string | string[]; subject: string; text: string };
+const mail = vi.hoisted(() => ({ sent: [] as SentMail[] }));
+
+vi.mock('@vtk/mail', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@vtk/mail')>()),
+  sendMail: vi.fn(async (input: SentMail) => {
+    mail.sent.push(input);
+    return true;
+  }),
+}));
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }));
+vi.mock('next/headers', () => ({
+  cookies: async () => ({ get: () => undefined }),
+  headers: async () => new Headers(),
+}));
+
+type Persona = {
+  userId: string;
+  name: string;
+  email: string;
+  groups: Array<{ id: string; type: 'PRAESIDIUM' | 'WERKGROEP' | 'JAARWERKING' }>;
+  permissions: string[];
+};
+const session = vi.hoisted(() => ({ current: null as Persona | null }));
+
+vi.mock('@/lib/session', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/lib/session')>();
+  const payload = () => {
+    const p = session.current;
+    if (!p) throw new Error('geen persona gekozen');
+    return {
+      user: { id: p.userId, isSuperAdmin: false, name: p.name, email: p.email },
+      groups: p.groups,
+      permissions: p.permissions,
+      roleIds: [],
+    };
+  };
+  return {
+    ...original,
+    getSession: vi.fn(async () => (session.current ? payload() : null)),
+    requireSession: vi.fn(async () => payload()),
+    requireManage: vi.fn(async () => {
+      const p = payload();
+      if (!p.permissions.includes('logistiek.manage')) throw new Error('FORBIDDEN');
+      return p;
+    }),
+  };
+});
+
+const {
+  createReservationAction,
+  editReservationAction,
+  createFlesserkeReservationAction,
+  cancelReservationAction,
+  createVanBookingAction,
+  cancelVanBookingAction,
+} = await import('@/app/actions/uitleen');
+const {
+  approveReservationAction,
+  rejectReservationAction,
+  saveLineDecisionAction,
+  setLinePreparedAction,
+  markPickedUpAction,
+  markReturnedAction,
+} = await import('@/app/actions/beheer/aanvragen');
+const { adminEditReservationAction, previewShiftAction, shiftReservationDatesAction } = await import(
+  '@/app/actions/beheer/terugdraaien'
+);
+const { approveTransportAction, rejectTransportAction } = await import('@/app/actions/beheer/vervoer');
+
+const DAY = 24 * 60 * 60 * 1000;
+const tag = randomUUID().slice(0, 8);
+
+/** Een datum `days` dagen vanaf vandaag, als `YYYY-MM-DD`. */
+function dayFromNow(days: number): string {
+  return toDateInputValue(new Date(Date.now() + days * DAY));
+}
+
+/** Een Belgisch wandklokmoment voor `datetime-local`, op een kwartier. */
+function momentFromNow(days: number, hour: number, minute = 0): string {
+  return `${dayFromNow(days)}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+}
+
+function form(fields: Record<string, string>): FormData {
+  const data = new FormData();
+  for (const [key, value] of Object.entries(fields)) data.set(key, value);
+  return data;
+}
+
+const ids = {
+  // Mensen
+  galabal: randomUUID(), // praesidiumlid van de post Feest
+  cantus: randomUUID(), // praesidiumlid van de post Cultuur
+  werkgroep: randomUUID(), // lid van een werkgroep
+  extern: randomUUID(), // geen enkele groep
+  team: randomUUID(), // Logistiek, met logistiek.manage
+  chauffeur: randomUUID(),
+  // Groepen
+  feest: randomUUID(),
+  cultuur: randomUUID(),
+  wg: randomUUID(),
+  // Inventaris
+  tafel: randomUUID(), // 20 stuks
+  tap: randomUUID(), // 2 stuks: schaars
+  boxen: randomUUID(), // 4 stuks
+  // Flesserke
+  cola: randomUUID(),
+  colaVroeg: randomUUID(),
+  colaLaat: randomUUID(),
+  // Vervoer
+  kar: randomUUID(),
+};
+
+const people: Record<'galabal' | 'cantus' | 'werkgroep' | 'extern' | 'team', Persona> = {
+  galabal: {
+    userId: ids.galabal,
+    name: 'Galabal Lid',
+    email: `galabal-${tag}@vtk.test`,
+    groups: [{ id: ids.feest, type: 'PRAESIDIUM' }],
+    permissions: [],
+  },
+  cantus: {
+    userId: ids.cantus,
+    name: 'Cantus Lid',
+    email: `cantus-${tag}@vtk.test`,
+    groups: [{ id: ids.cultuur, type: 'PRAESIDIUM' }],
+    permissions: [],
+  },
+  werkgroep: {
+    userId: ids.werkgroep,
+    name: 'Werkgroep Lid',
+    email: `wg-${tag}@vtk.test`,
+    groups: [{ id: ids.wg, type: 'WERKGROEP' }],
+    permissions: [],
+  },
+  extern: { userId: ids.extern, name: 'Extern Persoon', email: `extern-${tag}@vtk.test`, groups: [], permissions: [] },
+  team: {
+    userId: ids.team,
+    name: 'Logistiek Teamlid',
+    email: `team-${tag}@vtk.test`,
+    groups: [],
+    permissions: ['logistiek.manage'],
+  },
+};
+
+function as(who: keyof typeof people) {
+  session.current = people[who];
+}
+
+async function reservationByEvent(eventName: string) {
+  return prisma.uitleenReservation.findFirstOrThrow({
+    where: { eventName },
+    orderBy: { createdAt: 'desc' },
+    include: { lines: { orderBy: { itemName: 'asc' } }, flesserkeLines: true },
+  });
+}
+
+async function auditNotes(reservationId: string) {
+  const rows = await prisma.uitleenAuditLog.findMany({
+    where: { reservationId },
+    orderBy: { createdAt: 'asc' },
+    select: { kind: true, fromStatus: true, toStatus: true, note: true },
+  });
+  return rows;
+}
+
+function materialRequest(
+  eventName: string,
+  groupId: string | null,
+  lines: Array<{ itemId: string; quantity: number }>,
+  days: { pickup: number; ret: number } = { pickup: 14, ret: 15 }
+) {
+  return {
+    requesterType: groupId ? 'INTERN' : 'WERKGROEP',
+    groupId,
+    eventName,
+    eventLocation: 'Waaiberg',
+    eventStart: momentFromNow(days.pickup, 20),
+    expectedAttendance: '300',
+    contactName: 'Nonkel Roger',
+    contactPhone: '0470 00 00 00',
+    pickupDate: dayFromNow(days.pickup),
+    returnDate: dayFromNow(days.ret),
+    pickupPart: 'voormiddag',
+    returnPart: 'voormiddag',
+    createEvent: true,
+    lines,
+  };
+}
+
+beforeAll(async () => {
+  await prisma.user.createMany({
+    data: Object.values(people).map((p) => ({ id: p.userId, name: p.name, email: p.email })).concat([
+      { id: ids.chauffeur, name: 'Chauffeur Test', email: `chauffeur-${tag}@vtk.test` },
+    ]),
+  });
+  await prisma.group.createMany({
+    data: [
+      { id: ids.feest, code: `feest-${tag}`, slug: `feest-${tag}`, nameNl: `Feest ${tag}`, nameEn: `Party ${tag}`, type: 'PRAESIDIUM' },
+      { id: ids.cultuur, code: `cultuur-${tag}`, slug: `cultuur-${tag}`, nameNl: `Cultuur ${tag}`, nameEn: `Culture ${tag}`, type: 'PRAESIDIUM' },
+      { id: ids.wg, code: `wg-${tag}`, slug: `wg-${tag}`, nameNl: `Werkgroep BBQ ${tag}`, nameEn: `Working group BBQ ${tag}`, type: 'WERKGROEP' },
+    ],
+  });
+  await prisma.uitleenItem.createMany({
+    data: [
+      { id: ids.tafel, name: `Schraagtafel ${tag}`, quantity: 20 },
+      { id: ids.tap, name: `Tapinstallatie ${tag}`, quantity: 2 },
+      { id: ids.boxen, name: `Geluidsbox ${tag}`, quantity: 4 },
+    ],
+  });
+  await prisma.uitleenFlesserkeItem.create({
+    data: {
+      id: ids.cola,
+      name: `Cola 1,5 L ${tag}`,
+      quantity: 15,
+      batches: {
+        create: [
+          { id: ids.colaVroeg, quantity: 5, expiryDate: new Date(Date.now() + 20 * DAY) },
+          { id: ids.colaLaat, quantity: 10, expiryDate: new Date(Date.now() + 200 * DAY) },
+        ],
+      },
+    },
+  });
+  await prisma.uitleenVehicle.create({
+    data: { id: ids.kar, code: `kar-${tag}`, nameNl: `Testkar ${tag}`, nameEn: `Test van ${tag}` },
+  });
+  await prisma.uitleenDriver.create({ data: { userId: ids.chauffeur } });
+});
+
+afterAll(async () => {
+  const users = [...Object.values(people).map((p) => p.userId), ids.chauffeur];
+  const reservations = await prisma.uitleenReservation.findMany({ where: { userId: { in: users } }, select: { id: true } });
+  const reservationIds = reservations.map((r) => r.id);
+  const bookings = await prisma.uitleenTransportBooking.findMany({
+    where: { OR: [{ userId: { in: users } }, { vehicleId: ids.kar }] },
+    select: { id: true },
+  });
+  const bookingIds = bookings.map((b) => b.id);
+
+  await prisma.uitleenAuditLog.deleteMany({
+    where: { OR: [{ reservationId: { in: reservationIds } }, { transportBookingId: { in: bookingIds } }] },
+  });
+  await prisma.uitleenTransportHelper.deleteMany({ where: { transportBookingId: { in: bookingIds } } });
+  await prisma.uitleenTransportNote.deleteMany({ where: { bookingId: { in: bookingIds } } });
+  await prisma.uitleenTransportBooking.deleteMany({ where: { id: { in: bookingIds } } });
+  await prisma.uitleenFlesserkeLine.deleteMany({ where: { reservationId: { in: reservationIds } } });
+  await prisma.uitleenReservationLine.deleteMany({ where: { reservationId: { in: reservationIds } } });
+  await prisma.uitleenReservation.deleteMany({ where: { id: { in: reservationIds } } });
+  await prisma.uitleenEvent.deleteMany({ where: { createdById: { in: users } } });
+  await prisma.uitleenFlesserkeBatch.deleteMany({ where: { itemId: ids.cola } });
+  await prisma.uitleenFlesserkeItem.deleteMany({ where: { id: ids.cola } });
+  await prisma.uitleenItem.deleteMany({ where: { id: { in: [ids.tafel, ids.tap, ids.boxen] } } });
+  await prisma.uitleenDriver.deleteMany({ where: { userId: ids.chauffeur } });
+  await prisma.uitleenVehicle.deleteMany({ where: { id: ids.kar } });
+  await prisma.group.deleteMany({ where: { id: { in: [ids.feest, ids.cultuur, ids.wg] } } });
+  await prisma.user.deleteMany({ where: { id: { in: users } } });
+});
+
+beforeEach(() => {
+  mail.sent.length = 0;
+  session.current = null;
+});
+
+describe('TEST Galabal: aanvragen, bijsturen, goedkeuren, verzetten, afhalen, terugbrengen', () => {
+  const eventName = `TEST Galabal ${tag}`;
+
+  it('een fout in de datums houdt de aanvraag tegen, met een melding die zegt wat er mis is', async () => {
+    as('galabal');
+    const result = await createReservationAction(
+      materialRequest(eventName, ids.feest, [{ itemId: ids.tafel, quantity: 10 }], { pickup: 15, ret: 13 })
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toMatch(/terug|voor/i);
+    expect(await prisma.uitleenReservation.count({ where: { eventName } })).toBe(0);
+    expect(await prisma.uitleenEvent.count({ where: { name: eventName } })).toBe(0);
+  });
+
+  it('een afhaaldatum in het verleden wordt geweigerd', async () => {
+    as('galabal');
+    const result = await createReservationAction(
+      materialRequest(eventName, ids.feest, [{ itemId: ids.tafel, quantity: 10 }], { pickup: -2, ret: 1 })
+    );
+    expect(result.ok).toBe(false);
+  });
+
+  it('een aanvraag zonder materiaal wordt geweigerd', async () => {
+    as('galabal');
+    const result = await createReservationAction(materialRequest(eventName, ids.feest, []));
+    expect(result.ok).toBe(false);
+  });
+
+  it('het postlid dient in en maakt meteen het evenement aan', async () => {
+    as('galabal');
+    const result = await createReservationAction(
+      materialRequest(eventName, ids.feest, [
+        { itemId: ids.tafel, quantity: 10 },
+        { itemId: ids.boxen, quantity: 2 },
+      ])
+    );
+    expect(result).toMatchObject({ ok: true, eventCreated: true });
+
+    const reservation = await reservationByEvent(eventName);
+    expect(reservation.status).toBe('REQUESTED');
+    expect(reservation.requesterType).toBe('INTERN');
+    expect(reservation.groupId).toBe(ids.feest);
+    expect(reservation.lines.map((l) => [l.itemId, l.quantity, l.lineStatus])).toEqual(
+      expect.arrayContaining([
+        [ids.tafel, 10, 'REQUESTED'],
+        [ids.boxen, 2, 'REQUESTED'],
+      ])
+    );
+    expect(await prisma.uitleenEvent.count({ where: { name: eventName } })).toBe(1);
+  });
+
+  it('een lid kan niets in het beheer doen', async () => {
+    as('galabal');
+    const reservation = await reservationByEvent(eventName);
+    await expect(
+      approveReservationAction({ status: 'idle' }, form({ reservationId: reservation.id, paymentMode: 'OFFLINE' }))
+    ).rejects.toThrow();
+  });
+
+  it('Logistiek verlaagt het aantal tafels, en de aanvrager krijgt een mail met het verschil', async () => {
+    as('team');
+    const reservation = await reservationByEvent(eventName);
+    const result = await adminEditReservationAction(
+      reservation.id,
+      materialRequest(eventName, ids.feest, [
+        { itemId: ids.tafel, quantity: 8 },
+        { itemId: ids.boxen, quantity: 2 },
+      ])
+    );
+    expect(result.ok).toBe(true);
+
+    const after = await reservationByEvent(eventName);
+    expect(after.lines.find((l) => l.itemId === ids.tafel)?.quantity).toBe(8);
+    const audit = await auditNotes(after.id);
+    expect(audit.some((row) => row.kind === 'EDITED')).toBe(true);
+    expect(mail.sent.some((m) => m.to === people.galabal.email)).toBe(true);
+  });
+
+  it('goedkeuren zonder betaalwijze kan niet', async () => {
+    as('team');
+    const reservation = await reservationByEvent(eventName);
+    const state = await approveReservationAction({ status: 'idle' }, form({ reservationId: reservation.id }));
+    expect(state).toMatchObject({ status: 'error', code: 'MODE_REQUIRED' });
+  });
+
+  it('Logistiek keurt goed: elke lijn is toegekend en de aanvrager krijgt een mail', async () => {
+    as('team');
+    const reservation = await reservationByEvent(eventName);
+    const state = await approveReservationAction(
+      { status: 'idle' },
+      form({ reservationId: reservation.id, paymentMode: 'OFFLINE', adminNote: 'Staat zaterdag in het rek.' })
+    );
+    expect(state.status).toBe('success');
+
+    const after = await reservationByEvent(eventName);
+    expect(after.status).toBe('APPROVED');
+    expect(after.adminNote).toBe('Staat zaterdag in het rek.');
+    expect(after.lines.every((l) => l.lineStatus === 'APPROVED')).toBe(true);
+    expect(mail.sent.some((m) => m.to === people.galabal.email)).toBe(true);
+  });
+
+  // B3: het veld heet "Nota voor het lid (optioneel)" met als voorbeeld "afhalen
+  // kan tussen 18u en 19u", maar de goedkeuringsmail neemt enkel de betaalzin mee
+  // (`notifyReservation` geeft `adminNote` enkel door bij een afwijzing).
+  it.fails('B3: de nota voor het lid bij het goedkeuren staat in de mail', async () => {
+    as('team');
+    const name = `TEST Galabal nota ${tag}`;
+    as('galabal');
+    await createReservationAction(materialRequest(name, ids.feest, [{ itemId: ids.tafel, quantity: 1 }], { pickup: 60, ret: 61 }));
+    as('team');
+    const reservation = await reservationByEvent(name);
+    await approveReservationAction(
+      { status: 'idle' },
+      form({ reservationId: reservation.id, paymentMode: 'OFFLINE', adminNote: 'Afhalen kan tussen 18u en 19u.' })
+    );
+    expect(mail.sent.find((m) => m.to === people.galabal.email)?.text).toContain('Afhalen kan tussen 18u en 19u.');
+  });
+
+  it('Logistiek verzet de aanvraag een dag, en dat staat in de historiek', async () => {
+    as('team');
+    const reservation = await reservationByEvent(eventName);
+    const preview = await previewShiftAction(reservation.id, dayFromNow(15), dayFromNow(16));
+    expect(preview).toMatchObject({ ok: true, fits: true });
+
+    const state = await shiftReservationDatesAction(
+      { status: 'idle' },
+      form({ reservationId: reservation.id, pickupDate: dayFromNow(15), returnDate: dayFromNow(16) })
+    );
+    expect(state.status).toBe('success');
+
+    const after = await reservationByEvent(eventName);
+    expect(toDateInputValue(after.pickupDate)).toBe(dayFromNow(15));
+    expect(toDateInputValue(after.returnDate)).toBe(dayFromNow(16));
+    expect(after.status).toBe('APPROVED');
+  });
+
+  it('verzetten naar een terugbrengdatum voor de afhaaldatum wordt geweigerd', async () => {
+    as('team');
+    const reservation = await reservationByEvent(eventName);
+    const state = await shiftReservationDatesAction(
+      { status: 'idle' },
+      form({ reservationId: reservation.id, pickupDate: dayFromNow(16), returnDate: dayFromNow(15) })
+    );
+    expect(state).toMatchObject({ status: 'error', code: 'DATE_ORDER' });
+  });
+
+  it('Logistiek zet de lijnen klaar, het lid haalt af en brengt terug', async () => {
+    as('team');
+    const reservation = await reservationByEvent(eventName);
+    for (const line of reservation.lines) {
+      expect((await setLinePreparedAction(line.id, true)).ok).toBe(true);
+    }
+    const prepared = await reservationByEvent(eventName);
+    expect(prepared.lines.every((l) => l.preparedAt !== null)).toBe(true);
+
+    expect((await markReturnedAction(reservation.id)).ok).toBe(false); // eerst afhalen
+    expect((await markPickedUpAction(reservation.id)).ok).toBe(true);
+    expect((await markPickedUpAction(reservation.id)).ok).toBe(false); // geen twee keer
+    expect((await markReturnedAction(reservation.id)).ok).toBe(true);
+
+    const done = await reservationByEvent(eventName);
+    expect(done.status).toBe('RETURNED');
+    const statuses = (await auditNotes(done.id)).filter((r) => r.kind === 'STATUS_CHANGED').map((r) => r.toStatus);
+    expect(statuses).toEqual(['APPROVED', 'PICKED_UP', 'RETURNED']);
+  });
+
+  it('een teruggebrachte aanvraag kan het lid niet meer annuleren', async () => {
+    as('galabal');
+    const reservation = await reservationByEvent(eventName);
+    const result = await cancelReservationAction(reservation.id);
+    expect(result.ok).toBe(false);
+  });
+});
+
+describe('TEST Cantus en TEST BBQ: de tapinstallaties zijn op', () => {
+  const cantus = `TEST Cantus ${tag}`;
+  const bbq = `TEST BBQ werkgroep ${tag}`;
+
+  it('de werkgroep vraagt beide tapinstallaties en krijgt ze', async () => {
+    as('werkgroep');
+    const result = await createReservationAction(
+      materialRequest(bbq, null, [{ itemId: ids.tap, quantity: 2 }], { pickup: 20, ret: 22 })
+    );
+    expect(result.ok).toBe(true);
+    const reservation = await reservationByEvent(bbq);
+    expect(reservation.requesterType).toBe('WERKGROEP');
+
+    as('team');
+    const state = await approveReservationAction(
+      { status: 'idle' },
+      form({ reservationId: reservation.id, paymentMode: 'OFFLINE' })
+    );
+    expect(state.status).toBe('success');
+  });
+
+  it('de cantus vraagt een tap en tafels in dezelfde periode: goedkeuren botst op de voorraad', async () => {
+    as('cantus');
+    const result = await createReservationAction(
+      materialRequest(
+        cantus,
+        ids.cultuur,
+        [
+          { itemId: ids.tap, quantity: 1 },
+          { itemId: ids.tafel, quantity: 6 },
+        ],
+        { pickup: 21, ret: 21 }
+      )
+    );
+    expect(result.ok).toBe(true);
+
+    as('team');
+    const reservation = await reservationByEvent(cantus);
+    const state = await approveReservationAction(
+      { status: 'idle' },
+      form({ reservationId: reservation.id, paymentMode: 'OFFLINE' })
+    );
+    expect(state).toMatchObject({ status: 'error', code: 'NO_STOCK' });
+    expect((await reservationByEvent(cantus)).status).toBe('REQUESTED');
+  });
+
+  it('Logistiek kent de tap niet toe ("op") en keurt de rest goed', async () => {
+    as('team');
+    const reservation = await reservationByEvent(cantus);
+    const tapLine = reservation.lines.find((l) => l.itemId === ids.tap)!;
+    const decision = await saveLineDecisionAction(tapLine.id, {
+      lineStatus: 'REJECTED',
+      adminNote: 'Op: beide taps zijn die dag bij de BBQ.',
+    });
+    expect(decision.ok).toBe(true);
+
+    const state = await approveReservationAction(
+      { status: 'idle' },
+      form({ reservationId: reservation.id, paymentMode: 'OFFLINE' })
+    );
+    expect(state.status).toBe('success');
+
+    const after = await reservationByEvent(cantus);
+    expect(after.status).toBe('APPROVED');
+    expect(after.lines.find((l) => l.itemId === ids.tap)).toMatchObject({
+      lineStatus: 'REJECTED',
+      adminNote: 'Op: beide taps zijn die dag bij de BBQ.',
+    });
+    expect(after.lines.find((l) => l.itemId === ids.tafel)?.lineStatus).toBe('APPROVED');
+    const approval = (await auditNotes(after.id)).find((r) => r.toStatus === 'APPROVED');
+    expect(approval?.note).toContain('1 van de 2 items niet toegekend');
+  });
+
+  it('de tap opnieuw toekennen kan niet zolang ze op is, en de melding zegt hoeveel er vrij zijn', async () => {
+    as('team');
+    const reservation = await reservationByEvent(cantus);
+    const tapLine = reservation.lines.find((l) => l.itemId === ids.tap)!;
+    const result = await saveLineDecisionAction(tapLine.id, { lineStatus: 'APPROVED', adminNote: '' });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toMatch(/nog 0 vrij/);
+  });
+
+  it('een aanvraag waarvan alles op is, kan niet goedgekeurd worden', async () => {
+    as('cantus');
+    const name = `TEST Cantus nacantus ${tag}`;
+    expect((await createReservationAction(materialRequest(name, ids.cultuur, [{ itemId: ids.tap, quantity: 1 }], { pickup: 21, ret: 21 }))).ok).toBe(true);
+    as('team');
+    const reservation = await reservationByEvent(name);
+    await saveLineDecisionAction(reservation.lines[0].id, { lineStatus: 'REJECTED', adminNote: 'Op.' });
+    const state = await approveReservationAction(
+      { status: 'idle' },
+      form({ reservationId: reservation.id, paymentMode: 'OFFLINE' })
+    );
+    expect(state).toMatchObject({ status: 'error', code: 'ALL_REJECTED' });
+  });
+
+  // B2: bij een goedgekeurde aanvraag telt de voorraadcontrole van de
+  // teambewerking ook de afgewezen lijn mee. Met de tap op 0 kan het team dus
+  // zelfs het aantal tafels niet meer aanpassen ("Onvoldoende voorraad").
+  it.fails('B2: een teambewerking van een goedgekeurde aanvraag met een afgewezen lijn lukt', async () => {
+    as('team');
+    const reservation = await reservationByEvent(cantus);
+    const edit = await adminEditReservationAction(
+      reservation.id,
+      materialRequest(
+        cantus,
+        ids.cultuur,
+        [
+          { itemId: ids.tap, quantity: 1 },
+          { itemId: ids.tafel, quantity: 5 },
+        ],
+        { pickup: 21, ret: 21 }
+      )
+    );
+    expect(edit.ok).toBe(true);
+  });
+
+  // B1: de lijnen worden opnieuw aangemaakt zonder `lineStatus` en `adminNote`;
+  // enkel `preparedAt` wordt overgenomen. Een afgewezen lijn staat daarna weer
+  // op "aangevraagd". Hier op een aanvraag die nog open staat, zodat B2 niet in
+  // de weg zit.
+  it.fails('B1: een teambewerking houdt een afgewezen lijn afgewezen, met de reden', async () => {
+    as('cantus');
+    const name = `TEST Cantus B1 ${tag}`;
+    await createReservationAction(
+      materialRequest(name, ids.cultuur, [{ itemId: ids.tap, quantity: 1 }, { itemId: ids.tafel, quantity: 2 }], { pickup: 70, ret: 70 })
+    );
+    as('team');
+    const reservation = await reservationByEvent(name);
+    const tapLine = reservation.lines.find((l) => l.itemId === ids.tap)!;
+    await saveLineDecisionAction(tapLine.id, { lineStatus: 'REJECTED', adminNote: 'Op.' });
+    const edit = await adminEditReservationAction(
+      reservation.id,
+      materialRequest(name, ids.cultuur, [{ itemId: ids.tap, quantity: 1 }, { itemId: ids.tafel, quantity: 3 }], { pickup: 70, ret: 70 })
+    );
+    expect(edit.ok).toBe(true);
+    const after = await reservationByEvent(name);
+    expect(after.lines.find((l) => l.itemId === ids.tap)).toMatchObject({ lineStatus: 'REJECTED', adminNote: 'Op.' });
+  });
+});
+
+describe('TEST Quiz: een dubbele aanvraag', () => {
+  const eventName = `TEST Quiz ${tag}`;
+
+  it('het postlid dient twee keer hetzelfde in', async () => {
+    as('galabal');
+    for (let i = 0; i < 2; i += 1) {
+      const result = await createReservationAction(
+        materialRequest(eventName, ids.feest, [{ itemId: ids.boxen, quantity: 2 }], { pickup: 30, ret: 31 })
+      );
+      expect(result.ok).toBe(true);
+    }
+    expect(await prisma.uitleenReservation.count({ where: { eventName } })).toBe(2);
+  });
+
+  it('afwijzen zonder reden kan niet', async () => {
+    as('team');
+    const reservation = await reservationByEvent(eventName);
+    const state = await rejectReservationAction({ status: 'idle' }, form({ reservationId: reservation.id }));
+    expect(state).toMatchObject({ status: 'error', code: 'NOTE_REQUIRED' });
+  });
+
+  it('Logistiek wijst de tweede af als dubbel, en de reden staat in de mail', async () => {
+    as('team');
+    const reservation = await reservationByEvent(eventName);
+    const state = await rejectReservationAction(
+      { status: 'idle' },
+      form({ reservationId: reservation.id, adminNote: 'Dubbele aanvraag: de eerste blijft staan.' })
+    );
+    expect(state.status).toBe('success');
+    expect((await prisma.uitleenReservation.findUniqueOrThrow({ where: { id: reservation.id } })).status).toBe('REJECTED');
+    expect(mail.sent.find((m) => m.to === people.galabal.email)?.text).toContain('Dubbele aanvraag');
+    expect(
+      await prisma.uitleenReservation.count({ where: { eventName, status: 'REQUESTED' } })
+    ).toBe(1);
+  });
+});
+
+describe('TEST Career Fair en TEST Sportdag: overlap opgelost door te verzetten', () => {
+  const career = `TEST Career Fair ${tag}`;
+  const sport = `TEST Sportdag ${tag}`;
+
+  it('Career Fair krijgt drie boxen', async () => {
+    as('galabal');
+    expect((await createReservationAction(materialRequest(career, ids.feest, [{ itemId: ids.boxen, quantity: 3 }], { pickup: 40, ret: 42 }))).ok).toBe(true);
+    as('team');
+    const reservation = await reservationByEvent(career);
+    expect(
+      (await approveReservationAction({ status: 'idle' }, form({ reservationId: reservation.id, paymentMode: 'OFFLINE' }))).status
+    ).toBe('success');
+  });
+
+  it('Sportdag vraagt drie boxen in een overlappende periode: indienen mag, het voorbeeld toont het conflict', async () => {
+    as('cantus');
+    expect((await createReservationAction(materialRequest(sport, ids.cultuur, [{ itemId: ids.boxen, quantity: 3 }], { pickup: 41, ret: 41 }))).ok).toBe(true);
+    as('team');
+    const reservation = await reservationByEvent(sport);
+    const preview = await previewShiftAction(reservation.id, dayFromNow(41), dayFromNow(41));
+    expect(preview).toMatchObject({ ok: true, fits: false });
+    if (preview.ok) expect(preview.detail).toContain('3 gevraagd');
+  });
+
+  it('een dag later past het wel: Logistiek verzet en keurt goed', async () => {
+    as('team');
+    const reservation = await reservationByEvent(sport);
+    expect(await previewShiftAction(reservation.id, dayFromNow(43), dayFromNow(43))).toMatchObject({ fits: true });
+    const shifted = await shiftReservationDatesAction(
+      { status: 'idle' },
+      form({ reservationId: reservation.id, pickupDate: dayFromNow(43), returnDate: dayFromNow(43) })
+    );
+    expect(shifted.status).toBe('success');
+    const approved = await approveReservationAction(
+      { status: 'idle' },
+      form({ reservationId: reservation.id, paymentMode: 'OFFLINE' })
+    );
+    expect(approved.status).toBe('success');
+  });
+
+  it('een goedgekeurde aanvraag mag niet terug in de overlap geschoven worden', async () => {
+    as('team');
+    const reservation = await reservationByEvent(sport);
+    const state = await shiftReservationDatesAction(
+      { status: 'idle' },
+      form({ reservationId: reservation.id, pickupDate: dayFromNow(41), returnDate: dayFromNow(41) })
+    );
+    expect(state.status).toBe('error');
+    expect((await reservationByEvent(sport)).pickupDate.getTime()).toBe(
+      new Date(`${dayFromNow(43)}T00:00:00Z`).getTime()
+    );
+  });
+});
+
+describe('TEST Theokot afterparty: het lid past aan en annuleert', () => {
+  const eventName = `TEST Theokot afterparty ${tag}`;
+
+  it('een lid dat een goedgekeurde aanvraag aanpast, zet ze terug ter beslissing', async () => {
+    as('cantus');
+    expect((await createReservationAction(materialRequest(eventName, ids.cultuur, [{ itemId: ids.tafel, quantity: 4 }], { pickup: 50, ret: 51 }))).ok).toBe(true);
+    as('team');
+    const reservation = await reservationByEvent(eventName);
+    await approveReservationAction({ status: 'idle' }, form({ reservationId: reservation.id, paymentMode: 'OFFLINE' }));
+
+    as('cantus');
+    const edit = await editReservationAction(
+      reservation.id,
+      materialRequest(eventName, ids.cultuur, [{ itemId: ids.tafel, quantity: 6 }], { pickup: 50, ret: 51 })
+    );
+    expect(edit.ok).toBe(true);
+    const after = await reservationByEvent(eventName);
+    expect(after.status).toBe('REQUESTED');
+    expect(after.lines[0].quantity).toBe(6);
+  });
+
+  it('een ander lid kan deze aanvraag niet annuleren', async () => {
+    as('galabal');
+    const reservation = await reservationByEvent(eventName);
+    expect((await cancelReservationAction(reservation.id)).ok).toBe(false);
+  });
+
+  it('het lid annuleert, en het team hoort het in de volgende melding', async () => {
+    as('cantus');
+    const reservation = await reservationByEvent(eventName);
+    expect((await cancelReservationAction(reservation.id)).ok).toBe(true);
+    const after = await prisma.uitleenReservation.findUniqueOrThrow({ where: { id: reservation.id } });
+    expect(after.status).toBe('CANCELLED');
+    const audit = await auditNotes(reservation.id);
+    expect(audit.at(-1)).toMatchObject({ toStatus: 'CANCELLED', note: 'Geannuleerd door de aanvrager' });
+  });
+});
+
+describe('TEST Galabal flesserke: reserveren, verbruiken, de oudste lading eerst', () => {
+  const eventName = `TEST Galabal flesserke ${tag}`;
+
+  it('een externe kan geen flesserke aanvragen', async () => {
+    as('extern');
+    const result = await createFlesserkeReservationAction({
+      ...materialRequest(eventName, null, []),
+      requesterType: 'EXTERN',
+      flesserkeLines: [{ itemId: ids.cola, quantity: 1 }],
+    });
+    expect(result.ok).toBe(false);
+  });
+
+  it('meer vragen dan er in het flesserke staat, wordt bij het indienen geweigerd', async () => {
+    as('galabal');
+    const result = await createFlesserkeReservationAction({
+      ...materialRequest(eventName, ids.feest, []),
+      flesserkeLines: [{ itemId: ids.cola, quantity: 16 }],
+    });
+    expect(result.ok).toBe(false);
+  });
+
+  it('het postlid vraagt 8 cola, Logistiek keurt goed', async () => {
+    as('galabal');
+    const result = await createFlesserkeReservationAction({
+      ...materialRequest(eventName, ids.feest, []),
+      flesserkeLines: [{ itemId: ids.cola, quantity: 8 }],
+    });
+    expect(result.ok).toBe(true);
+    as('team');
+    const reservation = await reservationByEvent(eventName);
+    expect(
+      (await approveReservationAction({ status: 'idle' }, form({ reservationId: reservation.id, paymentMode: 'OFFLINE' }))).status
+    ).toBe('success');
+  });
+
+  it('een tweede post die 10 vraagt, komt niet door de goedkeuring: 8 van de 15 zijn al weg', async () => {
+    as('cantus');
+    const other = `TEST Cantus flesserke ${tag}`;
+    expect(
+      (await createFlesserkeReservationAction({
+        ...materialRequest(other, ids.cultuur, []),
+        flesserkeLines: [{ itemId: ids.cola, quantity: 10 }],
+      })).ok
+    ).toBe(true);
+    as('team');
+    const reservation = await reservationByEvent(other);
+    const state = await approveReservationAction(
+      { status: 'idle' },
+      form({ reservationId: reservation.id, paymentMode: 'OFFLINE' })
+    );
+    expect(state).toMatchObject({ status: 'error', code: 'NO_STOCK' });
+  });
+
+  it('3 komen ongeopend terug: 5 verbruikt, en die komen uit de lading die het eerst vervalt', async () => {
+    as('team');
+    const reservation = await reservationByEvent(eventName);
+    expect((await markPickedUpAction(reservation.id)).ok).toBe(true);
+    const line = reservation.flesserkeLines[0];
+    expect((await markReturnedAction(reservation.id, { [line.id]: 3 })).ok).toBe(true);
+
+    const batches = await prisma.uitleenFlesserkeBatch.findMany({ where: { itemId: ids.cola } });
+    expect(batches.find((b) => b.id === ids.colaVroeg)?.quantity ?? 0).toBe(0);
+    expect(batches.find((b) => b.id === ids.colaLaat)?.quantity).toBe(10);
+    const item = await prisma.uitleenFlesserkeItem.findUniqueOrThrow({ where: { id: ids.cola } });
+    expect(item.quantity).toBe(10);
+    expect((await prisma.uitleenFlesserkeLine.findUniqueOrThrow({ where: { id: line.id } })).returnedQuantity).toBe(3);
+  });
+});
+
+describe('TEST Galabal vervoer: ritten, overlap en afwijzen', () => {
+  const eventName = `TEST Galabal vervoer ${tag}`;
+
+  function trip(purpose: string, startHour: number, endHour: number, extra: Record<string, unknown> = {}) {
+    return {
+      startAt: momentFromNow(25, startHour),
+      endAt: momentFromNow(25, endHour),
+      purpose,
+      cargoNote: '20 bierbakken en 4 tafels',
+      pickupAddress: 'Loods',
+      destination: 'Waaiberg',
+      note: '',
+      vehicleIds: [ids.kar],
+      eventName,
+      helpers: [{ name: 'Bijrijder Een', phone: '0470 11 11 11' }],
+      groupId: ids.feest,
+      ...extra,
+    };
+  }
+
+  it('een rit die eindigt voor ze begint, of niet op een kwartier valt, wordt geweigerd', async () => {
+    as('galabal');
+    expect((await createVanBookingAction(trip(`Opbouw ${tag}`, 14, 12))).ok).toBe(false);
+    expect(
+      (await createVanBookingAction({ ...trip(`Opbouw ${tag}`, 14, 16), startAt: momentFromNow(25, 14, 7) })).ok
+    ).toBe(false);
+  });
+
+  it('het postlid vraagt de opbouwrit met een bijrijder', async () => {
+    as('galabal');
+    const result = await createVanBookingAction(trip(`Opbouw galabal ${tag}`, 14, 16));
+    expect(result.ok).toBe(true);
+    const booking = await prisma.uitleenTransportBooking.findFirstOrThrow({
+      where: { userId: ids.galabal, purpose: `Opbouw galabal ${tag}` },
+      include: { helpers: true },
+    });
+    expect(booking.status).toBe('REQUESTED');
+    expect(booking.helpers.map((h) => h.name)).toEqual(['Bijrijder Een']);
+  });
+
+  it('Logistiek keurt goed met een chauffeur', async () => {
+    as('team');
+    const booking = await prisma.uitleenTransportBooking.findFirstOrThrow({ where: { purpose: `Opbouw galabal ${tag}`, userId: ids.galabal } });
+    const state = await approveTransportAction(
+      { status: 'idle' },
+      form({ bookingId: booking.id, paymentMode: 'OFFLINE', driverId: ids.chauffeur })
+    );
+    expect(state.status).toBe('success');
+    const after = await prisma.uitleenTransportBooking.findUniqueOrThrow({ where: { id: booking.id } });
+    expect(after.status).toBe('APPROVED');
+    expect(after.driverId).toBe(ids.chauffeur);
+  });
+
+  it('een andere post wil de kar op hetzelfde uur: zonder vinkje weigert het goedkeuren en zegt het waarmee', async () => {
+    as('cantus');
+    expect(
+      (await createVanBookingAction({ ...trip(`Cantus tafels halen ${tag}`, 15, 17), groupId: ids.cultuur, eventName: `TEST Cantus vervoer ${tag}` })).ok
+    ).toBe(true);
+    as('team');
+    const booking = await prisma.uitleenTransportBooking.findFirstOrThrow({ where: { purpose: `Cantus tafels halen ${tag}` } });
+    const refused = await approveTransportAction(
+      { status: 'idle' },
+      form({ bookingId: booking.id, paymentMode: 'OFFLINE' })
+    );
+    expect(refused).toMatchObject({ status: 'error', code: 'OVERLAP' });
+    if (refused.status === 'error') expect(refused.detail ?? '').not.toBe('');
+
+    const forced = await approveTransportAction(
+      { status: 'idle' },
+      form({ bookingId: booking.id, paymentMode: 'OFFLINE', allowOverlap: 'on' })
+    );
+    expect(forced.status).toBe('success');
+    const audit = await prisma.uitleenAuditLog.findMany({ where: { transportBookingId: booking.id } });
+    expect(audit.some((row) => /bewust ingepland over/.test(row.note ?? ''))).toBe(true);
+  });
+
+  it('een heen-en-terugrit wordt in haar geheel afgewezen, met een reden', async () => {
+    as('galabal');
+    expect(
+      (await createVanBookingAction({
+        ...trip(`Afbraak galabal ${tag}`, 9, 10),
+        startAt: momentFromNow(26, 9),
+        endAt: momentFromNow(26, 10),
+        returnStartAt: momentFromNow(26, 16),
+        returnEndAt: momentFromNow(26, 17),
+      })).ok
+    ).toBe(true);
+    const legs = await prisma.uitleenTransportBooking.findMany({ where: { purpose: `Afbraak galabal ${tag}` } });
+    expect(legs).toHaveLength(2);
+
+    as('team');
+    expect(
+      await rejectTransportAction({ status: 'idle' }, form({ bookingId: legs[0].id }))
+    ).toMatchObject({ status: 'error', code: 'NOTE_REQUIRED' });
+    const state = await rejectTransportAction(
+      { status: 'idle' },
+      form({ bookingId: legs[0].id, adminNote: 'Fout: de afbraak is pas zondag, vraag opnieuw aan.' })
+    );
+    expect(state.status).toBe('success');
+    const after = await prisma.uitleenTransportBooking.findMany({ where: { purpose: `Afbraak galabal ${tag}` } });
+    expect(after.every((leg) => leg.status === 'REJECTED')).toBe(true);
+  });
+
+  it('het lid annuleert een goedgekeurde rit', async () => {
+    as('galabal');
+    const booking = await prisma.uitleenTransportBooking.findFirstOrThrow({ where: { purpose: `Opbouw galabal ${tag}` } });
+    expect((await cancelVanBookingAction(booking.id)).ok).toBe(true);
+    expect((await prisma.uitleenTransportBooking.findUniqueOrThrow({ where: { id: booking.id } })).status).toBe('CANCELLED');
+  });
+});
+
+describe('TEST Extern trouwfeest: externen', () => {
+  it('zolang externe aanvragen dicht staan, verwijst de melding naar de mail van Logistiek', async () => {
+    const before = await prisma.setting.findUnique({ where: { key: 'logistiek.settings' } });
+    const current = (before?.value ?? {}) as Record<string, unknown>;
+    await prisma.setting.upsert({
+      where: { key: 'logistiek.settings' },
+      create: { key: 'logistiek.settings', value: { ...current, externalRequestsOpen: false } },
+      update: { value: { ...current, externalRequestsOpen: false } },
+    });
+    try {
+      as('extern');
+      const result = await createReservationAction({
+        ...materialRequest(`TEST Extern trouwfeest ${tag}`, null, [{ itemId: ids.tafel, quantity: 2 }]),
+        requesterType: 'EXTERN',
+        createEvent: false,
+      });
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error).toContain('logistiek@vtk.be');
+    } finally {
+      if (before) await prisma.setting.update({ where: { key: 'logistiek.settings' }, data: { value: before.value as never } });
+      else await prisma.setting.delete({ where: { key: 'logistiek.settings' } });
+    }
+  });
+});
