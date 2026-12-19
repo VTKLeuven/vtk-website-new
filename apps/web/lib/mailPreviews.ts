@@ -1698,7 +1698,7 @@ function uitleendienstPreviews(): MailPreview[] {
       notes: [
         "Met meer aanvragen staan ze genummerd onder elkaar, elk met hun eigen beslislink.",
         "Een teamlid dat zelf koos, valt voor die soort uit de gedeelde lijst: niemand krijgt dezelfde mail twee keer. Over je eigen aanvraag krijg je niets.",
-        "Van de vierde gebeurtenis van één aanvrager binnen het uur vertrekt niets meteen; die wacht op de bundel, ook bij \"meteen\".",
+        "Vertrokken er over de aanvragen van één lid het laatste uur al drie mails meteen, dan wacht de volgende op de bundel, ook bij \"meteen\".",
       ],
     },
     {
