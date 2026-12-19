@@ -72,17 +72,17 @@ nagekeken, in licht én donker. Raak je het gedrag van een rit aan, draai dan
 | M11 | Filter op vervaldatum | 1 | P2 | | ⬜ open | | | |
 | M12 | Bezetting heet Transportplanning | 6 | P1 | | ⬜ open | | | |
 | M13 | "Mijn"-tabbladen onder één tab | 6 | P2 | 📝 | ⬜ open | | | |
-| M14 | Transportplanning op laptop intuïtiever | 6 | P2 | | ⛔ geblokkeerd | | | wat precies? zie Open vragen |
+| M14 | Beschikbaarheid op pc als op mobiel | 6 | P1 | 📝 | ⬜ open | | | volledige herwerking, zie D5 |
 | M15 | Alle materiaallijsten van de week downloaden | 3 | P2 | 📦 | ⬜ open | | | na M16 |
 | M16 | Vakjes Klaar, Mee en Terug op de lijst | 3 | P1 | | ⬜ open | | | |
-| M17 | Aanduiden hoeveel je liefst rijdt | 6 | P2 | 🗄️ 📝 | ⬜ open | | | samen met M20 |
+| M17 | Aanduiden hoeveel je liefst rijdt | 6 | P2 | 🗄️ 📝 | ⬜ open | | | samen met M20, na M14 |
 | M18 | Opmerkingen bij een aanvraag | 2 | P2 | 🗄️ | ⬜ open | | | |
 | M19 | Groot overzicht van alle aanvragen | 4 | P2 | | ⬜ open | | | samen met M22 |
 | M20 | Ritten per week | 6 | P2 | | ⬜ open | | | is M17 |
 | M21 | Mail bij een nieuwe aanvraag, instelbaar | 5 | P2 | 🗄️ ✉️ | ⬜ open | | | |
 | M22 | Evenementen in een week, overlap materiaal | 4 | P2 | | ⬜ open | | | is M19 |
 | M23 | Beheer van Logistiek in de app | 8 | P3 | | 💤 later | | | beslist: later |
-| M24 | Depots Leuven, Bekkevoort, Asse | 7 | P3 | | ⛔ geblokkeerd | | | welke site? zie Open vragen |
+| M24 | Provinciale uitleendienst (Leuven, Bekkevoort, Asse) | 7 | P3 | 🗄️ 📝 | ⬜ open | | | deel A kan nu; deel B wacht op een netwerkopname, zie Open vragen |
 | M25 | Bijrijder kiezen uit de leden van de post | 6 | P2 | 🗄️ | ⬜ open | | | |
 
 **Wat kan tegelijk.** Fase 1, 3, 5 en 6 raken nauwelijks dezelfde bestanden en
@@ -106,6 +106,14 @@ de volgorde waarin ik ze zou bouwen.
   eigen PDF. Eén knop. Beslist op 19 december 2026.
 - **D4. Beheer in de app is voor later** (M23). Geen ontwerp nu. Beslist op 19
   december 2026.
+- **D5. M14 gaat over de beschikbaarheid, niet over de planning.** "Transportplanning
+  op laptop intuïtiever" betekent: het intekenen van je beschikbaarheid op een pc
+  volledig herwerken naar het model van de telefoon. Beslist door Maxime op 19
+  december 2026.
+- **D6. "Het depot" is de provinciale uitleendienst van Vlaams-Brabant**
+  (`https://uitleendienst.vlaamsbrabant.be`), met uitleenbalies in Leuven,
+  Bekkevoort en Asse. VTK heeft er een account, maar de inloggegevens komen niet
+  in de code, in een env-var of bij een agent. Bevestigd op 19 december 2026.
 
 ## Aannames (zeg het als het anders moet)
 
@@ -127,13 +135,16 @@ de volgorde waarin ik ze zou bouwen.
 
 ## Open vragen
 
-- **M14.** Wat is er op een laptop niet intuïtief aan de transportplanning? Een
-  paar concrete momenten van iemand van Logistiek ("ik wou X en moest Y doen")
-  volstaan. Zonder dat raad ik.
-- **M24.** Welke site is "het depot" van Leuven, Bekkevoort en Asse (adres van de
-  webshop)? Heeft VTK daar een account, en mag een site er automatisch lezen?
-  Wat moet "in de site steken" tonen: de catalogus met prijzen, de voorraad per
-  depot, of beide?
+- **M24, deel B.** Iemand met het account van VTK meldt zich aan op
+  `uitleendienst.vlaamsbrabant.be`, opent DevTools (tabblad Network, filter
+  `rentmagic`), zet één artikel in het mandje, kiest balie en periode, en stuurt
+  de lijst met aanvragen (URL, methode, body; **zonder** de cookies en de
+  `Authorization`-header). Daaruit blijkt hoe het mandje werkt. Zonder dat begint
+  niemand aan het invullen van een bestelling.
+- **M24.** Mag een site de publieke catalogus van de provincie automatisch lezen?
+  Er is geen leesbare `robots.txt` en geen gebruiksvoorwaarden over automatische
+  toegang gevonden. Eén mail aan de uitleendienst (016 26 76 85 of het
+  contactformulier) volstaat, en dan staat het zwart op wit.
 - **M19.** Kan iemand de "overzicht sheet" bezorgen die vroeger gebruikt werd?
   Dan neemt het nieuwe overzicht dezelfde vorm (rijen en kolommen) over.
 - **M10.** Moet het ordernummer ook meteen als bestelling van de post op
@@ -572,26 +583,77 @@ evenementen" (`/evenementen`) en "Mijn ritten" (`/ritten`, enkel chauffeurs), pl
 - Op mobiel (`header-menu.tsx`) dezelfde ene ingang.
 - 📝 Kort in `design-decisions.md` waarom.
 
-### M14. Transportplanning op een laptop intuïtiever
-**P2 · ⛔ wacht op input**
+### M14. Je beschikbaarheid intekenen op een pc, zoals op een telefoon
+**P1 · 📝 · volledige herwerking** (zie D5)
 
-*"transportplanning op laptop iets intuitiever maken (op mobile is die wel goed)"*
+*"transportplanning op laptop iets intuitiever maken (op mobile is die wel goed)"*,
+verduidelijkt door Maxime: het gaat om het invullen van je beschikbaarheid om te
+rijden, en dat moet op een pc werken zoals op een telefoon.
 
-**Wat er nu is.** `components/transport-calendar/` (`transport-calendar.tsx`,
-`time-grid.tsx`, `trip-inspector.tsx`, ...), team via
-`app/beheer/vervoer/week/planner.tsx`, publiek via
-`app/vervoer/bezetting/public-week.tsx`. Op een telefoon in volledig scherm
-rendert een eigen `MobileCalendar` (dag, vegen, knijpen), en die vinden ze goed.
+**Wat er nu is.** `/ritten/beschikbaarheid`
+(`app/ritten/beschikbaarheid/availability-editor.tsx`) kiest met
+`matchMedia('(max-width: 700px)')` (regel 184) tussen twee totaal verschillende
+schermen:
 
-**Plan.**
+- **Telefoon:** `availability-paint.tsx`. De week als raster van uurvakjes,
+  zeven kolommen en vierentwintig rijen (05:00 tot 05:00), een penseel erboven
+  (beschikbaar, liever niet, in noodgeval, wissen), vegen om aan te duiden,
+  opslaan per dag bij het loslaten (`setAvailabilityDayAction`). Eén scherm dat
+  niet scrolt. De vakjes zijn knoppen met `aria-pressed`. Dit vinden ze goed.
+- **Pc:** het tijdrooster van de transportplanning (`TimeGrid` uit
+  `components/transport-calendar/time-grid.tsx`) met vensters als balken die je
+  met de muis trekt en versleept, een menu per balk (`band-menu.tsx`), daaronder
+  nog twee tijdvelden en een lijst van vensters om weg te halen. Drie manieren om
+  hetzelfde te doen, op een rooster dat voor ritten gemaakt is.
 
-1. Vraag wat er misloopt (zie Open vragen), of laat iemand van Logistiek tien
-   minuten plannen op een laptop en noteer waar het hapert.
-2. Vergelijk met wat op mobiel wel werkt. Kandidaten om na te gaan: de dagweergave
-   van mobiel ook op een laptop aanbieden, één klik op een leeg uur om een rit te
-   maken, de inspector rechts in plaats van een modal, minder knoppen in de
-   werkbalk.
-3. Pas daarna bouwen, en per verandering een korte regel in deze taak.
+**Plan.** Eén scherm voor beide, gebouwd op het raster van de telefoon.
+
+1. **`AvailabilityPaint` wordt de enige editor.** `availability-editor.tsx` kiest
+   niet meer tussen twee componenten; de `TimeGrid`-tak, `band-menu.tsx`, de
+   tijdvelden (`fields`) en de vensterlijst (`list`) verdwijnen van deze pagina.
+   Controleer met `grep` dat `band-menu.tsx` en `availability-undo.ts` nergens
+   anders gebruikt worden voor je ze weghaalt.
+2. **Op een pc in de pagina, niet in volledig scherm.** De telefoon krijgt het
+   eigen volledige scherm (sitekop weg), de pc toont het raster onder de gewone
+   paginakop. Het penseel en "Kopieer vorige week" staan in een balk boven het
+   raster, de weeknota (`AvailabilityNote`) ernaast of erboven, geen kaart in een
+   kaart. Het raster vult de hoogte van het venster
+   (`calc(100 * var(--vtk-dvh, 1dvh) - <kop>)`, niet `100vh`, wegens de zoom van
+   0.9 op laptops) en scrolt zelf niet.
+3. **Muis.** Hetzelfde gebaar als de vinger: indrukken op een vakje, slepen, en
+   alles waar je over gaat krijgt het penseel. Met pointer events werkt dat al
+   voor muis en touch tegelijk; ga na dat `setPointerCapture` en het opzoeken van
+   het vakje onder de cursor (`elementFromPoint` of een rekensom) kloppen onder
+   `zoom: 0.9` (CLAUDE.md, Implementation Constraints). Extra voor de pc:
+   Shift-klik vult van het vorige aangeklikte vakje tot hier (een blok over
+   meerdere dagen in één klik), en een klik op een dagkop of een uurlabel kleurt
+   de hele kolom of rij.
+4. **Toetsenbord (WCAG 2.5.7 en 2.1.1).** Elk vakje is al een knop; voeg
+   pijltjestoetsen toe om door het raster te bewegen (roving `tabindex`, één
+   tabstop voor het hele raster), Spatie of Enter zet het penseel, Shift+pijl
+   breidt uit. Dat is ook het alternatief zonder slepen.
+5. **Kwartieren vallen weg.** Het raster is per uur, het tijdrooster kon per
+   kwartier. Bestaande vensters die niet op een uur vallen, toont het raster als
+   het uur dat ze raken (dat doet het op de telefoon al via `cellsForDay`), en ze
+   blijven ongewijzigd tot iemand die dag opnieuw inkleurt. Schrijf dat als
+   beslissing in `design-decisions.md` 📝, en vraag Logistiek of iemand
+   kwartieren mist; zo ja, dan een uitzondering via een klik op een vakje, niet
+   via het tijdrooster.
+6. **Groter scherm, meer context.** Naast het raster (vanaf ongeveer 1100px)
+   kunnen de ritten die je die week al hebt als lichte markering in de vakjes
+   staan, en een telling "N uur beschikbaar". Enkel als het het raster niet
+   verdringt; anders laten.
+7. **Opslaan blijft per dag bij het loslaten**, met de optimistische weergave en
+   `unsentGuard` zoals nu. Een fout laat de vorige stand terugkomen met een rode
+   toast.
+
+**Test.** Unit tests op de pure delen (`lib/availability-day.ts`: vakjes per dag,
+een veeg over middernacht, Shift-bereik over twee dagen). In de browser op
+1280x800 en 1440x900 (laptopzoom), 1920x1080, en nog steeds op 390px breed; in
+licht en donker; enkel met het toetsenbord een week invullen.
+
+**Niet in deze taak.** De transportplanning van het team (`planner.tsx`) en het
+publieke overzicht blijven zoals ze zijn.
 
 ### M17 + M20. Aanduiden hoeveel je wil rijden
 **P2 · 🗄️ · 📝**
@@ -716,27 +778,71 @@ dezelfde database. Logistiek koppelt C&G-producten aan flesserkeproducten in
 - Raakt `apps/web` en de BO-regels in `CLAUDE.md`; lees `docs/bestuursorgaan.md`
   eerst.
 
-### M24. De depots van Leuven, Bekkevoort en Asse
-**P3 · ⛔ wacht op input**
+### M24. De provinciale uitleendienst (Leuven, Bekkevoort, Asse)
+**P3 · 🗄️ · 📝** (zie D6)
 
 *"leuven / bekkevoort / asse depot scrapen en ook in de site steken. Met een knop
 automatisch bestelling laten invullen in depot site"*
 
-Er is niets van in de repo. Zie Open vragen: zonder de site, een account en
-toestemming om te lezen begin ik niet.
+**Wat de site is** (bekeken op 19 december 2026, zonder aanmelden). De
+uitleendienst van de provincie Vlaams-Brabant leent geluid, licht, video,
+kabels, podia, organisatorisch materiaal (walkietalkies, AED, noodverlichting),
+herbruikbaar cateringmateriaal en meer uit, vanuit drie uitleenbalies. De site
+draait op **RentMagic**: een webshop in JavaScript die een JSON-API aanspreekt op
+`https://provincievlaamsbrabant.rentmagic.net`. Zonder aanmelden geeft die:
 
-**Plan zodra dat er is.**
+- `GET /api/v2/shop/warehouse`: de drie balies (`WarehouseID` `Leuven`,
+  `Bekkevoort`, `Asse`, met adres en telefoon).
+- `GET /api/v2/shop/categories`: de categorieën (Geluid `1`, Licht `2`,
+  Organisatorisch materiaal `20`, ...).
+- `GET /api/v3/shop/items?category=<id>&size=<n>`: artikels, met onder meer
+  `ID`, `Slug`, `Description`, `Brand`, `Images`, `ItemAttachments`
+  (handleidingen), `WarehouseIDs`, `PeriodPrices`, `MaxReservationDays`,
+  `MaxPerCustomer`, `EANCode` en `Stock`. Categorie 20 had er 63.
+- `GET /api/v2/shop/items/<slug>` en `/api/v3/shop/items?ids=<id>`: één artikel.
+- `Stock` stond op 0 zonder gekozen balie en periode. De voorraad per balie en per
+  periode zit dus vermoedelijk achter de keuze "Afhaallocatie & periode"; welke
+  parameters dat zijn, is nog niet nagegaan.
 
-- Een lezer per depot naar het model van `apps/web/lib/collectgo` (een
-  verbinding in `Setting`, versleuteld; aanvragen langs een relay als de site
-  dat nodig heeft; een sync met een vaste cadans en een lock).
-- Producten en prijzen in een eigen tabel per depot, getoond in het beheer van de
-  uitleendienst, gekoppeld aan items zoals `CollectEnGoProductMatch`.
-- "Bestelling invullen": van een aanvraag of een evenement een winkelmandje in de
-  depotsite zetten. Of dat kan (een API, een deep link, of enkel met een
-  browser), hangt af van de site; de site bestelt nooit zelf, er blijft een mens
-  die op "Bestellen" drukt.
-- Een eigen referentiedoc (`docs/depots.md`) met een sectie "Vallen".
+Aanmelden kan met e-mail en wachtwoord, met de vermelding "opgelet deze methode
+zal verdwijnen", of via ACM/IDM van de Vlaamse overheid (itsme, eID, myGov). **Een
+server kan zich daar dus op termijn niet meer zelf aanmelden**, en we krijgen het
+wachtwoord ook niet (D6). Dat bepaalt de vorm van deel B.
+
+**Deel A: de catalogus in de site** (kan nu, zonder account)
+
+- 🗄️ `ProvincieItem` (RentMagic-`ID` uniek, slug, naam, merk, categorie,
+  balies, prijs per periode, maximum per klant, foto-URL, laatst gezien) en
+  `ProvincieItemMatch` (koppeling met een `UitleenItem`, zoals
+  `CollectEnGoProductMatch`). Nieuwe tabellen, nul rijen.
+- Een sync in `apps/logistiek/lib/provincie/` (pure parser + een dunne fetch),
+  één keer per nacht via de bestaande maintenance-route, met een lock. Rustig:
+  categorie per categorie, een pauze tussen de aanvragen, een eigen
+  `User-Agent` zonder persoonsgegevens. Bewaar geen foto's in de bucket: link
+  naar die van RentMagic.
+- In het beheer een tab "Provincie" met de catalogus, filter op balie en
+  categorie, en per artikel "Koppel aan ons item".
+- Voor leden: bij een item dat wij niet of niet genoeg hebben, een regel "Ook te
+  lenen bij de provincie (Leuven, Bekkevoort, Asse)" met een link naar het
+  artikel. Geen voorraad tonen die we niet zeker kennen.
+- Is de voorraad per balie en periode ook zonder aanmelden op te vragen, dan komt
+  in deze fase een knop "Beschikbaar van ... tot ...?" die het live vraagt, niet
+  bewaart.
+- Eerst de vraag aan de provincie of automatisch lezen mag (zie Open vragen).
+
+**Deel B: een bestelling invullen** (wacht op de netwerkopname uit Open vragen)
+
+- Het mandje bestaat in de browser van iemand die aangemeld is, niet op onze
+  server. De richting: in de site stelt Logistiek een lijst samen (vanuit een
+  aanvraag of een evenement) en krijgt een code. Op de site van de provincie,
+  aangemeld, zet een bladwijzer ("VTK-mandje", een bookmarklet) die lijst via de
+  eigen API van de shop in het mandje, met de sessie van die persoon. Onze server
+  ziet nooit een wachtwoord of token.
+- Kan dat niet (het mandje leeft enkel in de pagina, of de API weigert), dan valt
+  het terug op een lijst met per artikel een link en het aantal, af te vinken.
+- De site bestelt nooit zelf: een mens kiest de periode en drukt op "Bestellen".
+- Alles over de koppeling, en de vallen die we tegenkomen, in een eigen
+  `docs/provincie-uitleendienst.md`; de kringkeuzes in `design-decisions.md` 📝.
 
 ---
 
@@ -761,7 +867,7 @@ Twee taken uit dezelfde regel draaien niet tegelijk.
 
 | Bestand | Taken |
 | --- | --- |
-| `packages/db/prisma/schema.prisma` | M2, M5, M10, M17, M18, M21, M25 (via het schema-slot) |
+| `packages/db/prisma/schema.prisma` | M2, M5, M10, M17, M18, M21, M24, M25 (via het schema-slot) |
 | `apps/logistiek/lib/uitleen-server/flesserke.ts` | M3, M7, M11, M9 |
 | `apps/logistiek/app/flesserke/request-form.tsx` | M3, M6, M7, M10 |
 | `apps/logistiek/app/materiaal/reservation-form.tsx` | M6, M10 |
@@ -774,7 +880,8 @@ Twee taken uit dezelfde regel draaien niet tegelijk.
 | `apps/logistiek/components/site-header.tsx`, `header-menu.tsx`, `lib/copy.ts` | M12, M13 |
 | `apps/logistiek/app/beheer/instellingen/**` | M12, M15, M21 |
 | `apps/logistiek/components/trip-helpers.tsx` | M25 |
-| `apps/logistiek/lib/driver-fit.ts`, `app/ritten/beschikbaarheid/**` | M17 |
+| `apps/logistiek/app/ritten/beschikbaarheid/**`, `lib/availability-day.ts` | M14, daarna M17 |
+| `apps/logistiek/lib/driver-fit.ts` | M17 |
 | `apps/logistiek/lib/uitleen-mail.ts`, `packages/mail/src/logistiek.ts` | M21 |
 | `apps/logistiek/package.json` + `package-lock.json` | M2, M15 (📦, niet tegelijk) |
 
