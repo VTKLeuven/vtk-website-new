@@ -576,9 +576,11 @@ export function AvailabilityPaint({
           }}
         >
           <div role="row" className="grid" style={{ gap: ROW_GAP_PX, gridTemplateColumns: columns }}>
-            <span role="columnheader" className="sr-only">
-              {t.hourColumn}
-            </span>
+            {/* Een eigen cel en niet zelf `sr-only`: dat is `position:
+                absolute`, en dan schuift elke dagkop een kolom naar links. */}
+            <div role="columnheader">
+              <span className="sr-only">{t.hourColumn}</span>
+            </div>
             {parsedDays.map((day, dayIndex) => {
               const isToday = dayKeyFormatter.format(day) === todayKey;
               const name = longDayFormatter.format(day);

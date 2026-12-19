@@ -391,21 +391,29 @@
 
 /* Computer: in de pagina, onder de gewone paginakop.
 
-   Het raster vult de rest van het venster en scrolt zelf niet. Waar het begint,
-   meet de component (`--paint-top`); `--vtk-dvh` en niet de kale eenheid, voor
-   het geval de uitleendienst ooit de laptopzoom van vtk.be krijgt. De
-   ondergrens houdt een rij boven de zestien pixels op een laag scherm: dan
-   scrolt liever de pagina een stukje dan dat de vakjes onklikbaar worden. */
+   Het raster scrolt zelf nooit; de rijen delen de hoogte van de doos. Die is
+   wat er onder de paginakop overblijft (`--paint-top` meet de component), maar
+   niet minder dan wat vierentwintig rijen van achttien pixels nodig hebben, en
+   niet meer dan een scherm onder de vaste sitekop. Past het niet onder de kop,
+   dan scrolt de pagina dus één keer een stukje, tot de kop weg is en het hele
+   raster in beeld staat; daarna beweegt er niets meer. Op een laptop van 800
+   pixels hoog was "altijd onder de kop" rijen van twaalf pixels, en daar mik je
+   met een muis niet meer op.
+
+   `--vtk-dvh` en niet de kale eenheid, voor het geval de uitleendienst ooit de
+   laptopzoom van vtk.be krijgt. */
 @media (min-width: 701px) {
   .paint-screen {
     --paint-hours-col: 2.75rem;
-    height: max(
-      34rem,
-      calc(100 * var(--vtk-dvh, 1dvh) - var(--paint-top, 16rem) - 1.25rem)
+    height: clamp(
+      42rem,
+      calc(100 * var(--vtk-dvh, 1dvh) - var(--paint-top, 16rem) - 1.25rem),
+      calc(100 * var(--vtk-dvh, 1dvh) - 72px - 1.5rem)
     );
     overflow: hidden;
     border: 1px solid var(--line);
     border-radius: 18px;
+    scroll-margin-top: calc(72px + 0.75rem);
   }
 
   .paint-phone-only {
