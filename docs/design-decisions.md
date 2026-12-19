@@ -6756,6 +6756,39 @@ materiaal klaar voor een activiteit die niet meer doorging.
   standaard niemand"), en een annulatie daar ook nog aan hangen, was een tweede
   instelling voor iets wat zelden gebeurt.
 
+### Elk teamlid kiest zelf welke meldingen het krijgt (M21)
+
+Sinds december 2026 kiest elk teamlid op /beheer/instellingen/meldingen per
+soort (materiaal, flesserke, transport) en per gebeurtenis (nieuw, aangepast,
+geannuleerd) of het een mail wil: meteen, per uur of nooit. De adreslijsten per
+soort op /beheer/instellingen blijven bestaan voor gedeelde mailboxen.
+
+- **Wie zelf koos, valt voor die soort uit de lijst.** Zijn eigen keuze
+  beslist, ook als zijn adres in de lijst staat. Zo krijgt niemand dezelfde
+  melding twee keer, en doet "nooit" wat het zegt. Wie niets koos, merkt niets:
+  dan stuurt de lijst wat ze altijd stuurde.
+- **Opslaan bewaart alle negen keuzes samen.** Anders hing het van de volgorde
+  van klikken af of je adres voor een soort nog in de lijst meetelde.
+- **"Per uur" volgt de regel van de lijst**: de bundel, en meteen als het
+  binnen 24 uur begint. **"Aangepast" krijgt enkel wie erom vraagt**; de lijst
+  krijgt het nooit, omdat elke wijziging melden dezelfde mailbox zou vullen.
+- **Over je eigen aanvraag krijg je niets**, zoals de aanvrager geen mail krijgt
+  over wat hij zelf deed.
+- **Wat je nog niet zag, krijg je ook niet als wijziging of annulatie.**
+  Nieuw en geannuleerd in dezelfde bundel heffen elkaar op, zoals de lijst een
+  aanvraag die niemand zag stil laat verdwijnen.
+- **Dezelfde rem als de lijst**: zijn er over de aanvragen van één lid het
+  laatste uur al drie mails meteen vertrokken, dan wacht de volgende op de
+  bundel, ook bij "meteen".
+- **Het recht telt bij elke verzending.** Een keuze blijft na 15 juli staan,
+  maar wie dan geen `logistiek.manage` meer heeft, krijgt niets meer.
+- Elk teamlid kan ook de keuzes van een ander teamlid zetten (het raster onder
+  "Het team"): zo kan de verantwoordelijke het bij de start van het jaar voor
+  iedereen instellen.
+- **Geen bevestigingsmail aan de aanvrager bij het indienen.** Het werkplan
+  noemde ze als vraag; de notities vroegen enkel de teamkant, dus ze is niet
+  gebouwd tot Logistiek ze vraagt.
+
 ### Mails van de uitleendienst: pure templates, platte tekst
 
 De teksten staan sinds november 2026 in `@vtk/mail/logistiek` als pure functies
