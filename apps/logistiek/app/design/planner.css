@@ -153,12 +153,6 @@
   }
 }
 
-/* Het intekenscherm voor de beschikbaarheid op een telefoon.
-
-   Een eigen volledig scherm, want boven het raster stonden de sitekop, de
-   donkere paginakop en de weeknavigatie samen ruim driehonderd pixels; dan
-   blijft er voor achttien rijen te weinig over. Zie
-   app/ritten/beschikbaarheid/availability-paint.tsx. */
 /* De drie beschikbaarheden: het patroon over de vulkleur.
 
    De vulkleur zegt wíé het is (de chauffeur) of dát het aanstaat (geel op je
@@ -182,27 +176,16 @@
   background-size: 7px 7px;
 }
 
+/* Het intekenscherm voor de beschikbaarheid (M14): hetzelfde raster op een
+   telefoon en op een computer. Zie app/ritten/beschikbaarheid/availability-paint.tsx.
+
+   Welke vorm het krijgt, beslist deze CSS en niet `matchMedia`: dan rendert de
+   server meteen de juiste vorm en springt er na het laden niets om. Elementen
+   die maar in één vorm horen, dragen `.paint-phone-only` of `.paint-wide-only`. */
 .paint-screen {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
   display: flex;
   flex-direction: column;
-  /* `dvh` en niet `vh`: met de adresbalk van een telefoon erbij is `vh` te hoog
-     en valt de voetregel onder het scherm. */
-  height: 100dvh;
   background: var(--surface);
-}
-
-/* De meldingen staan normaal onder de sitekop (z-index 40), en dus ook onder
-   dit scherm: een foutmelding bij het opslaan van een veeg was hier nooit te
-   zien, en "Ongedaan maken" na "Neem vorige week over" evenmin. Op dit scherm
-   komen ze erboven, onderaan boven de voetregel: bovenaan liggen de pijlen om
-   van week te wisselen. */
-:root:has(.paint-screen) .vtk-toast-viewport {
-  z-index: 70;
-  top: auto;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 52px);
 }
 
 .paint-bar {
@@ -212,6 +195,12 @@
   flex: 0 0 auto;
   padding: 10px 12px;
   border-bottom: 1px solid var(--line);
+}
+
+.paint-week {
+  min-width: 0;
+  flex: 1 1 auto;
+  text-align: center;
 }
 
 .paint-icon-button {
@@ -236,8 +225,7 @@
   display: flex;
   /* Wrappen en niet zijwaarts scrollen: op 390px viel de vierde pil ("Wissen")
      net buiten beeld, en een keuze die je enkel vindt door opzij te vegen,
-     bestaat niet. Een tweede regel kost één rij vakjes; die rijen delen toch
-     wat er overblijft. */
+     bestaat niet. */
   flex-wrap: wrap;
   gap: 6px;
   flex: 0 0 auto;
@@ -288,9 +276,7 @@
   padding: 8px 12px 0;
 }
 
-/* De weeknota (F4.5), tussen de penseelrij en het raster.
-
-   Boven het raster en niet in de voetregel: het is iets wat over de hele week
+/* De weeknota (F4.5), boven het raster: het is iets wat over de hele week
    gaat, en dat lees je voor je begint aan te duiden, niet erna. Eén regel hoog,
    want elke pixel hier is er een die het raster niet krijgt. */
 .paint-note {
@@ -302,6 +288,62 @@
   border-bottom: 1px solid var(--line);
 }
 
+/* De koppen van het raster zijn knoppen: een klik vult de hele dag of het hele
+   uur. Ze zien eruit als een kop en niet als een knop, tot je erover gaat. */
+.paint-head,
+.paint-hour {
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.paint-head {
+  padding: 3px 2px;
+}
+
+.paint-hour {
+  padding: 0 4px 0 0;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.paint-head:hover,
+.paint-hour:hover {
+  background: var(--paper-2);
+  color: var(--ink);
+}
+
+/* De focusring binnen het raster: naar binnen, anders snijdt de doos eromheen
+   (`overflow: hidden`) hem af bij de randvakjes, en met een binnenrand in de
+   kleur van het vlak, zodat hij ook op een geel vakje in de donkere modus
+   leesbaar blijft. */
+.paint-grid :focus-visible {
+  outline: 2px solid var(--emphasis);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 4px var(--surface);
+}
+
+/* Een rit die je deze week al rijdt: een stip in de hoek van de vakjes die ze
+   raakt. Met een rand in de kleur van het vlak, zodat ze op geel én op leeg te
+   zien is, in beide modi. */
+.paint-trip-mark {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--emphasis);
+  box-shadow: 0 0 0 1.5px var(--surface);
+}
+
+.paint-trip-mark-legend {
+  position: static;
+  display: inline-block;
+}
+
 .paint-foot {
   display: flex;
   align-items: center;
@@ -310,6 +352,173 @@
   flex: 0 0 auto;
   padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
+}
+
+/* Telefoon: een eigen volledig scherm.
+
+   Boven het raster stonden de sitekop, de donkere paginakop en de
+   weeknavigatie samen ruim driehonderd pixels; dan blijft er voor
+   vierentwintig rijen te weinig over. De rijen delen wat er overblijft. */
+@media (max-width: 700px) {
+  .paint-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    /* `dvh` en niet `vh`: met de adresbalk van een telefoon erbij is `vh` te
+       hoog en valt de voetregel onder het scherm. */
+    height: 100dvh;
+  }
+
+  /* Penseel en nota elk op een eigen rij, zoals voordien. */
+  .paint-tools {
+    display: contents;
+  }
+
+  .paint-wide-only {
+    display: none !important;
+  }
+
+  /* De meldingen staan normaal onder de sitekop (z-index 40), en dus ook
+     onder dit scherm: een foutmelding bij het opslaan van een veeg was hier
+     nooit te zien. Op dit scherm komen ze erboven, onderaan boven de voetregel:
+     bovenaan liggen de pijlen om van week te wisselen. */
+  :root:has(.paint-screen) .vtk-toast-viewport {
+    z-index: 70;
+    top: auto;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 52px);
+  }
+}
+
+/* Computer: in de pagina, onder de gewone paginakop.
+
+   Het raster vult de rest van het venster en scrolt zelf niet. Waar het begint,
+   meet de component (`--paint-top`); `--vtk-dvh` en niet de kale eenheid, voor
+   het geval de uitleendienst ooit de laptopzoom van vtk.be krijgt. De
+   ondergrens houdt een rij boven de zestien pixels op een laag scherm: dan
+   scrolt liever de pagina een stukje dan dat de vakjes onklikbaar worden. */
+@media (min-width: 701px) {
+  .paint-screen {
+    --paint-hours-col: 2.75rem;
+    height: max(
+      34rem,
+      calc(100 * var(--vtk-dvh, 1dvh) - var(--paint-top, 16rem) - 1.25rem)
+    );
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+  }
+
+  .paint-phone-only {
+    display: none !important;
+  }
+
+  .paint-bar {
+    gap: 10px;
+    padding: 10px 16px;
+  }
+
+  /* Vorige, de week, volgende, en de knop om vorige week over te nemen
+     rechts. In de DOM staat de week eerst, voor de telefoon. */
+  .paint-week {
+    order: 2;
+    flex: 0 1 auto;
+    text-align: left;
+  }
+
+  .paint-step-previous {
+    order: 1;
+  }
+
+  .paint-step-next {
+    order: 3;
+  }
+
+  .paint-step {
+    display: inline-flex;
+    gap: 6px;
+    width: auto;
+    padding: 0 14px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .paint-step:hover,
+  .paint-copy:hover {
+    border-color: var(--emphasis);
+  }
+
+  .paint-copy {
+    order: 4;
+    min-height: 36px;
+    margin-left: auto;
+    padding: 0 14px;
+    border: 1px solid var(--line-2);
+    border-radius: 999px;
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .paint-copy:disabled {
+    opacity: 0.6;
+  }
+
+  /* Penseel links, nota rechts, op één rij: twee rijen kosten het raster een
+     rij vakjes. */
+  .paint-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    flex: 0 0 auto;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .paint-tools .paint-brush {
+    padding: 0;
+  }
+
+  .paint-brush-option {
+    min-height: 32px;
+    padding: 5px 12px;
+    cursor: pointer;
+  }
+
+  .paint-tools .paint-note {
+    flex: 1 1 18rem;
+    max-width: 36rem;
+    margin-left: auto;
+    padding: 0;
+    border-bottom: 0;
+  }
+
+  .paint-body {
+    padding: 10px 16px 0;
+  }
+
+  .paint-head {
+    padding: 5px 2px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .paint-hour {
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  .paint-cell {
+    cursor: pointer;
+  }
+
+  .paint-cell:hover {
+    border-color: var(--emphasis);
+  }
+
+  .paint-foot {
+    padding: 8px 16px;
+  }
 }
 
 /* De telefoonweergave in volledig scherm.

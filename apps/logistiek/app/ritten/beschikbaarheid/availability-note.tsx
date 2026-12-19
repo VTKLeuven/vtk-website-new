@@ -17,10 +17,10 @@ import { useAvailabilityCopy } from './copy';
  *
  * Wat hier vastligt:
  *
- * - **Eén component voor de twee schermen.** Op een computer is het een
- *   tekstvak boven het rooster, op een telefoon één regel boven het raster.
- *   Hetzelfde veld met dezelfde regels; enkel de vorm verschilt, want op de
- *   telefoon is elke pixel er een die het raster niet krijgt.
+ * - **Eén regel boven het raster**, op een telefoon en op een computer: elke
+ *   pixel hier is er een die het raster niet krijgt. Op een computer stond het
+ *   als tekstvak in een eigen kaart boven het tijdrooster; dat rooster is weg
+ *   (M14), en de nota staat nu naast het penseel.
  * - **Opslaan bij het verlaten van het veld, niet met een knop.** De rest van
  *   dit scherm slaat ook zonder knop op (je veeg is de opdracht), en een knop
  *   die er enkel voor dit ene veld staat, nodigt uit om te denken dat de rest
@@ -38,14 +38,11 @@ const DONE_MS = 2500;
 export function AvailabilityNote({
   week,
   initial,
-  variant,
 }: {
   /** Een dag in de week, als `YYYY-MM-DD`; de server zet er de maandag van. */
   week: string;
   /** Wat er nu opgeslagen staat, of een lege string. */
   initial: string;
-  /** `paint` is de telefoonvorm: één regel, geen kaart eromheen. */
-  variant: 'grid' | 'paint';
 }) {
   const t = useAvailabilityCopy();
   const showToast = useToast();
@@ -87,46 +84,22 @@ export function AvailabilityNote({
 
   const statusLabel = status === 'saving' ? t.saving : status === 'done' ? t.saved : null;
 
-  if (variant === 'paint') {
-    return (
-      <div className="paint-note">
-        <input
-          type="text"
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          onBlur={save}
-          maxLength={500}
-          placeholder={t.notePlaceholderShort}
-          aria-label={t.noteLabel}
-          className="min-w-0 flex-1 rounded-full border border-vtk-navy/15 bg-vtk-field px-3 py-1 text-xs text-vtk-ink placeholder:text-vtk-muted"
-        />
-        {/* Vaste breedte, anders springt het veld ernaast bij elke wissel. */}
-        <span className="w-14 shrink-0 text-right text-[10px] text-vtk-muted" aria-live="polite">
-          {statusLabel}
-        </span>
-      </div>
-    );
-  }
-
   return (
-    <section className="rounded-[16px] border border-vtk-navy/10 bg-vtk-surface p-5">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold text-vtk-ink">{t.noteTitle}</h2>
-        <span className="text-xs text-vtk-muted" aria-live="polite">
-          {statusLabel}
-        </span>
-      </div>
-      <p className="mt-1 text-xs text-vtk-muted">{t.noteLead}</p>
-      <textarea
+    <div className="paint-note">
+      <input
+        type="text"
         value={text}
         onChange={(event) => setText(event.target.value)}
         onBlur={save}
         maxLength={500}
-        rows={2}
-        placeholder={t.notePlaceholder}
+        placeholder={t.notePlaceholderShort}
         aria-label={t.noteLabel}
-        className="mt-3 w-full rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 py-2 text-sm text-vtk-ink placeholder:text-vtk-muted"
+        className="min-w-0 flex-1 rounded-full border border-vtk-navy/15 bg-vtk-field px-3 py-1 text-xs text-vtk-ink placeholder:text-vtk-muted"
       />
-    </section>
+      {/* Vaste breedte, anders springt het veld ernaast bij elke wissel. */}
+      <span className="w-14 shrink-0 text-right text-[10px] text-vtk-muted" aria-live="polite">
+        {statusLabel}
+      </span>
+    </div>
   );
 }

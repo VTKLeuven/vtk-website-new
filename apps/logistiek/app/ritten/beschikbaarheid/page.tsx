@@ -17,6 +17,7 @@ import {
   availabilityNoteForWeek,
   isDriver,
   isVanDriver,
+  tripsForDriver,
 } from '@/lib/uitleen-server';
 import { availabilityWeekBounds } from '@/lib/availability-day';
 import { AvailabilityEditor } from './availability-editor';
@@ -50,14 +51,15 @@ export default async function BeschikbaarheidPage({
   // maandagochtend verdween anders maandagmiddag uit de week waarin het stond.
   // Vorige week enkel geteld, voor de knop die ze overneemt.
   const now = new Date();
-  const { weekStart } = availabilityWeekBounds(monday);
+  const { weekStart, weekEnd } = availabilityWeekBounds(monday);
   const previousWeek = availabilityWeekBounds(new Date(monday.getTime() - 7 * DAY_MS));
-  const [driver, vanDriver, windows, note, previousWeekCount] = await Promise.all([
+  const [driver, vanDriver, windows, note, previousWeekCount, trips] = await Promise.all([
     isDriver(session.user.id),
     isVanDriver(session.user.id),
     availabilityForDriver(session.user.id, weekStart < now ? weekStart : now),
     availabilityNoteForWeek(session.user.id, monday),
     availabilityCountInRange(session.user.id, previousWeek.weekStart, previousWeek.weekEnd),
+    tripsForDriver(session.user.id),
   ]);
 
   const days = Array.from({ length: 7 }, (_, index) =>
@@ -93,60 +95,30 @@ export default async function BeschikbaarheidPage({
             : 'Enkel karchauffeurs geven hun beschikbaarheid door. Rijd je met de auto, dan hoef je niets door te geven en word je rechtstreeks gecontacteerd door Logistiek.'}
         </p>
       ) : (
-        <div className="grid gap-4">
-          {/* Op een telefoon één rij: het raster eronder moet op hetzelfde
-              scherm passen, en drie rijen navigatie duwen het weg. Het
-              datumbereik verdwijnt daar; het weeknummer en de dagnummers in het
-              raster zeggen genoeg. */}
-          <nav
-            className="flex items-center justify-between gap-2 text-sm"
-            aria-label="Week kiezen"
-          >
-            <Link
-              href={hrefFor(new Date(monday.getTime() - 7 * DAY_MS))}
-              className="shrink-0 rounded-full border border-vtk-navy/15 px-3 py-1.5 font-medium text-vtk-ink transition hover:border-vtk-navy/40"
-            >
-              ←<span className="sr-only sm:not-sr-only sm:ml-1">
-                {en ? 'Previous' : 'Vorige'}
-              </span>
-            </Link>
-            <span className="min-w-0 truncate text-center text-vtk-muted">
-              {en ? 'Week' : 'Week'} {isoWeekNumber(monday)}
-              <span className="hidden sm:inline">
-                {' '}
-                · {formatDateRange(monday, new Date(monday.getTime() + 6 * DAY_MS), locale)}
-              </span>
-            </span>
-            <Link
-              href={hrefFor(new Date(monday.getTime() + 7 * DAY_MS))}
-              className="shrink-0 rounded-full border border-vtk-navy/15 px-3 py-1.5 font-medium text-vtk-ink transition hover:border-vtk-navy/40"
-            >
-              <span className="sr-only sm:not-sr-only sm:mr-1">{en ? 'Next' : 'Volgende'}</span>→
-            </Link>
-          </nav>
-
-          <AvailabilityEditor
-            locale={locale}
-            weekLabel={`${en ? 'Week' : 'Week'} ${isoWeekNumber(monday)}`}
-            weekValue={toDateInputValue(monday)}
-            note={note ?? ''}
-            previousHref={hrefFor(new Date(monday.getTime() - 7 * DAY_MS))}
-            nextHref={hrefFor(new Date(monday.getTime() + 7 * DAY_MS))}
-            backHref="/ritten"
-            now={now.toISOString()}
-            previousWeekCount={previousWeekCount}
-            days={days}
-            driverId={session.user.id}
-            driverName={session.user.name}
-            windows={windows.map((window) => ({
-              id: window.id,
-              startAt: window.startAt.toISOString(),
-              endAt: window.endAt.toISOString(),
-              kind: window.kind,
-              note: window.note,
-            }))}
-          />
-        </div>
+        <AvailabilityEditor
+          locale={locale}
+          weekLabel={`${en ? 'Week' : 'Week'} ${isoWeekNumber(monday)}`}
+          weekRange={formatDateRange(monday, new Date(monday.getTime() + 6 * DAY_MS), locale)}
+          weekValue={toDateInputValue(monday)}
+          note={note ?? ''}
+          previousHref={hrefFor(new Date(monday.getTime() - 7 * DAY_MS))}
+          nextHref={hrefFor(new Date(monday.getTime() + 7 * DAY_MS))}
+          backHref="/ritten"
+          previousWeekCount={previousWeekCount}
+          days={days}
+          windows={windows.map((window) => ({
+            id: window.id,
+            startAt: window.startAt.toISOString(),
+            endAt: window.endAt.toISOString(),
+            kind: window.kind,
+            note: window.note,
+          }))}
+          // Je ritten van deze week als stip in de vakjes: wie al dinsdag van
+          // twee tot vijf rijdt, ziet dat terwijl hij de week intekent.
+          trips={trips
+            .filter((trip) => trip.startAt < weekEnd && trip.endAt > weekStart)
+            .map((trip) => ({ startAt: trip.startAt.toISOString(), endAt: trip.endAt.toISOString() }))}
+        />
       )}
     </PageShell>
   );
