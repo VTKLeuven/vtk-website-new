@@ -1,0 +1,219 @@
+import { describe, expect, it } from 'vitest';
+import { PDFDocument } from 'pdf-lib';
+import { unzipSync, unzlibSync } from 'fflate';
+import {
+  compareByPickup,
+  materialListRows,
+  materialListSheet,
+  safeFileName,
+  weekOf,
+  type MaterialListReservation,
+} from '@/lib/material-list';
+import { buildWeekDownload, materialListsPdf } from '@/lib/material-list-pdf';
+
+const day = (value: string) => new Date(`${value}T00:00:00.000Z`);
+
+function reservation(overrides: Partial<MaterialListReservation> = {}): MaterialListReservation {
+  return {
+    id: 'r1',
+    eventName: 'Cantus',
+    eventLocation: 'Alma 2',
+    eventStart: null,
+    requesterType: 'INTERN',
+    requesterName: null,
+    group: { nameNl: 'Cultuur' },
+    user: { name: 'Jan Peeters', email: 'jan@example.com' },
+    contactName: null,
+    contactPhone: '0470 12 34 56',
+    pickupDate: day('2026-12-22'),
+    returnDate: day('2026-12-23'),
+    pickupPart: 'NAMIDDAG',
+    returnPart: null,
+    memberNote: 'Achteraan in de loods',
+    adminNote: null,
+    delivery: false,
+    deliveryNote: null,
+    lines: [
+      {
+        id: 'l1',
+        itemName: 'Statafel',
+        quantity: 4,
+        note: 'met hoes',
+        adminNote: 'twee hoezen kapot',
+        lineStatus: 'APPROVED',
+        preparedAt: day('2026-12-21'),
+        item: { locationShelf: 'Rek B', locationRack: '3' },
+      },
+      {
+        id: 'l2',
+        itemName: 'Bar',
+        quantity: 1,
+        note: null,
+        adminNote: null,
+        lineStatus: 'REJECTED',
+        preparedAt: null,
+        item: { locationShelf: null, locationRack: null },
+      },
+      {
+        id: 'l3',
+        itemName: 'Tap',
+        quantity: 2,
+        note: null,
+        adminNote: null,
+        lineStatus: 'REQUESTED',
+        preparedAt: null,
+        item: { locationShelf: null, locationRack: null },
+      },
+    ],
+    flesserkeLines: [{ id: 'f1', itemName: 'Cava', quantity: 6 }],
+    ...overrides,
+  };
+}
+
+describe('materialListRows', () => {
+  it('laat wat niet toegekend is weg en houdt Klaar, nota en plaats bij', () => {
+    const rows = materialListRows(reservation());
+    expect(rows.material.map((row) => row.name)).toEqual(['Statafel', 'Tap']);
+    expect(rows.material[0]).toEqual({
+      id: 'l1',
+      quantity: 4,
+      name: 'Statafel',
+      notes: ['met hoes', 'Logi: twee hoezen kapot'],
+      location: 'Rek B · 3',
+      prepared: true,
+    });
+    expect(rows.material[1]).toMatchObject({ notes: [], location: null, prepared: false });
+    expect(rows.flesserke).toEqual([{ id: 'f1', quantity: 6, name: 'Cava' }]);
+  });
+});
+
+describe('materialListSheet', () => {
+  it('zet enkel de ingevulde gegevens op het blad', () => {
+    const sheet = materialListSheet(reservation());
+    expect(sheet.title).toBe('Cantus');
+    expect(sheet.pickup).toMatch(/^Afhalen .*\(namiddag\)$/);
+    expect(sheet.facts.map((fact) => fact.label)).toEqual(['Namens', 'Aanvrager', 'Locatie', 'Contact']);
+    expect(sheet.facts[0].value).toBe('Cultuur');
+    expect(sheet.notes).toEqual([{ label: 'Nota van het lid', text: 'Achteraan in de loods' }]);
+  });
+});
+
+describe('compareByPickup', () => {
+  it('sorteert op dag, dan dagdeel (zonder dagdeel eerst), dan naam', () => {
+    const list = [
+      reservation({ id: 'a', eventName: 'B', pickupDate: day('2026-12-22'), pickupPart: 'AVOND' }),
+      reservation({ id: 'b', eventName: 'A', pickupDate: day('2026-12-22'), pickupPart: 'VOORMIDDAG' }),
+      reservation({ id: 'c', eventName: 'Z', pickupDate: day('2026-12-21'), pickupPart: 'AVOND' }),
+      reservation({ id: 'd', eventName: 'C', pickupDate: day('2026-12-22'), pickupPart: null }),
+    ];
+    expect(list.sort(compareByPickup).map((r) => r.id)).toEqual(['c', 'd', 'b', 'a']);
+  });
+});
+
+describe('weekOf', () => {
+  it('geeft maandag tot zondag van gelijk welke dag', () => {
+    const { monday, sunday, nextMonday } = weekOf('2026-12-24');
+    expect(monday.toISOString().slice(0, 10)).toBe('2026-12-21');
+    expect(sunday.toISOString().slice(0, 10)).toBe('2026-12-27');
+    expect(nextMonday.toISOString().slice(0, 10)).toBe('2026-12-28');
+    expect(weekOf('2026-12-27').monday.toISOString().slice(0, 10)).toBe('2026-12-21');
+  });
+
+  it('valt terug op deze week bij een ongeldige waarde', () => {
+    const now = new Date('2026-12-19T10:00:00.000Z');
+    expect(weekOf('gisteren', now).monday.toISOString().slice(0, 10)).toBe('2026-12-14');
+    expect(weekOf(null, now).monday.toISOString().slice(0, 10)).toBe('2026-12-14');
+  });
+});
+
+describe('safeFileName', () => {
+  it('haalt tekens weg die een besturingssysteem weigert', () => {
+    expect(safeFileName('Cantus 1/2: "het vervolg"?')).toBe('Cantus 1 2 het vervolg');
+    expect(safeFileName('   ')).toBe('lijst');
+  });
+});
+
+describe('PDF en zip van de week', () => {
+  const long = reservation({
+    id: 'long',
+    eventName: 'Galabal met een heel lange naam die over meer dan één regel loopt 🎉',
+    lines: Array.from({ length: 60 }, (_, index) => ({
+      id: `x${index}`,
+      itemName: `Item ${index} met een naam`,
+      quantity: index + 1,
+      note: index % 5 === 0 ? 'een nota die wat langer is dan gewoonlijk, zodat ze ook moet afbreken op een tweede regel' : null,
+      adminNote: null,
+      lineStatus: 'APPROVED' as const,
+      preparedAt: null,
+      item: { locationShelf: 'Rek A', locationRack: String(index) },
+    })),
+  });
+  const sheets = [materialListSheet(reservation()), materialListSheet(long)];
+
+  it('zet elke aanvraag op een eigen blad en loopt door op een volgend blad', async () => {
+    const one = await PDFDocument.load(await materialListsPdf([sheets[0]], 'x'));
+    expect(one.getPageCount()).toBe(1);
+    const both = await PDFDocument.load(await materialListsPdf(sheets, 'x'));
+    expect(both.getPageCount()).toBeGreaterThanOrEqual(3);
+  });
+
+  it('tekent de kolommen Klaar, Mee en Terug en de regels uit materialListRows', async () => {
+    const text = pdfText(await materialListsPdf([sheets[0]], 'x'));
+    for (const word of ['Klaar', 'Mee', 'Terug', '(ongeopend)', 'Statafel', 'Logi: twee hoezen kapot', 'Rek B · 3', 'Cava']) {
+      expect(text).toContain(word);
+    }
+    // Wat niet toegekend is, staat ook in de PDF niet.
+    expect(text).not.toContain('Bar');
+  });
+
+  it('PDF: één bestand met alle lijsten', async () => {
+    const download = await buildWeekDownload(sheets, 'PDF', 'materiaallijsten-2026-12-21', 'x');
+    expect(download.contentType).toBe('application/pdf');
+    expect(download.fileName).toBe('materiaallijsten-2026-12-21.pdf');
+    expect(Buffer.from(download.body.slice(0, 5)).toString()).toBe('%PDF-');
+  });
+
+  it('ZIP: een PDF per aanvraag, in de volgorde van de stapel', async () => {
+    const download = await buildWeekDownload(sheets, 'ZIP', 'materiaallijsten-2026-12-21', 'x');
+    expect(download.contentType).toBe('application/zip');
+    const files = unzipSync(download.body);
+    expect(Object.keys(files).sort()).toEqual([
+      '01 Cantus.pdf',
+      '02 Galabal met een heel lange naam die over meer dan één regel loopt 🎉.pdf',
+    ]);
+    expect((await PDFDocument.load(files['01 Cantus.pdf'])).getPageCount()).toBe(1);
+  });
+
+  it('BOTH: de samengevoegde PDF plus de losse in een map', async () => {
+    const download = await buildWeekDownload(sheets, 'BOTH', 'materiaallijsten-2026-12-21', 'x');
+    const files = unzipSync(download.body);
+    const names = Object.keys(files).sort();
+    expect(names[0]).toBe('materiaallijsten-2026-12-21.pdf');
+    expect(names.filter((name) => name.startsWith('per aanvraag/'))).toHaveLength(2);
+    const merged = await PDFDocument.load(files['materiaallijsten-2026-12-21.pdf']);
+    const single = await PDFDocument.load(files['per aanvraag/01 Cantus.pdf']);
+    const singleLong = await PDFDocument.load(files[names[2]]);
+    expect(merged.getPageCount()).toBe(single.getPageCount() + singleLong.getPageCount());
+  });
+});
+
+/** De tekst van alle content streams: pdf-lib schrijft ze gecomprimeerd, als hex. */
+function pdfText(bytes: Uint8Array): string {
+  const raw = Buffer.from(bytes).toString('latin1');
+  const out: string[] = [];
+  const re = /stream\r?\n/g;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(raw))) {
+    const start = match.index + match[0].length;
+    const end = raw.indexOf('endstream', start);
+    try {
+      const content = Buffer.from(unzlibSync(bytes.subarray(start, end))).toString('latin1');
+      for (const hex of content.matchAll(/<([0-9A-Fa-f]+)> Tj/g)) {
+        out.push(Buffer.from(hex[1], 'hex').toString('latin1'));
+      }
+    } catch {
+      // Geen content stream (een font of een objectstroom).
+    }
+  }
+  return out.join('\n');
+}

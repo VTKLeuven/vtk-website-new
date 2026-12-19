@@ -5,6 +5,7 @@ import { ReservationStatusBadge } from '@/components/status-badge';
 import { GrantBadge } from '@/components/grant-badge';
 import { reservationGrant } from '@/lib/line-grant';
 import { requireManage } from '@/lib/session';
+import { WeekDownloadButton } from '@/components/week-download-button';
 import { SortChipLinks, nextSortDir, type SortDir } from '@/app/beheer/sort';
 import {
   chargesRequester,
@@ -13,6 +14,7 @@ import {
   formatEuro,
   isLastMinute,
   requesterLabel,
+  todayDateOnly,
 } from '@/lib/uitleen';
 import {
   adminReservationsArchive,
@@ -394,6 +396,10 @@ export default async function BeheerAanvragenPage({
               Lopend ({sortedActive.length})
             </h2>
             <SelectAllCheckbox ids={sortedActive.map((r) => r.id)} />
+          </div>
+          {/* M15: alle klaarzetlijsten van deze week in één download. */}
+          <div className="mt-3">
+            <WeekDownloadButton day={todayDateOnly()} />
           </div>
           <div className="mt-3 empty:mt-0">
             <BulkActionBar />

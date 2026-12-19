@@ -4,22 +4,25 @@ import {
   bezettingOpensPlanning,
   feedTokensForUser,
   getLogistiekSettings,
+  getWeekDownloadFormat,
   isDriver,
 } from '@/lib/uitleen-server';
 import { PlanningShortcut } from './planning-shortcut';
 import { FeedTokens } from '@/components/feed-tokens';
 import { GeneralSettings, VehicleSettings } from './settings-forms';
+import { WeekDownloadSetting } from './week-download-setting';
 
 export const metadata = { title: 'Instellingen' };
 
 export default async function BeheerInstellingenPage() {
   const session = await requireManage();
-  const [vehicles, settings, tokens, driver, planningShortcut] = await Promise.all([
+  const [vehicles, settings, tokens, driver, planningShortcut, weekDownload] = await Promise.all([
     adminVehicles(),
     getLogistiekSettings(),
     feedTokensForUser(session.user.id),
     isDriver(session.user.id),
     bezettingOpensPlanning(session.user.id),
+    getWeekDownloadFormat(),
   ]);
 
   return (
@@ -33,6 +36,8 @@ export default async function BeheerInstellingenPage() {
         tripHandover={settings.tripHandover}
         statsMaxTripHours={settings.statsMaxTripHours}
       />
+      {/* M15: een eigen blok met een eigen opslaan, los van Algemeen. */}
+      <WeekDownloadSetting format={weekDownload} />
       {/* Wat enkel voor jou geldt, apart van wat voor het hele team geldt. */}
       <PlanningShortcut initial={planningShortcut} />
       <FeedTokens

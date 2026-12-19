@@ -15819,3 +15819,29 @@ het account met het r-nummer dat je intikt (`lib/ticketing/transfer.ts`).
   niet, en de deur controleert het ticket, niet wie het kocht.
 - **Bestaande tickets** blijven bij hun koper: `Ticket.holderUserId` is leeg tot
   er een overdracht gebeurt, en leeg betekent "de koper".
+
+## Materiaallijsten van de week (uitleendienst)
+
+M15 uit de meeting van december 2026, beslissing D3. Het team wil alle
+klaarzetlijsten van een week in één keer, om in de loods af te drukken.
+
+- **Eén knop, het formaat is een instelling.** "Materiaallijsten van deze week"
+  staat in `/beheer/kalender` (de week waarin het gekozen bereik begint) en bij
+  `/beheer/aanvragen` (deze week). Wat hij geeft, kiest het team één keer in
+  `/beheer/instellingen` ("Week downloaden als"): één PDF met alle lijsten na
+  elkaar, een zip met een PDF per aanvraag, of beide (een zip met de
+  samengevoegde PDF en de losse in een map). Standaard één PDF.
+- **Welke lijsten**: dezelfde als "Alles afdrukken" per dag, goedgekeurd of al
+  afgehaald, met afhaling van maandag tot en met zondag, op afhaalmoment
+  (dag, dan dagdeel met "geen dagdeel" eerst, dan naam).
+- **Niet automatisch naar de printer.** De PDF opent in de browser en daar is
+  printen één klik; een netwerkprinter in de loods is een ander project.
+- **Getekend met `pdf-lib`, niet door een headless browser.** Chromium in de
+  image is zwaar. De opmaak bestaat daardoor twee keer (`print-sheet.tsx` en
+  `lib/material-list-pdf.ts`), maar de inhoud één keer: beide lezen
+  `materialListSheet` in `lib/material-list.ts`. Een regel die op het ene blad
+  komt of verdwijnt, doet dat ook op het andere. Met de vakjes Klaar, Mee en
+  Terug (M16), Klaar al aangevinkt wanneer de lijn klaargezet is.
+- Een eigen `Setting`-rij (`logistiek.weekDownload`) en geen veld in
+  `logistiek.settings`: dat blok wordt bij elke opslag van "Algemeen" in zijn
+  geheel overschreven.

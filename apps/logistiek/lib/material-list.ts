@@ -1,0 +1,281 @@
+import type { UitleenRequesterType } from '@prisma/client';
+import {
+  DAY_PARTS,
+  formatDateTime,
+  formatDateWithPart,
+  itemLocation,
+  REQUESTER_TYPE_LABELS,
+  startOfWeek,
+  toDateInputValue,
+} from '@/lib/uitleen';
+
+/**
+ * Wat er op een materiaallijst staat, één keer (M15 uit de meeting van december
+ * 2026).
+ *
+ * Dezelfde lijst bestaat twee keer: als afdruk in de browser (`print-sheet.tsx`)
+ * en als PDF voor de hele week (`material-list-pdf.ts`). Beide lezen hun rijen
+ * uit `materialListSheet`, zodat een regel die op het ene blad verschijnt, ook
+ * op het andere staat. Puur en zonder databank: ook bruikbaar in een test.
+ */
+
+export type MaterialListReservation = {
+  id: string;
+  eventName: string;
+  eventLocation: string | null;
+  eventStart: Date | null;
+  requesterType: UitleenRequesterType;
+  requesterName: string | null;
+  group: { nameNl: string } | null;
+  user: { name: string; email: string };
+  contactName: string | null;
+  contactPhone: string | null;
+  pickupDate: Date;
+  returnDate: Date;
+  pickupPart: string | null;
+  returnPart: string | null;
+  memberNote: string | null;
+  adminNote: string | null;
+  delivery: boolean;
+  deliveryNote: string | null;
+  lines: Array<{
+    id: string;
+    itemName: string;
+    quantity: number;
+    note: string | null;
+    adminNote: string | null;
+    lineStatus: 'REQUESTED' | 'APPROVED' | 'REJECTED';
+    preparedAt: Date | null;
+    item: { locationShelf: string | null; locationRack: string | null };
+  }>;
+  flesserkeLines: Array<{ id: string; itemName: string; quantity: number }>;
+};
+
+/** Wat beide printroutes en de weekdownload per aanvraag nodig hebben. */
+export const materialListSelect = {
+  id: true,
+  eventName: true,
+  eventLocation: true,
+  eventStart: true,
+  requesterType: true,
+  requesterName: true,
+  contactName: true,
+  contactPhone: true,
+  pickupDate: true,
+  returnDate: true,
+  pickupPart: true,
+  returnPart: true,
+  memberNote: true,
+  adminNote: true,
+  delivery: true,
+  deliveryNote: true,
+  group: { select: { nameNl: true } },
+  user: { select: { name: true, email: true } },
+  lines: {
+    select: {
+      id: true,
+      itemName: true,
+      quantity: true,
+      note: true,
+      adminNote: true,
+      lineStatus: true,
+      preparedAt: true,
+      item: { select: { locationShelf: true, locationRack: true } },
+    },
+    orderBy: { itemName: 'asc' as const },
+  },
+  flesserkeLines: {
+    select: { id: true, itemName: true, quantity: true },
+    orderBy: { itemName: 'asc' as const },
+  },
+} as const;
+
+export type MaterialRow = {
+  id: string;
+  quantity: number;
+  name: string;
+  /** Nota van het lid en die van het team ("Logi: ..."), in die volgorde. */
+  notes: string[];
+  /** Rek en plank, of null wanneer het item geen vaste plaats heeft. */
+  location: string | null;
+  /** Al digitaal klaargezet: Klaar staat dan aangevinkt. */
+  prepared: boolean;
+};
+
+export type FlesserkeRow = { id: string; quantity: number; name: string };
+
+export type MaterialListSheet = {
+  id: string;
+  title: string;
+  pickup: string;
+  returns: string;
+  facts: Array<{ label: string; value: string }>;
+  material: MaterialRow[];
+  flesserke: FlesserkeRow[];
+  notes: Array<{ label: string; text: string }>;
+};
+
+function requesterLabel(reservation: MaterialListReservation): string {
+  if (reservation.requesterType === 'INTERN') {
+    return reservation.group?.nameNl ?? REQUESTER_TYPE_LABELS.INTERN;
+  }
+  return reservation.requesterName ?? REQUESTER_TYPE_LABELS[reservation.requesterType];
+}
+
+/**
+ * De regels van één lijst. Wat niet toegekend is, staat er niet op: het gaat
+ * niet mee (M3). Het staat wel op het scherm bij de aanvraag, met de reden.
+ */
+export function materialListRows(reservation: MaterialListReservation): {
+  material: MaterialRow[];
+  flesserke: FlesserkeRow[];
+} {
+  return {
+    material: reservation.lines
+      .filter((line) => line.lineStatus !== 'REJECTED')
+      .map((line) => ({
+        id: line.id,
+        quantity: line.quantity,
+        name: line.itemName,
+        notes: [line.note, line.adminNote ? `Logi: ${line.adminNote}` : null].filter(
+          (note): note is string => Boolean(note)
+        ),
+        location: itemLocation(line.item),
+        prepared: line.preparedAt !== null,
+      })),
+    flesserke: reservation.flesserkeLines.map((line) => ({
+      id: line.id,
+      quantity: line.quantity,
+      name: line.itemName,
+    })),
+  };
+}
+
+/** Het hele blad: kop, gegevens, regels en nota's. */
+export function materialListSheet(reservation: MaterialListReservation): MaterialListSheet {
+  const facts: Array<{ label: string; value: string }> = [
+    { label: 'Namens', value: requesterLabel(reservation) },
+    { label: 'Aanvrager', value: reservation.user.name },
+  ];
+  if (reservation.eventLocation) facts.push({ label: 'Locatie', value: reservation.eventLocation });
+  if (reservation.eventStart) facts.push({ label: 'Startuur', value: formatDateTime(reservation.eventStart) });
+  if (reservation.contactName || reservation.contactPhone) {
+    facts.push({
+      label: 'Contact',
+      value: [reservation.contactName, reservation.contactPhone].filter(Boolean).join(' · '),
+    });
+  }
+  if (reservation.delivery) facts.push({ label: 'Levering', value: reservation.deliveryNote || 'Ja' });
+
+  const notes: Array<{ label: string; text: string }> = [];
+  if (reservation.memberNote) notes.push({ label: 'Nota van het lid', text: reservation.memberNote });
+  if (reservation.adminNote) notes.push({ label: 'Nota van het team', text: reservation.adminNote });
+
+  return {
+    id: reservation.id,
+    title: reservation.eventName,
+    pickup: `Afhalen ${formatDateWithPart(reservation.pickupDate, reservation.pickupPart)}`,
+    returns: `Terug ${formatDateWithPart(reservation.returnDate, reservation.returnPart)}`,
+    facts,
+    ...materialListRows(reservation),
+    notes,
+  };
+}
+
+/**
+ * Volgorde van de stapel: op afhaalmoment. Eerst de dag, dan het dagdeel (een
+ * aanvraag zonder dagdeel eerst: die kan de hele dag), dan de naam.
+ */
+export function compareByPickup(
+  a: Pick<MaterialListReservation, 'pickupDate' | 'pickupPart' | 'eventName'>,
+  b: Pick<MaterialListReservation, 'pickupDate' | 'pickupPart' | 'eventName'>
+): number {
+  const part = (value: string | null) => (DAY_PARTS as readonly string[]).indexOf(value ?? '');
+  return (
+    a.pickupDate.getTime() - b.pickupDate.getTime() ||
+    part(a.pickupPart) - part(b.pickupPart) ||
+    a.eventName.localeCompare(b.eventName, 'nl-BE')
+  );
+}
+
+// ---------------------------------------------------------------------------
+// De week downloaden (D3)
+// ---------------------------------------------------------------------------
+
+/**
+ * Hoe "Materiaallijsten van de week" downloadt, ingesteld in
+ * `/beheer/instellingen`: één PDF met alle lijsten na elkaar, een zip met een
+ * PDF per aanvraag, of beide (een zip met de samengevoegde PDF en de losse).
+ */
+export const WEEK_DOWNLOAD_FORMATS = ['PDF', 'ZIP', 'BOTH'] as const;
+export type WeekDownloadFormat = (typeof WEEK_DOWNLOAD_FORMATS)[number];
+
+/** Standaard één PDF: de browser opent hem, en printen is dan één klik. */
+export const DEFAULT_WEEK_DOWNLOAD_FORMAT: WeekDownloadFormat = 'PDF';
+
+export const WEEK_DOWNLOAD_LABELS: Record<
+  WeekDownloadFormat,
+  { title: string; hint: string; inSentence: string }
+> = {
+  PDF: {
+    title: 'Eén PDF',
+    inSentence: 'één PDF',
+    hint: 'Alle lijsten na elkaar, elke aanvraag op een nieuw blad. Opent in de browser.',
+  },
+  ZIP: {
+    title: 'Zip met een PDF per aanvraag',
+    inSentence: 'een zip met een PDF per aanvraag',
+    hint: 'Handig om één lijst door te sturen of apart af te drukken.',
+  },
+  BOTH: {
+    title: 'Beide',
+    inSentence: 'een zip met beide',
+    hint: 'Een zip met de samengevoegde PDF en de losse lijsten erin.',
+  },
+};
+
+export function isWeekDownloadFormat(value: unknown): value is WeekDownloadFormat {
+  return typeof value === 'string' && (WEEK_DOWNLOAD_FORMATS as readonly string[]).includes(value);
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * De week van een "YYYY-MM-DD" (gelijk welke dag erin), als maandag tot en met
+ * zondag op UTC-middernacht, zoals `@db.Date`. Ongeldig of leeg: deze week.
+ */
+export function weekOf(value: string | null | undefined, now: Date = new Date()): {
+  monday: Date;
+  sunday: Date;
+  nextMonday: Date;
+} {
+  const match = value ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
+  const parsed = match ? new Date(`${match[1]}-${match[2]}-${match[3]}T12:00:00.000Z`) : null;
+  const anchor = parsed && !Number.isNaN(parsed.getTime()) ? parsed : now;
+  const monday = startOfWeek(anchor);
+  return {
+    monday,
+    sunday: new Date(monday.getTime() + 6 * DAY_MS),
+    nextMonday: new Date(monday.getTime() + 7 * DAY_MS),
+  };
+}
+
+/**
+ * Een bestandsnaam zonder tekens die een besturingssysteem weigert. Accenten
+ * blijven: de zip bewaart namen in UTF-8.
+ */
+export function safeFileName(value: string): string {
+  const cleaned = value
+    .normalize('NFC')
+    .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80)
+    .trim();
+  return cleaned || 'lijst';
+}
+
+/** "materiaallijsten-2026-12-21" voor de week die op die maandag begint. */
+export function weekFileStem(monday: Date): string {
+  return `materiaallijsten-${toDateInputValue(monday)}`;
+}

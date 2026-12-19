@@ -12,6 +12,7 @@ import {
   tripTitle,
 } from '@/lib/uitleen';
 import { activeVehicles, adminAgenda } from '@/lib/uitleen-server';
+import { WeekDownloadButton } from '@/components/week-download-button';
 import { KalenderFilters } from './kalender-filters';
 import {
   CALENDAR_KINDS,
@@ -230,12 +231,16 @@ export default async function BeheerKalenderPage({
         <h2 className="text-lg font-semibold tracking-tight text-vtk-ink">
           {formatDateRange(from, to)}
         </h2>
-        <Link
-          href="/beheer/vervoer/week"
-          className="text-sm font-semibold text-vtk-navy underline decoration-vtk-yellow underline-offset-4"
-        >
-          Weekoverzicht transport
-        </Link>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          {/* M15: de week waarin het gekozen bereik begint. */}
+          <WeekDownloadButton day={from} />
+          <Link
+            href="/beheer/vervoer/week"
+            className="text-sm font-semibold text-vtk-navy underline decoration-vtk-yellow underline-offset-4"
+          >
+            Weekoverzicht transport
+          </Link>
+        </div>
       </div>
 
       {days.length === 0 ? (

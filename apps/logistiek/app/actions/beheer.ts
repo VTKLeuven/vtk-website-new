@@ -95,3 +95,4 @@ export {
   deactivateFlesserkeCategoryAction,
 } from './beheer/flesserke';
 export type { BulkActionResult } from './beheer/aanvragen';
+export { saveWeekDownloadFormatAction } from './beheer/materiaallijsten';
