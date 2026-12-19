@@ -27,7 +27,7 @@ Vragen: **logistiek@vtk.be**, of bel de groco Logistiek.
 Kies bij je eerste aanvraag **"Maak hier een nieuw evenement van"** en vul de
 naam, de locatie, het startuur en de verwachte opkomst in. Elke volgende aanvraag
 voor hetzelfde evenement (meer materiaal, flesserke, een rit) hang je eronder.
-Onder **Mijn evenementen** zie je dan alles voor dat evenement samen.
+Onder **Mijn › Evenementen** zie je dan alles voor dat evenement samen.
 
 Kies ook altijd **voor welke post of werkgroep** je aanvraagt: daar komt de
 aanvraag op, en je postgenoten zien ze.
@@ -67,7 +67,7 @@ aanvraag en in de mail.
 
 ## 5. Wat er daarna gebeurt
 
-Onder **Mijn aanvragen** staat elke aanvraag met haar status:
+Onder **Mijn › Aanvragen** staat elke aanvraag met haar status:
 
 | Status | Wat het betekent |
 | --- | --- |
