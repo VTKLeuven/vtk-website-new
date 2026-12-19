@@ -4,6 +4,8 @@ import { currentWorkingYear } from '@vtk/auth';
 import { ReservationStatusBadge } from '@/components/status-badge';
 import { GrantBadge } from '@/components/grant-badge';
 import { reservationGrant } from '@/lib/line-grant';
+import { needsPreparing, prepareProgress, PREPARE_WINDOW_DAYS } from '@/lib/prepare-progress';
+import { LogisticsIcon } from '@/components/logistics-icon';
 import { requireManage } from '@/lib/session';
 import { WeekDownloadButton } from '@/components/week-download-button';
 import { SortChipLinks, nextSortDir, type SortDir } from '@/app/beheer/sort';
@@ -102,7 +104,15 @@ function requestKindLabel(reservation: Pick<AdminReservation, 'lines' | 'flesser
   return reservation.lines.length > 0 && reservation.flesserkeLines.length > 0 ? 'Materiaal + Flesserke' : null;
 }
 
-export type RequestListParams = { type?: string; sort?: string; dir?: string; jaar?: string; pagina?: string };
+export type RequestListParams = {
+  type?: string;
+  sort?: string;
+  dir?: string;
+  jaar?: string;
+  pagina?: string;
+  /** `nog`: enkel wat nog klaargezet moet worden (M8). */
+  klaar?: string;
+};
 
 const BASE_PATH: Record<ReservationKind, string> = {
   material: '/beheer/aanvragen',
@@ -118,7 +128,9 @@ const BASE_PATH: Record<ReservationKind, string> = {
  */
 export async function RequestList({ kind, params }: { kind: ReservationKind; params: RequestListParams }) {
   await requireManage();
-  const { type, sort, dir, jaar, pagina } = params;
+  const { type, sort, dir, jaar, pagina, klaar } = params;
+  // Klaarzetten bestaat enkel voor materiaal: flesserke telt men bij het afhalen.
+  const toPrepareOnly = kind === 'material' && klaar === 'nog';
   const basePath = BASE_PATH[kind];
   // Zo weet de detailpagina naar welke lijst "terug" moet; een gemengde
   // aanvraag staat in beide.
@@ -158,7 +170,13 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
   // aanvragen: afgewezen, geannuleerd, teruggebracht) staat standaard
   // ingeklapt (R2). Beide berekend vóór de render, zodat zowel de sectiekop
   // als de rijen dezelfde volgorde gebruiken.
-  const sortedActive = chosenSort ? sortReservations(active, activeSort, activeDir) : byNextPickup(active);
+  // Nog klaar te zetten (M8): goedgekeurd, niet alles klaar, af te halen
+  // binnen de week (of al voorbij en nog niet afgehaald).
+  const toPrepare = kind === 'material' ? active.filter((r) => needsPreparing(r, todayDateOnly())) : [];
+  const shownActive = toPrepareOnly ? toPrepare : active;
+  const sortedActive = chosenSort
+    ? sortReservations(shownActive, activeSort, activeDir)
+    : byNextPickup(shownActive);
   const sortedDone = chosenSort ? sortReservations(done, activeSort, activeDir) : byLastTouched(done);
 
   function sortLink(key: SortKey): string {
@@ -167,6 +185,7 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
     // oud, een post van a naar z).
     const params = new URLSearchParams();
     if (activeTab !== 'all') params.set('type', activeTab);
+    if (toPrepareOnly) params.set('klaar', 'nog');
     params.set('sort', key);
     params.set('dir', nextSortDir(key, chosenSort, activeDir, SORTS[key].defaultDir));
     return `${basePath}?${params.toString()}`;
@@ -188,6 +207,18 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
   function tabLink(value: string): string {
     const params = new URLSearchParams();
     if (value !== 'all') params.set('type', value);
+    if (toPrepareOnly) params.set('klaar', 'nog');
+    if (chosenSort) params.set('sort', chosenSort);
+    if (chosenDir) params.set('dir', chosenDir);
+    const query = params.toString();
+    return query ? `${basePath}?${query}` : basePath;
+  }
+
+  /** De filter "Nog klaar te zetten" aan of uit, met de andere keuzes erbij. */
+  function prepareLink(): string {
+    const params = new URLSearchParams();
+    if (activeTab !== 'all') params.set('type', activeTab);
+    if (!toPrepareOnly) params.set('klaar', 'nog');
     if (chosenSort) params.set('sort', chosenSort);
     if (chosenDir) params.set('dir', chosenDir);
     const query = params.toString();
@@ -206,6 +237,9 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
       reservation.status === 'REQUESTED' &&
       isLastMinute(reservation.pickupDate, reservation.createdAt, settings.lastMinuteDays);
     const mixedLabel = requestKindLabel(reservation);
+    const progress = prepareProgress(reservation.lines);
+    const prepared =
+      kind === 'material' && reservation.status === 'APPROVED' && progress.total > 0 ? progress : null;
     // Enkel externen betalen (R4/chargesRequester): een post of werkgroep
     // factureert niet aan zichzelf, dus waarborg en bedrag verdwijnen hier
     // volledig in plaats van "€ 0,00" te tonen.
@@ -316,6 +350,20 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
               <GrantBadge grant={reservationGrant(reservation.lines)} />
             ) : null}
           </span>
+          {/* Klaargezet (M8): enkel zolang er iets klaar te zetten valt. Het
+              vinkje en het woord dragen het, niet de kleur. */}
+          {prepared ? (
+            <span
+              className={`mt-1.5 flex items-center gap-1 text-xs tabular-nums ${
+                prepared.complete ? 'font-semibold text-vtk-ink' : 'text-vtk-muted'
+              }`}
+            >
+              {prepared.complete ? (
+                <LogisticsIcon name="check" className="h-3.5 w-3.5 text-vtk-success" />
+              ) : null}
+              Klaargezet {prepared.done}/{prepared.total}
+            </span>
+          ) : null}
         </div>
       </Link>
     );
@@ -378,6 +426,24 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
           ))}
         </nav>
 
+        {kind === 'material' ? (
+          <nav aria-label="Klaarzetten" className="flex flex-wrap gap-2">
+            <Link
+              href={prepareLink()}
+              aria-current={toPrepareOnly ? 'true' : undefined}
+              title={`Goedgekeurd, nog niet alles klaargezet, af te halen binnen ${PREPARE_WINDOW_DAYS} dagen`}
+              className={
+                toPrepareOnly
+                  ? 'inline-flex items-center gap-1.5 rounded-full bg-vtk-navy px-4 py-1.5 text-sm font-semibold text-vtk-on-emphasis'
+                  : 'inline-flex items-center gap-1.5 rounded-full border border-vtk-navy/15 px-4 py-1.5 text-sm font-medium text-vtk-ink transition hover:border-vtk-navy/40'
+              }
+            >
+              <LogisticsIcon name="check" className="h-4 w-4" />
+              Nog klaar te zetten ({toPrepare.length})
+            </Link>
+          </nav>
+        ) : null}
+
         <SortChipLinks
           activeKey={chosenSort}
           dir={activeDir}
@@ -392,7 +458,9 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
       {/* Wat nog moet gebeuren staat chronologisch vooruit: de eerstvolgende
           afhaling bovenaan. Afgelopen is historiek en gaat achterwaarts, op het
           moment waarop er nog iets aan veranderde (teruggebracht, afgewezen). */}
-      <Section title="Te beslissen" list={open} fallback={byNextPickup} />
+      {/* Met de filter "Nog klaar te zetten" (M8) staat enkel dat werk in
+          beeld: de rest is voor een ander moment dan een shift in de loods. */}
+      {toPrepareOnly ? null : <Section title="Te beslissen" list={open} fallback={byNextPickup} />}
 
       {/* Bulk-acties (N4) horen enkel bij "Lopend": dat zijn de aanvragen die
           nog een overgang (afgehaald/teruggebracht) kunnen maken. De selectie
@@ -406,7 +474,7 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
         <section>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-semibold tracking-tight text-vtk-ink">
-              Lopend ({sortedActive.length})
+              {toPrepareOnly ? `Nog klaar te zetten (${sortedActive.length})` : `Lopend (${sortedActive.length})`}
             </h2>
             <SelectAllCheckbox ids={sortedActive.map((r) => r.id)} />
           </div>
@@ -420,7 +488,11 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
             <BulkActionBar allowReturn={kind === 'material'} />
           </div>
           {sortedActive.length === 0 ? (
-            <p className="mt-3 text-sm text-vtk-muted">Niets hier.</p>
+            <p className="mt-3 text-sm text-vtk-muted">
+              {toPrepareOnly
+                ? `Alles wat de komende ${PREPARE_WINDOW_DAYS} dagen afgehaald wordt, staat klaar.`
+                : 'Niets hier.'}
+            </p>
           ) : (
             <ul className="mt-4 grid gap-2">
               {sortedActive.map((reservation) => (
@@ -434,12 +506,13 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
       {/* Afgelopen (R2): de aanvragen die niets meer nodig hebben (afgewezen,
           geannuleerd, teruggebracht) staan standaard ingeklapt zodat de
           actieve lijsten hierboven het overzicht blijven. */}
-      {unsettled.length > 0 ? (
+      {unsettled.length > 0 && !toPrepareOnly ? (
         <Section title="Teruggebracht, nog af te ronden" list={unsettled} fallback={byLastTouched} />
       ) : null}
 
       {/* Het archief: afgewezen, geannuleerd en teruggebracht, per werkingsjaar
           van de afhaaldatum en met pagina's (L2). Dicht tot je erin bladert. */}
+      {toPrepareOnly ? null : (
       <details className="group" open={Boolean(jaar || pagina)}>
         <summary className="flex cursor-pointer list-none items-center gap-2 text-lg font-semibold tracking-tight text-vtk-ink [&::-webkit-details-marker]:hidden">
           <span
@@ -510,6 +583,7 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
           </nav>
         ) : null}
       </details>
+      )}
     </div>
   );
 }

@@ -14,6 +14,8 @@ import {
 import { activeVehicles, adminAgenda } from '@/lib/uitleen-server';
 import { WeekDownloadButton } from '@/components/week-download-button';
 import { KalenderFilters } from './kalender-filters';
+import { LogisticsIcon } from '@/components/logistics-icon';
+import { prepareProgress, type PrepareProgress } from '@/lib/prepare-progress';
 import {
   CALENDAR_KINDS,
   CONTENT_DOTS,
@@ -92,6 +94,8 @@ export default async function BeheerKalenderPage({
     detail: string;
     /** Materiaal, flesserke of allebei; null bij een rit (F3). */
     content: ContentKind | null;
+    /** Hoeveel er klaarstaat (M8); enkel bij een afhaling die nog klaargezet wordt. */
+    prepared?: PrepareProgress | null;
     href: string;
   };
   const byDay = new Map<string, Entry[]>();
@@ -130,6 +134,12 @@ export default async function BeheerKalenderPage({
         ...reservation.flesserkeLines,
       ])}`,
       content: contentKind({ ...reservation, lines: grantedOf(reservation) }),
+      // Enkel zolang de aanvraag nog moet vertrekken: daarna is klaarzetten
+      // geschiedenis, net als op de detailpagina.
+      prepared:
+        reservation.status === 'APPROVED' && grantedOf(reservation).length > 0
+          ? prepareProgress(reservation.lines)
+          : null,
       href: `/beheer/aanvragen/${reservation.id}`,
     });
   }
@@ -301,6 +311,18 @@ export default async function BeheerKalenderPage({
                             </span>
                           ))}
                           {entry.title}
+                          {entry.prepared ? (
+                            <span
+                              className={`inline-flex items-center gap-1 text-xs tabular-nums ${
+                                entry.prepared.complete ? 'font-semibold text-vtk-ink' : 'font-normal text-vtk-muted'
+                              }`}
+                            >
+                              {entry.prepared.complete ? (
+                                <LogisticsIcon name="check" className="h-3.5 w-3.5 text-vtk-success" />
+                              ) : null}
+                              Klaargezet {entry.prepared.done}/{entry.prepared.total}
+                            </span>
+                          ) : null}
                         </span>
                         <span className="mt-0.5 block truncate text-vtk-muted">{entry.detail}</span>
                       </span>

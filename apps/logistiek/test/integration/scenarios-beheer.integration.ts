@@ -63,13 +63,19 @@ vi.mock('@/lib/session', async (importOriginal) => {
 });
 
 const { createReservationAction, createFlesserkeReservationAction } = await import('@/app/actions/uitleen');
-const { approveReservationAction, markPickedUpAction, markReturnedAction } = await import(
-  '@/app/actions/beheer/aanvragen'
-);
+const {
+  approveReservationAction,
+  markPickedUpAction,
+  markReturnedAction,
+  saveLineDecisionAction,
+  setAllPreparedAction,
+  setLinePreparedAction,
+} = await import('@/app/actions/beheer/aanvragen');
 const { addReservationNoteAction, editReservationNoteAction, removeReservationNoteAction } = await import(
   '@/app/actions/opmerkingen'
 );
-const { adminReservationsOpen, adminWorkCounts } = await import('@/lib/uitleen-server');
+const { adminReservationsOpen, adminWorkCounts, unseenChanges } = await import('@/lib/uitleen-server');
+const { needsPreparing, prepareProgress } = await import('@/lib/prepare-progress');
 const { reservationNotesFor } = await import('@/lib/uitleen-server/opmerkingen');
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -400,5 +406,94 @@ describe('M18: opmerkingen bij een aanvraag', () => {
     expect(after.authorId).toBeNull();
     const views = await reservationNotesFor(reservationId, { viewer: 'team', userId: ids.team });
     expect(views.find((view) => view.id === collegaNote.id)).toMatchObject({ authorName: null, mine: false, removable: true });
+  });
+});
+
+describe('M8: overzicht klaargezet per aanvraag', () => {
+  const eventName = `TEST Klaarzetten ${tag}`;
+  let reservationId = '';
+
+  it('een goedgekeurde aanvraag van overmorgen staat bij "nog klaar te zetten", met 0/2', async () => {
+    as('lid');
+    expect(
+      (
+        await createReservationAction({
+          ...request(eventName, { pickup: 2, ret: 3 }),
+          lines: [
+            { itemId: ids.tafel, quantity: 3 },
+            { itemId: ids.boxen, quantity: 1 },
+          ],
+        })
+      ).ok
+    ).toBe(true);
+    reservationId = (await reservationByEvent(eventName)).id;
+    as('team');
+    expect(
+      (await approveReservationAction({ status: 'idle' }, form({ reservationId, paymentMode: 'OFFLINE' }))).status
+    ).toBe('success');
+
+    const row = (await adminReservationsOpen(undefined, 'material')).find((r) => r.id === reservationId)!;
+    expect(prepareProgress(row.lines)).toEqual({ done: 0, total: 2, complete: false });
+    expect(needsPreparing(row, new Date(new Date().toISOString().slice(0, 10)))).toBe(true);
+  });
+
+  it('een lijn afvinken telt mee, een niet toegekende lijn telt niet', async () => {
+    as('team');
+    const lines = (await reservationByEvent(eventName)).lines;
+    const boxen = lines.find((line) => line.itemId === ids.boxen)!;
+    const tafel = lines.find((line) => line.itemId === ids.tafel)!;
+    expect((await setLinePreparedAction(tafel.id, true)).ok).toBe(true);
+    expect((await saveLineDecisionAction(boxen.id, { lineStatus: 'REJECTED', adminNote: 'kapot' })).ok).toBe(true);
+    const after = await reservationByEvent(eventName);
+    expect(prepareProgress(after.lines)).toEqual({ done: 1, total: 1, complete: true });
+    // Geen regel in de historiek per lijn.
+    expect(await prisma.uitleenAuditLog.count({ where: { reservationId, kind: 'NOTE' } })).toBe(0);
+  });
+
+  it('"Alles klaargezet" vinkt de rest aan, laat de niet toegekende lijn leeg en schrijft één regel', async () => {
+    as('team');
+    const lines = (await reservationByEvent(eventName)).lines;
+    const boxen = lines.find((line) => line.itemId === ids.boxen)!;
+    // De lijn weer toekennen, zodat er nog iets klaar te zetten valt.
+    expect((await saveLineDecisionAction(boxen.id, { lineStatus: 'APPROVED', adminNote: '' })).ok).toBe(true);
+    const tafelBefore = (await reservationByEvent(eventName)).lines.find((line) => line.itemId === ids.tafel)!;
+
+    const result = await setAllPreparedAction(reservationId);
+    expect(result).toMatchObject({ ok: true, message: 'Alles klaargezet (1 lijn).' });
+    const after = await reservationByEvent(eventName);
+    expect(prepareProgress(after.lines).complete).toBe(true);
+    // Wat al klaarstond, houdt zijn tijdstip.
+    expect(after.lines.find((line) => line.itemId === ids.tafel)!.preparedAt).toEqual(tafelBefore.preparedAt);
+    expect(await prisma.uitleenAuditLog.findMany({ where: { reservationId, kind: 'NOTE' }, select: { note: true } })).toEqual([
+      { note: 'Alles klaargezet (1 lijn aangevinkt)' },
+    ]);
+
+    expect(await setAllPreparedAction(reservationId)).toMatchObject({ ok: true, message: 'Alles stond al klaar.' });
+    expect(await prisma.uitleenAuditLog.count({ where: { reservationId, kind: 'NOTE' } })).toBe(1);
+  });
+
+  it('de aanvrager krijgt voor het klaarzetten geen merkteken "gewijzigd"', async () => {
+    const seen = new Date();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    as('team');
+    const lines = (await reservationByEvent(eventName)).lines;
+    expect((await setLinePreparedAction(lines[0].id, false)).ok).toBe(true);
+    expect((await setAllPreparedAction(reservationId)).ok).toBe(true);
+    const changed = await unseenChanges(ids.lid, { reservationIds: [reservationId], transportBookingIds: [] }, new Map([[reservationId, seen]]));
+    expect(changed.has(reservationId)).toBe(false);
+  });
+
+  it('klaarzetten kan niet bij een aanvraag die nog beslist moet worden', async () => {
+    as('lid');
+    const other = `TEST Nog beslissen ${tag}`;
+    expect(
+      (await createReservationAction({ ...request(other, { pickup: 4, ret: 5 }), lines: [{ itemId: ids.tafel, quantity: 1 }] })).ok
+    ).toBe(true);
+    as('team');
+    const id = (await reservationByEvent(other)).id;
+    expect(await setAllPreparedAction(id)).toEqual({
+      ok: false,
+      error: 'Klaarzetten kan enkel bij een goedgekeurde aanvraag.',
+    });
   });
 });

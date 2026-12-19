@@ -191,6 +191,51 @@ export async function setLinePreparedAction(
 }
 
 /**
+ * Alles klaargezet (M8): elke lijn die meegaat in één keer aanvinken.
+ *
+ * Een lijn die al klaarstond, houdt haar tijdstip en wie ze klaarzette; een
+ * niet toegekende lijn gaat niet mee en blijft leeg. Eén regel in de historiek
+ * voor de hele aanvraag, niet per lijn: twaalf vinkjes aan een rek zijn geen
+ * twaalf gebeurtenissen. Als `NOTE`, zodat de aanvrager geen merkteken
+ * "gewijzigd" krijgt voor iets dat aan zijn aanvraag niets verandert.
+ */
+export async function setAllPreparedAction(reservationId: string): Promise<ActionResult> {
+  const session = await requireManage();
+
+  const reservation = await prisma.uitleenReservation.findUnique({
+    where: { id: reservationId },
+    select: { id: true, status: true },
+  });
+  if (!reservation) return { ok: false, error: 'Aanvraag niet gevonden.' };
+  if (reservation.status !== 'APPROVED' && reservation.status !== 'PICKED_UP') {
+    return { ok: false, error: 'Klaarzetten kan enkel bij een goedgekeurde aanvraag.' };
+  }
+
+  const marked = await prisma.$transaction(async (tx) => {
+    const updated = await tx.uitleenReservationLine.updateMany({
+      where: { reservationId, preparedAt: null, lineStatus: { not: 'REJECTED' } },
+      data: { preparedAt: new Date(), preparedById: session.user.id },
+    });
+    if (updated.count > 0) {
+      await writeAudit(tx, { reservationId }, {
+        kind: 'NOTE',
+        note: `Alles klaargezet (${updated.count} ${updated.count === 1 ? 'lijn' : 'lijnen'} aangevinkt)`,
+        actorId: session.user.id,
+      });
+    }
+    return updated.count;
+  });
+
+  revalidatePath(`/beheer/aanvragen/${reservationId}`);
+  revalidatePath('/beheer/aanvragen');
+  revalidatePath('/beheer/kalender');
+  return {
+    ok: true,
+    message: marked === 0 ? 'Alles stond al klaar.' : `Alles klaargezet (${marked} ${marked === 1 ? 'lijn' : 'lijnen'}).`,
+  };
+}
+
+/**
  * De beslissing en de teamnota van één materiaallijn (M1, M3).
  *
  * Goedkeuren werkte tot nu toe op de hele aanvraag: vijf items waarvan er één

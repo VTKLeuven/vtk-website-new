@@ -62,8 +62,10 @@ export async function unseenChanges(
         { reservationId: { in: targets.reservationIds } },
         { transportBookingId: { in: targets.transportBookingIds } },
       ],
-      // Wat het lid zelf deed, is geen nieuws voor hem.
-      NOT: { actorId: userId },
+      // Wat het lid zelf deed, is geen nieuws voor hem. Een notitie van het team
+      // bij een aanvraag ("alles klaargezet", M8) verandert niets aan wat hij
+      // aanvroeg, en hoort dus ook geen merkteken "gewijzigd" te geven.
+      NOT: [{ actorId: userId }, { kind: 'NOTE', reservationId: { not: null } }],
     },
     select: { reservationId: true, transportBookingId: true, createdAt: true },
   });

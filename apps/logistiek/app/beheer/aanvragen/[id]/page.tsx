@@ -448,6 +448,7 @@ export default async function BeheerAanvraagDetailPage({
             vertrekken; daarna is de lijst geschiedenis en staat ze hierboven. */}
         {preparable ? (
           <PrepareList
+            reservationId={reservation.id}
             lines={grantedLines.map((line) => ({
               id: line.id,
               itemName: line.itemName,

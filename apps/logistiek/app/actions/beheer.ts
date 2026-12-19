@@ -26,6 +26,7 @@ export {
   approveReservationAction,
   rejectReservationAction,
   setLinePreparedAction,
+  setAllPreparedAction,
   saveLineDecisionAction,
   saveLineQuantityAction,
   markPickedUpAction,

@@ -1,10 +1,12 @@
 'use client';
 
 import { useOptimistic, useTransition } from 'react';
-import { setLinePreparedAction } from '@/app/actions/beheer';
+import { setAllPreparedAction, setLinePreparedAction } from '@/app/actions/beheer';
+import { ConfirmActionButton } from '@/components/ui/confirm-action-button';
 import { useToast } from '@vtk/ui/toast';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
 import { LineGrantBadge } from '@/components/grant-badge';
+import { LogisticsIcon } from '@/components/logistics-icon';
 
 /**
  * De klaarzetlijst: per lijn een vinkje, met de plaats in de loods ernaast.
@@ -27,7 +29,7 @@ export type PrepareLine = {
   preparedLabel: string | null;
 };
 
-export function PrepareList({ lines }: { lines: PrepareLine[] }) {
+export function PrepareList({ reservationId, lines }: { reservationId: string; lines: PrepareLine[] }) {
   const showToast = useToast();
   const [, startTransition] = useTransition();
   const [optimistic, setOptimistic] = useOptimistic(
@@ -56,14 +58,30 @@ export function PrepareList({ lines }: { lines: PrepareLine[] }) {
     <section className="mt-5 rounded-[16px] border border-vtk-navy/10 bg-vtk-paper p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="text-sm font-semibold text-vtk-ink">Materiaal klaarzetten</h3>
-        <p
-          className={`text-sm tabular-nums ${
-            done === total ? 'font-semibold text-vtk-ink' : 'text-vtk-muted'
-          }`}
-          aria-live="polite"
-        >
-          {done} van {total} klaargezet
-        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <p
+            className={`flex items-center gap-1.5 text-sm tabular-nums ${
+              done === total ? 'font-semibold text-vtk-ink' : 'text-vtk-muted'
+            }`}
+            aria-live="polite"
+          >
+            {done === total ? <LogisticsIcon name="check" className="h-4 w-4 text-vtk-success" /> : null}
+            {done} van {total} klaargezet
+          </p>
+          {/* Alles in één keer (M8), naast het vinken per lijn: wie de hele lijst
+              al heeft klaargezet, hoeft niet twaalf keer te klikken. Omkeerbaar
+              per lijn, dus zonder bevestiging. */}
+          {done < total ? (
+            <ConfirmActionButton
+              label="Alles klaargezet"
+              srLabel={`Alles klaargezet: nog ${total - done} van ${total} lijnen aanvinken`}
+              action={setAllPreparedAction.bind(null, reservationId)}
+              successMessage="Alles klaargezet."
+              confirm={false}
+              variant="secondary"
+            />
+          ) : null}
+        </div>
       </div>
 
       <ul className="mt-3 divide-y divide-vtk-navy/10">
