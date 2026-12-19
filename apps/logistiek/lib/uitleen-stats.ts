@@ -6,6 +6,7 @@ import type { Prisma } from '@prisma/client';
 import { driverColorVar } from './driver-colors';
 import { driverColorOverrides } from './uitleen-server';
 import { countsInStats, tripTitle } from './uitleen';
+import { wantedVsDriven, weekKeyOf, weekKeysBetween } from './driver-load';
 
 /**
  * De cijfers achter de transportplanning: wie reed wanneer, hoelang en voor wie.
@@ -174,6 +175,12 @@ export type DriverStat = {
   perVehicleTrips: Record<string, number>;
   perHourTrips: number[];
   heatTrips: number[];
+  /**
+   * Gewild naast gereden, gemiddeld per week (M17, M20), over de weken van de
+   * periode waarvoor hij een aantal opgaf; zie `wantedVsDriven`. `null` voor wie
+   * nooit iets opgaf.
+   */
+  wanted: { weeks: number; wanted: number; driven: number } | null;
   /**
    * De kleur van deze chauffeur in de planning, als CSS-waarde (een paletkleur
    * of een eigen kleur).
@@ -366,6 +373,7 @@ export async function transportStats(filters: StatsFilters): Promise<TransportSt
         perVehicleTrips: {},
         perHourTrips: new Array<number>(24).fill(0),
         heatTrips: new Array<number>(24 * 7).fill(0),
+        wanted: null,
         color: driverColorVar(booking.driverId, colors),
       };
       entry.trips += 1;
@@ -417,6 +425,44 @@ export async function transportStats(filters: StatsFilters): Promise<TransportSt
         driverEntry.heat[day * 24 + hour] += amount;
       }
     });
+  }
+
+  // Gewild naast gereden (M17, M20): enkel over de weken tot vandaag, want een
+  // week die nog moet komen, is nog niet gereden.
+  const statWeeks = weekKeysBetween(filters.from, new Date(Math.min(filters.to.getTime(), Date.now())));
+  if (perDriver.size > 0 && statWeeks.length > 0) {
+    const driverIds = [...perDriver.keys()];
+    const [defaults, overrides] = await Promise.all([
+      prisma.uitleenDriver.findMany({
+        where: { userId: { in: driverIds }, tripsPerWeekWanted: { not: null } },
+        select: { userId: true, tripsPerWeekWanted: true },
+      }),
+      prisma.uitleenDriverAvailabilityNote.findMany({
+        where: {
+          userId: { in: driverIds },
+          tripsWanted: { not: null },
+          weekStart: { gte: new Date(`${statWeeks[0]}T00:00:00Z`), lte: new Date(`${statWeeks[statWeeks.length - 1]}T00:00:00Z`) },
+        },
+        select: { userId: true, weekStart: true, tripsWanted: true },
+      }),
+    ]);
+    const drivenPerWeek = new Map<string, Map<string, number>>();
+    for (const booking of driven) {
+      if (!booking.driverId) continue;
+      const weeks = drivenPerWeek.get(booking.driverId) ?? new Map<string, number>();
+      const key = weekKeyOf(booking.startAt);
+      weeks.set(key, (weeks.get(key) ?? 0) + 1);
+      drivenPerWeek.set(booking.driverId, weeks);
+    }
+    const defaultOf = new Map(defaults.map((row) => [row.userId, row.tripsPerWeekWanted]));
+    for (const [driverId, entry] of perDriver) {
+      const own = new Map(
+        overrides
+          .filter((row) => row.userId === driverId && row.tripsWanted !== null)
+          .map((row) => [row.weekStart.toISOString().slice(0, 10), row.tripsWanted as number])
+      );
+      entry.wanted = wantedVsDriven(statWeeks, defaultOf.get(driverId) ?? null, own, drivenPerWeek.get(driverId) ?? new Map());
+    }
   }
 
   const previousHours = previousBookings.reduce(

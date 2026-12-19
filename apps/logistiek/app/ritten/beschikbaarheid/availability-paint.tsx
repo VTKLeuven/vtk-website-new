@@ -46,6 +46,7 @@ import {
 import { availabilityFillClass } from '@/lib/availability-kinds';
 import { AvailabilityNote } from './availability-note';
 import { CopyPreviousWeek } from './copy-previous-week';
+import { TripsWanted } from './trips-wanted';
 import type { AvailabilitySnapshot } from './availability-undo';
 import type { AvailabilityWindow } from './availability-editor';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
@@ -181,6 +182,7 @@ export function AvailabilityPaint({
   nextHref,
   backHref,
   previousWeekCount,
+  tripsWanted,
 }: {
   /** De week, als ISO-strings van UTC-middernacht. */
   days: string[];
@@ -200,6 +202,8 @@ export function AvailabilityPaint({
   previousHref: string;
   nextHref: string;
   backHref: string;
+  /** Hoeveel ritten je wil (M17, M20); zie `TripsWanted`. */
+  tripsWanted?: { perWeek: number | null; thisWeek: number | null; done: number };
 }) {
   const t = useAvailabilityCopy();
   const weekdayFormatter = WEEKDAY_FORMATTERS[t.locale];
@@ -544,8 +548,12 @@ export function AvailabilityPaint({
           </button>
         </div>
 
-        {/* Eén regel voor wat over de hele week gaat (F4.5). */}
-        <AvailabilityNote week={weekValue} initial={note} />
+        {/* Eén regel voor wat over de hele week gaat (F4.5), en hoeveel ritten
+            je wil (M17): allebei over de week en niet over een uur. */}
+        <div className="paint-note-row">
+          <AvailabilityNote week={weekValue} initial={note} />
+          {tripsWanted ? <TripsWanted week={weekValue} weekLabel={weekLabel} {...tripsWanted} /> : null}
+        </div>
       </div>
 
       <div className="paint-body">

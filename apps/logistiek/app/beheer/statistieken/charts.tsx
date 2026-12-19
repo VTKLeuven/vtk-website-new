@@ -80,6 +80,11 @@ const MeasureContext = createContext<Measure>('hours');
  * en `lib/driver-hours.ts` lezen `hours`, `perVehicle`, `perHour` en `heat`; in
  * de stand "Ritten" staan daar de ritten in, zodat er niets dubbel moet bestaan.
  */
+/** Eén cijfer na de komma, op zijn Belgisch: 2,5. Een heel getal zonder komma. */
+function formatTenth(value: number): string {
+  return value.toLocaleString('nl-BE', { maximumFractionDigits: 1 });
+}
+
 function inMeasure(driver: DriverStat, measure: Measure): DriverStat {
   if (measure === 'hours') return driver;
   return {
@@ -304,7 +309,19 @@ function DriverLeaderboard({
               <span aria-hidden className="text-sm tabular-nums text-vtk-muted">
                 {PODIUM[index] ?? index + 1}
               </span>
-              <span className="truncate text-sm font-medium text-vtk-ink">{driver.name}</span>
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-medium text-vtk-ink">{driver.name}</span>
+                {/* Gewild naast gereden (M17, M20), per week. Enkel voor wie een
+                    aantal opgaf; een voorkeur, dus geen rood bij "meer". */}
+                {driver.wanted ? (
+                  <span
+                    className="block truncate text-xs tabular-nums text-vtk-muted"
+                    title={`Gemiddeld per week, over ${driver.wanted.weeks} ${driver.wanted.weeks === 1 ? 'week' : 'weken'} met een opgegeven aantal`}
+                  >
+                    {formatTenth(driver.wanted.driven)} gereden, {formatTenth(driver.wanted.wanted)} gewild /week
+                  </span>
+                ) : null}
+              </span>
               {/* De staaf. Een witte streep van 2px tussen de segmenten, zodat
                   twee voertuigen naast elkaar niet in elkaar overlopen. */}
               <span className="flex h-4 items-stretch overflow-hidden rounded-[4px] bg-vtk-paper">

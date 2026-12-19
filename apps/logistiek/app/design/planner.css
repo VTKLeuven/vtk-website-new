@@ -288,6 +288,47 @@
   border-bottom: 1px solid var(--line);
 }
 
+/* De nota en de pil "Ritten: 1 van 3" (M17) delen één regel; het paneel van de
+   pil klapt eronder open, over de volle breedte. */
+.paint-note-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.paint-note-row .paint-note {
+  flex: 1 1 12rem;
+  min-width: 0;
+  padding: 0;
+  border-bottom: 0;
+}
+
+.paint-trips-pill {
+  flex: 0 0 auto;
+  min-height: 28px;
+  padding: 3px 11px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.paint-trips-pill[aria-expanded='true'] {
+  border-color: var(--emphasis);
+}
+
+.paint-trips-panel {
+  flex: 1 0 100%;
+  padding: 10px 0 4px;
+}
+
 /* De koppen van het raster zijn knoppen: een klik vult de hele dag of het hele
    uur. Ze zien eruit als een kop en niet als een knop, tot je erover gaat. */
 .paint-head,
@@ -493,12 +534,33 @@
     cursor: pointer;
   }
 
-  .paint-tools .paint-note {
-    flex: 1 1 18rem;
-    max-width: 36rem;
+  /* Op een computer lossen de nota, de pil en het paneel op in de rij van het
+     penseel: penseel links, nota en pil rechts, en het paneel als eigen rij
+     eronder over de volle breedte. In de rij zelf duwde het paneel het penseel
+     naar het midden van een blok van tweehonderd pixels. */
+  .paint-tools .paint-note-row {
+    display: contents;
+  }
+
+  .paint-tools .paint-note-row .paint-note {
+    flex: 1 1 16rem;
+    max-width: 32rem;
     margin-left: auto;
-    padding: 0;
-    border-bottom: 0;
+  }
+
+  .paint-trips-pill {
+    min-height: 32px;
+    padding: 5px 12px;
+    cursor: pointer;
+  }
+
+  .paint-trips-pill:hover {
+    border-color: var(--emphasis);
+  }
+
+  .paint-trips-panel {
+    padding: 6px 0 2px;
+    border-top: 1px solid var(--line);
   }
 
   .paint-body {

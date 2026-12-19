@@ -41,6 +41,7 @@ import {
   availabilityInRange,
   availabilityNotesInRange,
   driverOptions,
+  driverWeekLoads,
   eventsInRange,
   getLogistiekSettings,
   postMembersWithPhones,
@@ -167,6 +168,7 @@ export default async function VervoerWeekPage({
     availabilityNotes,
     settings,
     linkableEvents,
+    driverLoads,
   ] = await Promise.all([
     transportRange(from, to, filters),
     calendarVehicles(),
@@ -197,6 +199,9 @@ export default async function VervoerWeekPage({
     // hierboven: een rit van vrijdag zonder evenement binnen twee weken had
     // daar een lege lijst, en dan verdween het veld helemaal.
     selectableEvents(),
+    // Hoeveel ritten elke chauffeur wil en al heeft, per week (M17, M20): voor
+    // "2 van 3 deze week" en de volgorde van "Wie kan er rijden?".
+    driverWeekLoads(from, to),
   ]);
 
   // De strook boven het rooster toont enkel wat dit venster raakt, en enkel
@@ -465,6 +470,7 @@ export default async function VervoerWeekPage({
           kind: window.kind,
           note: window.note,
         }))}
+        driverLoads={driverLoads}
         availabilityNotes={availabilityNotes.map((note) => ({
           driverId: note.userId,
           weekStart: note.weekStart.toISOString(),

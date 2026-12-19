@@ -10,6 +10,7 @@ import {
 import type { DriverPhone, DriverPhoneSource } from '@/lib/driver-phones';
 import { isFeedTokenExpired } from '@/lib/calendar/feed-token';
 import { logistiekTeamMembers } from './shared';
+import { wantedForWeek, weekKeyOf, type DriverLoads } from '@/lib/driver-load';
 
 // ---------------------------------------------------------------------------
 // Chauffeurs
@@ -84,7 +85,8 @@ export async function availabilityNoteForWeek(userId: string, weekStart: Date) {
     where: { userId_weekStart: { userId, weekStart } },
     select: { text: true },
   });
-  return row?.text ?? null;
+  // Een rij met lege tekst bestaat enkel voor `tripsWanted`: dat is geen nota.
+  return row?.text || null;
 }
 
 /**
@@ -99,6 +101,8 @@ export async function availabilityNotesInRange(from: Date, to: Date) {
   return prisma.uitleenDriverAvailabilityNote.findMany({
     where: {
       weekStart: { gte: new Date(from.getTime() - 6 * 24 * 60 * 60 * 1000), lt: to },
+      // Een rij met lege tekst bestaat enkel voor het gewenste aantal ritten.
+      text: { not: '' },
       user: {
         uitleenDriver: { canDriveVan: true },
         active: true,
@@ -108,6 +112,107 @@ export async function availabilityNotesInRange(from: Date, to: Date) {
     select: { userId: true, weekStart: true, text: true },
     orderBy: { weekStart: 'asc' },
   });
+}
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * Hoeveel ritten elke chauffeur wil en al heeft, per week die dit venster raakt
+ * (M17, M20). Voor "2 van 3 deze week" in de planning en de volgorde van "Wie
+ * kan er rijden?".
+ *
+ * Telt de ritten die goedgekeurd of gereden zijn, op de week waarin ze
+ * vertrekken (`weekKeyOf`), los van de filters van de planning: wie de planning
+ * op één voertuig filtert, rijdt de andere ritten nog altijd.
+ *
+ * Een chauffeur zonder ritten en zonder opgegeven aantal staat er niet in;
+ * `loadFor` geeft dan `undefined`, en dat is "niets te zeggen".
+ */
+export async function driverWeekLoads(from: Date, to: Date): Promise<DriverLoads> {
+  // Vanaf de maandag van de eerste week en tot het einde van de laatste: een
+  // venster dat op woensdag begint, telt de ritten van maandag en dinsdag mee.
+  const firstMonday = new Date(`${weekKeyOf(from)}T00:00:00Z`);
+  const lastMonday = new Date(`${weekKeyOf(new Date(to.getTime() - 1))}T00:00:00Z`);
+  const queryFrom = new Date(firstMonday.getTime() - 24 * 60 * 60 * 1000);
+  const queryTo = new Date(lastMonday.getTime() + WEEK_MS + 24 * 60 * 60 * 1000);
+
+  const [trips, defaults, overrides] = await Promise.all([
+    prisma.uitleenTransportBooking.findMany({
+      where: {
+        driverId: { not: null },
+        status: { in: ['APPROVED', 'COMPLETED'] },
+        startAt: { gte: queryFrom, lt: queryTo },
+      },
+      select: { driverId: true, startAt: true },
+    }),
+    prisma.uitleenDriver.findMany({
+      where: { tripsPerWeekWanted: { not: null } },
+      select: { userId: true, tripsPerWeekWanted: true },
+    }),
+    prisma.uitleenDriverAvailabilityNote.findMany({
+      where: { tripsWanted: { not: null }, weekStart: { gte: firstMonday, lte: lastMonday } },
+      select: { userId: true, weekStart: true, tripsWanted: true },
+    }),
+  ]);
+
+  const weekKeys: string[] = [];
+  for (let at = firstMonday.getTime(); at <= lastMonday.getTime(); at += WEEK_MS) {
+    weekKeys.push(new Date(at).toISOString().slice(0, 10));
+  }
+  const perWeekDefault = new Map(defaults.map((row) => [row.userId, row.tripsPerWeekWanted]));
+  const override = new Map(
+    overrides.map((row) => [`${row.weekStart.toISOString().slice(0, 10)}|${row.userId}`, row.tripsWanted])
+  );
+
+  const loads: DriverLoads = {};
+  for (const key of weekKeys) {
+    const week: DriverLoads[string] = {};
+    for (const [userId, wanted] of perWeekDefault) {
+      week[userId] = { done: 0, wanted: wantedForWeek(wanted, override.get(`${key}|${userId}`) ?? null) };
+    }
+    for (const row of overrides) {
+      const rowKey = row.weekStart.toISOString().slice(0, 10);
+      if (rowKey === key && !week[row.userId]) week[row.userId] = { done: 0, wanted: row.tripsWanted };
+    }
+    loads[key] = week;
+  }
+  for (const trip of trips) {
+    const week = loads[weekKeyOf(trip.startAt)];
+    if (!week || !trip.driverId) continue;
+    const entry = week[trip.driverId] ?? (week[trip.driverId] = { done: 0, wanted: null });
+    entry.done += 1;
+  }
+  return loads;
+}
+
+/**
+ * Wat één chauffeur zelf opgaf (M17, M20): zijn gewone aantal, dat van deze
+ * week, en hoeveel ritten hij die week al heeft. Voor /ritten/beschikbaarheid.
+ */
+export async function tripPreferenceForWeek(userId: string, monday: Date) {
+  const weekEnd = new Date(monday.getTime() + WEEK_MS);
+  const [driver, note, done] = await Promise.all([
+    prisma.uitleenDriver.findUnique({ where: { userId }, select: { tripsPerWeekWanted: true } }),
+    prisma.uitleenDriverAvailabilityNote.findUnique({
+      where: { userId_weekStart: { userId, weekStart: monday } },
+      select: { tripsWanted: true },
+    }),
+    // Ruim opgehaald en daarna op de Belgische week gefilterd, zoals hierboven.
+    prisma.uitleenTransportBooking.findMany({
+      where: {
+        driverId: userId,
+        status: { in: ['APPROVED', 'COMPLETED'] },
+        startAt: { gte: new Date(monday.getTime() - 24 * 60 * 60 * 1000), lt: new Date(weekEnd.getTime() + 24 * 60 * 60 * 1000) },
+      },
+      select: { startAt: true },
+    }),
+  ]);
+  const key = monday.toISOString().slice(0, 10);
+  return {
+    perWeek: driver?.tripsPerWeekWanted ?? null,
+    thisWeek: note?.tripsWanted ?? null,
+    done: done.filter((trip) => weekKeyOf(trip.startAt) === key).length,
+  };
 }
 
 /** De vensters van één chauffeur, vanaf `since`: wat hij zelf beheert. */

@@ -5171,6 +5171,51 @@ hieronder over het tijdrooster beschrijven dus wat er tot dan stond.
   verdwijnen met het tijdrooster: wissen is hier dezelfde veeg nog eens, en die
   zie je onder je cursor gebeuren.
 
+### Hoeveel ritten een chauffeur wil, is een voorkeur en geen limiet (M17, M20)
+
+Logistiek vroeg in december 2026 om te kunnen aanduiden "hoeveel je liefst
+rijdt", want aan de uren zie je het niet: wie veel deadlines heeft, kan op veel
+momenten, maar wil daarom niet elke dag rijden. Sinds dan geeft een karchauffeur
+op `/ritten/beschikbaarheid` twee getallen op: hoeveel ritten hij **gewoonlijk**
+per week wil (`UitleenDriver.tripsPerWeekWanted`), en voor de week die open
+staat eventueel een ander aantal (`UitleenDriverAvailabilityNote.tripsWanted`).
+
+- **Een voorkeur, geen limiet.** Het team kan altijd iemand kiezen die zijn
+  aantal al heeft. Het enige wat het getal doet: in "Wie kan er rijden?" zakt
+  wie zijn aantal die week al heeft onder wie **op hetzelfde
+  beschikbaarheidsniveau** nog ruimte heeft (`rankDriversForTrip`). Het niveau
+  zelf blijft: wie kan en vol zit, staat nog boven wie liever niet wil. Een
+  limiet zou de planning stilleggen op het moment dat er nog snel iemand gezocht
+  moet worden, net zoals een blokkade buiten iemands uren dat zou doen.
+- **"2 van 3 deze week" achter de naam**, in de lijst "Wie kan er rijden?" en in
+  de keuzelijst ("Arne (kan, 2 van 3 deze week)"). Geen rood bij "3 van 3" of
+  "4 van 3": het is geen fout. Zonder opgegeven aantal staat er enkel hoeveel
+  ritten hij al heeft, en niets wanneer dat nul is.
+- **Wat telt als rit**: goedgekeurd of gereden, in de Belgische kalenderweek
+  waarin ze vertrekt (maandag tot zondag, dezelfde week als de weeknota). Een
+  heen- en terugrit zijn er twee: de chauffeur rijdt twee keer. Een aanvraag
+  telt niet, want die kan nog afgewezen worden.
+- **Niet ingevuld is iets anders dan nul.** Bestaande chauffeurs hebben `NULL`,
+  en het scherm verzint geen standaardgetal: het team zou dan denken dat iemand
+  "3" koos. "Deze week liever 0" is wel een keuze, en daarom is "zoals
+  gewoonlijk" een eigen keuzerondje en geen leeg vakje.
+- **Een pil naast de weeknota, die een paneel openklapt**, met een knop
+  Opslaan. De pil zegt altijd waar je staat ("Ritten: 1 van 3"); de twee
+  getallen raak je een keer per semester aan, en op een telefoon is elke pixel
+  van dat scherm voor het raster. Het paneel staat in de pagina en niet in een
+  modale dialoog, want een rode melding bij het opslaan viel onder de bovenste
+  laag van een dialoog weg. Een knop en geen opslaan bij het verlaten van het
+  veld, zoals de nota: hier zet je twee dingen samen.
+- **De weekwaarde woont in de rij van de weeknota.** Een rij met lege tekst
+  bestaat dan enkel voor het getal, en telt nergens als nota. Een nota leegmaken
+  laat het getal staan; terug naar "zoals gewoonlijk" zonder nota ruimt de rij op.
+- **Enkel karchauffeurs**, zoals de beschikbaarheid zelf: een autochauffeur
+  wordt rechtstreeks gecontacteerd.
+- **In de statistieken staat "gereden" naast "gewild"**, gemiddeld per week,
+  over de weken van de periode waarvoor er een aantal gekend is. Van de gewoonte
+  bestaat geen historiek: wie ze vandaag wijzigt, wordt over heel de periode
+  met het nieuwe getal vergeleken. Een weekwaarde blijft wel per week bewaard.
+
 ### Vanaf vrijdag opent de beschikbaarheid op de volgende week
 
 De karchauffeurs geven hun beschikbaarheid op het einde van de week door voor de

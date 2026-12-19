@@ -57,6 +57,25 @@ const COPY = {
       } van vorige week, op dezelfde uren. Je weeknota blijft staan.`,
     undo: 'Ongedaan maken',
     restored: 'Teruggezet zoals het stond.',
+    tripsAsk: 'Hoeveel ritten?',
+    tripsPill: (done: number, wanted: number) => `Ritten: ${done} van ${wanted}`,
+    tripsPerWeekLabel: 'Hoeveel ritten wil je per week?',
+    tripsPerWeekUnit: 'per week, gewoonlijk',
+    tripsPerWeekUnitShort: 'ritten',
+    tripsHint:
+      'Een voorkeur, geen limiet: Logistiek ziet het achter je naam en vraagt eerst wie nog ruimte heeft, maar kan je altijd meer vragen. Leeg laten mag.',
+    tripsUsual: 'Zoals gewoonlijk',
+    tripsThisWeek: 'Deze week liever',
+    tripsThisWeekField: 'Aantal ritten deze week',
+    tripsDone: (count: number) =>
+      count === 0 ? 'Je hebt deze week nog geen rit.' : count === 1 ? 'Je hebt deze week al 1 rit.' : `Je hebt deze week al ${count} ritten.`,
+    tripsSave: 'Opslaan',
+    tripsSaved: 'Aantal ritten opgeslagen.',
+    tripsErrors: {
+      NOT_VAN_DRIVER: 'Enkel karchauffeurs geven door hoeveel ze willen rijden.',
+      INVALID_WEEK: 'Die week begrijp ik niet. Herlaad de pagina.',
+      INVALID_NUMBER: `Vul een aantal van 0 tot 20 in, of laat het leeg.`,
+    } as Record<string, string>,
   },
   en: {
     saving: 'Saving...',
@@ -101,6 +120,25 @@ const COPY = {
       } from last week come in, at the same times. Your week note stays.`,
     undo: 'Undo',
     restored: 'Restored as it was.',
+    tripsAsk: 'How many trips?',
+    tripsPill: (done: number, wanted: number) => `Trips: ${done} of ${wanted}`,
+    tripsPerWeekLabel: 'How many trips do you want per week?',
+    tripsPerWeekUnit: 'per week, usually',
+    tripsPerWeekUnitShort: 'trips',
+    tripsHint:
+      'A preference, not a limit: Logistics sees it next to your name and asks those with room first, but can always ask you for more. You can leave it empty.',
+    tripsUsual: 'As usual',
+    tripsThisWeek: 'This week rather',
+    tripsThisWeekField: 'Number of trips this week',
+    tripsDone: (count: number) =>
+      count === 0 ? 'You have no trip this week yet.' : count === 1 ? 'You already have 1 trip this week.' : `You already have ${count} trips this week.`,
+    tripsSave: 'Save',
+    tripsSaved: 'Number of trips saved.',
+    tripsErrors: {
+      NOT_VAN_DRIVER: 'Only van drivers say how much they want to drive.',
+      INVALID_WEEK: 'That week is not valid. Reload the page.',
+      INVALID_NUMBER: 'Enter a number from 0 to 20, or leave it empty.',
+    } as Record<string, string>,
   },
 } satisfies Record<LogistiekLocale, Record<string, unknown>>;
 

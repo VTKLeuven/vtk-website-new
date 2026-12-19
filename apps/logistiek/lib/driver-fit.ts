@@ -116,16 +116,31 @@ export function fitForTrip(
  * Alle chauffeurs op volgorde voor deze rit. Bij een gelijke stand blijft de
  * volgorde van `driverIds` staan (die is al op naam), zodat de lijst niet
  * herschikt wanneer je er een kiest.
+ *
+ * `isFull` (M17, M20): wie deze week zijn gewenste aantal ritten al heeft, zakt
+ * onder wie op **hetzelfde niveau** nog ruimte heeft. Het verandert de niveaus
+ * zelf niet: wie kan en vol zit, staat nog altijd boven wie liever niet wil.
+ * Een gewenst aantal is een voorkeur, geen limiet.
  */
 export function rankDriversForTrip(
   trip: { id: string; start: number; end: number },
   driverIds: readonly string[],
   windows: readonly FitWindow[],
-  trips: readonly FitTrip[]
+  trips: readonly FitTrip[],
+  isFull: (driverId: string) => boolean = () => false
 ): DriverFit[] {
   return driverIds
-    .map((driverId, index) => ({ fit: fitForTrip(trip, driverId, windows, trips), index }))
-    .sort((a, b) => FIT_LEVELS.indexOf(a.fit.level) - FIT_LEVELS.indexOf(b.fit.level) || a.index - b.index)
+    .map((driverId, index) => ({
+      fit: fitForTrip(trip, driverId, windows, trips),
+      full: isFull(driverId),
+      index,
+    }))
+    .sort(
+      (a, b) =>
+        FIT_LEVELS.indexOf(a.fit.level) - FIT_LEVELS.indexOf(b.fit.level) ||
+        Number(a.full) - Number(b.full) ||
+        a.index - b.index
+    )
     .map(({ fit }) => fit);
 }
 

@@ -5987,6 +5987,17 @@ model UitleenDriver {
   /// apps/logistiek/lib/uitleen-server.ts voor die overname.
   phone String?
 
+  /// Hoeveel ritten deze chauffeur in een gewone week wil rijden (M17, M20).
+  ///
+  /// Een **voorkeur en geen limiet**: de rangschikking bij het toewijzen zet wie
+  /// zijn aantal bereikt heeft onder wie nog ruimte heeft, op hetzelfde
+  /// beschikbaarheidsniveau, en het team kan er altijd boven gaan. Een week kan
+  /// het overschrijven met `UitleenDriverAvailabilityNote.tripsWanted`.
+  ///
+  /// `null` = niet ingevuld, en dat is wat elke chauffeur van vóór december 2026
+  /// heeft. Het scherm toont dan niets, nooit een standaardgetal.
+  tripsPerWeekWanted Int?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -6052,8 +6063,14 @@ model UitleenDriverAvailabilityNote {
   /// ze maakt). Een datum en geen tijdstip: het is een week en geen moment.
   weekStart DateTime @db.Date
 
-  /// Wat deze chauffeur kwijt wil over deze week.
+  /// Wat deze chauffeur kwijt wil over deze week. Leeg mag enkel wanneer
+  /// `tripsWanted` er staat: dan bestaat de rij voor dat getal.
   text String
+
+  /// Hoeveel ritten deze chauffeur deze week wil, als het anders is dan zijn
+  /// gewoonte (`UitleenDriver.tripsPerWeekWanted`; M17, M20). `null` = zoals
+  /// gewoonlijk. Bestaande nota's krijgen `null`: niemand vroeg het toen.
+  tripsWanted Int?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

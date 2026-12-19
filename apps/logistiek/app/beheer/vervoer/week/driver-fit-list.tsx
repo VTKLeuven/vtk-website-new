@@ -10,6 +10,7 @@ import type { AvailabilityBand } from '@/components/transport-calendar/types';
 import { availabilityFillClass, AVAILABILITY_KIND_SHORT } from '@/lib/availability-kinds';
 import { driverToneVar, type DriverColorOverrides } from '@/lib/driver-colors';
 import { FIT_SHORT, rankDriversForTrip, type DriverFit, type FitWindow } from '@/lib/driver-fit';
+import { isFull, loadFor, loadLabel, type DriverLoads } from '@/lib/driver-load';
 import type { DriverOption } from '@/lib/uitleen-server';
 
 /**
@@ -94,7 +95,8 @@ export function driverNotesFor(
   trip: FitTripInput,
   drivers: readonly DriverOption[],
   windows: readonly AvailabilityBand[],
-  trips: readonly FitTripInput[]
+  trips: readonly FitTripInput[],
+  loads?: DriverLoads
 ): Record<string, string> {
   const { fitWindows, fitTrips } = toFitInput(windows, trips);
   const ranked = rankDriversForTrip(
@@ -103,9 +105,13 @@ export function driverNotesFor(
     fitWindows,
     fitTrips
   );
-  return Object.fromEntries(
-    ranked.filter((fit) => FIT_SHORT[fit.level] !== '').map((fit) => [fit.driverId, FIT_SHORT[fit.level]])
-  );
+  // Het niveau en dan "2 van 3 deze week" (M17): "Arne (kan, 2 van 3 deze week)".
+  const notes: Record<string, string> = {};
+  for (const fit of ranked) {
+    const parts = [FIT_SHORT[fit.level], loadLabel(loadFor(loads, trip.startAt, fit.driverId))].filter(Boolean);
+    if (parts.length > 0) notes[fit.driverId] = parts.join(', ');
+  }
+  return notes;
 }
 
 export function DriverFitList({
@@ -116,6 +122,7 @@ export function DriverFitList({
   windows,
   trips,
   driverColors,
+  loads,
 }: {
   trip: FitTripInput;
   needsVanDriver: boolean;
@@ -126,6 +133,8 @@ export function DriverFitList({
   /** Alle ritten in beeld, om te zien wie op dat moment al rijdt. */
   trips: FitTripInput[];
   driverColors?: DriverColorOverrides;
+  /** Hoeveel ritten elke chauffeur wil en al heeft (M17, M20). */
+  loads?: DriverLoads;
 }) {
   const router = useRouter();
   const showToast = useToast();
@@ -139,14 +148,17 @@ export function DriverFitList({
     const candidates = candidateDrivers(drivers, needsVanDriver);
     return {
       fitWindows: input.fitWindows,
+      // Wie zijn aantal ritten deze week al heeft, zakt onder wie op hetzelfde
+      // niveau nog ruimte heeft (M17); het niveau zelf blijft.
       ranked: rankDriversForTrip(
         { id: trip.id, start, end },
         candidates.map((driver) => driver.id),
         input.fitWindows,
-        input.fitTrips
+        input.fitTrips,
+        (driverId) => isFull(loadFor(loads, start, driverId))
       ),
     };
-  }, [drivers, end, needsVanDriver, start, trip.id, trips, windows]);
+  }, [drivers, end, loads, needsVanDriver, start, trip.id, trips, windows]);
 
   const nameOf = (driverId: string) => drivers.find((driver) => driver.id === driverId)?.name ?? '';
   // Wie nu rijdt bovenaan, ook als hij niet (meer) in de kandidaten staat.
@@ -210,6 +222,8 @@ export function DriverFitList({
   // op (en verliest de knop waar je net op stond de focus).
   function renderRow(fit: DriverFit, isCurrent: boolean) {
     const name = nameOf(fit.driverId) || 'Onbekende chauffeur';
+    const load = loadFor(loads, start, fit.driverId);
+    const loadText = loadLabel(load);
     const segments = fitWindows.filter(
       (window) => window.driverId === fit.driverId && window.end > range.from && window.start < range.to
     );
@@ -232,6 +246,14 @@ export function DriverFitList({
           <span className={`block truncate text-xs ${isCurrent ? 'text-vtk-success' : LEVEL_CLASS[fit.level]}`}>
             {isCurrent && fit.level === 'onbekend' ? 'Rijdt deze rit' : describe(fit)}
           </span>
+          {/* Hoeveel hij deze week wil en al heeft (M17). Een eigen regel en
+              niet achter het niveau: dat wordt bij een smal paneel al afgekapt.
+              "3 van 3" is geen rood: het is een voorkeur, geen limiet. */}
+          {loadText ? (
+            <span className="block truncate text-xs tabular-nums text-vtk-muted">
+              {loadText}
+            </span>
+          ) : null}
         </span>
         {/* Een paar uur rond de rit: het kader is de rit, de kleur is wanneer hij
             kan. Of het venster de hele rit dekt, zie je in één oogopslag; de

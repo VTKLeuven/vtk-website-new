@@ -60,6 +60,7 @@ import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
 import { updatePlannerPrefs, type PlannerPrefs } from '@/components/transport-calendar/prefs';
 import { AvailabilityLegend } from './availability-legend';
 import { DriverFitList, driverNotesFor } from './driver-fit-list';
+import type { DriverLoads } from '@/lib/driver-load';
 import { WeekSummary, type SummaryKind } from './week-summary';
 import { vehicleIconName } from '@/lib/vehicle-icon';
 
@@ -190,6 +191,7 @@ export function TransportPlanner({
   linkableEvents,
   availability,
   availabilityNotes,
+  driverLoads,
   driverColors,
   filters,
   hiddenNote,
@@ -250,6 +252,8 @@ export function TransportPlanner({
   availability: AvailabilityBand[];
   /** Wat ze over de week in het algemeen kwijt wilden (F4.5). */
   availabilityNotes: BoardNote[];
+  /** Hoeveel ritten elke chauffeur per week wil en al heeft (M17, M20). */
+  driverLoads?: DriverLoads;
   driverColors?: DriverColorOverrides;
   filters: TransportFilters;
   /** Wat er door de filters niet getoond wordt, in woorden. */
@@ -283,7 +287,7 @@ export function TransportPlanner({
     ? (drivers.find((driver) => driver.id === trip.driverId)?.phone ?? null)
     : null;
   /** "kan", "liever niet" achter elke naam in de keuzelijsten van deze rit. */
-  const tripDriverNotes = trip ? driverNotesFor(trip, drivers, availability, trips) : undefined;
+  const tripDriverNotes = trip ? driverNotesFor(trip, drivers, availability, trips, driverLoads) : undefined;
   const openEvent = events.find((entry) => entry.id === openEventId) ?? null;
 
   /**
@@ -807,6 +811,7 @@ export function TransportPlanner({
                   windows={availability}
                   trips={trips}
                   driverColors={driverColors}
+                  loads={driverLoads}
                 />
               ) : null}
 

@@ -1705,8 +1705,14 @@ async function setAvailabilityNoteActionImpl(input: {
   }
 
   if (text === '') {
+    // Een lege nota is geen nota, maar de rij kan ook het gewenste aantal ritten
+    // van deze week dragen (M17); dat blijft staan.
     await prisma.uitleenDriverAvailabilityNote.deleteMany({
+      where: { userId: session.user.id, weekStart, tripsWanted: null },
+    });
+    await prisma.uitleenDriverAvailabilityNote.updateMany({
       where: { userId: session.user.id, weekStart },
+      data: { text: '' },
     });
   } else {
     await prisma.uitleenDriverAvailabilityNote.upsert({

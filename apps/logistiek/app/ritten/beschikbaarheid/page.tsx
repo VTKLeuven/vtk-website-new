@@ -17,6 +17,7 @@ import {
   availabilityNoteForWeek,
   isDriver,
   isVanDriver,
+  tripPreferenceForWeek,
   tripsForDriver,
 } from '@/lib/uitleen-server';
 import { availabilityWeekBounds } from '@/lib/availability-day';
@@ -53,13 +54,14 @@ export default async function BeschikbaarheidPage({
   const now = new Date();
   const { weekStart, weekEnd } = availabilityWeekBounds(monday);
   const previousWeek = availabilityWeekBounds(new Date(monday.getTime() - 7 * DAY_MS));
-  const [driver, vanDriver, windows, note, previousWeekCount, trips] = await Promise.all([
+  const [driver, vanDriver, windows, note, previousWeekCount, trips, tripsWanted] = await Promise.all([
     isDriver(session.user.id),
     isVanDriver(session.user.id),
     availabilityForDriver(session.user.id, weekStart < now ? weekStart : now),
     availabilityNoteForWeek(session.user.id, monday),
     availabilityCountInRange(session.user.id, previousWeek.weekStart, previousWeek.weekEnd),
     tripsForDriver(session.user.id),
+    tripPreferenceForWeek(session.user.id, monday),
   ]);
 
   const days = Array.from({ length: 7 }, (_, index) =>
@@ -105,6 +107,7 @@ export default async function BeschikbaarheidPage({
           nextHref={hrefFor(new Date(monday.getTime() + 7 * DAY_MS))}
           backHref="/ritten"
           previousWeekCount={previousWeekCount}
+          tripsWanted={tripsWanted}
           days={days}
           windows={windows.map((window) => ({
             id: window.id,

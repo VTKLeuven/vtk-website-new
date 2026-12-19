@@ -11,6 +11,9 @@ vi.mock('@vtk/db', () => ({
   prisma: {
     uitleenTransportBooking: { findMany: vi.fn() },
     uitleenVehicle: { findMany: vi.fn(async () => [{ id: 'kar', nameNl: 'Kar' }]) },
+    // Gewild naast gereden (M17): niemand gaf een aantal op.
+    uitleenDriver: { findMany: vi.fn(async () => []) },
+    uitleenDriverAvailabilityNote: { findMany: vi.fn(async () => []) },
   },
 }));
 vi.mock('@/lib/uitleen-server', () => ({ driverColorOverrides: vi.fn(async () => ({})) }));

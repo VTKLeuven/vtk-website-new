@@ -82,4 +82,16 @@ describe('rankDriversForTrip', () => {
       'ruben:niet',
     ]);
   });
+
+  it('zet wie zijn aantal ritten deze week al heeft onder wie op hetzelfde niveau nog ruimte heeft (M17)', () => {
+    const windows = [
+      window('arne', 16, 22),
+      window('jonas', 17, 23),
+      window('emma', 16, 22, 'LIEVER_NIET'),
+    ];
+    const full = new Set(['arne']);
+    const ranked = rankDriversForTrip(trip, ['arne', 'emma', 'jonas'], windows, [], (id) => full.has(id));
+    // Arne zit vol en zakt onder Jonas, maar blijft boven Emma: het niveau wint.
+    expect(ranked.map((fit) => fit.driverId)).toEqual(['jonas', 'arne', 'emma']);
+  });
 });
