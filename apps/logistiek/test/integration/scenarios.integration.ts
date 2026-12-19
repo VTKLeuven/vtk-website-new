@@ -82,10 +82,12 @@ const {
   approveReservationAction,
   rejectReservationAction,
   saveLineDecisionAction,
+  saveLineQuantityAction,
   setLinePreparedAction,
   markPickedUpAction,
   markReturnedAction,
 } = await import('@/app/actions/beheer/aanvragen');
+const { lineGrant, reservationGrant } = await import('@/lib/line-grant');
 const { adminEditReservationAction, previewShiftAction, shiftReservationDatesAction } = await import(
   '@/app/actions/beheer/terugdraaien'
 );
@@ -356,7 +358,8 @@ describe('TEST Galabal: aanvragen, bijsturen, goedkeuren, verzetten, afhalen, te
     expect(result.ok).toBe(true);
 
     const after = await reservationByEvent(eventName);
-    expect(after.lines.find((l) => l.itemId === ids.tafel)?.quantity).toBe(8);
+    // M5: wat het lid vroeg, blijft staan naast wat het team toekent.
+    expect(after.lines.find((l) => l.itemId === ids.tafel)).toMatchObject({ quantity: 8, requestedQuantity: 10 });
     const audit = await auditNotes(after.id);
     expect(audit.some((row) => row.kind === 'EDITED')).toBe(true);
     expect(mail.sent.some((m) => m.to === people.galabal.email)).toBe(true);
@@ -601,6 +604,139 @@ describe('TEST Cantus en TEST BBQ: de tapinstallaties zijn op', () => {
     expect(edit.ok).toBe(true);
     const after = await reservationByEvent(name);
     expect(after.lines.find((l) => l.itemId === ids.tap)).toMatchObject({ lineStatus: 'REJECTED', adminNote: 'Op.' });
+  });
+});
+
+describe('TEST Fakbar: hoeveelheden snel bijsturen (M5)', () => {
+  const eventName = `TEST Fakbar ${tag}`;
+  const period = { pickup: 80, ret: 81 };
+
+  it('bij het indienen is gevraagd gelijk aan het aantal', async () => {
+    as('galabal');
+    const result = await createReservationAction(
+      materialRequest(
+        eventName,
+        ids.feest,
+        [
+          { itemId: ids.tafel, quantity: 12 },
+          { itemId: ids.boxen, quantity: 2 },
+        ],
+        period
+      )
+    );
+    expect(result.ok).toBe(true);
+    const reservation = await reservationByEvent(eventName);
+    expect(reservation.lines.map((l) => [l.quantity, l.requestedQuantity])).toEqual([
+      [2, 2],
+      [12, 12],
+    ]);
+  });
+
+  it('een lid kan het aantal niet bijsturen in het beheer', async () => {
+    as('galabal');
+    const reservation = await reservationByEvent(eventName);
+    await expect(saveLineQuantityAction(reservation.lines[0].id, 1)).rejects.toThrow();
+  });
+
+  it('Logistiek verlaagt de tafels van 12 naar 8: in de historiek, zonder mail zolang er niet beslist is', async () => {
+    as('team');
+    const reservation = await reservationByEvent(eventName);
+    const tafel = reservation.lines.find((l) => l.itemId === ids.tafel)!;
+    const result = await saveLineQuantityAction(tafel.id, 8);
+    expect(result).toMatchObject({ ok: true, message: 'Aantal opgeslagen.' });
+
+    const after = await reservationByEvent(eventName);
+    expect(after.lines.find((l) => l.itemId === ids.tafel)).toMatchObject({ quantity: 8, requestedQuantity: 12 });
+    const audit = await auditNotes(after.id);
+    expect(audit.at(-1)).toMatchObject({ kind: 'EDITED' });
+    expect(audit.at(-1)?.note).toContain('12 → 8');
+    expect(mail.sent).toHaveLength(0);
+  });
+
+  it('0 of een kommagetal kan niet: daarvoor is "Niet toekennen"', async () => {
+    as('team');
+    const reservation = await reservationByEvent(eventName);
+    const tafel = reservation.lines.find((l) => l.itemId === ids.tafel)!;
+    for (const bad of [0, -1, 2.5]) {
+      const result = await saveLineQuantityAction(tafel.id, bad);
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error).toMatch(/Niet toekennen/);
+    }
+  });
+
+  it('goedkeuren: de aanvraag is deels toegekend, en de mail zegt hoeveel er gevraagd was', async () => {
+    as('team');
+    const reservation = await reservationByEvent(eventName);
+    const state = await approveReservationAction(
+      { status: 'idle' },
+      form({ reservationId: reservation.id, paymentMode: 'OFFLINE' })
+    );
+    expect(state.status).toBe('success');
+
+    const after = await reservationByEvent(eventName);
+    expect(reservationGrant(after.lines)).toBe('partial');
+    expect(lineGrant(after.lines.find((l) => l.itemId === ids.tafel)!)).toBe('partial');
+    expect(lineGrant(after.lines.find((l) => l.itemId === ids.boxen)!)).toBe('full');
+    expect(mail.sent.find((m) => m.to === people.galabal.email)?.text).toMatch(/8 x Schraagtafel [^\n]*\(12 gevraagd/);
+  });
+
+  it('meer toekennen dan er vrij is, kan niet op een goedgekeurde aanvraag, en de melding zegt hoeveel er vrij zijn', async () => {
+    as('team');
+    const reservation = await reservationByEvent(eventName);
+    const boxen = reservation.lines.find((l) => l.itemId === ids.boxen)!;
+    const result = await saveLineQuantityAction(boxen.id, 5);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toMatch(/nog 4 vrij/);
+    expect((await reservationByEvent(eventName)).lines.find((l) => l.itemId === ids.boxen)?.quantity).toBe(2);
+  });
+
+  it('wel meer dan gevraagd binnen de voorraad: het lid krijgt een mail, de lijn blijft volledig', async () => {
+    as('team');
+    const reservation = await reservationByEvent(eventName);
+    const boxen = reservation.lines.find((l) => l.itemId === ids.boxen)!;
+    expect((await saveLineQuantityAction(boxen.id, 3)).ok).toBe(true);
+
+    const after = await reservationByEvent(eventName);
+    expect(after.lines.find((l) => l.itemId === ids.boxen)).toMatchObject({ quantity: 3, requestedQuantity: 2 });
+    expect(lineGrant(after.lines.find((l) => l.itemId === ids.boxen)!)).toBe('full');
+    expect(after.status).toBe('APPROVED');
+    const sent = mail.sent.find((m) => m.to === people.galabal.email);
+    expect(sent?.subject).toContain('aangepast');
+    expect(sent?.text).toContain('2 → 3');
+  });
+
+  it('een teambewerking van de hele aanvraag houdt wat het lid vroeg', async () => {
+    as('team');
+    const reservation = await reservationByEvent(eventName);
+    const edit = await adminEditReservationAction(
+      reservation.id,
+      materialRequest(
+        eventName,
+        ids.feest,
+        [
+          { itemId: ids.tafel, quantity: 9 },
+          { itemId: ids.boxen, quantity: 3 },
+        ],
+        period
+      )
+    );
+    expect(edit.ok).toBe(true);
+    const after = await reservationByEvent(eventName);
+    expect(after.lines.find((l) => l.itemId === ids.tafel)).toMatchObject({
+      quantity: 9,
+      requestedQuantity: 12,
+      lineStatus: 'APPROVED',
+    });
+    expect(reservationGrant(after.lines)).toBe('partial');
+  });
+
+  it('na het afhalen ligt het aantal vast', async () => {
+    as('team');
+    const reservation = await reservationByEvent(eventName);
+    expect((await markPickedUpAction(reservation.id)).ok).toBe(true);
+    const result = await saveLineQuantityAction(reservation.lines[0].id, 1);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toMatch(/afgehaald/);
   });
 });
 

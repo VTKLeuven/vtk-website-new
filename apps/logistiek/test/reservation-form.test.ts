@@ -83,7 +83,7 @@ describe('buildReservationData — requester validation', () => {
     expect(result.scalars.totalPriceCents).toBe(200);
     expect(result.scalars.totalDepositCents).toBe(1000);
     expect(result.lineCreates).toEqual([
-      { itemId: 'i1', itemName: 'Item i1', quantity: 2, unitPriceCents: 100, unitDepositCents: 500, note: null },
+      { itemId: 'i1', itemName: 'Item i1', quantity: 2, requestedQuantity: 2, unitPriceCents: 100, unitDepositCents: 500, note: null },
     ]);
   });
 
