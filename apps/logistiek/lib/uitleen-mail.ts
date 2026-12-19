@@ -906,8 +906,9 @@ function wasApproved(row: { auditLogs?: Array<{ fromStatus: string | null }> }):
  *
  * Dezelfde drie regels als de bundel hierboven: aanroepen na de write, falen
  * doet de aanvraag nooit falen, en een mislukte verzending stempelt niet. En
- * dezelfde rem: van de vierde gebeurtenis van één aanvrager binnen het uur
- * vertrekt niets meteen, ze gaat mee in de bundel (ook naar wie "meteen" koos).
+ * dezelfde rem: zijn er over de aanvragen van één lid het laatste uur al drie
+ * mails meteen vertrokken, dan gaat de volgende mee in de bundel (ook naar wie
+ * "meteen" koos).
  */
 
 /** Waar de laatste persoonlijke bundel per soort vertrok; los van die van de lijst. */
@@ -997,8 +998,14 @@ export async function noticeTeam(kind: NotifyKind, event: NotifyEvent, requestId
     const facts = await requestFacts(kind, requestId);
     if (!facts) return;
     const now = new Date();
+    // Mails en geen gebeurtenissen, zoals de rem van de lijst: indienen,
+    // aanpassen en annuleren van één aanvraag mogen samen gemeld worden.
     const recent = await prisma.uitleenTeamNotice.count({
-      where: { requesterId: facts.requesterId, createdAt: { gte: new Date(now.getTime() - 60 * 60 * 1000) } },
+      where: {
+        requesterId: facts.requesterId,
+        instantMailed: true,
+        instantAt: { gte: new Date(now.getTime() - 60 * 60 * 1000) },
+      },
     });
     const notice = await prisma.uitleenTeamNotice.create({
       data: { kind, event, requestId, ...facts },
@@ -1028,6 +1035,7 @@ export async function noticeTeam(kind: NotifyKind, event: NotifyEvent, requestId
         : null,
     });
 
+    let mailed = false;
     if (to.length > 0) {
       const mail = await noticeMail(
         kind,
@@ -1035,12 +1043,15 @@ export async function noticeTeam(kind: NotifyKind, event: NotifyEvent, requestId
         new Map([[notice.id, requestId]])
       );
       // Mislukt het, dan blijft de rij open en neemt de bundel het mee.
-      if (mail && !(await deliverTo(to, mail))) return;
+      if (mail) {
+        if (!(await deliverTo(to, mail))) return;
+        mailed = true;
+      }
     }
     await prisma.uitleenTeamNotice.update({
       where: { id: notice.id },
       // Dringend: wie "per uur" koos, kreeg het nu ook; de bundel slaat het over.
-      data: { instantAt: now, ...(urgent ? { digestAt: now } : {}) },
+      data: { instantAt: now, instantMailed: mailed, ...(urgent ? { digestAt: now } : {}) },
     });
   } catch (err) {
     console.error('[uitleen-mail] persoonlijke melding mislukt:', err);

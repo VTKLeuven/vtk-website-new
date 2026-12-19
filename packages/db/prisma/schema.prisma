@@ -5771,19 +5771,22 @@ model UitleenNotifyPreference {
 /// rit, volgens `kind`. Wat verdwenen is, wordt bij het versturen overgeslagen,
 /// en afgehandelde rijen gaan na 30 dagen weg.
 model UitleenTeamNotice {
-  id          String             @id @default(cuid())
-  kind        UitleenNotifyKind
-  event       UitleenNotifyEvent
+  id            String             @id @default(cuid())
+  kind          UitleenNotifyKind
+  event         UitleenNotifyEvent
   /// De reservatie of de (eerste) rit.
-  requestId   String
+  requestId     String
   /// Wat één aanvraag is: bij een heen-en-terugrit de `tripGroupId`.
-  requestKey  String
-  requesterId String
+  requestKey    String
+  requesterId   String
   /// Afhalen of vertrek; zegt of het binnen 24 uur begint.
-  startsAt    DateTime
-  createdAt   DateTime           @default(now())
-  instantAt   DateTime?
-  digestAt    DateTime?
+  startsAt      DateTime
+  createdAt     DateTime           @default(now())
+  instantAt     DateTime?
+  /// Vertrok er bij `instantAt` echt een mail? De rem telt mails, geen
+  /// gebeurtenissen, net als die van de lijst (`recentTeamMailsFor`).
+  instantMailed Boolean            @default(false)
+  digestAt      DateTime?
 
   @@index([kind, digestAt])
   @@index([kind, instantAt])
