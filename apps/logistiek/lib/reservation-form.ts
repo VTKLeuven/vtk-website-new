@@ -54,6 +54,8 @@ export type ReservationLineCreate = {
   itemId: string;
   itemName: string;
   quantity: number;
+  /** Wat het lid vroeg (M5); bij indienen en bij een bewerking door het lid gelijk aan `quantity`. */
+  requestedQuantity: number;
   unitPriceCents: number;
   unitDepositCents: number;
   note: string | null;
@@ -257,6 +259,7 @@ export async function buildReservationData(
       itemId: item.id,
       itemName: item.name,
       quantity: line.quantity,
+      requestedQuantity: line.quantity,
       unitPriceCents: item.priceCents,
       unitDepositCents: item.depositCents,
       note: str(line.note).trim().slice(0, FIELD_MAX) || null,

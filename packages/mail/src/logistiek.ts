@@ -130,7 +130,10 @@ function detailBlock(
 // ---------------------------------------------------------------------------
 
 export type ReservationMailLine = {
+  /** Wat toegekend is. */
   quantity: number;
+  /** Wat het lid vroeg, als het team het aantal aanpaste. */
+  requestedQuantity?: number | null;
   name: string;
   /** De opmerking van het lid bij dit item. */
   note?: string | null;
@@ -174,8 +177,22 @@ export function reservationDecisionMail(input: {
   const words = eventWords(input.event, 'reservation', locale);
   const teamNote = input.teamNote?.trim();
 
-  const lineText = (line: { quantity: number; name: string; note?: string | null; adminNote?: string | null }) => {
-    const notes = [line.note, line.adminNote].filter(Boolean).join(' | ');
+  const lineText = (line: {
+    quantity: number;
+    requestedQuantity?: number | null;
+    name: string;
+    note?: string | null;
+    adminNote?: string | null;
+  }) => {
+    // Wat het team aan het aantal veranderde, staat bij het item zelf (M5): "8 x
+    // Tafel" zonder meer leest als wat je vroeg.
+    const asked =
+      line.requestedQuantity != null && line.requestedQuantity !== line.quantity
+        ? nl
+          ? `${line.requestedQuantity} gevraagd`
+          : `${line.requestedQuantity} requested`
+        : null;
+    const notes = [asked, line.note, line.adminNote].filter(Boolean).join(' | ');
     return `- ${line.quantity} x ${line.name}${notes ? ` (${notes})` : ''}`;
   };
   const granted = input.lines.filter((line) => !line.refused);

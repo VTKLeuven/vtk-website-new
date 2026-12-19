@@ -5813,9 +5813,16 @@ model UitleenReservationLine {
 
   // Snapshot van het item op aanvraagmoment.
   itemName         String
+  // Wat toegekend is: voorraad, prijs, afdruk en flesserke rekenen hiermee.
   quantity         Int
   unitPriceCents   Int
   unitDepositCents Int
+
+  // Wat het lid vroeg (M5). Het team kan `quantity` lager (of hoger) zetten bij
+  // het beslissen; het verschil is "deels toegekend". `NULL` betekent "gelijk
+  // aan `quantity`": zo staan alle lijnen van voor deze kolom, waarvan we niet
+  // meer weten wat er los van het huidige aantal gevraagd werd.
+  requestedQuantity Int?
 
   // Opmerking van het lid bij deze lijn ("liefst de zwarte").
   note String?

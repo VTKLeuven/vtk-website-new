@@ -2,9 +2,11 @@
 
 import { useState, useTransition } from 'react';
 import { Button } from '@vtk/ui';
-import { saveLineDecisionAction } from '@/app/actions/beheer';
+import { saveLineDecisionAction, saveLineQuantityAction } from '@/app/actions/beheer';
 import { useToast } from '@vtk/ui/toast';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
+import { LineGrantBadge } from '@/components/grant-badge';
+import { QuantityInput } from '@/components/quantity-input';
 
 /**
  * De materiaallijnen van een aanvraag, met per lijn een beslissing en een nota
@@ -17,11 +19,17 @@ import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
  *
  * De nota van het team staat naast die van het lid en niet in de plaats ervan;
  * bij het item moet zichtbaar zijn wie wat schreef.
+ *
+ * Het aantal stel je hier ook bij (M5), met min, plus of door te typen, zonder
+ * het hele formulier van de aanvraag te openen. Wat het lid vroeg, blijft
+ * staan: de lijn toont dan "8 van 12 gevraagd", en na het goedkeuren "deels".
  */
 export type DecisionLine = {
   id: string;
   itemName: string;
   quantity: number;
+  /** Wat het lid vroeg; `null` bij een lijn van voor M5 (gelijk aan `quantity`). */
+  requestedQuantity: number | null;
   /** Nota van het lid, niet bewerkbaar door het team. */
   note: string | null;
   adminNote: string | null;
@@ -31,23 +39,56 @@ export type DecisionLine = {
   available: number | null;
 };
 
-export function LineDecisions({ lines }: { lines: DecisionLine[] }) {
+export function LineDecisions({
+  lines,
+  quantityEditable = false,
+}: {
+  lines: DecisionLine[];
+  /** Enkel zolang de aanvraag open of goedgekeurd is en er nog niet betaald is. */
+  quantityEditable?: boolean;
+}) {
   return (
     <ul className="mt-2 divide-y divide-vtk-navy/10">
       {lines.map((line) => (
-        <LineRow key={line.id} line={line} />
+        <LineRow key={line.id} line={line} quantityEditable={quantityEditable} />
       ))}
     </ul>
   );
 }
 
-function LineRow({ line }: { line: DecisionLine }) {
+/** Een aantal moet een tikfout overleven, geen voorraad: die controle doet de server. */
+const STEPPER_MAX = 9999;
+
+function LineRow({ line, quantityEditable }: { line: DecisionLine; quantityEditable: boolean }) {
   const showToast = useToast();
   const [pending, startTransition] = useTransition();
   const [note, setNote] = useState(line.adminNote ?? '');
+  const [quantity, setQuantity] = useState(line.quantity);
   const rejected = line.lineStatus === 'REJECTED';
   const dirty = note.trim() !== (line.adminNote ?? '').trim();
-  const short = line.available !== null && !rejected && line.quantity > line.available;
+  const quantityDirty = quantity !== line.quantity;
+  const short = line.available !== null && !rejected && quantity > line.available;
+  const canStep = quantityEditable && !rejected;
+
+  function saveQuantity() {
+    if (quantity < 1) {
+      showToast({
+        message: 'Kies een aantal van minstens 1. Wil je niets toekennen, kies dan "Niet toekennen".',
+        variant: 'error',
+        duration: 0,
+      });
+      return;
+    }
+    startTransition(async () => {
+      const result = await unsentGuard.run(() => saveLineQuantityAction(line.id, quantity));
+      if (result === UNSENT) return;
+      if (!result.ok) {
+        showToast({ message: result.error, variant: 'error', duration: 0 });
+        return;
+      }
+      showToast({ message: result.message ?? 'Aantal opgeslagen.', variant: 'success' });
+    });
+  }
 
   function save(next: { lineStatus: DecisionLine['lineStatus'] }) {
     startTransition(async () => {
@@ -67,10 +108,56 @@ function LineRow({ line }: { line: DecisionLine }) {
   return (
     <li className="py-2.5 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className={rejected ? 'text-vtk-muted line-through' : 'text-vtk-ink'}>
-          {line.quantity}× {line.itemName}
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          {canStep ? (
+            <span className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                disabled={pending || quantity <= 1}
+                aria-label={`Minder: ${line.itemName}`}
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-vtk-navy/25 text-lg font-medium text-vtk-navy transition hover:bg-vtk-navy/5 disabled:opacity-30"
+              >
+                −
+              </button>
+              <QuantityInput
+                value={quantity}
+                max={STEPPER_MAX}
+                onChange={setQuantity}
+                label={`Aantal: ${line.itemName}`}
+              />
+              <button
+                type="button"
+                onClick={() => setQuantity((q) => Math.min(STEPPER_MAX, q + 1))}
+                disabled={pending}
+                aria-label={`Meer: ${line.itemName}`}
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-vtk-navy text-lg font-medium text-vtk-on-emphasis transition hover:bg-vtk-ink disabled:opacity-30"
+              >
+                +
+              </button>
+              <span className={rejected ? 'text-vtk-muted line-through' : 'text-vtk-ink'}>{line.itemName}</span>
+            </span>
+          ) : (
+            <span className={rejected ? 'text-vtk-muted line-through' : 'text-vtk-ink'}>
+              {line.quantity}× {line.itemName}
+            </span>
+          )}
           {!line.inCatalogue ? (
-            <span className="ml-2 text-xs text-vtk-muted no-underline">(niet meer in catalogus)</span>
+            <span className="text-xs text-vtk-muted">(niet meer in catalogus)</span>
+          ) : null}
+          {/* Afgewezen staat al als pil rechts; hier enkel wat het team aan het
+              aantal veranderde. */}
+          {!rejected ? (
+            <LineGrantBadge
+              line={{ lineStatus: line.lineStatus, quantity: line.quantity, requestedQuantity: line.requestedQuantity }}
+            />
+          ) : null}
+          {/* Dezelfde knop als "Nota bewaren": hij verschijnt pas zodra het
+              aantal anders is dan wat er staat. */}
+          {canStep && quantityDirty ? (
+            <Button type="button" size="sm" variant="secondary" disabled={pending} onClick={saveQuantity}>
+              Aantal bewaren
+            </Button>
           ) : null}
         </span>
         <span className="flex flex-wrap items-center gap-3">

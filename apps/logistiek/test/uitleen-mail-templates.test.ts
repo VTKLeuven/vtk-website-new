@@ -21,7 +21,7 @@ import {
 const BASE = 'https://logistiek.vtk.be';
 
 describe('naar de aanvrager', () => {
-  it('materiaal goedgekeurd, met opmerkingen per item en wat niet toegekend is apart', () => {
+  it('materiaal goedgekeurd, met opmerkingen per item, wat het lid vroeg en wat niet toegekend is apart', () => {
     const mail = reservationDecisionMail({
       locale: 'nl',
       recipientName: 'Arthur',
@@ -30,7 +30,7 @@ describe('naar de aanvrager', () => {
       pickupDate: 'vr 9 okt 2026',
       returnDate: 'ma 12 okt 2026',
       lines: [
-        { quantity: 4, name: 'Tafel', note: 'liefst de lange', adminNote: null },
+        { quantity: 4, requestedQuantity: 6, name: 'Tafel', note: 'liefst de lange', adminNote: null },
         { quantity: 2, name: 'Spot', adminNote: 'staat klaar bij het rek' },
         { quantity: 1, name: 'Rookmachine', adminNote: 'kapot', refused: true },
       ],
@@ -43,7 +43,7 @@ describe('naar de aanvrager', () => {
         'Dag Arthur,',
         'Je aanvraag is goedgekeurd.',
         'Aanvraag: Galabal\nPeriode: vr 9 okt 2026 - ma 12 okt 2026',
-        'Materiaal:\n- 4 x Tafel (liefst de lange)\n- 2 x Spot (staat klaar bij het rek)\n- 3 x Bak cola\n\nNiet toegekend:\n- 1 x Rookmachine (kapot)',
+        'Materiaal:\n- 4 x Tafel (6 gevraagd | liefst de lange)\n- 2 x Spot (staat klaar bij het rek)\n- 3 x Bak cola\n\nNiet toegekend:\n- 1 x Rookmachine (kapot)',
         `Je aanvraag bekijken: ${BASE}/reservaties\n\nGroeten,\nLogistiek VTK`,
       ].join('\n\n')
     );

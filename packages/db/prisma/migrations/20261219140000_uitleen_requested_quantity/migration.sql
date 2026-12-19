@@ -1,0 +1,11 @@
+-- Wat het lid vroeg, naast wat het team toekende (M5, meeting december 2026).
+--
+-- `quantity` blijft wat toegekend is; voorraad, prijs, afdruk en flesserke
+-- rekenen er al mee en veranderen dus niet. Nieuwe lijnen krijgen bij het
+-- indienen en bij elke bewerking door het lid `requestedQuantity = quantity`.
+--
+-- Wat bestaande lijnen krijgen: `NULL`, en dat betekent "gelijk aan
+-- `quantity`". Wat er vroeger gevraagd werd, weten we niet meer los van wat er
+-- nu staat (een teambewerking overschreef het aantal), dus een oude lijn toont
+-- als volledig toegekend en niet als "deels". Geen backfill.
+ALTER TABLE "UitleenReservationLine" ADD COLUMN "requestedQuantity" INTEGER;

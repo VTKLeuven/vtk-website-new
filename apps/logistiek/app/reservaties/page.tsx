@@ -3,6 +3,8 @@ import type { ReactNode } from 'react';
 import { LoginGate } from '@/components/login-gate';
 import { PageShell } from '@/components/page-shell';
 import { ReservationStatusBadge, VanStatusBadge } from '@/components/status-badge';
+import { GrantBadge } from '@/components/grant-badge';
+import { reservationGrant } from '@/lib/line-grant';
 import { getSession } from '@/lib/session';
 import {
   chargesRequester,
@@ -370,6 +372,12 @@ export default async function ReservatiesPage({
         status={
           <span className="flex flex-wrap items-center gap-1.5">
             <ReservationStatusBadge status={reservation.status} locale={locale} />
+            {/* Volledig, deels of niet toegekend (M5), zodra er beslist is. */}
+            {reservation.status === 'APPROVED' ||
+            reservation.status === 'PICKED_UP' ||
+            reservation.status === 'RETURNED' ? (
+              <GrantBadge grant={reservationGrant(reservation.lines)} locale={locale} />
+            ) : null}
             {changed.has(reservation.id) ? <ChangedBadge en={en} /> : null}
           </span>
         }

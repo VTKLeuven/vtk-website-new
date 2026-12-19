@@ -537,6 +537,7 @@ export async function adminEditReservationAction(
               itemId: true,
               itemName: true,
               quantity: true,
+              requestedQuantity: true,
               lineStatus: true,
               adminNote: true,
               preparedAt: true,

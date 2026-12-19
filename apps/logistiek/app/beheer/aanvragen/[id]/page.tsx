@@ -17,6 +17,9 @@ import { AuditTimeline } from '@/components/audit-timeline';
 import { EventLink } from '@/components/event-link';
 import { ConfirmActionButton } from '@/components/ui/confirm-action-button';
 import { ReservationStatusBadge } from '@/components/status-badge';
+import { GrantBadge } from '@/components/grant-badge';
+import { reservationGrant } from '@/lib/line-grant';
+import { BLOCKING_PAYMENT_STATUSES } from '@/app/actions/beheer/shared';
 import { requireManage } from '@/lib/session';
 import {
   chargesRequester,
@@ -136,6 +139,18 @@ export default async function BeheerAanvraagDetailPage({
   // klaarzetlijst thuis: ze gaat niet mee.
   const grantedLines = reservation.lines.filter((line) => line.lineStatus !== 'REJECTED');
   const rejectedLines = reservation.lines.filter((line) => line.lineStatus === 'REJECTED');
+
+  // Het aantal per lijn bijsturen (M5) kan zolang de aanvraag open of
+  // goedgekeurd is en er nog niets betaald is: het aantal bepaalt de prijs.
+  const quantityEditable =
+    editable &&
+    reservation.paidOfflineAt === null &&
+    !reservation.payments.some((payment) => BLOCKING_PAYMENT_STATUSES.includes(payment.status));
+  // Volledig, deels of niet toegekend; pas zodra er beslist is.
+  const grant =
+    reservation.status === 'APPROVED' || reservation.status === 'PICKED_UP' || reservation.status === 'RETURNED'
+      ? reservationGrant(reservation.lines)
+      : null;
 
   const paidOnline = hasSucceededPayment(reservation.payments);
   const paid = paidOnline || reservation.paidOfflineAt !== null;
@@ -277,6 +292,7 @@ export default async function BeheerAanvraagDetailPage({
                 Printblad
               </Link>
             ) : null}
+            <GrantBadge grant={grant} />
             <ReservationStatusBadge status={reservation.status} />
           </div>
         </div>
@@ -386,10 +402,12 @@ export default async function BeheerAanvraagDetailPage({
                 Enkel zolang de aanvraag nog loopt: na het terugbrengen is de
                 lijst geschiedenis. */}
             <LineDecisions
+              quantityEditable={quantityEditable}
               lines={reservation.lines.map((line) => ({
                 id: line.id,
                 itemName: line.itemName,
                 quantity: line.quantity,
+                requestedQuantity: line.requestedQuantity,
                 note: line.note,
                 adminNote: line.adminNote,
                 lineStatus: line.lineStatus,
@@ -419,6 +437,8 @@ export default async function BeheerAanvraagDetailPage({
               id: line.id,
               itemName: line.itemName,
               quantity: line.quantity,
+              requestedQuantity: line.requestedQuantity,
+              lineStatus: line.lineStatus,
               note: line.note,
               location: itemLocation(line.item),
               preparedLabel: line.preparedAt
@@ -442,6 +462,7 @@ export default async function BeheerAanvraagDetailPage({
                 id: line.id,
                 itemName: line.itemName,
                 quantity: line.quantity,
+                requestedQuantity: line.requestedQuantity,
                 note: line.note,
                 adminNote: line.adminNote,
                 lineStatus: line.lineStatus,

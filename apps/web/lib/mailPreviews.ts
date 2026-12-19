@@ -1578,7 +1578,7 @@ function uitleendienstPreviews(): MailPreview[] {
     pickupDate: "vr 2 okt. 2026",
     returnDate: "ma 5 okt. 2026",
     lines: [
-      { quantity: 4, name: "Statafel", note: "liefst de hoge" },
+      { quantity: 4, requestedQuantity: 6, name: "Statafel", note: "liefst de hoge" },
       { quantity: 2, name: "Spot", adminNote: "staat klaar bij het rek" },
       { quantity: 1, name: "Rookmachine", adminNote: "is in herstelling", refused: true },
     ],
@@ -1630,6 +1630,7 @@ function uitleendienstPreviews(): MailPreview[] {
   const decisionNotes = [
     "Zelfde mail bij \"aangepast\" en \"terug open\", met een andere eerste zin; bij een wijziging staat er wat er veranderde.",
     "In de taal van de aanvrager, en in kopie naar het extra adres uit de aanvraag. Wie zelf de actie deed, krijgt niets.",
+    "Verlaagde (of verhoogde) Logistiek een aantal, dan staat bij het item hoeveel er gevraagd was (\"6 gevraagd\").",
     "Bij een goedkeuring staat eerst de betaalzin, daarna de \"Nota voor het lid\" die het team bij het goedkeuren schreef (als die er is).",
   ];
   return [

@@ -9,7 +9,7 @@ import { notifyReservation } from '@/lib/uitleen-mail';
 import { consumeFlesserkeStock, flesserkeReserved, reservedQuantities } from '@/lib/uitleen-server';
 import { runSerializable } from '@/lib/tx';
 import type { ActionResult } from '@/app/actions/uitleen';
-import { revalidateBeheer } from './shared';
+import { BLOCKING_PAYMENT_STATUSES, revalidateBeheer } from './shared';
 
 // ---------------------------------------------------------------------------
 // Materiaalaanvragen
@@ -275,6 +275,120 @@ export async function saveLineDecisionAction(
   revalidatePath(`/reservaties/${reservation.id}`);
   revalidatePath('/reservaties');
   return { ok: true, message: lineStatus === 'REJECTED' ? 'Lijn niet toegekend.' : 'Opgeslagen.' };
+}
+
+/** Bovengrens voor één lijn; meer is een tikfout, geen aanvraag. */
+const MAX_LINE_QUANTITY = 9999;
+
+/**
+ * Het toegekende aantal van één materiaallijn bijsturen (M5), zonder het hele
+ * formulier van de aanvraag te openen.
+ *
+ * `quantity` blijft wat toegekend is; voorraad, prijs en afdruk rekenen ermee.
+ * Wat het lid vroeg, staat in `requestedQuantity` en blijft staan: bij de eerste
+ * aanpassing van een lijn van voor M5 (`NULL`) wordt het oude aantal daar
+ * vastgezet. Hoger dan gevraagd mag; op een goedgekeurde aanvraag loopt dan
+ * dezelfde voorraadcontrole als bij het goedkeuren. Op een open aanvraag
+ * gebeurt die controle bij het goedkeuren.
+ *
+ * Een mail vertrekt enkel als de aanvraag al goedgekeurd is: vóór het goedkeuren
+ * staat de aanpassing in de goedkeuringsmail ("8 x Tafel (12 gevraagd)"), en
+ * drie kliks op min mogen geen drie mails worden.
+ */
+export async function saveLineQuantityAction(lineId: string, quantity: number): Promise<ActionResult> {
+  const session = await requireManage();
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_LINE_QUANTITY) {
+    return { ok: false, error: 'Kies een aantal van minstens 1. Wil je niets toekennen, kies dan "Niet toekennen".' };
+  }
+
+  const outcome = await runSerializable(async (tx) => {
+    const line = await tx.uitleenReservationLine.findUnique({
+      where: { id: lineId },
+      include: {
+        item: { select: { quantity: true } },
+        reservation: {
+          select: {
+            id: true,
+            status: true,
+            pickupDate: true,
+            returnDate: true,
+            paidOfflineAt: true,
+            payments: { select: { status: true } },
+          },
+        },
+      },
+    });
+    if (!line) return { error: 'NOT_FOUND' as const };
+    const reservation = line.reservation;
+    if (reservation.status !== 'REQUESTED' && reservation.status !== 'APPROVED') {
+      return { error: 'LOCKED' as const };
+    }
+    // Het aantal bepaalt de prijs; na een betaling verandert die niet meer, net
+    // zoals bij het bewerken van de hele aanvraag.
+    if (
+      reservation.paidOfflineAt ||
+      reservation.payments.some((payment) => BLOCKING_PAYMENT_STATUSES.includes(payment.status))
+    ) {
+      return { error: 'PAYMENT_LOCKED' as const };
+    }
+    if (line.quantity === quantity) return { error: 'UNCHANGED' as const };
+
+    if (reservation.status === 'APPROVED' && line.lineStatus !== 'REJECTED' && quantity > line.quantity) {
+      const reserved = await reservedQuantities(tx, reservation.pickupDate, reservation.returnDate, {
+        excludeReservationId: reservation.id,
+      });
+      const available = line.item.quantity - (reserved.get(line.itemId) ?? 0);
+      if (quantity > available) return { error: 'NO_STOCK' as const, available };
+    }
+
+    const requestedQuantity = line.requestedQuantity ?? line.quantity;
+    await tx.uitleenReservationLine.update({
+      where: { id: lineId },
+      // Een ander aantal maakt het vinkje "klaargezet" onwaar, zoals bij een
+      // teambewerking van de hele aanvraag.
+      data: { quantity, requestedQuantity, preparedAt: null, preparedById: null },
+    });
+    const lines = await tx.uitleenReservationLine.findMany({
+      where: { reservationId: reservation.id },
+      select: { quantity: true, unitPriceCents: true, unitDepositCents: true },
+    });
+    await tx.uitleenReservation.update({
+      where: { id: reservation.id },
+      data: {
+        totalPriceCents: lines.reduce((sum, l) => sum + l.quantity * l.unitPriceCents, 0),
+        totalDepositCents: lines.reduce((sum, l) => sum + l.quantity * l.unitDepositCents, 0),
+      },
+    });
+    const note = `${line.itemName}: ${line.quantity} → ${quantity}${
+      quantity !== requestedQuantity ? ` (${requestedQuantity} gevraagd)` : ''
+    }`;
+    await writeAudit(tx, { reservationId: reservation.id }, { kind: 'EDITED', note, actorId: session.user.id });
+    return { error: null, reservationId: reservation.id, status: reservation.status, note, requestedQuantity };
+  });
+
+  if (outcome.error === 'NOT_FOUND') return { ok: false, error: 'Lijn niet gevonden.' };
+  if (outcome.error === 'LOCKED') {
+    return { ok: false, error: 'Deze aanvraag is afgehaald of afgehandeld; het aantal ligt vast.' };
+  }
+  if (outcome.error === 'PAYMENT_LOCKED') {
+    return { ok: false, error: 'Er is al betaald of een betaling loopt; het aantal kan niet meer veranderen.' };
+  }
+  if (outcome.error === 'UNCHANGED') return { ok: true, message: 'Het aantal was al zo.' };
+  if (outcome.error === 'NO_STOCK') {
+    return {
+      ok: false,
+      error: `Zoveel past niet: er ${outcome.available === 1 ? 'is' : 'zijn'} er nog ${outcome.available} vrij in deze periode.`,
+    };
+  }
+
+  if (outcome.status === 'APPROVED') {
+    await notifyReservation(outcome.reservationId, 'EDITED', outcome.note, { actorId: session.user.id });
+  }
+  revalidatePath(`/beheer/aanvragen/${outcome.reservationId}`);
+  revalidatePath('/beheer/aanvragen');
+  revalidatePath(`/reservaties/${outcome.reservationId}`);
+  revalidatePath('/reservaties');
+  return { ok: true, message: 'Aantal opgeslagen.' };
 }
 
 export async function markPickedUpAction(reservationId: string): Promise<ActionResult> {

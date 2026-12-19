@@ -170,6 +170,7 @@ export async function notifyReservation(
           select: {
             itemName: true,
             quantity: true,
+            requestedQuantity: true,
             note: true,
             adminNote: true,
             lineStatus: true,
@@ -194,6 +195,7 @@ export async function notifyReservation(
       returnDate: formatDateOnly(reservation.returnDate, recipient.locale),
       lines: reservation.lines.map((line) => ({
         quantity: line.quantity,
+        requestedQuantity: line.requestedQuantity,
         name: line.itemName,
         note: line.note,
         adminNote: line.adminNote,

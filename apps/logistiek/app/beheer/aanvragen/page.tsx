@@ -2,6 +2,8 @@ import Link from '@vtk/ui/link';
 import type { UitleenRequesterType } from '@prisma/client';
 import { currentWorkingYear } from '@vtk/auth';
 import { ReservationStatusBadge } from '@/components/status-badge';
+import { GrantBadge } from '@/components/grant-badge';
+import { reservationGrant } from '@/lib/line-grant';
 import { requireManage } from '@/lib/session';
 import { SortChipLinks, nextSortDir, type SortDir } from '@/app/beheer/sort';
 import {
@@ -290,7 +292,15 @@ export default async function BeheerAanvragenPage({
         </div>
         <div className="logistics-reservation-status">
           <span>Status</span>
-          <ReservationStatusBadge status={reservation.status} />
+          <span className="flex flex-wrap items-center gap-1.5">
+            <ReservationStatusBadge status={reservation.status} />
+            {/* Volledig, deels of niet toegekend (M5), zodra er beslist is. */}
+            {reservation.status === 'APPROVED' ||
+            reservation.status === 'PICKED_UP' ||
+            reservation.status === 'RETURNED' ? (
+              <GrantBadge grant={reservationGrant(reservation.lines)} />
+            ) : null}
+          </span>
         </div>
       </Link>
     );

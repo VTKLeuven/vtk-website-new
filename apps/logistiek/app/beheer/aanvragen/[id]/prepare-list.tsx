@@ -4,6 +4,7 @@ import { useOptimistic, useTransition } from 'react';
 import { setLinePreparedAction } from '@/app/actions/beheer';
 import { useToast } from '@vtk/ui/toast';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
+import { LineGrantBadge } from '@/components/grant-badge';
 
 /**
  * De klaarzetlijst: per lijn een vinkje, met de plaats in de loods ernaast.
@@ -17,6 +18,9 @@ export type PrepareLine = {
   id: string;
   itemName: string;
   quantity: number;
+  /** Wat het lid vroeg (M5); toont "deels: 8 van 12" als het team minder toekende. */
+  requestedQuantity: number | null;
+  lineStatus: 'REQUESTED' | 'APPROVED' | 'REJECTED';
   note: string | null;
   /** Waar het ligt. Enkel zichtbaar voor het team (zie M6). */
   location: string | null;
@@ -86,6 +90,7 @@ export function PrepareList({ lines }: { lines: PrepareLine[] }) {
                     >
                       {line.quantity}× {line.itemName}
                     </span>
+                    <LineGrantBadge line={line} />
                     {line.location ? (
                       <span className="text-xs font-semibold uppercase tracking-wide text-vtk-muted">
                         {line.location}

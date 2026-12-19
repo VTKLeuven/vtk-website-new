@@ -7,6 +7,8 @@ import { MarkSeen } from '@/components/mark-seen';
 import { PageShell } from '@/components/page-shell';
 import { PayButton } from '@/components/pay-button';
 import { ReservationStatusBadge } from '@/components/status-badge';
+import { GrantBadge, LineGrantBadge } from '@/components/grant-badge';
+import { reservationGrant } from '@/lib/line-grant';
 import { reconcilePayments } from '@/lib/payments';
 import { getLocale } from '@/lib/i18n';
 import { getSession } from '@/lib/session';
@@ -119,7 +121,14 @@ export default async function ReservatieDetailPage({
         <section className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-semibold tracking-tight text-vtk-ink">{en ? 'Request' : 'Aanvraag'}</h2>
-            <ReservationStatusBadge status={reservation.status} locale={locale} />
+            <span className="flex flex-wrap items-center gap-1.5">
+              {reservation.status === 'APPROVED' ||
+              reservation.status === 'PICKED_UP' ||
+              reservation.status === 'RETURNED' ? (
+                <GrantBadge grant={reservationGrant(reservation.lines)} locale={locale} />
+              ) : null}
+              <ReservationStatusBadge status={reservation.status} locale={locale} />
+            </span>
           </div>
 
           <dl className="mt-4 grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
@@ -206,8 +215,12 @@ export default async function ReservatieDetailPage({
                 {grantedLines.map((line) => (
                   <li key={line.id} className="py-2.5">
                     <div className="flex items-center justify-between gap-4">
-                      <span className="text-vtk-ink">
-                        {line.quantity}× {line.itemName}
+                      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-vtk-ink">
+                        <span>
+                          {line.quantity}× {line.itemName}
+                        </span>
+                        {/* Wat Logistiek aan het aantal veranderde (M5): "deels: 8 van 12". */}
+                        <LineGrantBadge line={line} locale={locale} />
                       </span>
                       {charged ? (
                         <span className="text-sm text-vtk-muted">
