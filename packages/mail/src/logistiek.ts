@@ -486,19 +486,65 @@ export function tripRequestSummary(input: {
  * mail bestaat. De aanhef staat er één keer boven en niet per blok; drie keer
  * "er is een nieuwe aanvraag binnengekomen" in dezelfde mail leest als drie
  * mails die per ongeluk aan elkaar geplakt zijn.
+ *
+ * `changes` (M21) zijn aanvragen die de aanvrager aanpaste; enkel wie daar zelf
+ * om vroeg op "Mijn meldingen" krijgt ze. Zonder wijzigingen is de mail
+ * letterlijk wat ze vroeger was.
  */
 export function teamDigestMail(input: {
   kind: UitleenNotifyKind;
   baseUrl: string;
   requests: UitleenDigestEntry[];
   cancellations?: UitleenDigestEntry[];
+  changes?: UitleenDigestEntry[];
 }): UitleenMail {
   const { kind, baseUrl, requests } = input;
   const cancellations = input.cancellations ?? [];
+  const changes = input.changes ?? [];
   const noun = kind === 'transport' ? 'ritaanvraag' : `${kind}aanvraag`;
   const nouns = noun.replace(/aanvraag$/, 'aanvragen');
   const numbered = (entries: UitleenDigestEntry[], offset: number) =>
     entries.map((entry, index) => `${offset + index + 1}. ${entry.title}\n\n${entry.text}`);
+
+  // Enkel aanpassingen.
+  if (changes.length > 0 && requests.length === 0 && cancellations.length === 0) {
+    const subject =
+      changes.length === 1
+        ? `${UITLEEN_SUBJECT_PREFIX}: ${noun} aangepast, ${changes[0].title}`
+        : `${UITLEEN_SUBJECT_PREFIX}: ${changes.length} ${nouns} aangepast`;
+    const text = joinBlocks([
+      changes.length === 1
+        ? `De aanvrager paste deze ${noun} aan. Zo staat ze er nu:`
+        : `Aanvragers pasten ${changes.length} ${nouns} aan. Zo staan ze er nu:`,
+      ...(changes.length === 1 ? [changes[0].text] : numbered(changes, 0)),
+    ]);
+    return { subject, text };
+  }
+
+  // Aanpassingen naast iets anders: een kopje per soort, één nummering.
+  if (changes.length > 0) {
+    const parts = [
+      requests.length > 0 ? `${requests.length} ${requests.length === 1 ? `nieuwe ${noun}` : `nieuwe ${nouns}`}` : null,
+      `${changes.length} aangepast`,
+      cancellations.length > 0 ? `${cancellations.length} geannuleerd` : null,
+    ].filter(Boolean);
+    const sections: Array<[string, UitleenDigestEntry[]]> = [
+      ['Nieuw:', requests],
+      ['Aangepast:', changes],
+      ['Geannuleerd:', cancellations],
+    ];
+    let offset = 0;
+    const blocks: string[] = [];
+    for (const [heading, entries] of sections) {
+      if (entries.length === 0) continue;
+      blocks.push(heading, ...numbered(entries, offset));
+      offset += entries.length;
+    }
+    return {
+      subject: `${UITLEEN_SUBJECT_PREFIX}: ${parts.join(', ')}`,
+      text: joinBlocks([`Er is beweging in de ${nouns} op ${baseUrl}.`, ...blocks]),
+    };
+  }
 
   // Enkel nieuwe aanvragen: de mail zoals ze altijd was.
   if (cancellations.length === 0) {

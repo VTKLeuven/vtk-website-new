@@ -33,6 +33,15 @@ import {
 } from './uitleen-server';
 import type { LogistiekLocale } from './i18n-shared';
 import { logistiekBaseUrl } from './payments';
+import {
+  digestPlan,
+  instantRecipients,
+  listRecipients,
+  type NotifyEvent,
+  type PendingNotice,
+  type TeamRecipient,
+} from './uitleen-notify';
+import { teamRecipients } from './uitleen-server/meldingen';
 
 /**
  * Mails naar de aanvrager wanneer Logistiek iets aan zijn aanvraag doet.
@@ -678,7 +687,11 @@ export async function sendTeamDigests(
 ): Promise<Partial<Record<NotifyKind, number>>> {
   const sent: Partial<Record<NotifyKind, number>> = {};
   try {
-    const [settings, state] = await Promise.all([getLogistiekSettings(), readDigestState()]);
+    const [settings, state, members] = await Promise.all([
+      getLogistiekSettings(),
+      readDigestState(),
+      teamRecipients(),
+    ]);
     const next: DigestState = { ...state };
     let changed = false;
 
@@ -690,7 +703,9 @@ export async function sendTeamDigests(
       const due = !Number.isFinite(last) || now.getTime() - last >= DIGEST_INTERVAL_MS;
       if (!due) continue;
 
-      const to = settings.notifyEmails[kind] ?? [];
+      // Wie voor deze soort zelf koos op "Mijn meldingen", valt uit de lijst
+      // (M21): zijn eigen keuze beslist, en zo krijgt hij niets twee keer.
+      const to = listRecipients(kind, settings.notifyEmails[kind] ?? [], members);
       if (to.length === 0) {
         // Geen adres ingesteld is een geldige keuze, maar de wachtrij mag er niet
         // eeuwig door blijven groeien.
@@ -717,6 +732,8 @@ export async function sendTeamDigests(
   } catch (err) {
     console.error('[uitleen-mail] teambundel mislukt:', err);
   }
+  // De persoonlijke meldingen hebben hun eigen wachtrij en vangen zelf.
+  await sendPersonalDigests(now);
   return sent;
 }
 
@@ -745,8 +762,8 @@ export async function notifyTeamIfUrgent(kind: NotifyKind, id: string): Promise<
     const userId = await requesterOf(kind, id);
     if (userId && (await recentTeamMailsFor(userId, new Date())) >= URGENT_PER_REQUESTER_PER_HOUR) return;
 
-    const settings = await getLogistiekSettings();
-    const to = settings.notifyEmails[kind] ?? [];
+    const [settings, members] = await Promise.all([getLogistiekSettings(), teamRecipients()]);
+    const to = listRecipients(kind, settings.notifyEmails[kind] ?? [], members);
     const bodies = await digestBodies(kind, [entry]);
     if (bodies.requests.length + bodies.cancellations.length === 0) return;
 
@@ -875,6 +892,289 @@ const cancelledFromSelect = {
 
 function wasApproved(row: { auditLogs?: Array<{ fromStatus: string | null }> }): boolean {
   return row.auditLogs?.[0]?.fromStatus === 'APPROVED';
+}
+
+// ---------------------------------------------------------------------------
+// Meldingen per teamlid (M21)
+// ---------------------------------------------------------------------------
+
+/**
+ * Wat een teamlid zelf koos op "Mijn meldingen": per soort en per gebeurtenis
+ * meteen, per uur of nooit. De regels voor wie wat krijgt, staan in
+ * `uitleen-notify.ts`; hier staat de wachtrij (`UitleenTeamNotice`) en het
+ * versturen.
+ *
+ * Dezelfde drie regels als de bundel hierboven: aanroepen na de write, falen
+ * doet de aanvraag nooit falen, en een mislukte verzending stempelt niet. En
+ * dezelfde rem: van de vierde gebeurtenis van één aanvrager binnen het uur
+ * vertrekt niets meteen, ze gaat mee in de bundel (ook naar wie "meteen" koos).
+ */
+
+/** Waar de laatste persoonlijke bundel per soort vertrok; los van die van de lijst. */
+const NOTICE_DIGEST_KEY = 'logistiek.teamNoticeDigest';
+
+/**
+ * Hoe oud een gebeurtenis minstens is voor de bundel ze oppakt. Ze wordt
+ * aangemaakt en meteen verstuurd in twee stappen; zonder deze marge kon een
+ * tick er net tussen vallen en dezelfde melding een tweede keer sturen.
+ */
+const NOTICE_SETTLE_MS = 2 * 60 * 1000;
+
+/** Afgehandelde gebeurtenissen blijven zo lang staan, dan gaan ze weg. */
+const NOTICE_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+
+type RequestFacts = { requesterId: string; startsAt: Date; requestKey: string };
+
+async function requestFacts(kind: NotifyKind, id: string): Promise<RequestFacts | null> {
+  if (kind === 'transport') {
+    const booking = await prisma.uitleenTransportBooking.findUnique({
+      where: { id },
+      select: { userId: true, startAt: true, tripGroupId: true },
+    });
+    if (!booking) return null;
+    // Bij heen en terug telt de vroegste rit: die bepaalt of het dringend is.
+    const first = booking.tripGroupId
+      ? await prisma.uitleenTransportBooking.findFirst({
+          where: { tripGroupId: booking.tripGroupId },
+          orderBy: { startAt: 'asc' },
+          select: { startAt: true },
+        })
+      : null;
+    return {
+      requesterId: booking.userId,
+      startsAt: first?.startAt ?? booking.startAt,
+      requestKey: booking.tripGroupId ?? id,
+    };
+  }
+  const reservation = await prisma.uitleenReservation.findUnique({
+    where: { id },
+    select: { userId: true, pickupDate: true },
+  });
+  return reservation
+    ? { requesterId: reservation.userId, startsAt: reservation.pickupDate, requestKey: id }
+    : null;
+}
+
+/** De mail voor een handvol gebeurtenissen, of `null` als er niets meer te melden valt. */
+async function noticeMail(
+  kind: NotifyKind,
+  ids: Record<NotifyEvent, string[]>,
+  requestOf: Map<string, string>
+) {
+  const summaries = async (event: NotifyEvent) =>
+    (
+      await Promise.all(
+        ids[event].map((id) => {
+          const requestId = requestOf.get(id)!;
+          return kind === 'transport'
+            ? transportSummary(requestId, event === 'CANCELLED')
+            : reservationSummary(requestId, event === 'CANCELLED');
+        })
+      )
+    ).filter((entry): entry is UitleenDigestEntry => entry !== null);
+  const [requests, changes, cancellations] = await Promise.all([
+    summaries('NEW'),
+    summaries('CHANGED'),
+    summaries('CANCELLED'),
+  ]);
+  if (requests.length + changes.length + cancellations.length === 0) return null;
+  return teamDigestMail({ kind, baseUrl: logistiekBaseUrl(), requests, changes, cancellations });
+}
+
+/**
+ * Een gebeurtenis op een aanvraag in de wachtrij zetten, en meteen versturen
+ * naar wie "meteen" koos (en naar wie "per uur" koos, als het binnen 24 uur
+ * begint).
+ *
+ * Aan te roepen na het indienen, na een aanpassing door de aanvrager en na een
+ * annulatie door de aanvrager. Bij heen en terug één keer, met een van de twee
+ * ritten. Ook als nog niemand iets koos: wie morgen "per uur" aanzet, krijgt
+ * dan niet alsnog alles van vandaag, maar de rij is wel wat de bundel nodig
+ * heeft als het vandaag al aan staat.
+ */
+export async function noticeTeam(kind: NotifyKind, event: NotifyEvent, requestId: string): Promise<void> {
+  try {
+    const facts = await requestFacts(kind, requestId);
+    if (!facts) return;
+    const now = new Date();
+    const recent = await prisma.uitleenTeamNotice.count({
+      where: { requesterId: facts.requesterId, createdAt: { gte: new Date(now.getTime() - 60 * 60 * 1000) } },
+    });
+    const notice = await prisma.uitleenTeamNotice.create({
+      data: { kind, event, requestId, ...facts },
+      select: { id: true },
+    });
+    // De rem: deze gaat mee in de bundel, voor iedereen.
+    if (recent >= URGENT_PER_REQUESTER_PER_HOUR) return;
+
+    const urgent = facts.startsAt.getTime() - now.getTime() <= URGENT_HOURS * 60 * 60 * 1000;
+    const members = await teamRecipients();
+    const firstNotice =
+      event === 'NEW'
+        ? null
+        : await prisma.uitleenTeamNotice.findFirst({
+            where: { kind, requestKey: facts.requestKey, event: 'NEW' },
+            orderBy: { createdAt: 'desc' },
+            select: { instantAt: true, digestAt: true },
+          });
+    const to = instantRecipients({
+      kind,
+      event,
+      urgent,
+      requesterId: facts.requesterId,
+      members,
+      newNotice: firstNotice
+        ? { instantDone: firstNotice.instantAt !== null, digestDone: firstNotice.digestAt !== null }
+        : null,
+    });
+
+    if (to.length > 0) {
+      const mail = await noticeMail(
+        kind,
+        { NEW: [], CHANGED: [], CANCELLED: [], [event]: [notice.id] },
+        new Map([[notice.id, requestId]])
+      );
+      // Mislukt het, dan blijft de rij open en neemt de bundel het mee.
+      if (mail && !(await deliverTo(to, mail))) return;
+    }
+    await prisma.uitleenTeamNotice.update({
+      where: { id: notice.id },
+      // Dringend: wie "per uur" koos, kreeg het nu ook; de bundel slaat het over.
+      data: { instantAt: now, ...(urgent ? { digestAt: now } : {}) },
+    });
+  } catch (err) {
+    console.error('[uitleen-mail] persoonlijke melding mislukt:', err);
+  }
+}
+
+async function deliverTo(to: string[], mail: { subject: string; text: string }): Promise<boolean> {
+  return deliver({ to: to[0], cc: to.length > 1 ? to.slice(1) : undefined, name: '', locale: 'nl' }, mail.subject, mail.text);
+}
+
+/** Is de aanvraag achter een gebeurtenis intussen beslist of verdwenen? */
+async function staleNotices(
+  kind: NotifyKind,
+  notices: Array<{ id: string; event: NotifyEvent; requestId: string }>
+): Promise<Set<string>> {
+  const requestIds = [...new Set(notices.map((notice) => notice.requestId))];
+  const rows =
+    kind === 'transport'
+      ? await prisma.uitleenTransportBooking.findMany({
+          where: { id: { in: requestIds } },
+          select: { id: true, status: true },
+        })
+      : await prisma.uitleenReservation.findMany({
+          where: { id: { in: requestIds } },
+          select: { id: true, status: true },
+        });
+  const status = new Map<string, string>(rows.map((row) => [row.id, row.status]));
+  return new Set(
+    notices
+      .filter((notice) => {
+        const current = status.get(notice.requestId);
+        if (!current) return true;
+        if (notice.event === 'NEW') return current !== 'REQUESTED';
+        if (notice.event === 'CHANGED') return current !== 'REQUESTED' && current !== 'APPROVED';
+        return false;
+      })
+      .map((notice) => notice.id)
+  );
+}
+
+async function readNoticeState(): Promise<DigestState> {
+  const row = await prisma.setting.findUnique({ where: { key: NOTICE_DIGEST_KEY } });
+  const value = (row?.value ?? null) as Record<string, unknown> | null;
+  if (!value) return {};
+  return Object.fromEntries(
+    NOTIFY_KINDS.flatMap((kind) => (typeof value[kind] === 'string' ? [[kind, value[kind] as string]] : []))
+  );
+}
+
+/**
+ * De persoonlijke bundel: per soort hoogstens één keer per uur, per teamlid wat
+ * hij per uur wou (en wat hij meteen wou maar door de rem niet meteen kreeg).
+ * Teamleden die precies hetzelfde krijgen, krijgen één mail samen.
+ */
+async function sendPersonalDigests(now: Date): Promise<void> {
+  try {
+    const state = await readNoticeState();
+    const next: DigestState = { ...state };
+    let changed = false;
+    let members: TeamRecipient[] | null = null;
+
+    for (const kind of NOTIFY_KINDS) {
+      const rows = await prisma.uitleenTeamNotice.findMany({
+        where: {
+          kind,
+          createdAt: { lt: new Date(now.getTime() - NOTICE_SETTLE_MS) },
+          OR: [{ digestAt: null }, { instantAt: null }],
+        },
+        orderBy: { createdAt: 'asc' },
+        take: 100,
+      });
+      if (rows.length === 0) continue;
+      const last = state[kind] ? Date.parse(state[kind]!) : 0;
+      if (Number.isFinite(last) && now.getTime() - last < DIGEST_INTERVAL_MS) continue;
+
+      members ??= await teamRecipients();
+      const stale = await staleNotices(kind, rows);
+      const pending: PendingNotice[] = rows.map((row) => ({
+        id: row.id,
+        event: row.event,
+        requestKey: row.requestKey,
+        requesterId: row.requesterId,
+        createdAt: row.createdAt,
+        instantDone: row.instantAt !== null,
+        digestDone: row.digestAt !== null,
+        stale: stale.has(row.id),
+      }));
+      const requestOf = new Map(rows.map((row) => [row.id, row.requestId]));
+
+      // Een rij die in een mislukte mail zat, blijft open voor de volgende tick.
+      const failed = new Set<string>();
+      let sentAny = false;
+      for (const plan of digestPlan(kind, pending, members)) {
+        const mail = await noticeMail(kind, plan, requestOf);
+        if (!mail) continue;
+        if (await deliverTo(plan.to, mail)) {
+          sentAny = true;
+        } else {
+          for (const id of [...plan.NEW, ...plan.CHANGED, ...plan.CANCELLED]) failed.add(id);
+        }
+      }
+
+      const done = rows.map((row) => row.id).filter((id) => !failed.has(id));
+      await prisma.uitleenTeamNotice.updateMany({
+        where: { id: { in: done }, digestAt: null },
+        data: { digestAt: now },
+      });
+      await prisma.uitleenTeamNotice.updateMany({
+        where: { id: { in: done }, instantAt: null },
+        data: { instantAt: now },
+      });
+      if (sentAny) {
+        next[kind] = now.toISOString();
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      await prisma.setting.upsert({
+        where: { key: NOTICE_DIGEST_KEY },
+        create: { key: NOTICE_DIGEST_KEY, value: next },
+        update: { value: next },
+      });
+    }
+    await prisma.uitleenTeamNotice.deleteMany({
+      where: {
+        createdAt: { lt: new Date(now.getTime() - NOTICE_KEEP_MS) },
+        digestAt: { not: null },
+        instantAt: { not: null },
+      },
+    });
+  } catch (err) {
+    console.error('[uitleen-mail] persoonlijke bundel mislukt:', err);
+  }
 }
 
 // ---------------------------------------------------------------------------

@@ -73,6 +73,7 @@ import {
 import {
   notifyDriversOfCancellation,
   notifyReservation,
+  noticeTeam,
   notifyTeamIfUrgent,
   notifyTransport,
 } from '@/lib/uitleen-mail';
@@ -280,6 +281,8 @@ async function createReservationActionImpl(input: ReservationFormInput): Promise
   // een aanvraag die binnen 24 uur begint, gaat meteen door. Zie
   // `notifyTeamIfUrgent` en `sendTeamDigests`.
   await notifyTeamIfUrgent('materiaal', created.id);
+  // M21: wie van het team zelf koos wat hij krijgt, op "Mijn meldingen".
+  await noticeTeam('materiaal', 'NEW', created.id);
 
   revalidateMember();
   return {
@@ -366,6 +369,8 @@ async function editReservationActionImpl(
   }
 
   revalidateMember();
+  // M21: enkel naar wie op "Mijn meldingen" om aanpassingen vroeg.
+  await noticeTeam('materiaal', 'CHANGED', reservationId);
   if (outcome === 'REOPENED') {
     // Buiten de transactie: een mail over een wijziging die door een rollback
     // niet doorging, is erger dan geen mail.
@@ -459,6 +464,7 @@ async function createFlesserkeReservationActionImpl(input: ReservationFormInput)
 
   // Zie de materiaalaanvraag hierboven: gebundeld, tenzij het dringend is.
   await notifyTeamIfUrgent('flesserke', created.id);
+  await noticeTeam('flesserke', 'NEW', created.id);
 
   revalidateFlesserke();
   return {
@@ -521,6 +527,7 @@ async function editFlesserkeReservationActionImpl(
   if (outcome !== 'OK') return noFlesserkeStock(outcome, await getLocale());
 
   revalidateFlesserke();
+  await noticeTeam('flesserke', 'CHANGED', reservationId);
   return { ok: true, message: 'Flesserke-aanvraag bijgewerkt.' };
 }
 
@@ -870,6 +877,9 @@ async function cancelReservationActionImpl(reservationId: string): Promise<Actio
   if (outcome.tellTeam) {
     for (const kind of outcome.kinds) await notifyTeamIfUrgent(kind, reservation.id);
   }
+  // De persoonlijke wachtrij altijd: wie de aanvraag nog niet zag, krijgt er
+  // ook de annulatie niet van (zie `instantRecipients` en `digestPlan`).
+  for (const kind of outcome.kinds) await noticeTeam(kind, 'CANCELLED', reservation.id);
   return { ok: true, message: 'Reservatie geannuleerd.' };
 }
 
@@ -949,6 +959,7 @@ async function createVanBookingActionImpl(input: TransportFormInput & {
   // voertuigen) zijn samen één vraag, en de mail toont ze allebei. Ze vertrekt
   // gebundeld (R4); enkel een rit die binnen 24 uur begint, gaat meteen door.
   if (created[0]) await notifyTeamIfUrgent('transport', created[0].id);
+  if (created[0]) await noticeTeam('transport', 'NEW', created[0].id);
 
   revalidateMember();
   const what =
@@ -1049,6 +1060,7 @@ async function editVanBookingActionImpl(
   revalidateMember();
   revalidatePath('/beheer/vervoer');
   revalidatePath('/beheer/vervoer/week');
+  await noticeTeam('transport', 'CHANGED', bookingId);
   if (outcome === 'REOPENED') {
     await notifyTransport(
       [bookingId],
@@ -1137,6 +1149,8 @@ async function cancelVanBookingActionImpl(bookingId: string): Promise<ActionResu
   if (legs[0].tellTeam) {
     for (const leg of legs) await notifyTeamIfUrgent('transport', leg.id);
   }
+  // Eén keer per aanvraag: heen en terug zijn samen één melding.
+  await noticeTeam('transport', 'CANCELLED', legs[0].id);
   return {
     ok: true,
     message: legs.length > 1 ? 'Heen- en terugrit geannuleerd.' : 'Rit geannuleerd.',
