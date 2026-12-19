@@ -49,10 +49,22 @@ export async function getFlesserkeCatalog(): Promise<FlesserkeCatalogCategory[]>
 }
 
 /**
- * Gereserveerde flesserke-aantallen per item: som van de lijnen van reservaties
- * met status APPROVED of PICKED_UP (verbruiksgoederen, geen datumoverlap). Bij
- * het terugbrengen wordt de voorraad afgeboekt, dus een gereserveerd item telt
- * tot dan mee. Optioneel één reservatie uitsluiten.
+ * De statussen waarin een flesserke-aanvraag voorraad vasthoudt (D1, M3).
+ *
+ * Vanaf het indienen, niet pas vanaf het goedkeuren: flesserke is verbruiksgoed
+ * zonder datumvenster, dus twee posten die op dezelfde dag de laatste zeven
+ * flessen vragen, botsen meteen, en de tweede hoort dat bij het indienen en
+ * niet pas dagen later bij de beslissing. Afgewezen en geannuleerd geven vrij;
+ * teruggebracht ook, want dan is het verbruik al van de voorraad afgeboekt.
+ */
+export const FLESSERKE_RESERVING_STATUSES = ['REQUESTED', 'APPROVED', 'PICKED_UP'] as const;
+
+/**
+ * Gereserveerde flesserke-aantallen per item: som van de lijnen van aanvragen
+ * in {@link FLESSERKE_RESERVING_STATUSES} (verbruiksgoederen, geen
+ * datumoverlap). Bij het terugbrengen wordt de voorraad afgeboekt, dus een
+ * gereserveerd item telt tot dan mee. Optioneel één aanvraag uitsluiten: de
+ * eigen aanvraag bij een bewerking of een goedkeuring.
  */
 export async function flesserkeReserved(
   tx: Prisma.TransactionClient,
@@ -61,7 +73,7 @@ export async function flesserkeReserved(
   const lines = await tx.uitleenFlesserkeLine.findMany({
     where: {
       reservation: {
-        status: { in: ['APPROVED', 'PICKED_UP'] },
+        status: { in: [...FLESSERKE_RESERVING_STATUSES] },
         ...(opts.excludeReservationId ? { id: { not: opts.excludeReservationId } } : {}),
       },
     },
@@ -72,6 +84,57 @@ export async function flesserkeReserved(
     reserved.set(line.flesserkeItemId, (reserved.get(line.flesserkeItemId) ?? 0) + line.quantity);
   }
   return reserved;
+}
+
+export type FlesserkeShortage = { itemId: string; itemName: string; available: number };
+
+/**
+ * De eerste lijn die niet meer past in voorraad min gereserveerd, of null.
+ * Twee lijnen van hetzelfde item tellen samen. Puur, zodat de regel zonder
+ * database te testen is; {@link checkFlesserkeStock} haalt de getallen op.
+ */
+export function findFlesserkeShortage(
+  lines: ReadonlyArray<{ flesserkeItemId: string; itemName: string; quantity: number }>,
+  stock: ReadonlyMap<string, { name: string; quantity: number }>,
+  reserved: ReadonlyMap<string, number>
+): FlesserkeShortage | null {
+  const wanted = new Map<string, { name: string; quantity: number }>();
+  for (const line of lines) {
+    const entry = wanted.get(line.flesserkeItemId) ?? { name: line.itemName, quantity: 0 };
+    entry.quantity += line.quantity;
+    wanted.set(line.flesserkeItemId, entry);
+  }
+  for (const [itemId, entry] of wanted) {
+    const item = stock.get(itemId);
+    const available = Math.max(0, (item?.quantity ?? 0) - (reserved.get(itemId) ?? 0));
+    if (entry.quantity > available) {
+      return { itemId, itemName: item?.name ?? entry.name, available };
+    }
+  }
+  return null;
+}
+
+/**
+ * Past deze flesserke-aanvraag nog in de vrije voorraad? Roep dit aan binnen
+ * dezelfde `runSerializable` als de write, zodat twee leden die tegelijk de
+ * laatste flessen vragen niet allebei slagen. Bij een bewerking telt de eigen
+ * aanvraag niet mee (`excludeReservationId`).
+ */
+export async function checkFlesserkeStock(
+  tx: Prisma.TransactionClient,
+  lines: ReadonlyArray<{ flesserkeItemId: string; itemName: string; quantity: number }>,
+  opts: { excludeReservationId?: string } = {}
+): Promise<FlesserkeShortage | null> {
+  if (lines.length === 0) return null;
+  // Na elkaar en niet met Promise.all: binnen een interactieve transactie
+  // delen beide queries één verbinding.
+  const items = await tx.uitleenFlesserkeItem.findMany({
+    where: { id: { in: lines.map((line) => line.flesserkeItemId) } },
+    select: { id: true, name: true, quantity: true },
+  });
+  const reserved = await flesserkeReserved(tx, opts);
+  const stock = new Map(items.map((item) => [item.id, { name: item.name, quantity: item.quantity }]));
+  return findFlesserkeShortage(lines, stock, reserved);
 }
 
 /**

@@ -5761,6 +5761,34 @@ aan geen enkele groep. Dat is ledenbeheer op vtk.be (`/admin/werkgroepen`) en ge
 zaak van de uitleendienst; de gate opzetten zou het verbergen in plaats van het
 oplossen.
 
+### Flesserke reserveert bij het aanvragen, materiaal pas bij het goedkeuren
+
+Beslist door Maxime op 19 december 2026 (meeting Logistiek, M3). Een
+flesserke-aanvraag houdt haar flessen vast vanaf het indienen
+(`FLESSERKE_RESERVING_STATUSES`: aangevraagd, goedgekeurd, afgehaald), niet pas
+vanaf het goedkeuren. Afgewezen en geannuleerd geven meteen vrij.
+
+- **Waarom anders dan materiaal.** Materiaal heeft een datumvenster: twee
+  aanvragen voor dezelfde tafels botsen enkel wanneer hun periodes overlappen, en
+  het team lost dat op door te verzetten. Flesserke is verbruiksgoed zonder
+  venster: wat vandaag gevraagd wordt, is volgende week niet terug. Twee posten
+  die de laatste zeven flessen vragen, botsen dus altijd, en de tweede hoorde dat
+  pas dagen later, bij de beslissing, als `NO_STOCK` voor het team. Nu hoort het
+  lid het bij het indienen, met het product en hoeveel er nog vrij is.
+- **De voorraad zakt nog altijd pas bij het terugbrengen.** Reserveren is geen
+  verbruik: verbruikt is wat mee ging min wat ongeopend terugkwam, en dat is pas
+  dan gekend. Gereserveerd en voorraad blijven dus twee getallen, en de leden zien
+  ze allebei (totaal, gereserveerd, beschikbaar; M7).
+- **De controle zit in dezelfde Serializable-transactie als de write**
+  (`checkFlesserkeStock` in `runSerializable`), zodat twee leden die tegelijk
+  de laatste flessen vragen niet allebei slagen. Bij een bewerking telt de eigen
+  aanvraag niet mee.
+- **De controle bij het goedkeuren blijft.** Het team kan hoeveelheden verhogen,
+  en een aanvraag van vóór deze regel kan nog boven de vrije voorraad staan.
+- **Gevolg: een vergeten aanvraag houdt voorraad vast.** Het beheer toont daarom
+  bij elk product welke aanvragen het gereserveerde aantal vormen, zodat het team
+  een vergeten aanvraag vindt en afwijst.
+
 ### Evenement: een koepel die je zelf opzet, niet een die vanzelf ontstaat
 
 Materiaal, flesserke en vervoer van hetzelfde evenement kunnen onder één

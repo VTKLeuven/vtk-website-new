@@ -306,21 +306,19 @@ export async function adminEditFlesserkeReservationAction(
       const settled = existing.flesserkeLines.find((line) => line.returnedQuantity !== null);
       if (settled) return { error: `SETTLED:${settled.itemName}` as const };
 
-      // Enkel bij een goedgekeurde aanvraag neemt flesserke voorraad in; bij een
-      // aanvraag die nog beslist moet worden, telt ze nog niet mee.
-      if (existing.status === 'APPROVED') {
-        const reserved = await flesserkeReserved(tx, { excludeReservationId: reservationId });
-        const items = await tx.uitleenFlesserkeItem.findMany({
-          where: { id: { in: built.flesserkeLineCreates.map((l) => l.flesserkeItemId) } },
-          select: { id: true, quantity: true, name: true },
-        });
-        const byId = new Map(items.map((item) => [item.id, item]));
-        for (const line of built.flesserkeLineCreates) {
-          const item = byId.get(line.flesserkeItemId);
-          const available = (item?.quantity ?? 0) - (reserved.get(line.flesserkeItemId) ?? 0);
-          if (line.quantity > available) {
-            return { error: `STOCK:${item?.name ?? line.itemName}` as const };
-          }
+      // Flesserke neemt voorraad in vanaf het indienen (M3), dus ook een
+      // aanvraag die nog beslist moet worden, past enkel als er genoeg vrij is.
+      const reserved = await flesserkeReserved(tx, { excludeReservationId: reservationId });
+      const items = await tx.uitleenFlesserkeItem.findMany({
+        where: { id: { in: built.flesserkeLineCreates.map((l) => l.flesserkeItemId) } },
+        select: { id: true, quantity: true, name: true },
+      });
+      const byId = new Map(items.map((item) => [item.id, item]));
+      for (const line of built.flesserkeLineCreates) {
+        const item = byId.get(line.flesserkeItemId);
+        const available = (item?.quantity ?? 0) - (reserved.get(line.flesserkeItemId) ?? 0);
+        if (line.quantity > available) {
+          return { error: `STOCK:${item?.name ?? line.itemName}` as const };
         }
       }
 

@@ -74,6 +74,7 @@ const {
   createReservationAction,
   editReservationAction,
   createFlesserkeReservationAction,
+  editFlesserkeReservationAction,
   cancelReservationAction,
   createVanBookingAction,
   cancelVanBookingAction,
@@ -88,9 +89,12 @@ const {
   markReturnedAction,
 } = await import('@/app/actions/beheer/aanvragen');
 const { lineGrant, reservationGrant } = await import('@/lib/line-grant');
-const { adminEditReservationAction, previewShiftAction, shiftReservationDatesAction } = await import(
-  '@/app/actions/beheer/terugdraaien'
-);
+const {
+  adminEditFlesserkeReservationAction,
+  adminEditReservationAction,
+  previewShiftAction,
+  shiftReservationDatesAction,
+} = await import('@/app/actions/beheer/terugdraaien');
 const { approveTransportAction, rejectTransportAction } = await import('@/app/actions/beheer/vervoer');
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -869,7 +873,7 @@ describe('TEST Theokot afterparty: het lid past aan en annuleert', () => {
   });
 });
 
-describe('TEST Galabal flesserke: reserveren, verbruiken, de oudste lading eerst', () => {
+describe('TEST Galabal flesserke: reserveren bij het aanvragen, verbruiken, de oudste lading eerst', () => {
   const eventName = `TEST Galabal flesserke ${tag}`;
 
   it('een externe kan geen flesserke aanvragen', async () => {
@@ -905,22 +909,94 @@ describe('TEST Galabal flesserke: reserveren, verbruiken, de oudste lading eerst
     ).toBe('success');
   });
 
-  it('een tweede post die 10 vraagt, komt niet door de goedkeuring: 8 van de 15 zijn al weg', async () => {
+  it('M3: een tweede post die 10 vraagt, wordt al bij het indienen geweigerd, met wat er nog vrij is', async () => {
+    as('cantus');
+    const other = `TEST Cantus flesserke ${tag}`;
+    const result = await createFlesserkeReservationAction({
+      ...materialRequest(other, ids.cultuur, []),
+      flesserkeLines: [{ itemId: ids.cola, quantity: 10 }],
+    });
+    expect(result).toMatchObject({ ok: false, code: 'NO_STOCK' });
+    if (!result.ok) expect(result.error).toContain('nog maar 7 vrij');
+    expect(await prisma.uitleenReservation.count({ where: { eventName: other } })).toBe(0);
+  });
+
+  it('M3: een aanvraag die nog beslist moet worden, houdt haar flessen al vast', async () => {
+    as('werkgroep');
+    const bbq = `TEST BBQ flesserke ${tag}`;
+    expect(
+      (await createFlesserkeReservationAction({
+        ...materialRequest(bbq, null, []),
+        requesterName: 'Werkgroep BBQ',
+        flesserkeLines: [{ itemId: ids.cola, quantity: 4 }],
+      })).ok
+    ).toBe(true);
+    expect((await reservationByEvent(bbq)).status).toBe('REQUESTED');
+
+    as('cantus');
+    const result = await createFlesserkeReservationAction({
+      ...materialRequest(`TEST Cantus flesserke ${tag}`, ids.cultuur, []),
+      flesserkeLines: [{ itemId: ids.cola, quantity: 4 }],
+    });
+    expect(result).toMatchObject({ ok: false, code: 'NO_STOCK' });
+    if (!result.ok) expect(result.error).toContain('nog maar 3 vrij');
+  });
+
+  it('M3: bij het bewerken telt de eigen aanvraag niet mee', async () => {
+    as('werkgroep');
+    const bbq = `TEST BBQ flesserke ${tag}`;
+    const reservation = await reservationByEvent(bbq);
+    const input = {
+      ...materialRequest(bbq, null, []),
+      requesterName: 'Werkgroep BBQ',
+    };
+    // 15 min de 8 van het galabal: 7 vrij voor deze aanvraag, ook al houdt ze er zelf al 4 vast.
+    expect(
+      (await editFlesserkeReservationAction(reservation.id, {
+        ...input,
+        flesserkeLines: [{ itemId: ids.cola, quantity: 7 }],
+      })).ok
+    ).toBe(true);
+    const tooMany = await editFlesserkeReservationAction(reservation.id, {
+      ...input,
+      flesserkeLines: [{ itemId: ids.cola, quantity: 8 }],
+    });
+    expect(tooMany).toMatchObject({ ok: false, code: 'NO_STOCK' });
+    const after = await reservationByEvent(bbq);
+    expect(after.flesserkeLines[0]?.quantity).toBe(7);
+  });
+
+  it('M3: ook het team kan een open aanvraag niet boven de vrije voorraad zetten', async () => {
+    as('team');
+    const bbq = `TEST BBQ flesserke ${tag}`;
+    const reservation = await reservationByEvent(bbq);
+    const result = await adminEditFlesserkeReservationAction(reservation.id, {
+      ...materialRequest(bbq, null, []),
+      requesterName: 'Werkgroep BBQ',
+      flesserkeLines: [{ itemId: ids.cola, quantity: 9 }],
+    });
+    expect(result.ok).toBe(false);
+  });
+
+  it('M3: annuleren geeft de flessen meteen vrij voor een andere post', async () => {
+    as('werkgroep');
+    const bbq = await reservationByEvent(`TEST BBQ flesserke ${tag}`);
+    expect((await cancelReservationAction(bbq.id)).ok).toBe(true);
+
     as('cantus');
     const other = `TEST Cantus flesserke ${tag}`;
     expect(
       (await createFlesserkeReservationAction({
         ...materialRequest(other, ids.cultuur, []),
-        flesserkeLines: [{ itemId: ids.cola, quantity: 10 }],
+        flesserkeLines: [{ itemId: ids.cola, quantity: 7 }],
       })).ok
     ).toBe(true);
+    // Goedkeuren lukt ook: de eigen aanvraag telt daar niet mee.
     as('team');
     const reservation = await reservationByEvent(other);
-    const state = await approveReservationAction(
-      { status: 'idle' },
-      form({ reservationId: reservation.id, paymentMode: 'OFFLINE' })
-    );
-    expect(state).toMatchObject({ status: 'error', code: 'NO_STOCK' });
+    expect(
+      (await approveReservationAction({ status: 'idle' }, form({ reservationId: reservation.id, paymentMode: 'OFFLINE' }))).status
+    ).toBe('success');
   });
 
   it('3 komen ongeopend terug: 5 verbruikt, en die komen uit de lading die het eerst vervalt', async () => {

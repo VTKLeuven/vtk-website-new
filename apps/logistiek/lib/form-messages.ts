@@ -40,6 +40,11 @@ export const FORM_MESSAGES = {
     flesserkeTwice: 'Elk flesserke-item mag maar één keer in de aanvraag staan.',
     flesserkeGone: 'Een van de flesserke-items bestaat niet meer; herlaad de lijst.',
     flesserkeStock: (name: string, quantity: number) => `Van "${name}" zijn er maar ${quantity} in stock.`,
+    /** M3: wat er nog vrij is na de aanvragen die er al liggen. */
+    flesserkeAvailable: (name: string, available: number) =>
+      available === 0
+        ? `Van "${name}" is niets meer vrij: alles is al gereserveerd door andere aanvragen.`
+        : `Van "${name}" zijn er nog maar ${available} vrij; de rest is al gereserveerd door andere aanvragen.`,
     chooseOneItem: 'Kies minstens één item.',
   },
   en: {
@@ -71,6 +76,10 @@ export const FORM_MESSAGES = {
     flesserkeTwice: 'Each flesserke item can only appear once in the request.',
     flesserkeGone: 'One of the flesserke items no longer exists; reload the list.',
     flesserkeStock: (name: string, quantity: number) => `Only ${quantity} of "${name}" are in stock.`,
+    flesserkeAvailable: (name: string, available: number) =>
+      available === 0
+        ? `Nothing of "${name}" is left: everything is reserved by other requests.`
+        : `Only ${available} of "${name}" are still free; the rest is reserved by other requests.`,
     chooseOneItem: 'Choose at least one item.',
   },
 } satisfies Record<LogistiekLocale, Record<string, unknown>>;

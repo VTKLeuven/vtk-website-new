@@ -27,11 +27,15 @@ import {
 } from '@/lib/uitleen';
 import {
   availabilityForRange,
+  checkFlesserkeStock,
   getLogistiekSettings,
   isDriver,
   isVanDriver,
   vanBookingForMember,
+  type FlesserkeShortage,
 } from '@/lib/uitleen-server';
+import { FORM_MESSAGES } from '@/lib/form-messages';
+import type { LogistiekLocale } from '@/lib/i18n-shared';
 import {
   buildReservationData,
   parseBrusselsDateTime,
@@ -365,6 +369,22 @@ async function editReservationActionImpl(
   return { ok: true, message: 'Aanvraag bijgewerkt.' };
 }
 
+/**
+ * Een flesserke-aanvraag die niet meer in de vrije voorraad past (M3). Een
+ * verwachte invoerfout, dus een melding met het product en wat er nog vrij is,
+ * geen throw.
+ */
+function noFlesserkeStock(
+  shortage: FlesserkeShortage,
+  locale: LogistiekLocale
+): { ok: false; error: string; code: 'NO_STOCK' } {
+  return {
+    ok: false,
+    error: FORM_MESSAGES[locale].flesserkeAvailable(shortage.itemName, shortage.available),
+    code: 'NO_STOCK',
+  };
+}
+
 function revalidateFlesserke() {
   revalidatePath('/reservaties');
   revalidatePath('/flesserke');
@@ -390,8 +410,19 @@ async function createFlesserkeReservationActionImpl(input: ReservationFormInput)
   );
   if (!built.ok) return built;
 
-  // Evenement en aanvraag samen, zoals bij de materiaalaanvraag (L6).
-  const outcome = await runSerializable(async (tx) => {
+  // Evenement en aanvraag samen, zoals bij de materiaalaanvraag (L6). De
+  // voorraadcheck zit in dezelfde transactie (M3): flesserke reserveert vanaf het
+  // indienen, en twee leden die tegelijk de laatste flessen vragen, mogen niet
+  // allebei slagen.
+  const locale = await getLocale();
+  const outcome = await runSerializable(async (
+    tx
+  ): Promise<
+    | { ok: true; event: { created: boolean }; created: { id: string } }
+    | { ok: false; error: string; code?: string }
+  > => {
+    const shortage = await checkFlesserkeStock(tx, built.flesserkeLineCreates);
+    if (shortage) return noFlesserkeStock(shortage, locale);
     const event = await resolveEventId(tx, session, input, built.scalars.groupId);
     if (!event.ok) return event;
     const created = await tx.uitleenReservation.create({
@@ -405,7 +436,7 @@ async function createFlesserkeReservationActionImpl(input: ReservationFormInput)
     });
     return { ok: true as const, event, created };
   });
-  if (!outcome.ok) return { ok: false, error: outcome.error };
+  if (!outcome.ok) return outcome;
   const { event, created } = outcome;
 
   // Zie de materiaalaanvraag hierboven: gebundeld, tenzij het dringend is.
@@ -443,6 +474,12 @@ async function editFlesserkeReservationActionImpl(
     });
     if (!existing) return 'NOT_FOUND' as const;
     if (existing.status !== 'REQUESTED') return 'LOCKED' as const;
+    // De eigen aanvraag telt niet mee: wat ze al vasthield, komt bij het
+    // bewerken vrij voor haarzelf (M3).
+    const shortage = await checkFlesserkeStock(tx, built.flesserkeLineCreates, {
+      excludeReservationId: reservationId,
+    });
+    if (shortage) return shortage;
     await tx.uitleenFlesserkeLine.deleteMany({ where: { reservationId } });
     await tx.uitleenReservation.update({
       where: { id: reservationId },
@@ -454,6 +491,7 @@ async function editFlesserkeReservationActionImpl(
   if (outcome === 'LOCKED') {
     return { ok: false, error: 'Deze aanvraag is al beslist; bewerken kan niet meer.' };
   }
+  if (outcome !== 'OK') return noFlesserkeStock(outcome, await getLocale());
 
   revalidateFlesserke();
   return { ok: true, message: 'Flesserke-aanvraag bijgewerkt.' };
