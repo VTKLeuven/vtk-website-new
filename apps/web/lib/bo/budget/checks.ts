@@ -8,11 +8,13 @@ import {
   locationValue,
   overviewOf,
   priceOf,
+  orderUnits,
   unitAmount,
   unitsOf,
   type CalcContext,
 } from './calc';
 import { fixedPriceOf } from './fixed';
+import { flesserkeFor } from './flesserke';
 import { applyFormulas } from './formula';
 import { isUncheckableShopLink, needsHandCheck, openCheck, rowPriceIn, shopName } from './prices';
 import type { BudgetContent } from './types';
@@ -315,6 +317,23 @@ export function checksOf(content: BudgetContent, ctx: CalcContext, nl: boolean):
             ? `${name}: meer uit Flesserke (${row.flesserke}) dan er nodig is (${unitsOf(content, section, row)}).`
             : `${name}: more from Flesserke (${row.flesserke}) than needed (${unitsOf(content, section, row)}).`,
         });
+      }
+      // M9: wat bij Collect&Go besteld wordt terwijl het flesserke het nog heeft.
+      // Een hint en geen fout: de voorraad van vandaag is niet die van de dag
+      // van het evenement.
+      if (row.source?.type === 'collectgo') {
+        const stock = flesserkeFor(row, ctx.flesserke);
+        const order = orderUnits(content, section, row);
+        if (stock && stock.available > 0 && order > 0) {
+          add({
+            level: 'info',
+            rowId: row.id,
+            sectionId: section.id,
+            text: nl
+              ? `${name}: ${order} bij Collect&Go besteld, maar het flesserke heeft er nog ${stock.available} (${stock.name}). Haal je ze daar, vul dan "Uit Flesserke" in.`
+              : `${name}: ${order} ordered at Collect&Go, but Flesserke still has ${stock.available} (${stock.name}). Taking them from there? Fill in "From Flesserke".`,
+          });
+        }
       }
     }
   }

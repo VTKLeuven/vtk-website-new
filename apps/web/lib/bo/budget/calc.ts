@@ -9,6 +9,7 @@ import type {
   LocationField,
   Section,
 } from './types';
+import type { FlesserkeStock } from './flesserke';
 
 /*
  * Rekenen zoals de bladen van de penning, maar zonder formules om stuk te
@@ -32,6 +33,11 @@ export type CalcContext = {
    * samen. Met een potje vergelijkt het overzicht de som met de begroting.
    */
   pot?: { others: number; othersResult: number; count: number } | null;
+  /**
+   * Wat het flesserke van Logistiek nog vrij heeft (M9, `flesserke.ts`). Enkel in
+   * de admin; zonder dit valt de hint "Flesserke heeft er nog N" weg.
+   */
+  flesserke?: FlesserkeStock | null;
 };
 
 export function isIncome(section: Section): section is Extract<Section, { type: 'income' }> {

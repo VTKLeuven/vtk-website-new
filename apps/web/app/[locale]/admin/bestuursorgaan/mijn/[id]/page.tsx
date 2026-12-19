@@ -14,6 +14,7 @@ import {
   loadPot,
   postNames,
 } from '@/lib/bo/budget/server';
+import { loadFlesserkeStock } from '@/lib/bo/budget/flesserkeStock';
 
 /*
  * /admin/bestuursorgaan/mijn/<id>: één budget op de site, om op te stellen en
@@ -34,7 +35,7 @@ export default async function BudgetPage({ params }: { params: Promise<{ locale:
   // Ook de eigen post ziet het pas als ze meedoet aan de proef (`canEditBudget`).
   if (!budget || !canEditBudget(session, budget.postKey, settings)) notFound();
   const [names, begroting] = await Promise.all([postNames([budget.postKey], nl), getBegroting()]);
-  const pot = await loadPot(budget, settings);
+  const [pot, flesserke] = await Promise.all([loadPot(budget, settings), loadFlesserkeStock()]);
   const postName = names.get(budget.postKey) ?? budget.postKey;
 
   return (
@@ -60,6 +61,7 @@ export default async function BudgetPage({ params }: { params: Promise<{ locale:
       viewerName={session.user.name}
       canManage={canManageBudgets(session)}
       logHref={canManageBudgets(session) ? `${base}/admin/bestuursorgaan/prijzen?budget=${budget.id}` : null}
+      flesserke={flesserke}
     />
   );
 }

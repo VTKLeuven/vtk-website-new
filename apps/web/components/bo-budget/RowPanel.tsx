@@ -16,6 +16,7 @@ import {
   unitAmount,
   unitsOf,
 } from '@/lib/bo/budget/calc';
+import { flesserkeFill, flesserkeFor } from '@/lib/bo/budget/flesserke';
 import {
   AUDIENCES,
   type Audience,
@@ -197,6 +198,8 @@ function CostRowFields({ api, section, row }: { api: EditorApi; section: CostSec
   const units = unitsOf(content, section, row);
   const partners = section.rows.filter((r) => r.id !== row.id && !r.rest && !r.mixOf);
   const fixed = fixedPriceOf(content, ctx, row);
+  const stock = flesserkeFor(row, ctx.flesserke);
+  const fill = stock ? flesserkeFill(units, stock.available) : 0;
 
   if (row.rest) {
     return (
@@ -702,9 +705,31 @@ function CostRowFields({ api, section, row }: { api: EditorApi; section: CostSec
             <Field
               label={nl ? 'Uit Flesserke' : 'From Flesserke'}
               hint={
-                nl
-                  ? `Bij Collect&Go te bestellen: ${orderUnits(content, section, row)}. ${ctx.settings.flesserkeCounts ? 'Wat uit Flesserke komt, telt mee als kost.' : 'Wat uit Flesserke komt, telt niet mee als kost.'}`
-                  : `To order at Collect&Go: ${orderUnits(content, section, row)}. ${ctx.settings.flesserkeCounts ? 'What comes from Flesserke counts as a cost.' : 'What comes from Flesserke does not count as a cost.'}`
+                <>
+                  {nl
+                    ? `Bij Collect&Go te bestellen: ${orderUnits(content, section, row)}. ${ctx.settings.flesserkeCounts ? 'Wat uit Flesserke komt, telt mee als kost.' : 'Wat uit Flesserke komt, telt niet mee als kost.'}`
+                    : `To order at Collect&Go: ${orderUnits(content, section, row)}. ${ctx.settings.flesserkeCounts ? 'What comes from Flesserke counts as a cost.' : 'What comes from Flesserke does not count as a cost.'}`}
+                  {/* M9: wat het flesserke nu vrij heeft, en in één klik overnemen. */}
+                  {stock ? (
+                    <span className="vtk-bud-inline">
+                      {nl
+                        ? ` Het flesserke heeft er nu ${stock.available} vrij (${stock.name}).`
+                        : ` Flesserke has ${stock.available} available now (${stock.name}).`}
+                      {!api.readOnly && fill !== (row.flesserke ?? 0) ? (
+                        <>
+                          {' '}
+                          <button
+                            type="button"
+                            className="vtk-bud-link"
+                            onClick={() => update((r) => (r.flesserke = fill || null))}
+                          >
+                            {nl ? `Neem er ${fill} uit Flesserke` : `Take ${fill} from Flesserke`}
+                          </button>
+                        </>
+                      ) : null}
+                    </span>
+                  ) : null}
+                </>
               }
             >
               <NumberField

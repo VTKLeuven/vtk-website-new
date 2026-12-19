@@ -501,6 +501,7 @@ die niet aangevinkt was, zag haar overgenomen bladen toch.
 | `apps/web/lib/bo/budget/formula.ts` | Een berekening in een getalveld ("=2,79/4") en de eigen parameters (puur) |
 | `apps/web/lib/bo/budget/begroting.ts` | De begroting van het werkingsjaar uit het rekenblad van Beheer lezen (puur) |
 | `apps/web/lib/bo/budget/pot.ts` | Een potje: meer budgetten op één lijn van de begroting (puur) |
+| `apps/web/lib/bo/budget/flesserke.ts`, `flesserkeStock.ts` | Wat het flesserke van Logistiek nog vrij heeft naast een Collect&Go-regel: een hint in het paneel en een `info`-controle, enkel lezen en enkel in de admin, niet achter een deellink (M9) |
 | `apps/web/lib/bo/budget/importSheet.ts`, `importStore.ts` | Een rekenblad van het BO omzetten naar een budget op de site, en het bewaren |
 | `apps/web/lib/bo/budget/prices.ts` | Welke regels een product bij een webshop hebben, en wat het antwoord betekent (puur) |
 | `apps/web/lib/priceCheck/` | De webshops: een productlink herkennen, de pagina ophalen, de prijs lezen |

@@ -30,6 +30,7 @@ import { priceSummary } from '@/lib/bo/budget/control';
 import { applyFormulas } from '@/lib/bo/budget/formula';
 import type { BegrotingSheet } from '@/lib/bo/budget/begroting';
 import type { Pot } from '@/lib/bo/budget/pot';
+import type { FlesserkeStock } from '@/lib/bo/budget/flesserke';
 import {
   acceptCheckedPrice,
   applyCheck,
@@ -123,6 +124,7 @@ export function BudgetEditor({
   viewerName = '',
   canManage = false,
   logHref = null,
+  flesserke = null,
 }: {
   budget: EditorBudget;
   postName: string;
@@ -147,6 +149,8 @@ export function BudgetEditor({
   canManage?: boolean;
   /** Het logboek van de prijscontroles van dit budget, voor wie het mag zien. */
   logHref?: string | null;
+  /** Wat het flesserke nog vrij heeft (M9); enkel in de admin, niet achter een deellink. */
+  flesserke?: FlesserkeStock | null;
 }) {
   const nl = locale === 'nl';
   const showToast = useToast();
@@ -179,8 +183,9 @@ export function BudgetEditor({
       postKey: budget.postKey,
       settings,
       pot: pot ? { others: pot.othersTotal, othersResult: pot.othersResult, count: pot.others.length } : null,
+      flesserke,
     }),
-    [budget.postKey, settings, pot]
+    [budget.postKey, settings, pot, flesserke]
   );
   const resultOn = hasResult(content);
   const resultOverview = useMemo(() => (resultOn ? resultOverviewOf(content, ctx) : null), [resultOn, content, ctx]);
