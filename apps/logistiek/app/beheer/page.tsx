@@ -2,7 +2,7 @@ import Link from '@vtk/ui/link';
 import { formatDateOnly, todayDateOnly } from '@/lib/uitleen';
 import { requireManage } from '@/lib/session';
 import { copy, getLocale } from '@/lib/i18n';
-import { adminAgenda, adminWorkCounts } from '@/lib/uitleen-server';
+import { adminAgenda, adminWorkCounts, flesserkeExpiringCount } from '@/lib/uitleen-server';
 
 // Absoluut: de pagina deelt haar segment met de layout van het beheer, en een
 // sjabloon geldt enkel voor de pagina's eronder.
@@ -24,7 +24,11 @@ export default async function BeheerDashboardPage() {
   await requireManage();
 
   const today = todayDateOnly();
-  const [work, agenda] = await Promise.all([adminWorkCounts(), adminAgenda(today, today)]);
+  const [work, agenda, expiring] = await Promise.all([
+    adminWorkCounts(),
+    adminAgenda(today, today),
+    flesserkeExpiringCount(),
+  ]);
 
   const tasks: Array<{ label: string; hint: string; count: number; href: string; urgent?: boolean }> = [
     {
@@ -67,6 +71,18 @@ export default async function BeheerDashboardPage() {
       count: work.deposits,
       href: '/beheer/aanvragen',
     },
+    // Enkel wanneer er iets vervalt (M11): een vaste regel met een nul zou elke
+    // week zeggen dat er niets te doen is.
+    ...(expiring > 0
+      ? [
+          {
+            label: 'Flesserke dat binnen een maand vervalt',
+            hint: 'Of zijn al vervallen. Opent de flesserke-lijst met enkel die producten.',
+            count: expiring,
+            href: '/beheer/flesserke?vervalt=maand',
+          },
+        ]
+      : []),
   ];
 
   const nothingToday =

@@ -1,6 +1,7 @@
 import 'server-only';
 import { prisma } from '@vtk/db';
 import type { Prisma } from '@prisma/client';
+import { expiryLimit } from '@/lib/flesserke-expiry';
 
 // ---------------------------------------------------------------------------
 // Flesserke (verbruiksstock, enkel interne werking)
@@ -247,6 +248,17 @@ export async function restoreFlesserkeStock(
     await tx.uitleenFlesserkeBatch.create({ data: { itemId, quantity: amount } });
   }
   await syncFlesserkeItemTotals(tx, itemId);
+}
+
+/**
+ * Hoeveel producten in de lijst binnen een maand vervallen (of al vervallen
+ * zijn), voor de regel op het beheeroverzicht (M11). `expiryDate` op het item is
+ * de vroegste datum van een lading die er nog ligt; zie `syncFlesserkeItemTotals`.
+ */
+export async function flesserkeExpiringCount(now: Date = new Date()): Promise<number> {
+  return prisma.uitleenFlesserkeItem.count({
+    where: { active: true, quantity: { gt: 0 }, expiryDate: { not: null, lte: expiryLimit(now) } },
+  });
 }
 
 /** Beschikbaarheid per flesserke-item (voorraad min gereserveerd). */

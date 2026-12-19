@@ -4,8 +4,14 @@ import { FlesserkeManager } from './flesserke-manager';
 
 export const metadata = { title: 'Flesserke' };
 
-export default async function BeheerFlesserkePage() {
+export default async function BeheerFlesserkePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ vervalt?: string | string[] }>;
+}) {
   await requireManage();
-  const { categories, items } = await adminFlesserke();
-  return <FlesserkeManager categories={categories} items={items} />;
+  const [{ categories, items }, params] = await Promise.all([adminFlesserke(), searchParams]);
+  return (
+    <FlesserkeManager categories={categories} items={items} initialExpiring={params.vervalt === 'maand'} />
+  );
 }

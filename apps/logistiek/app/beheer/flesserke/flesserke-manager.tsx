@@ -15,7 +15,8 @@ import { FlesserkeItemName } from '@/components/flesserke-item-name';
 import { ConfirmActionButton } from '@/components/ui/confirm-action-button';
 import { SaveForm } from '@/components/ui/save-form';
 import { SortHeader, useSort } from '@/app/beheer/sortable-header';
-import { compareText } from '@/app/beheer/sort';
+import { compareText, sortChipClass } from '@/app/beheer/sort';
+import { expiresWithinMonth } from '@/lib/flesserke-expiry';
 import {
   CONTENT_UNITS,
   RESERVATION_STATUS_LABELS,
@@ -24,7 +25,7 @@ import {
 } from '@/lib/uitleen';
 import type { AdminFlesserkeItem } from '@/lib/uitleen-server';
 
-type FlesserkeSortKey = 'name' | 'category';
+type FlesserkeSortKey = 'name' | 'category' | 'expiry';
 
 const STALE_MESSAGE = 'Iemand anders paste dit net aan. Herlaad de pagina en probeer opnieuw.';
 const ITEM_ERRORS = {
@@ -65,10 +66,19 @@ function dateLabel(date: Date | null): string {
 
 const inputClass = 'h-9 min-w-0 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink';
 
-function isExpiringSoon(date: Date | null): boolean {
-  if (!date) return false;
-  const days = (date.getTime() - Date.now()) / (24 * 60 * 60 * 1000);
-  return days < 21; // binnen 3 weken (of al verlopen)
+/** Binnen een maand of al vervallen; dezelfde grens als het beheeroverzicht (M11). */
+const isExpiringSoon = (date: Date | null) => expiresWithinMonth(date);
+
+/**
+ * Sorteren op vervaldatum. Een item zonder datum (borden, kuisgerief) staat in
+ * beide richtingen achteraan: het vervalt niet, en vooraan zou het de items
+ * verdringen waarvoor je deze kolom net opent.
+ */
+function compareExpiry(a: Date | null, b: Date | null, dir: 'asc' | 'desc'): number {
+  if (!a && !b) return 0;
+  if (!a) return 1;
+  if (!b) return -1;
+  return dir === 'asc' ? a.getTime() - b.getTime() : b.getTime() - a.getTime();
 }
 
 /**
@@ -76,12 +86,54 @@ function isExpiringSoon(date: Date | null): boolean {
  * vanaf het indienen (M3), dus een vergeten aanvraag houdt voorraad vast; hier
  * vindt het team ze terug.
  */
-function HolderList({ item }: { item: AdminFlesserkeItem }) {
+function HolderList({ item, compact = false }: { item: AdminFlesserkeItem; compact?: boolean }) {
+  const heading = (
+    <p className="text-sm font-semibold text-vtk-ink">
+      Gereserveerd door {item.holders.length === 1 ? '1 aanvraag' : `${item.holders.length} aanvragen`}
+    </p>
+  );
+  // Op een telefoon past een tabel van vijf kolommen niet: per aanvraag de naam,
+  // en de rest als gelabelde waarden eronder.
+  if (compact) {
+    return (
+      <div>
+        {heading}
+        <ul className="mt-2 grid gap-3">
+          {item.holders.map((holder) => (
+            <li key={holder.reservationId} className="border-t border-vtk-navy/10 pt-2 text-sm">
+              <Link
+                href={`/beheer/aanvragen/${holder.reservationId}`}
+                className="font-medium text-vtk-ink underline decoration-vtk-navy/25 underline-offset-2 hover:decoration-vtk-navy"
+              >
+                {holder.eventName}
+              </Link>
+              <dl className="mt-1 grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+                <div>
+                  <dt className="text-vtk-muted">Aanvrager</dt>
+                  <dd className="text-vtk-body">{holder.requester}</dd>
+                </div>
+                <div>
+                  <dt className="text-vtk-muted">Klaar tegen</dt>
+                  <dd className="text-vtk-body">{formatDateOnly(holder.pickupDate)}</dd>
+                </div>
+                <div>
+                  <dt className="text-vtk-muted">Status</dt>
+                  <dd className="text-vtk-body">{RESERVATION_STATUS_LABELS[holder.status]}</dd>
+                </div>
+                <div>
+                  <dt className="text-vtk-muted">Aantal</dt>
+                  <dd className="font-semibold tabular-nums text-vtk-ink">{holder.quantity}</dd>
+                </div>
+              </dl>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
   return (
     <div>
-      <p className="text-sm font-semibold text-vtk-ink">
-        Gereserveerd door {item.holders.length === 1 ? '1 aanvraag' : `${item.holders.length} aanvragen`}
-      </p>
+      {heading}
       <table className="mt-2 w-full border-collapse text-sm">
         <thead>
           <tr className="border-b border-vtk-navy/10 text-left text-xs text-vtk-muted">
@@ -329,11 +381,15 @@ function BatchEditor({ item }: { item: AdminFlesserkeItem }) {
 export function FlesserkeManager({
   categories,
   items,
+  initialExpiring = false,
 }: {
   categories: UitleenFlesserkeCategory[];
   items: AdminFlesserkeItem[];
+  /** `?vervalt=maand`: de link op het beheeroverzicht opent de lijst gefilterd. */
+  initialExpiring?: boolean;
 }) {
   const [search, setSearch] = useState('');
+  const [onlyExpiring, setOnlyExpiring] = useState(initialExpiring);
   const [activeCategory, setActiveCategory] = useState<string>('all');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [holdersId, setHoldersId] = useState<string | null>(null);
@@ -345,12 +401,14 @@ export function FlesserkeManager({
   const inactiveCategories = categories.filter((c) => !c.active);
   const stockCount = active.reduce((total, item) => total + item.quantity, 0);
   const categoryNameOf = (id: string | null) => categories.find((c) => c.id === id)?.name ?? 'Overig';
+  const expiringCount = active.filter((item) => item.quantity > 0 && isExpiringSoon(item.expiryDate)).length;
 
   const shown = useMemo(() => {
     const needle = search.trim().toLowerCase();
     const nameOf = (id: string | null) => categories.find((c) => c.id === id)?.name ?? 'Overig';
     const filtered = active
       .filter((item) => activeCategory === 'all' || (item.categoryId ?? 'overig') === activeCategory)
+      .filter((item) => !onlyExpiring || (item.quantity > 0 && isExpiringSoon(item.expiryDate)))
       .filter(
         (item) =>
           !needle ||
@@ -360,9 +418,10 @@ export function FlesserkeManager({
       );
     return [...filtered].sort((a, b) => {
       if (sort.key === 'category') return compareText(nameOf(a.categoryId), nameOf(b.categoryId), sort.dir);
+      if (sort.key === 'expiry') return compareExpiry(a.expiryDate, b.expiryDate, sort.dir);
       return compareText(a.name, b.name, sort.dir);
     });
-  }, [active, categories, search, activeCategory, sort.key, sort.dir]);
+  }, [active, categories, search, activeCategory, onlyExpiring, sort.key, sort.dir]);
 
   return (
     <div className="grid gap-8">
@@ -373,7 +432,7 @@ export function FlesserkeManager({
             <p className="mt-2 max-w-2xl text-sm leading-6 text-vtk-body">
               Verbruiksstock voor interne werking. Pas het aantal aan voor de wekelijkse upkeep; beschikbaar
               = voorraad min gereserveerd. Een aanvraag reserveert vanaf het indienen; klik op het
-              gereserveerde aantal om te zien welke. Rood = vervalt binnen 3 weken.
+              gereserveerde aantal om te zien welke. Rood = vervalt binnen een maand of is al vervallen.
             </p>
             <p className="mt-2 text-sm text-vtk-body">
               Boodschappen bij Colruyt gedaan?{' '}
@@ -488,6 +547,15 @@ export function FlesserkeManager({
           ))}
           <option value="overig">Overig</option>
         </select>
+        <button
+          type="button"
+          onClick={() => setOnlyExpiring((current) => !current)}
+          aria-pressed={onlyExpiring}
+          disabled={expiringCount === 0 && !onlyExpiring}
+          className={`${sortChipClass(onlyExpiring)} h-10 text-sm disabled:opacity-50`}
+        >
+          Vervalt binnen een maand ({expiringCount})
+        </button>
       </div>
 
       <section>
@@ -549,8 +617,8 @@ export function FlesserkeManager({
                     </div>
                   </div>
                   {holdersId === item.id && item.holders.length > 0 ? (
-                    <div className="mt-3 overflow-x-auto border-t border-vtk-navy/10 pt-3">
-                      <HolderList item={item} />
+                    <div className="mt-3 border-t border-vtk-navy/10 pt-3">
+                      <HolderList item={item} compact />
                     </div>
                   ) : null}
                   <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -602,7 +670,7 @@ export function FlesserkeManager({
                 <SortHeader label="Item" sortKey="name" activeKey={sort.key} dir={sort.dir} onSort={sort.toggle} />
                 <th className="py-2 pr-3 font-medium">Inhoud</th>
                 <SortHeader label="Categorie" sortKey="category" activeKey={sort.key} dir={sort.dir} onSort={sort.toggle} />
-                <th className="py-2 pr-3 font-medium">Vervalt</th>
+                <SortHeader label="Vervalt" sortKey="expiry" activeKey={sort.key} dir={sort.dir} onSort={sort.toggle} />
                 <th className="py-2 pr-3 font-medium">Gereserveerd</th>
                 <th className="py-2 pr-3 font-medium">Beschikbaar</th>
                 <th className="py-2 pr-3 font-medium">Voorraad</th>
