@@ -64,6 +64,16 @@ nagekeken, in licht én donker. Raak je het gedrag van een rit aan, draai dan
 | B4 | Afhaaldatum na de startdatum van het evenement wordt niet tegengehouden | 2 | P2 | | 🔍 review | | | gevonden door de testdata |
 | B5 | Een rit die het team inplant, staat op naam van het teamlid | 6 | P3 | 🗄️ | ⬜ open | | | gevonden door de testdata; eerst vragen |
 | T1 | Integratietests laten groepen achter in de lokale database | - | P3 | | 🔍 review | | | `integration-<uuid>`, `scan-<uuid>` |
+| U1 | Datum en dagdeel delen één label | 2 | P2 | | ⬜ open | | | `e2e/03-ambiguiteit.spec.ts`, `test.fail()` |
+| U2 | Categoriefilter zonder naam | 1 | P2 | | ⬜ open | | | idem |
+| U3 | Fotolink op een categoriekaart zonder tekst | 1 | P3 | | ⬜ open | | | idem |
+| U4 | Verplichte velden niet als verplicht gemarkeerd | 2 | P2 | | ⬜ open | | | idem |
+| U5 | Een leeg verplicht veld wijst het veld niet aan | 2 | P2 | | ⬜ open | | | vervoer doet het al goed; idem |
+| U6 | Nota per lijn heet overal "Logi:" | 2 | P3 | | ⬜ open | | | idem |
+| U7 | Aantal op twee plaatsen tegelijk aan te passen | 2 | P3 | | ⬜ open | | | idem |
+| U8 | Knop "Reservatie annuleren" op een "aanvraag" | 2 | P3 | | ⬜ open | | | idem |
+| U9 | Uitleg voor externen verschilt per pagina | 1 | P3 | | ⬜ open | | | wellicht bewust |
+| U10 | Stepper flesserke zonder labels | 1 | P3 | | ⬜ open | | | idem |
 | M1 | Flesserke blijft in de site | 0 | - | 📝 | ⛔ geblokkeerd | | | de reden staat niet in de notities; vraag ze aan Logistiek |
 | B1 | Teambewerking wist lijnbeslissingen | 2 | P1 | | 🔍 review | | | bevestigd door `scenarios.integration.ts` |
 | B2 | Teambewerking weigert door een afgewezen lijn | 2 | P1 | | 🔍 review | | | gevonden door `scenarios.integration.ts` |
@@ -96,6 +106,12 @@ nagekeken, in licht én donker. Raak je het gedrag van een rit aan, draai dan
 kunnen elk een eigen agent krijgen. Fase 2 en 4 delen
 `app/beheer/aanvragen/**`; doe die na elkaar. Binnen een fase staan de taken in
 de volgorde waarin ik ze zou bouwen.
+
+---
+
+**U1 tot U10** komen uit de browsertests (`apps/logistiek/e2e`, `npm run
+test:e2e -w @vtk/logistiek`). Elk staat er als `test.fail()` met de reden: los je
+er een op, dan faalt die test en zet je hem om naar een gewone `test`.
 
 ---
 
