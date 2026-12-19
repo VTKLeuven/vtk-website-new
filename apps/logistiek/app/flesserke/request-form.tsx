@@ -311,7 +311,10 @@ export function FlesserkeForm({
           ) : null}
 
           {shownCatalog.map((category) => (
-            <section key={category.id ?? 'overig'} className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6">
+            <section
+              key={category.id ?? 'overig'}
+              className="logistics-stock-section rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-5 sm:p-6"
+            >
               <h2 className="text-lg font-semibold tracking-tight text-vtk-ink">{category.name}</h2>
               <div className="logistics-stock-table-head mt-4" aria-hidden="true">
                 <span>{en ? 'Item' : 'Item'}</span>

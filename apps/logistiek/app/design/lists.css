@@ -106,8 +106,8 @@
 .logistics-stock-row {
   display: grid;
   /* Item, merk, volume, totaal, gereserveerd, beschikbaar, aantal (M7). */
-  grid-template-columns: minmax(160px, 1fr) minmax(90px, 0.45fr) 80px 56px 96px 88px 132px;
-  gap: 16px;
+  grid-template-columns: minmax(160px, 1fr) minmax(80px, 0.45fr) 72px 56px 96px 88px 132px;
+  gap: 14px;
   align-items: center;
 }
 
@@ -153,6 +153,90 @@
 
 .logistics-mobile-label {
   display: none;
+}
+
+/* De flesserke-lijst kiest haar indeling op de breedte van haar eigen kaart, niet
+   op die van het scherm (M6). Tussen 1024 en 1280px staat "Jouw aanvraag" ernaast
+   en is de kaart smaller dan de zeven kolommen; met een mediaquery op 960px liep
+   de rij dan onder het paneel door en verdwenen de plusknoppen erachter. Nu:
+   zeven kolommen waar ze passen, daaronder per item twee regels (naam en aantal,
+   dan de vijf waarden met hun label), en op een telefoon twee kolommen. */
+.logistics-stock-section {
+  container-type: inline-size;
+}
+
+@container (max-width: 779px) {
+  .logistics-stock-table-head {
+    display: none;
+  }
+
+  .logistics-stock-table {
+    margin-top: 12px;
+  }
+
+  .logistics-stock-row {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px 12px;
+    padding: 14px 0;
+  }
+
+  .logistics-stock-name {
+    grid-column: 1 / 4;
+    grid-row: 1;
+  }
+
+  .logistics-stock-quantity {
+    grid-column: 4 / -1;
+    grid-row: 1;
+  }
+
+  .logistics-mobile-label {
+    display: block;
+    margin-bottom: 3px;
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  /* Naast de naam en de knoppen zegt een label niets wat je niet al ziet. */
+  .logistics-stock-name .logistics-mobile-label,
+  .logistics-stock-quantity .logistics-mobile-label {
+    display: none;
+  }
+}
+
+@container (max-width: 479px) {
+  /* Zes kolommen: merk en volume elk de helft, de drie getallen elk een derde. */
+  .logistics-stock-row {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 12px 12px;
+    padding: 16px 0;
+  }
+
+  .logistics-stock-cell {
+    grid-column: span 3;
+  }
+
+  .logistics-stock-cell.logistics-stock-num {
+    grid-column: span 2;
+  }
+
+  .logistics-stock-name,
+  .logistics-stock-quantity {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+
+  .logistics-stock-quantity {
+    justify-content: flex-start;
+  }
+
+  .logistics-stock-quantity .logistics-mobile-label {
+    display: block;
+    margin-right: auto;
+  }
 }
 
 .logistics-reservation-row {
@@ -356,43 +440,6 @@
 
   .logistics-template-picker {
     grid-template-columns: 1fr;
-  }
-
-  .logistics-stock-table-head {
-    display: none;
-  }
-
-  .logistics-stock-table {
-    margin-top: 16px;
-  }
-
-  .logistics-stock-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px 20px;
-    padding: 16px 0;
-  }
-
-  .logistics-stock-name {
-    grid-column: 1 / -1;
-  }
-
-  .logistics-stock-quantity {
-    grid-column: 1 / -1;
-    justify-content: flex-start;
-  }
-
-  .logistics-stock-quantity .logistics-mobile-label {
-    margin-right: auto;
-  }
-
-  .logistics-mobile-label {
-    display: block;
-    margin-bottom: 3px;
-    color: var(--muted);
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
   }
 
   .logistics-reservation-row {
