@@ -6252,6 +6252,41 @@ beslissing (`UitleenReservationLine.lineStatus`).
   label "Lid:" en "Logi:" ervoor. Zie ook § Feedbackronde 2, waar staat waarom
   het gedeelde veld niet volstond.
 
+### Gevraagd en toegekend per lijn: volledig, deels of niet (december 2026)
+
+Uit de meeting van december 2026 (M5): het team wil een aantal snel aanpassen
+bij het beslissen, en zien wat volledig, deels of niet toegekend is.
+
+- **`quantity` blijft wat toegekend is; wat het lid vroeg, staat ernaast**
+  (`UitleenReservationLine.requestedQuantity`). Voorraad, prijs, printblad en
+  klaarzetlijst rekenen al met `quantity` en veranderen dus nergens. Bij
+  indienen en bij elke bewerking door het lid zijn beide gelijk; een
+  teambewerking (het aantal per lijn of het hele formulier) laat `requestedQuantity`
+  staan. Een lijn van voor deze kolom (`NULL`) telt als "gevraagd = toegekend":
+  wat er toen gevraagd werd, weten we niet meer.
+- **De aanvraag als geheel**: volledig als elke lijn kreeg wat ze vroeg (of
+  meer), niet als niets toegekend is, en anders deels. Een afgewezen tap naast
+  tien toegekende tafels is dus "deels", niet "niet": dat laatste zou lezen alsof
+  de hele aanvraag weg is. Pas zichtbaar zodra er beslist is; een open aanvraag
+  draagt geen toekenning, enkel "8 van 12 gevraagd" bij de lijn die het team al
+  aanpaste. Nog altijd geen extra waarde in `UitleenReservationStatus` (zie
+  hierboven): het is af te leiden uit de lijnen (`lib/line-grant.ts`).
+- **Kleur nooit alleen**: de pil zegt het woord ("Deels toegekend") en bij de
+  lijn de aantallen ("deels: 8 van 12"). Een lijn die kreeg wat ze vroeg, toont
+  niets; tien keer "toegekend" onder elkaar is ruis.
+- **Hoger dan gevraagd mag** (het team weet dat er bij twaalf tafels ook
+  banken horen), met dezelfde harde voorraadcontrole als het goedkeuren zodra de
+  aanvraag goedgekeurd is. Op een open aanvraag gebeurt die controle bij het
+  goedkeuren; het scherm toont wel al hoeveel er vrij is.
+- **0 bestaat niet als aantal**: niets toekennen is "Niet toekennen", met een
+  reden. Zo blijft er altijd een spoor van waarom.
+- **Een mail enkel na het goedkeuren.** Vóór het goedkeuren staat de aanpassing
+  in de goedkeuringsmail ("8 x Tafel (12 gevraagd)"); drie kliks op min mogen geen
+  drie mails worden. Na het goedkeuren krijgt het lid de mail "aangepast" met de
+  historiekregel. Elke aanpassing komt in de historiek (`EDITED`).
+- **Na een betaling ligt het aantal vast**, zoals bij het bewerken van de hele
+  aanvraag: het aantal bepaalt de prijs.
+
 ### Een interne aanvraag toont geen bedragen
 
 Prijs, waarborg en betaalstatus verdwijnen volledig zodra de aanvrager een post
