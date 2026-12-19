@@ -6,6 +6,7 @@ import { createTicketCredential, secureTokenHash } from "@/lib/ticketing/crypto"
 import { scannerBootstrap, scanTicketBatch } from "@/lib/ticketing/scanner";
 import { verifyOffline } from "@/components/ticketing/scanner/offline";
 import type { ScannerManifest } from "@/components/ticketing/scanner/types";
+import { removeTicketGroup } from "./ticketCleanup";
 
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@vtk/auth/server", () => ({ getSession: vi.fn(async () => null) }));
@@ -127,12 +128,12 @@ describe("offline scannen", () => {
   });
 
   afterAll(async () => {
-    // Bewust geen opruiming. `TicketScanLog` is append-only (databasetrigger) en
-    // verwijst met `onDelete: Restrict` naar event, ticket, toestel en gate: zodra
-    // deze test één keer gescand heeft, is die keten per ontwerp onverwijderbaar.
-    // Daarom draagt elke run eigen id's en eigen ticketcodes, zodat het residu een
-    // volgende run nooit in de weg zit.
     vi.mocked(getSession).mockResolvedValue(null as never);
+    // `TicketScanLog` is append-only zolang het event een bestelling heeft;
+    // `removeTicketGroup` breekt die kring enkel voor de scanlijnen van deze
+    // test (T1). Elke run houdt toch eigen id's en ticketcodes, zodat een run
+    // die halverwege afbreekt de volgende niet in de weg zit.
+    await removeTicketGroup(ids.group, [ids.user]);
   });
 
   it("geeft een manifest mee waarmee een toestel offline kan beslissen", async () => {

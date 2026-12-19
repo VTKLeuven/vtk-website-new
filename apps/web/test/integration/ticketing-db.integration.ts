@@ -26,6 +26,7 @@ import {
   requestTicketRefund,
 } from "@/lib/ticketing/refunds";
 import { voidTicketWithoutRefund } from "@/lib/ticketing/voidTicket";
+import { removeTicketGroup } from "./ticketCleanup";
 
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@vtk/auth/server", () => ({ getSession: vi.fn(async () => null) }));
@@ -149,6 +150,9 @@ describe("ticketing database invariants", () => {
 
   afterAll(async () => {
     vi.unstubAllEnvs();
+    // Alles van deze groep weg, ook de leden die een test hieronder zelf
+    // aanmaakte (T1): die kochten op een event van deze groep.
+    await removeTicketGroup(ids.group, [ids.user]);
     await prisma.$disconnect();
   });
 
