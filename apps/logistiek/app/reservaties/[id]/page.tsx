@@ -36,6 +36,9 @@ import { FlesserkeEditor } from '@/app/flesserke/edit-form';
 import { localizedTitle } from '@/lib/page-title';
 import { CollectGoOrderLines } from '@/components/collectgo-order-lines';
 import { collectGoOrdersForReservation } from '@/lib/collectgo-link';
+import { ReservationNotes } from '@/components/reservation-notes';
+import { noteItemOptions } from '@/lib/reservation-notes';
+import { reservationNotesFor } from '@/lib/uitleen-server/opmerkingen';
 
 export const generateMetadata = localizedTitle({ nl: 'Aanvraag', en: 'Request' });
 
@@ -68,6 +71,10 @@ export default async function ReservatieDetailPage({
       reservation = (await reservationForMember(id, session.user.id, postIds))!;
     }
   }
+
+  // Opmerkingen (M18): enkel wat het team ook voor de aanvrager bedoelde, en wat
+  // de aanvrager en zijn post zelf schreven.
+  const notes = await reservationNotesFor(reservation.id, { viewer: 'requester', userId: session.user.id, locale });
 
   const paid = hasSucceededPayment(reservation.payments) || reservation.paidOfflineAt !== null;
   // R4: enkel EXTERN betaalt (zie chargesRequester in lib/uitleen.ts); een post of
@@ -312,6 +319,16 @@ export default async function ReservatieDetailPage({
               {reservation.adminNote}
             </p>
           ) : null}
+
+          <div className="mt-6 border-t border-vtk-navy/10 pt-4">
+            <ReservationNotes
+              reservationId={reservation.id}
+              notes={notes.map(({ createdAtDate: _createdAt, ...note }) => note)}
+              items={noteItemOptions(reservation)}
+              team={false}
+              locale={locale}
+            />
+          </div>
 
           {editable ? (
             <div className="mt-5 border-t border-vtk-navy/10 pt-4">

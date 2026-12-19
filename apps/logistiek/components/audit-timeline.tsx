@@ -31,8 +31,31 @@ function describe(entry: UitleenAuditEntry): string {
  * De velden op de aanvraag zelf tonen enkel de huidige toestand; sinds het team
  * een beslissing kan terugdraaien, wil je ook zien dat dat gebeurd is en door wie.
  */
-export function AuditTimeline({ entries }: { entries: UitleenAuditEntry[] }) {
-  if (entries.length === 0) return null;
+/**
+ * Een opmerking bij een aanvraag (M18) als regel in de historiek. Ze komt uit
+ * haar eigen tabel en niet uit de auditlog: zo toont de historiek altijd de
+ * huidige tekst, en verdwijnt een weggehaalde opmerking ook hier.
+ */
+export type TimelineNote = {
+  id: string;
+  createdAt: Date;
+  text: string;
+  itemName: string | null;
+  authorName: string | null;
+  visibility: 'TEAM' | 'AANVRAGER';
+};
+
+type Row =
+  | { kind: 'audit'; at: Date; entry: UitleenAuditEntry }
+  | { kind: 'note'; at: Date; note: TimelineNote };
+
+export function AuditTimeline({ entries, notes = [] }: { entries: UitleenAuditEntry[]; notes?: TimelineNote[] }) {
+  if (entries.length === 0 && notes.length === 0) return null;
+  // Oudste eerst, zoals de auditlog zelf al binnenkomt.
+  const rows: Row[] = [
+    ...entries.map((entry) => ({ kind: 'audit' as const, at: entry.createdAt, entry })),
+    ...notes.map((note) => ({ kind: 'note' as const, at: note.createdAt, note })),
+  ].sort((a, b) => a.at.getTime() - b.at.getTime());
 
   return (
     // Ingeklapt (R6): de historiek is er voor wanneer je je afvraagt wie wat
@@ -47,22 +70,39 @@ export function AuditTimeline({ entries }: { entries: UitleenAuditEntry[] }) {
         >
           ▸
         </span>
-        Historiek ({entries.length})
+        Historiek ({rows.length})
       </summary>
       <ol className="mt-3 grid gap-2.5">
-        {entries.map((entry) => (
-          <li key={entry.id} className="grid grid-cols-[auto_minmax(0,1fr)] gap-3 text-sm">
+        {rows.map((row) =>
+          row.kind === 'note' ? (
+            <li key={`note-${row.note.id}`} className="grid grid-cols-[auto_minmax(0,1fr)] gap-3 text-sm">
+              <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-vtk-navy/40" aria-hidden="true" />
+              <span className="min-w-0">
+                <span className="font-medium text-vtk-ink">
+                  Opmerking{row.note.itemName ? ` over ${row.note.itemName}` : ''}
+                  {row.note.visibility === 'AANVRAGER' ? ' (ook voor de aanvrager)' : ''}
+                </span>
+                <span className="text-vtk-body"> · {row.note.text}</span>
+                <span className="block text-xs text-vtk-muted">
+                  {formatDateTime(row.note.createdAt)}
+                  {row.note.authorName ? ` · ${row.note.authorName}` : ''}
+                </span>
+              </span>
+            </li>
+          ) : (
+          <li key={row.entry.id} className="grid grid-cols-[auto_minmax(0,1fr)] gap-3 text-sm">
             <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-vtk-yellow" aria-hidden="true" />
             <span className="min-w-0">
-              <span className="font-medium text-vtk-ink">{describe(entry)}</span>
-              {entry.note ? <span className="text-vtk-body"> · {entry.note}</span> : null}
+              <span className="font-medium text-vtk-ink">{describe(row.entry)}</span>
+              {row.entry.note ? <span className="text-vtk-body"> · {row.entry.note}</span> : null}
               <span className="block text-xs text-vtk-muted">
-                {formatDateTime(entry.createdAt)}
-                {entry.actor ? ` · ${entry.actor.name}` : ''}
+                {formatDateTime(row.entry.createdAt)}
+                {row.entry.actor ? ` · ${row.entry.actor.name}` : ''}
               </span>
             </span>
           </li>
-        ))}
+          )
+        )}
       </ol>
     </details>
   );

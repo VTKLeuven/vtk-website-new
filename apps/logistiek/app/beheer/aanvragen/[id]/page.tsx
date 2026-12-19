@@ -57,6 +57,9 @@ import { DeliveryPanel } from './delivery-panel';
 import { SaveTemplateForm } from './save-template-form';
 import { ReturnForm } from './return-form';
 import { manageTitle } from '@/lib/page-title';
+import { ReservationNotes } from '@/components/reservation-notes';
+import { noteItemOptions } from '@/lib/reservation-notes';
+import { reservationNotesFor } from '@/lib/uitleen-server/opmerkingen';
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -72,11 +75,15 @@ export default async function BeheerAanvraagDetailPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ lijst?: string }>;
 }) {
-  await requireManage();
+  const session = await requireManage();
 
   const [{ id }, { lijst }] = await Promise.all([params, searchParams]);
   const reservation = await adminReservation(id);
   if (!reservation) notFound();
+
+  // Opmerkingen (M18): het team leest ze allemaal.
+  const notes = await reservationNotesFor(reservation.id, { viewer: 'team', userId: session.user.id });
+  const noteItems = noteItemOptions(reservation);
 
   const reserved =
     reservation.status === 'REQUESTED'
@@ -514,6 +521,15 @@ export default async function BeheerAanvraagDetailPage({
           </p>
         ) : null}
 
+        <div className="mt-6 border-t border-vtk-navy/10 pt-4">
+          <ReservationNotes
+            reservationId={reservation.id}
+            notes={notes.map(({ createdAtDate: _createdAt, ...note }) => note)}
+            items={noteItems}
+            team
+          />
+        </div>
+
         {editable && isFlesserke ? (
           <div className="mt-5 border-t border-vtk-navy/10 pt-4">
             <AdminFlesserkeEditor
@@ -648,6 +664,7 @@ export default async function BeheerAanvraagDetailPage({
         {reservation.status === 'PICKED_UP' ? (
           <ReturnForm
             reservationId={reservation.id}
+            noteItems={noteItems}
             flesserkeLines={reservation.flesserkeLines.map((l) => ({
               id: l.id,
               itemName: l.itemName,
@@ -690,7 +707,17 @@ export default async function BeheerAanvraagDetailPage({
           </div>
         ) : null}
 
-        <AuditTimeline entries={reservation.auditLogs} />
+        <AuditTimeline
+          entries={reservation.auditLogs}
+          notes={notes.map((note) => ({
+            id: note.id,
+            createdAt: note.createdAtDate,
+            text: note.text,
+            itemName: note.itemName,
+            authorName: note.authorName,
+            visibility: note.visibility,
+          }))}
+        />
       </aside>
     </div>
   );

@@ -892,6 +892,7 @@ model User {
   uitleenAvailabilityNotes UitleenDriverAvailabilityNote[] @relation("UitleenDriverAvailabilityNoteUser")
   uitleenHelpersAdded      UitleenTransportHelper[]        @relation("UitleenTransportHelperAddedBy")
   uitleenTripNotes         UitleenTransportNote[]          @relation("UitleenTransportNoteAuthor")
+  uitleenReservationNotes  UitleenReservationNote[]        @relation("UitleenReservationNoteAuthor")
   uitleenDriversAdded      UitleenDriver[]                 @relation("UitleenDriverAddedBy")
   uitleenAuditLogs         UitleenAuditLog[]               @relation("UitleenAuditActor")
 
@@ -1613,7 +1614,7 @@ model Kiesploeg {
   /// bv. "/Kiesploeg Epsilon". Gmail staat er uit (handwerk in de Admin
   /// console), en de mail gaat via een recipient address map naar het
   /// privéadres. Leeg = de oude werkwijze met `restrictedOrgUnit` uit de config.
-  orgUnitPath     String?
+  orgUnitPath String?
 
   /// Wanneer de sync de ploeg na 15 juli van haar werkingsjaar afhandelde:
   /// aliassen weg, wie een post heeft volwaardig, wie geen post kreeg
@@ -5805,6 +5806,8 @@ model UitleenReservation {
   transports        UitleenTransportBooking[]
   /// Collect&Go-bestellingen met het ordernummer van deze aanvraag (M10).
   collectEnGoOrders CollectEnGoOrder[]
+  /// Opmerkingen bij de aanvraag (M18), van het team en van de aanvrager.
+  notes             UitleenReservationNote[]
 
   @@index([userId])
   @@index([collectGoOrderNumber])
@@ -6359,6 +6362,53 @@ model UitleenTransportNote {
   author  User                    @relation("UitleenTransportNoteAuthor", fields: [authorId], references: [id], onDelete: Cascade)
 
   @@index([bookingId])
+  @@index([authorId])
+}
+
+/// Wie een opmerking bij een aanvraag leest (M18).
+///
+/// `TEAM` is enkel Logistiek; `AANVRAGER` ook wie de aanvraag bij "Mijn
+/// aanvragen" ziet (de aanvrager en, bij een post, de leden van die post). Wat
+/// een aanvrager zelf schrijft, staat altijd op `AANVRAGER`: het is voor het
+/// team bedoeld, en hij moet het zelf kunnen teruglezen.
+enum UitleenReservationNoteVisibility {
+  TEAM
+  AANVRAGER
+}
+
+/// Een opmerking bij een materiaal- of flesserke-aanvraag (M18): "box 3 was
+/// kapot", "de sleutel van de kar ligt bij Jan".
+///
+/// Naar het model van `UitleenTransportNote`, met drie verschillen:
+///
+/// - **De auteur is optioneel** (`SetNull`). Een opmerking over schade is kennis
+///   van het team en moet blijven staan wanneer het account van wie ze schreef,
+///   verdwijnt; bij een rit is een nota van iemand die er niet meer is, niets
+///   meer waard.
+/// - **Een opmerking kan over één item gaan**, met `itemId` en de naam als
+///   momentopname. Niet de lijn: een bewerking door het team of het lid maakt
+///   alle lijnen opnieuw aan, en een `lineId` zou dan na elke bewerking
+///   wegvallen. Zonder relatie naar `UitleenItem`, zodat een item dat later
+///   verdwijnt de opmerking niet meeneemt; de naam staat er sowieso bij.
+/// - **Twee kringen in plaats van drie**: team of ook de aanvrager.
+model UitleenReservationNote {
+  id            String  @id @default(cuid())
+  reservationId String
+  authorId      String?
+
+  itemId   String?
+  itemName String?
+
+  text       String
+  visibility UitleenReservationNoteVisibility @default(TEAM)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  reservation UitleenReservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  author      User?              @relation("UitleenReservationNoteAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([reservationId])
   @@index([authorId])
 }
 
@@ -9251,9 +9301,9 @@ model StudySession {
   cycleOffset  Int     @default(0)
   /// Pauzes die het lid oversloeg, in seconden: de cyclus schuift daarmee op, de
   /// gewerkte tijd niet.
-  cycleSkip Int @default(0)
+  cycleSkip    Int     @default(0)
   /// Het grote bouwwerk waar deze sessie voor telt (sleutel uit `STUDY_LANDMARKS`).
-  landmark  String?
+  landmark     String?
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
