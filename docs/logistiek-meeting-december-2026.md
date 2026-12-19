@@ -63,7 +63,7 @@ nagekeken, in licht én donker. Raak je het gedrag van een rit aan, draai dan
 | 🗄️ | Schema-slot | - | - | - | vervallen | | | zie regel 5 |
 | B4 | Afhaaldatum na de startdatum van het evenement wordt niet tegengehouden | 2 | P2 | | 🟡 bezig | agent E (worktree, ronde 2) | | gevonden door de testdata |
 | B5 | Een rit die het team inplant, staat op naam van het teamlid | 6 | P3 | 🗄️ | ⬜ open | | | gevonden door de testdata; eerst vragen |
-| T1 | Integratietests laten groepen achter in de lokale database | - | P3 | | 🟡 bezig | agent F (worktree, ronde 2) | | `integration-<uuid>`, `scan-<uuid>` |
+| T1 | Integratietests laten groepen achter in de lokale database | - | P3 | | 🔍 review | | | `integration-<uuid>`, `scan-<uuid>` |
 | M1 | Flesserke blijft in de site | 0 | - | 📝 | ⛔ geblokkeerd | | | de reden staat niet in de notities; vraag ze aan Logistiek |
 | B1 | Teambewerking wist lijnbeslissingen | 2 | P1 | | 🔍 review | | | bevestigd door `scenarios.integration.ts` |
 | B2 | Teambewerking weigert door een afgewezen lijn | 2 | P1 | | 🔍 review | | | gevonden door `scenarios.integration.ts` |
@@ -81,7 +81,7 @@ nagekeken, in licht én donker. Raak je het gedrag van een rit aan, draai dan
 | M12 | Bezetting heet Transportplanning | 6 | P1 | | 🔍 review | | | | |
 | M13 | "Mijn"-tabbladen onder één tab | 6 | P2 | 📝 | 🔍 review | | | | |
 | M14 | Beschikbaarheid op pc als op mobiel | 6 | P1 | 📝 | 🔍 review | | | | volledige herwerking, zie D5 |
-| M15 | Alle materiaallijsten van de week downloaden | 3 | P2 | 📦 | 🟡 bezig | agent F (worktree, ronde 2) | | na M16 |
+| M15 | Alle materiaallijsten van de week downloaden | 3 | P2 | 📦 | 🔍 review | | | `pdf-lib` en `fflate` staan nog niet in `apps/logistiek/package.json`: de Docker-build mist ze |
 | M16 | Vakjes Klaar, Mee en Terug op de lijst | 3 | P1 | | 🔍 review | | | | |
 | M17 | Aanduiden hoeveel je liefst rijdt | 6 | P2 | 🗄️ 📝 | 🟡 bezig | agent G (worktree, ronde 2) | | samen met M20, na M14 |
 | M18 | Opmerkingen bij een aanvraag | 2 | P2 | 🗄️ | 🟡 bezig | agent E (worktree, ronde 2) | | |
