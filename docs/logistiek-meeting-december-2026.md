@@ -61,38 +61,37 @@ nagekeken, in licht én donker. Raak je het gedrag van een rit aan, draai dan
 | Code | Taak | Fase | Prio | Tekens | Status | Wie | Commit | Opmerking |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 🗄️ | Schema-slot | - | - | - | vervallen | | | zie regel 5 |
-| B4 | Afhaaldatum na de startdatum van het evenement wordt niet tegengehouden | 2 | P2 | | 🟡 bezig | agent E (worktree, ronde 2) | | gevonden door de testdata |
+| B4 | Afhaaldatum na de startdatum van het evenement wordt niet tegengehouden | 2 | P2 | | 🔍 review | | | gevonden door de testdata |
 | B5 | Een rit die het team inplant, staat op naam van het teamlid | 6 | P3 | 🗄️ | ⬜ open | | | gevonden door de testdata; eerst vragen |
 | T1 | Integratietests laten groepen achter in de lokale database | - | P3 | | 🔍 review | | | `integration-<uuid>`, `scan-<uuid>` |
 | M1 | Flesserke blijft in de site | 0 | - | 📝 | ⛔ geblokkeerd | | | de reden staat niet in de notities; vraag ze aan Logistiek |
 | B1 | Teambewerking wist lijnbeslissingen | 2 | P1 | | 🔍 review | | | bevestigd door `scenarios.integration.ts` |
 | B2 | Teambewerking weigert door een afgewezen lijn | 2 | P1 | | 🔍 review | | | gevonden door `scenarios.integration.ts` |
 | B3 | Nota voor het lid ontbreekt in de goedkeuringsmail | 2 | P1 | ✉️ | 🔍 review | | | gevonden door `scenarios.integration.ts` |
-| M2 | Scanner om voorraad toe te voegen | 1 | P2 | 🗄️ 📦 | 🟡 bezig | agent I (worktree, ronde 2) | | |
+| M2 | Scanner om voorraad toe te voegen | 1 | P2 | 🗄️ 📦 | 🔍 review | | | camera enkel met `BarcodeDetector` (Android); iPhone wacht op `@zxing/browser` in package.json |
 | M3 | Reserveren bij het aanvragen | 1 | P1 | 📝 | 🔍 review | | | | |
-| M4 | Materiaal en flesserke apart in beheer | 2 | P2 | | 🟡 bezig | agent E (worktree, ronde 2) | | |
+| M4 | Materiaal en flesserke apart in beheer | 2 | P2 | | 🔍 review | | | |
 | M5 | Hoeveelheden snel aanpassen + kleurcode | 2 | P1 | 🗄️ | 🔍 review | | | | na B1 |
 | M6 | "Jouw aanvraag" hangt over de lijst | 1 | P1 | | 🔍 review | | | | |
 | M7 | Totaal, gereserveerd, beschikbaar | 1 | P1 | | 🔍 review | | | | na M3 |
-| M8 | Overzicht klaargezet per aanvraag | 3 | P2 | | 🟡 bezig | agent E (worktree, ronde 2) | | |
-| M9 | Budget nakijken tegen flesserke | 7 | P3 | | 🟡 bezig | agent I (worktree, ronde 2) | | na M3 |
-| M10 | C&G-ordernummer in de aanvraag | 7 | P2 | 🗄️ | 🟡 bezig | agent I (worktree, ronde 2) | | |
+| M8 | Overzicht klaargezet per aanvraag | 3 | P2 | | 🔍 review | | | |
+| M9 | Budget nakijken tegen flesserke | 7 | P3 | | 🔍 review | | | na M3 |
+| M10 | C&G-ordernummer in de aanvraag | 7 | P2 | 🗄️ | 🔍 review | | | nog in te pluggen: `collectgo-order-lines.tsx` op het beheerscherm en de materiaallijst |
 | M11 | Filter op vervaldatum | 1 | P2 | | 🔍 review | | | | |
 | M12 | Bezetting heet Transportplanning | 6 | P1 | | 🔍 review | | | | |
 | M13 | "Mijn"-tabbladen onder één tab | 6 | P2 | 📝 | 🔍 review | | | | |
 | M14 | Beschikbaarheid op pc als op mobiel | 6 | P1 | 📝 | 🔍 review | | | | volledige herwerking, zie D5 |
 | M15 | Alle materiaallijsten van de week downloaden | 3 | P2 | 📦 | 🔍 review | | | `pdf-lib` en `fflate` staan nog niet in `apps/logistiek/package.json`: de Docker-build mist ze |
 | M16 | Vakjes Klaar, Mee en Terug op de lijst | 3 | P1 | | 🔍 review | | | | |
-| M17 | Aanduiden hoeveel je liefst rijdt | 6 | P2 | 🗄️ 📝 | 🟡 bezig | agent G (worktree, ronde 2) | | samen met M20, na M14 |
-| M18 | Opmerkingen bij een aanvraag | 2 | P2 | 🗄️ | 🟡 bezig | agent E (worktree, ronde 2) | | |
+| M17 | Aanduiden hoeveel je liefst rijdt | 6 | P2 | 🗄️ 📝 | 🔍 review | | | samen met M20, na M14 |
+| M18 | Opmerkingen bij een aanvraag | 2 | P2 | 🗄️ | 🔍 review | | | |
 | M19 | Groot overzicht van alle aanvragen | 4 | P2 | | ⬜ open | | | samen met M22 |
-| M20 | Ritten per week | 6 | P2 | | 🟡 bezig | agent G (worktree, ronde 2) | | is M17 |
+| M20 | Ritten per week | 6 | P2 | | 🔍 review | | | is M17 |
 | M21 | Mail bij een nieuwe aanvraag, instelbaar | 5 | P2 | 🗄️ ✉️ | 🟡 bezig | agent H (worktree, ronde 2) | | |
 | M22 | Evenementen in een week, overlap materiaal | 4 | P2 | | ⬜ open | | | is M19 |
 | M23 | Beheer van Logistiek in de app | 8 | P3 | | 💤 later | | | beslist: later |
 | M24 | Provinciale uitleendienst (Leuven, Bekkevoort, Asse) | 7 | P3 | 🗄️ 📝 | ⬜ open | | | deel A kan nu; deel B wacht op een netwerkopname, zie Open vragen |
-| M25 | Bijrijder kiezen uit de leden van de post | 6 | P2 | 🗄️ | 🟡 bezig | agent G (worktree, ronde 2) | | |
-
+| M25 | Bijrijder kiezen uit de leden van de post | 6 | P2 | 🗄️ | 🔍 review | | | enkel bij een bestaande rit, niet in het aanvraagformulier |
 **Wat kan tegelijk.** Fase 1, 3, 5 en 6 raken nauwelijks dezelfde bestanden en
 kunnen elk een eigen agent krijgen. Fase 2 en 4 delen
 `app/beheer/aanvragen/**`; doe die na elkaar. Binnen een fase staan de taken in
@@ -149,6 +148,24 @@ de volgorde waarin ik ze zou bouwen.
 - **M5:** een aanvraag met een afgewezen tap naast toegekende tafels heet
   "deels" toegekend, niet "niet". Een aantal wijzigen vóór de goedkeuring stuurt
   geen aparte mail; het staat in de goedkeuringsmail als "(12 gevraagd)".
+
+### Uit ronde 2
+
+- **M18:** mogen ook de leden van de post opmerkingen schrijven bij de aanvragen
+  van hun post? Nu wel. Moet een nieuwe opmerking een mail sturen?
+- **M8:** is 7 dagen het juiste venster voor "Nog klaar te zetten"?
+- **M10:** is het nummer dat een post in de Collect&Go-app ziet hetzelfde als het
+  reservatienummer in de bevestigingsmail? De code gaat daarvan uit.
+- **M9:** een budget telt soms per bak, het flesserke per fles. Volstaat het om
+  op hetzelfde product te matchen?
+- **M2:** moet de camera ook op een iPhone werken? Dat vraagt `@zxing/browser` in
+  de uitleendienst (zie de dependencyvraag in M15).
+- **M25 (privacy):** wie een collega als bijrijder kiest, ziet daarna diens
+  gsm-nummer op de rit. Vandaag ziet een post de nummers van haar leden niet in
+  de uitleendienst. Mag dat, of blijft het nummer enkel voor het team en de
+  chauffeur?
+- **M17:** de statistiek vergelijkt elke week met het huidige gewenste aantal;
+  er is geen historiek van dat getal.
 
 ## Open vragen
 
