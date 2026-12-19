@@ -105,7 +105,8 @@
 .logistics-stock-table-head,
 .logistics-stock-row {
   display: grid;
-  grid-template-columns: minmax(180px, 1fr) minmax(100px, 0.45fr) 90px 80px 132px;
+  /* Item, merk, volume, totaal, gereserveerd, beschikbaar, aantal (M7). */
+  grid-template-columns: minmax(160px, 1fr) minmax(90px, 0.45fr) 80px 56px 96px 88px 132px;
   gap: 16px;
   align-items: center;
 }
@@ -137,6 +138,10 @@
 .logistics-stock-cell {
   color: var(--muted);
   font-size: 13px;
+}
+
+.logistics-stock-num {
+  font-variant-numeric: tabular-nums;
 }
 
 .logistics-stock-quantity {

@@ -16,7 +16,12 @@ import { ConfirmActionButton } from '@/components/ui/confirm-action-button';
 import { SaveForm } from '@/components/ui/save-form';
 import { SortHeader, useSort } from '@/app/beheer/sortable-header';
 import { compareText } from '@/app/beheer/sort';
-import { CONTENT_UNITS, formatContentAmount } from '@/lib/uitleen';
+import {
+  CONTENT_UNITS,
+  RESERVATION_STATUS_LABELS,
+  formatContentAmount,
+  formatDateOnly,
+} from '@/lib/uitleen';
 import type { AdminFlesserkeItem } from '@/lib/uitleen-server';
 
 type FlesserkeSortKey = 'name' | 'category';
@@ -64,6 +69,76 @@ function isExpiringSoon(date: Date | null): boolean {
   if (!date) return false;
   const days = (date.getTime() - Date.now()) / (24 * 60 * 60 * 1000);
   return days < 21; // binnen 3 weken (of al verlopen)
+}
+
+/**
+ * Welke aanvragen het gereserveerde aantal vormen (M7). Flesserke reserveert
+ * vanaf het indienen (M3), dus een vergeten aanvraag houdt voorraad vast; hier
+ * vindt het team ze terug.
+ */
+function HolderList({ item }: { item: AdminFlesserkeItem }) {
+  return (
+    <div>
+      <p className="text-sm font-semibold text-vtk-ink">
+        Gereserveerd door {item.holders.length === 1 ? '1 aanvraag' : `${item.holders.length} aanvragen`}
+      </p>
+      <table className="mt-2 w-full border-collapse text-sm">
+        <thead>
+          <tr className="border-b border-vtk-navy/10 text-left text-xs text-vtk-muted">
+            <th className="py-1.5 pr-3 font-medium">Aanvraag</th>
+            <th className="py-1.5 pr-3 font-medium">Aanvrager</th>
+            <th className="py-1.5 pr-3 font-medium">Klaar tegen</th>
+            <th className="py-1.5 pr-3 font-medium">Status</th>
+            <th className="py-1.5 font-medium">Aantal</th>
+          </tr>
+        </thead>
+        <tbody>
+          {item.holders.map((holder) => (
+            <tr key={holder.reservationId} className="border-b border-vtk-navy/5 last:border-b-0">
+              <td className="py-1.5 pr-3">
+                <Link
+                  href={`/beheer/aanvragen/${holder.reservationId}`}
+                  className="font-medium text-vtk-ink underline decoration-vtk-navy/25 underline-offset-2 hover:decoration-vtk-navy"
+                >
+                  {holder.eventName}
+                </Link>
+              </td>
+              <td className="py-1.5 pr-3 text-vtk-body">{holder.requester}</td>
+              <td className="py-1.5 pr-3 text-vtk-body">{formatDateOnly(holder.pickupDate)}</td>
+              <td className="py-1.5 pr-3 text-vtk-body">{RESERVATION_STATUS_LABELS[holder.status]}</td>
+              <td className="py-1.5 font-semibold tabular-nums text-vtk-ink">{holder.quantity}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** De knop op het getal "gereserveerd": opent de aanvragen erachter. */
+function ReservedToggle({
+  item,
+  open,
+  onToggle,
+}: {
+  item: AdminFlesserkeItem;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  if (item.reserved === 0) return <span className="text-vtk-muted">0</span>;
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      title="Toon welke aanvragen dit vasthouden"
+      aria-label={`${item.reserved} gereserveerd: toon de aanvragen voor ${item.name}`}
+      className="inline-flex min-h-6 items-center gap-1 rounded-full border border-vtk-navy/15 px-2 py-0.5 font-medium tabular-nums text-vtk-ink transition hover:border-vtk-navy/40"
+    >
+      {item.reserved}
+      <span aria-hidden className="text-[10px] text-vtk-muted">{open ? '▲' : '▼'}</span>
+    </button>
+  );
 }
 
 /**
@@ -261,6 +336,7 @@ export function FlesserkeManager({
   const [search, setSearch] = useState('');
   const [activeCategory, setActiveCategory] = useState<string>('all');
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [holdersId, setHoldersId] = useState<string | null>(null);
   const sort = useSort<FlesserkeSortKey>('name');
 
   const active = items.filter((i) => i.active);
@@ -296,7 +372,8 @@ export function FlesserkeManager({
             <h2 className="text-2xl font-semibold tracking-[-0.03em] text-vtk-ink">Flesserke</h2>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-vtk-body">
               Verbruiksstock voor interne werking. Pas het aantal aan voor de wekelijkse upkeep; beschikbaar
-              = voorraad min gereserveerd. Rood = vervalt binnen 3 weken.
+              = voorraad min gereserveerd. Een aanvraag reserveert vanaf het indienen; klik op het
+              gereserveerde aantal om te zien welke. Rood = vervalt binnen 3 weken.
             </p>
             <p className="mt-2 text-sm text-vtk-body">
               Boodschappen bij Colruyt gedaan?{' '}
@@ -447,7 +524,13 @@ export function FlesserkeManager({
                         </div>
                         <div>
                           <dt className="text-vtk-muted">Gereserveerd</dt>
-                          <dd className="text-vtk-body">{item.reserved}</dd>
+                          <dd className="text-vtk-body">
+                            <ReservedToggle
+                              item={item}
+                              open={holdersId === item.id}
+                              onToggle={() => setHoldersId(holdersId === item.id ? null : item.id)}
+                            />
+                          </dd>
                         </div>
                         <div>
                           <dt className="text-vtk-muted">Beschikbaar</dt>
@@ -465,6 +548,11 @@ export function FlesserkeManager({
                       </dl>
                     </div>
                   </div>
+                  {holdersId === item.id && item.holders.length > 0 ? (
+                    <div className="mt-3 overflow-x-auto border-t border-vtk-navy/10 pt-3">
+                      <HolderList item={item} />
+                    </div>
+                  ) : null}
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <button
                       type="button"
@@ -547,7 +635,13 @@ export function FlesserkeManager({
                           </span>
                         ) : null}
                       </td>
-                      <td className="py-2 pr-3 text-vtk-muted">{item.reserved}</td>
+                      <td className="py-2 pr-3 text-vtk-muted">
+                        <ReservedToggle
+                          item={item}
+                          open={holdersId === item.id}
+                          onToggle={() => setHoldersId(holdersId === item.id ? null : item.id)}
+                        />
+                      </td>
                       <td className={`py-2 pr-3 font-semibold ${available <= 0 ? 'text-vtk-danger' : 'text-vtk-ink'}`}>
                         {available}
                       </td>
@@ -580,6 +674,13 @@ export function FlesserkeManager({
                         </div>
                       </td>
                     </tr>
+                    {holdersId === item.id && item.holders.length > 0 ? (
+                      <tr>
+                        <td colSpan={8} className="border-b border-vtk-navy/10 bg-vtk-paper/55 px-4 py-4">
+                          <HolderList item={item} />
+                        </td>
+                      </tr>
+                    ) : null}
                     {editing ? (
                       <tr>
                         <td colSpan={8} className="border-b border-vtk-navy/10 bg-vtk-paper/55 px-4 py-5">

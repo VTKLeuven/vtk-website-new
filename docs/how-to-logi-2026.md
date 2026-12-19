@@ -47,9 +47,11 @@ en laad het de volgende keer in één klik.
 
 ## 3. Flesserke
 
-Onder **Flesserke** zie je wat er in voorraad is. Zet het aantal bij wat je nodig
-hebt, kies tegen wanneer het klaar moet staan en wanneer de rest terugkomt, en
-dien in. Enkel wat ongeopend terugkomt, gaat terug in de voorraad; de rest telt
+Onder **Flesserke** zie je per product het totaal, wat andere aanvragen al
+gereserveerd hebben, en wat er nog beschikbaar is. Je kan niet meer vragen dan
+beschikbaar: wat je indient, is meteen voor jou gereserveerd, ook al moet
+Logistiek nog goedkeuren. Zet het aantal bij wat je nodig hebt, kies tegen
+wanneer het klaar moet staan en wanneer de rest terugkomt, en dien in. Enkel wat ongeopend terugkomt, gaat terug in de voorraad; de rest telt
 als verbruikt. Zet het flesserke in je budget aan de winkelprijs.
 
 ## 4. Transport aanvragen (Transport)

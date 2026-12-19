@@ -317,13 +317,19 @@ export function FlesserkeForm({
                 <span>{en ? 'Item' : 'Item'}</span>
                 <span>{en ? 'Brand' : 'Merk'}</span>
                 <span>{en ? 'Volume' : 'Volume'}</span>
-                <span>{en ? 'Stock' : 'Voorraad'}</span>
+                <span className="logistics-stock-num">{en ? 'Total' : 'Totaal'}</span>
+                <span className="logistics-stock-num">{en ? 'Reserved' : 'Gereserveerd'}</span>
+                <span className="logistics-stock-num">{en ? 'Available' : 'Beschikbaar'}</span>
                 <span>{en ? 'Quantity' : 'Aantal'}</span>
               </div>
               <ul className="logistics-stock-table">
                 {category.items.map((item) => {
                   const qty = quantities[item.id] ?? 0;
                   const volume = formatContentAmount(item.contentAmount, item.contentUnit);
+                  // Wat je kan vragen, is wat vrij is (M7). Bij een bewerking
+                  // houdt deze aanvraag zelf al een deel vast; dat komt erbij,
+                  // net zoals de server haar eigen aanvraag niet meetelt (M3).
+                  const max = item.available + (mode.kind === 'create' ? 0 : (initial.quantities[item.id] ?? 0));
                   return (
                     <li key={item.id} className="logistics-stock-row">
                       <div className="logistics-stock-name">
@@ -340,9 +346,19 @@ export function FlesserkeForm({
                         <span className="logistics-mobile-label">{en ? 'Volume' : 'Volume'}</span>
                         <span>{volume || '–'}</span>
                       </div>
-                      <div className="logistics-stock-cell">
-                        <span className="logistics-mobile-label">{en ? 'Stock' : 'Voorraad'}</span>
+                      <div className="logistics-stock-cell logistics-stock-num">
+                        <span className="logistics-mobile-label">{en ? 'Total' : 'Totaal'}</span>
                         <span>{item.quantity}</span>
+                      </div>
+                      <div className="logistics-stock-cell logistics-stock-num">
+                        <span className="logistics-mobile-label">{en ? 'Reserved' : 'Gereserveerd'}</span>
+                        <span>{item.reserved}</span>
+                      </div>
+                      <div className="logistics-stock-cell logistics-stock-num">
+                        <span className="logistics-mobile-label">{en ? 'Available' : 'Beschikbaar'}</span>
+                        <span className={item.available > 0 ? 'font-semibold text-vtk-ink' : 'font-semibold text-vtk-danger'}>
+                          {item.available}
+                        </span>
                       </div>
                       <div className="logistics-stock-quantity">
                         <span className="logistics-mobile-label">{en ? 'Quantity' : 'Aantal'}</span>
@@ -357,14 +373,14 @@ export function FlesserkeForm({
                         </button>
                         <QuantityInput
                           value={qty}
-                          max={item.quantity}
+                          max={max}
                           onChange={(next) => setQty(item.id, next)}
                           label={`${en ? 'Number' : 'Aantal'}: ${item.name}`}
                         />
                         <button
                           type="button"
                           onClick={() => setQty(item.id, qty + 1)}
-                          disabled={qty >= item.quantity}
+                          disabled={qty >= max}
                           aria-label={`${en ? 'More' : 'Meer'}: ${item.name}`}
                           className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-vtk-navy/15 text-vtk-ink transition hover:border-vtk-navy/40 disabled:opacity-30"
                         >

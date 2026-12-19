@@ -95,6 +95,7 @@ const {
   previewShiftAction,
   shiftReservationDatesAction,
 } = await import('@/app/actions/beheer/terugdraaien');
+const { adminFlesserke, getFlesserkeCatalog } = await import('@/lib/uitleen-server');
 const { approveTransportAction, rejectTransportAction } = await import('@/app/actions/beheer/vervoer');
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -976,6 +977,24 @@ describe('TEST Galabal flesserke: reserveren bij het aanvragen, verbruiken, de o
       flesserkeLines: [{ itemId: ids.cola, quantity: 9 }],
     });
     expect(result.ok).toBe(false);
+  });
+
+  it('M7: de lijst voor leden toont totaal, gereserveerd en beschikbaar', async () => {
+    const catalog = await getFlesserkeCatalog();
+    const cola = catalog.flatMap((category) => category.items).find((item) => item.id === ids.cola);
+    expect(cola).toMatchObject({ quantity: 15, reserved: 15, available: 0 });
+  });
+
+  it('M7: het beheer toont welke aanvragen de cola vasthouden', async () => {
+    const { items } = await adminFlesserke();
+    const cola = items.find((item) => item.id === ids.cola);
+    expect(cola?.reserved).toBe(15);
+    expect(cola?.holders.map((holder) => [holder.eventName, holder.status, holder.quantity]).sort()).toEqual(
+      [
+        [`TEST BBQ flesserke ${tag}`, 'REQUESTED', 7],
+        [`TEST Galabal flesserke ${tag}`, 'APPROVED', 8],
+      ].sort()
+    );
   });
 
   it('M3: annuleren geeft de flessen meteen vrij voor een andere post', async () => {

@@ -16,28 +16,45 @@ export type FlesserkeCatalogItem = {
   contentAmount: string | null;
   contentUnit: string | null;
   colruytUrl: string | null;
+  /** Wat er in de kelder staat (het totaal van de ladingen). */
   quantity: number;
+  /** Vastgehouden door aanvragen die nog niet teruggebracht zijn (M3). */
+  reserved: number;
+  /** Totaal min gereserveerd, nooit onder nul (M7). */
+  available: number;
 };
 
 export type FlesserkeCatalogCategory = { id: string | null; name: string; items: FlesserkeCatalogItem[] };
 
+/**
+ * De flesserke-lijst voor leden, met per item totaal, gereserveerd en
+ * beschikbaar (M7). Gereserveerd telt elke open aanvraag mee, ook die van wie de
+ * lijst bekijkt; bij een bewerking telt het formulier de eigen aanvraag er zelf
+ * weer bij.
+ */
 export async function getFlesserkeCatalog(): Promise<FlesserkeCatalogCategory[]> {
-  const [categories, items] = await Promise.all([
+  const [categories, items, reserved] = await Promise.all([
     prisma.uitleenFlesserkeCategory.findMany({
       where: { active: true },
       orderBy: [{ sortIndex: 'asc' }, { name: 'asc' }],
     }),
     prisma.uitleenFlesserkeItem.findMany({ where: { active: true }, orderBy: { name: 'asc' } }),
+    flesserkeReserved(prisma),
   ]);
-  const toItem = (i: (typeof items)[number]): FlesserkeCatalogItem => ({
-    id: i.id,
-    name: i.name,
-    brand: i.brand,
-    contentAmount: i.contentAmount,
-    contentUnit: i.contentUnit,
-    colruytUrl: i.colruytUrl,
-    quantity: i.quantity,
-  });
+  const toItem = (i: (typeof items)[number]): FlesserkeCatalogItem => {
+    const held = reserved.get(i.id) ?? 0;
+    return {
+      id: i.id,
+      name: i.name,
+      brand: i.brand,
+      contentAmount: i.contentAmount,
+      contentUnit: i.contentUnit,
+      colruytUrl: i.colruytUrl,
+      quantity: i.quantity,
+      reserved: held,
+      available: Math.max(0, i.quantity - held),
+    };
+  };
   const grouped: FlesserkeCatalogCategory[] = categories.map((c) => ({
     id: c.id,
     name: c.name,
@@ -253,11 +270,66 @@ export async function adminFlesserke() {
       },
     }),
   ]);
-  const reserved = await flesserkeReserved(prisma);
+  // Welke aanvragen het gereserveerde aantal vormen (M7). Sinds flesserke vanaf
+  // het indienen reserveert (M3), houdt een vergeten aanvraag voorraad vast; het
+  // team moet ze dan kunnen vinden.
+  const lines = await prisma.uitleenFlesserkeLine.findMany({
+    where: { reservation: { status: { in: [...FLESSERKE_RESERVING_STATUSES] } } },
+    select: {
+      flesserkeItemId: true,
+      quantity: true,
+      reservation: {
+        select: {
+          id: true,
+          eventName: true,
+          status: true,
+          pickupDate: true,
+          requesterName: true,
+          group: { select: { nameNl: true } },
+          user: { select: { name: true } },
+        },
+      },
+    },
+    orderBy: { reservation: { pickupDate: 'asc' } },
+  });
+  const holdersByItem = new Map<string, FlesserkeHolder[]>();
+  for (const line of lines) {
+    const list = holdersByItem.get(line.flesserkeItemId) ?? [];
+    const existing = list.find((holder) => holder.reservationId === line.reservation.id);
+    if (existing) existing.quantity += line.quantity;
+    else
+      list.push({
+        reservationId: line.reservation.id,
+        eventName: line.reservation.eventName,
+        status: line.reservation.status as FlesserkeHolder['status'],
+        pickupDate: line.reservation.pickupDate,
+        requester:
+          line.reservation.group?.nameNl ?? line.reservation.requesterName ?? line.reservation.user.name,
+        quantity: line.quantity,
+      });
+    holdersByItem.set(line.flesserkeItemId, list);
+  }
   return {
     categories,
-    items: items.map((i) => ({ ...i, reserved: reserved.get(i.id) ?? 0 })),
+    items: items.map((i) => {
+      const holders = holdersByItem.get(i.id) ?? [];
+      return {
+        ...i,
+        reserved: holders.reduce((total, holder) => total + holder.quantity, 0),
+        holders,
+      };
+    }),
   };
 }
+
+/** Eén aanvraag die flesserke vasthoudt, voor de uitleg bij "gereserveerd". */
+export type FlesserkeHolder = {
+  reservationId: string;
+  eventName: string;
+  status: (typeof FLESSERKE_RESERVING_STATUSES)[number];
+  pickupDate: Date;
+  requester: string;
+  quantity: number;
+};
 
 export type AdminFlesserkeItem = Awaited<ReturnType<typeof adminFlesserke>>['items'][number];
