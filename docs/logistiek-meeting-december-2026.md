@@ -87,7 +87,7 @@ nagekeken, in licht én donker. Raak je het gedrag van een rit aan, draai dan
 | M18 | Opmerkingen bij een aanvraag | 2 | P2 | 🗄️ | 🔍 review | | | |
 | M19 | Groot overzicht van alle aanvragen | 4 | P2 | | ⬜ open | | | samen met M22 |
 | M20 | Ritten per week | 6 | P2 | | 🔍 review | | | is M17 |
-| M21 | Mail bij een nieuwe aanvraag, instelbaar | 5 | P2 | 🗄️ ✉️ | 🟡 bezig | agent H (worktree, ronde 2) | | |
+| M21 | Mail bij een nieuwe aanvraag, instelbaar | 5 | P2 | 🗄️ ✉️ | 🔍 review | | | |
 | M22 | Evenementen in een week, overlap materiaal | 4 | P2 | | ⬜ open | | | is M19 |
 | M23 | Beheer van Logistiek in de app | 8 | P3 | | 💤 later | | | beslist: later |
 | M24 | Provinciale uitleendienst (Leuven, Bekkevoort, Asse) | 7 | P3 | 🗄️ 📝 | ⬜ open | | | deel A kan nu; deel B wacht op een netwerkopname, zie Open vragen |
@@ -164,6 +164,10 @@ de volgorde waarin ik ze zou bouwen.
   gsm-nummer op de rit. Vandaag ziet een post de nummers van haar leden niet in
   de uitleendienst. Mag dat, of blijft het nummer enkel voor het team en de
   chauffeur?
+- **M21:** moet een aanvrager een mail "we hebben je aanvraag" krijgen bij het
+  indienen? Klopt het dat een eigen keuze je adres uit de gedeelde lijst van die
+  soort haalt? Mag elk teamlid de keuzes van een ander instellen, of enkel de
+  verantwoordelijke?
 - **M17:** de statistiek vergelijkt elke week met het huidige gewenste aantal;
   er is geen historiek van dat getal.
 
