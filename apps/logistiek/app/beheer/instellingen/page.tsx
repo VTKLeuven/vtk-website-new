@@ -11,6 +11,7 @@ import { PlanningShortcut } from './planning-shortcut';
 import { FeedTokens } from '@/components/feed-tokens';
 import { GeneralSettings, VehicleSettings } from './settings-forms';
 import { WeekDownloadSetting } from './week-download-setting';
+import { MyNotificationsCard } from './meldingen/my-notifications-card';
 
 export const metadata = { title: 'Instellingen' };
 
@@ -40,6 +41,7 @@ export default async function BeheerInstellingenPage() {
       <WeekDownloadSetting format={weekDownload} />
       {/* Wat enkel voor jou geldt, apart van wat voor het hele team geldt. */}
       <PlanningShortcut initial={planningShortcut} />
+      <MyNotificationsCard userId={session.user.id} />
       <FeedTokens
         canTeam
         canDriver={driver}

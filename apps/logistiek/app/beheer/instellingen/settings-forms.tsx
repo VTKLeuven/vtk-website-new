@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from '@vtk/ui/link';
 import type { UitleenVehicle } from '@prisma/client';
 import {
   formatEuro,
@@ -563,6 +564,14 @@ export function GeneralSettings({
             alles wat er sinds de vorige binnenkwam. Vijf aanvragen na elkaar gaven anders vijf mails
             naar dezelfde mailbox. Een aanvraag die binnen 24 uur begint, wacht niet en vertrekt
             meteen.
+          </p>
+          {/* M21: naast deze lijst kiest elk teamlid zelf. */}
+          <p className="text-xs text-vtk-muted">
+            Elk teamlid kan daarnaast zelf kiezen wat het krijgt (ook aanpassingen) en wanneer, op{' '}
+            <Link href="/beheer/instellingen/meldingen" className="font-medium text-vtk-ink underline">
+              Meldingen
+            </Link>
+            . Wie dat doet, valt voor die soort uit deze lijst.
           </p>
         </div>
 
