@@ -10,6 +10,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:e2e": "playwright test --config playwright.config.ts",
     "import:inventaris": "dotenv -e ../../.env -- tsx scripts/import-inventaris.ts",
     "group:events": "dotenv -e ../../.env -- tsx scripts/group-events.ts",
     "mail:test": "dotenv -e ../../.env -- tsx scripts/test-mail.ts",
