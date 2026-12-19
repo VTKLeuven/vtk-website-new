@@ -66,15 +66,15 @@ nagekeken, in licht én donker. Raak je het gedrag van een rit aan, draai dan
 | B2 | Teambewerking weigert door een afgewezen lijn | 2 | P1 | | 🔍 review | | | gevonden door `scenarios.integration.ts` |
 | B3 | Nota voor het lid ontbreekt in de goedkeuringsmail | 2 | P1 | ✉️ | 🔍 review | | | gevonden door `scenarios.integration.ts` |
 | M2 | Scanner om voorraad toe te voegen | 1 | P2 | 🗄️ 📦 | ⬜ open | | | |
-| M3 | Reserveren bij het aanvragen | 1 | P1 | 📝 | 🟡 bezig | agent C (worktree) | | | |
+| M3 | Reserveren bij het aanvragen | 1 | P1 | 📝 | 🔍 review | | | | |
 | M4 | Materiaal en flesserke apart in beheer | 2 | P2 | | ⬜ open | | | |
 | M5 | Hoeveelheden snel aanpassen + kleurcode | 2 | P1 | 🗄️ | 🔍 review | | | | na B1 |
-| M6 | "Jouw aanvraag" hangt over de lijst | 1 | P1 | | 🟡 bezig | agent C (worktree) | | | |
-| M7 | Totaal, gereserveerd, beschikbaar | 1 | P1 | | 🟡 bezig | agent C (worktree) | | | na M3 |
+| M6 | "Jouw aanvraag" hangt over de lijst | 1 | P1 | | 🔍 review | | | | |
+| M7 | Totaal, gereserveerd, beschikbaar | 1 | P1 | | 🔍 review | | | | na M3 |
 | M8 | Overzicht klaargezet per aanvraag | 3 | P2 | | ⬜ open | | | |
 | M9 | Budget nakijken tegen flesserke | 7 | P3 | | ⬜ open | | | na M3 |
 | M10 | C&G-ordernummer in de aanvraag | 7 | P2 | 🗄️ | ⬜ open | | | |
-| M11 | Filter op vervaldatum | 1 | P2 | | 🟡 bezig | agent C (worktree) | | | |
+| M11 | Filter op vervaldatum | 1 | P2 | | 🔍 review | | | | |
 | M12 | Bezetting heet Transportplanning | 6 | P1 | | 🔍 review | | | | |
 | M13 | "Mijn"-tabbladen onder één tab | 6 | P2 | 📝 | 🔍 review | | | | |
 | M14 | Beschikbaarheid op pc als op mobiel | 6 | P1 | 📝 | 🔍 review | | | | volledige herwerking, zie D5 |
