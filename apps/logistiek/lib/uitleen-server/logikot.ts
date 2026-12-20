@@ -6,6 +6,7 @@ import { collectGoSheetOrders, type CollectGoSheetOrder } from '@/lib/material-l
 import {
   bulkMessage,
   checkProgress,
+  comparePickupMoment,
   decidedLineGoes,
   effectiveChecks,
   flesserkeLineGoes,
@@ -142,7 +143,7 @@ export async function logikotWeekReservations(monday: Date, nextMonday: Date): P
     where: { pickupDate: { gte: monday, lt: nextMonday }, status: { in: [...LOGIKOT_STATUSES] } },
     select: logikotSelect,
   });
-  return rows.map((row) => toRequestView(row));
+  return rows.map((row) => toRequestView(row)).sort(comparePickupMoment);
 }
 
 /**
@@ -194,7 +195,7 @@ export async function logikotEventReservations(
     where: { eventId, pickupDate: day, status: { in: [...LOGIKOT_STATUSES] } },
     select: logikotDetailSelect,
   });
-  return { event, requests: rows.map((row) => toRequestView(row)) };
+  return { event, requests: rows.map((row) => toRequestView(row)).sort(comparePickupMoment) };
 }
 
 // ---------------------------------------------------------------------------
