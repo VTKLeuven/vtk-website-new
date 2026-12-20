@@ -8,7 +8,7 @@ import { PageShell } from '@/components/page-shell';
 import { PayButton } from '@/components/pay-button';
 import { ReservationStatusBadge } from '@/components/status-badge';
 import { GrantBadge, LineGrantBadge } from '@/components/grant-badge';
-import { reservationGrant } from '@/lib/line-grant';
+import { requestedOf, reservationGrant } from '@/lib/line-grant';
 import { reconcilePayments } from '@/lib/payments';
 import { getLocale } from '@/lib/i18n';
 import { getSession } from '@/lib/session';
@@ -401,7 +401,9 @@ export default async function ReservatieDetailPage({
                     returnDate: toDateInputValue(reservation.returnDate),
                     pickupPart: reservation.pickupPart ?? '',
                     note: reservation.memberNote ?? '',
-                    quantities: Object.fromEntries(reservation.lines.map((l) => [l.itemId, l.quantity])),
+                    // Wat het lid vroeg, niet wat het team toekende (M5): zo blijft een
+                    // ongewijzigde lijn bij het bewaren zoals het team ze liet.
+                    quantities: Object.fromEntries(reservation.lines.map((l) => [l.itemId, requestedOf(l)])),
                     lineNotes: Object.fromEntries(
                       reservation.lines.flatMap((l) => (l.note ? [[l.itemId, l.note] as const] : []))
                     ),

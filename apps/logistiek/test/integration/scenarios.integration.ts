@@ -782,6 +782,28 @@ describe('TEST Fakbar: hoeveelheden snel bijsturen (M5)', () => {
     }
   });
 
+  it('het lid past enkel de opmerking aan: de 8 van de 12 tafels blijven staan', async () => {
+    as('galabal');
+    const reservation = await reservationByEvent(eventName);
+    // Het formulier toont wat het lid vroeg (12), niet wat het team toekende.
+    const edit = await editReservationAction(reservation.id, {
+      ...materialRequest(
+        eventName,
+        ids.feest,
+        [
+          { itemId: ids.tafel, quantity: 12 },
+          { itemId: ids.boxen, quantity: 2 },
+        ],
+        period
+      ),
+      note: 'We komen met twee.',
+    });
+    expect(edit.ok).toBe(true);
+    const after = await reservationByEvent(eventName);
+    expect(after.lines.find((l) => l.itemId === ids.tafel)).toMatchObject({ quantity: 8, requestedQuantity: 12 });
+    expect(after.lines.find((l) => l.itemId === ids.boxen)).toMatchObject({ quantity: 2, requestedQuantity: 2 });
+  });
+
   it('goedkeuren: de aanvraag is deels toegekend, en de mail zegt hoeveel er gevraagd was', async () => {
     as('team');
     const reservation = await reservationByEvent(eventName);

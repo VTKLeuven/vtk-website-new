@@ -47,6 +47,38 @@ export function carryLineDecisions<T extends { itemId: string; quantity: number 
   });
 }
 
+/**
+ * Een bewerking door het lid zelf. Het formulier toont wat het lid vroeg
+ * (`requestedOf`), niet wat het team toekende. Een lijn waarvan het lid het
+ * gevraagde aantal niet wijzigde, houdt de beslissing van het team: wat er
+ * toegekend is, of ze afgewezen is en waarom. Een gewijzigd aantal of een nieuw
+ * item is een nieuwe vraag en staat weer op "aangevraagd".
+ *
+ * Zonder dit maakte het lid dat enkel een opmerking aanpaste, van "8 van de 12
+ * toegekend" gewoon 8 gevraagd, en stond een tap die op was weer aangevraagd,
+ * zonder de reden.
+ */
+export function carryMemberEdit<T extends { itemId: string; quantity: number }>(
+  before: ExistingLineDecision[],
+  after: T[]
+): Array<T & { lineStatus: LineStatus; adminNote: string | null; requestedQuantity: number }> {
+  const byItem = new Map<string, ExistingLineDecision>();
+  for (const line of before) if (!byItem.has(line.itemId)) byItem.set(line.itemId, line);
+  return after.map((line) => {
+    const previous = byItem.get(line.itemId);
+    if (previous && requestedOf(previous) === line.quantity) {
+      return {
+        ...line,
+        quantity: previous.quantity,
+        requestedQuantity: requestedOf(previous),
+        lineStatus: previous.lineStatus,
+        adminNote: previous.adminNote,
+      };
+    }
+    return { ...line, lineStatus: 'REQUESTED', adminNote: null, requestedQuantity: line.quantity };
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Volledig, deels of niet toegekend (M5)
 // ---------------------------------------------------------------------------

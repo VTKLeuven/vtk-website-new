@@ -47,6 +47,7 @@ import {
 import { buildTransportBookings, type TransportFormInput } from '@/lib/transport-form';
 import { expireOpenPayments, logistiekBaseUrl, paymentGateway } from '@/lib/payments';
 import { runSerializable } from '@/lib/tx';
+import { carryMemberEdit } from '@/lib/line-grant';
 import { parseCollectGoOrderField } from '@/lib/collectgo-order';
 import { linkOrdersToReservation } from '@/lib/collectgo-link';
 import {
@@ -326,13 +327,21 @@ async function editReservationActionImpl(
       return 'LOCKED' as const;
     }
     const wasApproved = existing.status === 'APPROVED';
+    // Wat het lid niet wijzigde, houdt de beslissing van het team (M5, B1).
+    const before = await tx.uitleenReservationLine.findMany({
+      where: { reservationId },
+      select: { itemId: true, quantity: true, requestedQuantity: true, lineStatus: true, adminNote: true },
+    });
+    const lineCreates = carryMemberEdit(before, built.lineCreates);
     await tx.uitleenReservationLine.deleteMany({ where: { reservationId } });
     await tx.uitleenReservation.update({
       where: { id: reservationId },
       data: {
         ...built.scalars,
+        totalPriceCents: lineCreates.reduce((sum, l) => sum + l.quantity * l.unitPriceCents, 0),
+        totalDepositCents: lineCreates.reduce((sum, l) => sum + l.quantity * l.unitDepositCents, 0),
         ...(orderNumber.value !== undefined ? { collectGoOrderNumber: orderNumber.value } : {}),
-        lines: { create: built.lineCreates },
+        lines: { create: lineCreates },
         ...(wasApproved
           ? {
               status: 'REQUESTED' as const,

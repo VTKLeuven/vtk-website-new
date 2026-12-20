@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  carryMemberEdit,
   carryLineDecisions,
   lineGrant,
   lineGrantText,
@@ -80,5 +81,37 @@ describe('volledig, deels of niet toegekend (M5)', () => {
     expect(reservationGrant([line('APPROVED', 2, 2), line('APPROVED', 1, 3)])).toBe('partial');
     expect(reservationGrant([line('APPROVED', 2, 2), line('REJECTED', 1, 1)])).toBe('partial');
     expect(reservationGrant([line('REJECTED', 2, 2), line('REJECTED', 1, 1)])).toBe('none');
+  });
+});
+
+describe('carryMemberEdit', () => {
+  const before = [
+    { itemId: 'tafel', quantity: 8, requestedQuantity: 12, lineStatus: 'REQUESTED' as const, adminNote: null },
+    { itemId: 'tap', quantity: 1, requestedQuantity: 1, lineStatus: 'REJECTED' as const, adminNote: 'Op.' },
+    { itemId: 'boxen', quantity: 2, requestedQuantity: null, lineStatus: 'APPROVED' as const, adminNote: null },
+  ];
+
+  it('een ongewijzigde lijn houdt wat het team toekende, ook een afwijzing met haar reden', () => {
+    const after = carryMemberEdit(before, [
+      { itemId: 'tafel', quantity: 12 },
+      { itemId: 'tap', quantity: 1 },
+      { itemId: 'boxen', quantity: 2 },
+    ]);
+    expect(after).toEqual([
+      { itemId: 'tafel', quantity: 8, requestedQuantity: 12, lineStatus: 'REQUESTED', adminNote: null },
+      { itemId: 'tap', quantity: 1, requestedQuantity: 1, lineStatus: 'REJECTED', adminNote: 'Op.' },
+      { itemId: 'boxen', quantity: 2, requestedQuantity: 2, lineStatus: 'APPROVED', adminNote: null },
+    ]);
+  });
+
+  it('een ander aantal of een nieuw item is een nieuwe vraag', () => {
+    const after = carryMemberEdit(before, [
+      { itemId: 'tafel', quantity: 10 },
+      { itemId: 'stoel', quantity: 4 },
+    ]);
+    expect(after).toEqual([
+      { itemId: 'tafel', quantity: 10, requestedQuantity: 10, lineStatus: 'REQUESTED', adminNote: null },
+      { itemId: 'stoel', quantity: 4, requestedQuantity: 4, lineStatus: 'REQUESTED', adminNote: null },
+    ]);
   });
 });
