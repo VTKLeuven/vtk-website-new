@@ -718,7 +718,7 @@ export function ReservationForm({
                   <button
                     type="button"
                     onClick={undoTemplate}
-                    className="font-semibold underline underline-offset-2"
+                    className="shrink-0 whitespace-nowrap font-semibold underline underline-offset-2"
                   >
                     {en ? 'Undo' : 'Toch niet'}
                   </button>
