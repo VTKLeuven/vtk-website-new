@@ -25,6 +25,7 @@ npm run test:e2e -w @vtk/logistiek -- e2e/03-ambiguiteit.spec.ts
 | `01-lid-aanvragen` | Carol (post Sport), Eve (student) | materiaal voor een nieuw evenement, flesserke en een rit eronder, Mijn aanvragen, een dubbele aanvraag annuleren; een student ziet "nog niet open" |
 | `02-team-behandelt` | Alice (Logistiek) | goedkeuren met een lijn "op", afwijzen als dubbel, een botsing oplossen door te verzetten, een aantal aanpassen, klaarzetten/afgehaald/teruggebracht met flesserke, een rit met chauffeur, een overlap met "Toch goedkeuren" |
 | `03-ambiguiteit` | beide | per formulier, op 1280x800 en 390x844: namen van velden, dubbele namen, verplichte velden, fout bij leeg verzenden, axe (WCAG 2.2 AA) |
+| `05-flesserke-beslissen` | Alice, Carol | een flesserke-aanvraag per lijn beslissen (goedkeuren, aantal verlagen, weigeren met een nota), herladen halverwege, Bevestigen; Carol ziet tot dan niets veranderen |
 
 `03-ambiguiteit` zet wat nu echt onduidelijk is als `test.fail()` in de tabel
 `KNOWN`, met de reden. Los je het op, dan wordt die test rood: haal de regel uit
