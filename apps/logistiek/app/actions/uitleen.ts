@@ -248,7 +248,7 @@ async function createReservationActionImpl(input: ReservationFormInput): Promise
   if (blocked) return blocked;
   const requester = await deriveMemberRequester(session, input.groupId ?? undefined);
   const built = await buildReservationData(
-    { ...input, ...requester, flesserkeLines: [] },
+    { ...input, ...requester, flesserkeLines: [], depotLines: [] },
     session.groups.map((g) => g.id),
     await getLocale()
   );
@@ -302,7 +302,7 @@ async function editReservationActionImpl(
 
   const requester = await deriveMemberRequester(session, input.groupId ?? undefined);
   const built = await buildReservationData(
-    { ...input, ...requester, flesserkeLines: [] },
+    { ...input, ...requester, flesserkeLines: [], depotLines: [] },
     session.groups.map((g) => g.id),
     await getLocale()
   );
@@ -313,8 +313,10 @@ async function editReservationActionImpl(
   // Statusguard en writes horen bij elkaar: een gelijktijdige goedkeuring mag
   // nooit gevolgd worden door een ongecontroleerde ledenedit.
   const outcome = await runSerializable(async (tx) => {
+    // Een depotaanvraag (D14) bewerk je niet via dit formulier: het zou haar
+    // artikels van de provincie laten staan naast materiaal van VTK.
     const existing = await tx.uitleenReservation.findFirst({
-      where: { id: reservationId, userId: session.user.id },
+      where: { id: reservationId, userId: session.user.id, depotLines: { none: {} } },
       select: { status: true },
     });
     if (!existing) return 'NOT_FOUND' as const;
@@ -431,7 +433,7 @@ async function createFlesserkeReservationActionImpl(input: ReservationFormInput)
   if (capped) return capped;
   const requester = await deriveMemberRequester(session, input.groupId ?? undefined);
   const built = await buildReservationData(
-    { ...input, ...requester, lines: [] },
+    { ...input, ...requester, lines: [], depotLines: [] },
     session.groups.map((g) => g.id),
     await getLocale()
   );
@@ -493,7 +495,7 @@ async function editFlesserkeReservationActionImpl(
 
   const requester = await deriveMemberRequester(session, input.groupId ?? undefined);
   const built = await buildReservationData(
-    { ...input, ...requester, lines: [] },
+    { ...input, ...requester, lines: [], depotLines: [] },
     session.groups.map((g) => g.id),
     await getLocale()
   );
@@ -502,8 +504,10 @@ async function editFlesserkeReservationActionImpl(
   if (!orderNumber.ok) return orderNumber;
 
   const outcome = await runSerializable(async (tx) => {
+    // Een depotaanvraag (D14) bewerk je niet via dit formulier: het zou haar
+    // artikels van de provincie laten staan naast materiaal van VTK.
     const existing = await tx.uitleenReservation.findFirst({
-      where: { id: reservationId, userId: session.user.id },
+      where: { id: reservationId, userId: session.user.id, depotLines: { none: {} } },
       select: { status: true },
     });
     if (!existing) return 'NOT_FOUND' as const;
@@ -537,6 +541,66 @@ async function editFlesserkeReservationActionImpl(
   revalidateFlesserke();
   await noticeTeam('flesserke', 'CHANGED', reservationId);
   return { ok: true, message: 'Flesserke-aanvraag bijgewerkt.' };
+}
+
+/**
+ * Een aanvraag uit het depot van de provincie (D14): een eigen reservatie met
+ * enkel depotlijnen, zoals flesserke er een is. Voor posten, werkgroepen en
+ * jaarwerkingen; een externe kan het depot niet via VTK aanvragen.
+ *
+ * Neemt geen voorraad van VTK in en kijkt niets na bij de provincie: Logistiek
+ * keurt goed en bestelt het daarna zelf op hun site. Wie later dan drie weken
+ * op voorhand aanvraagt, mag dat; het formulier waarschuwt en het team ziet
+ * "kort dag" (`depotShortNotice`).
+ */
+async function createDepotReservationActionImpl(input: ReservationFormInput): Promise<ActionResult> {
+  const session = await requireSession();
+  if (session.groups.length === 0) {
+    return { ok: false, error: 'Het depot van de provincie is enkel voor posten, werkgroepen en jaarwerkingen.' };
+  }
+  const capped = await openRequestCap(session.user.id);
+  if (capped) return capped;
+  const requester = await deriveMemberRequester(session, input.groupId ?? undefined);
+  const built = await buildReservationData(
+    { ...input, ...requester, lines: [], flesserkeLines: [] },
+    session.groups.map((g) => g.id),
+    await getLocale()
+  );
+  if (!built.ok) return built;
+  if (built.depotLineCreates.length === 0) {
+    return { ok: false, error: 'Kies minstens één artikel uit het depot.' };
+  }
+
+  const outcome = await runSerializable(async (tx) => {
+    const event = await resolveEventId(tx, session, input, built.scalars.groupId);
+    if (!event.ok) return event;
+    const created = await tx.uitleenReservation.create({
+      data: {
+        userId: session.user.id,
+        ...built.scalars,
+        eventId: event.eventId,
+        depotLines: { create: built.depotLineCreates },
+      },
+      select: { id: true },
+    });
+    return { ok: true as const, event, created };
+  });
+  if (!outcome.ok) return { ok: false, error: outcome.error };
+  const { event, created } = outcome;
+
+  // Dezelfde meldingen als een materiaalaanvraag: het is materiaal, enkel van
+  // een andere plank.
+  await notifyTeamIfUrgent('materiaal', created.id);
+  await noticeTeam('materiaal', 'NEW', created.id);
+
+  revalidatePath('/reservaties');
+  revalidatePath('/depot');
+  revalidatePath('/beheer/aanvragen');
+  return {
+    ok: true,
+    message: 'Depotaanvraag ingediend. Je krijgt bericht zodra Logistiek beslist.',
+    eventCreated: event.created,
+  };
 }
 
 /**
@@ -847,6 +911,7 @@ async function cancelReservationActionImpl(reservationId: string): Promise<Actio
         teamNotifiedAt: true,
         lines: { select: { id: true }, take: 1 },
         flesserkeLines: { select: { id: true }, take: 1 },
+        depotLines: { select: { id: true }, take: 1 },
       },
     });
     if (!current) return null;
@@ -870,7 +935,8 @@ async function cancelReservationActionImpl(reservationId: string): Promise<Actio
       }
     );
     const kinds: Array<'materiaal' | 'flesserke'> = [];
-    if (current.lines.length > 0) kinds.push('materiaal');
+    // Een depotaanvraag (D14) loopt mee in de meldingen van materiaal.
+    if (current.lines.length > 0 || current.depotLines.length > 0) kinds.push('materiaal');
     if (current.flesserkeLines.length > 0) kinds.push('flesserke');
     return { tellTeam, kinds };
   });
@@ -2344,6 +2410,10 @@ export async function editReservationAction(...args: Parameters<typeof editReser
 
 export async function createFlesserkeReservationAction(...args: Parameters<typeof createFlesserkeReservationActionImpl>): ReturnType<typeof createFlesserkeReservationActionImpl> {
   return guarded(args, () => createFlesserkeReservationActionImpl(...args));
+}
+
+export async function createDepotReservationAction(...args: Parameters<typeof createDepotReservationActionImpl>): ReturnType<typeof createDepotReservationActionImpl> {
+  return guarded(args, () => createDepotReservationActionImpl(...args));
 }
 
 export async function editFlesserkeReservationAction(...args: Parameters<typeof editFlesserkeReservationActionImpl>): ReturnType<typeof editFlesserkeReservationActionImpl> {

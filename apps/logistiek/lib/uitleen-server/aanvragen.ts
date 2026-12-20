@@ -31,6 +31,11 @@ export async function myReservations(userId: string, groupIds: string[] = []) {
       // Om materiaal en flesserke uit elkaar te houden in het overzicht: een
       // aanvraag kan allebei bevatten.
       flesserkeLines: { select: { id: true, quantity: true, itemName: true } },
+      // Het depot van de provincie (D14) heeft een eigen kopje.
+      depotLines: {
+        orderBy: { itemName: 'asc' },
+        select: { id: true, quantity: true, requestedQuantity: true, itemName: true, lineStatus: true },
+      },
       user: { select: { id: true, name: true } },
       group: { select: { nameNl: true, nameEn: true } },
       payments: { where: { status: 'SUCCEEDED' }, select: { id: true, status: true } },
@@ -89,6 +94,11 @@ export async function unseenChanges(
 const memberReservationInclude = {
   lines: true,
   flesserkeLines: true,
+  // Zonder prijzen: die selecteren we hier niet eens (D14).
+  depotLines: {
+    orderBy: { itemName: 'asc' as const },
+    include: { provincieItem: { select: { subtitle: true, brand: true, itemUrl: true } } },
+  },
   payments: { orderBy: { createdAt: 'desc' as const } },
   group: { select: { nameNl: true, nameEn: true } },
   user: { select: { id: true, name: true } },
@@ -145,6 +155,12 @@ const adminReservationInclude = {
     orderBy: { itemName: 'asc' as const },
   },
   flesserkeLines: { include: { item: { select: { quantity: true } } } },
+  // Het depot van de provincie (D14): weinig kolommen, de lijst toont enkel
+  // het aantal en de status.
+  depotLines: {
+    orderBy: { itemName: 'asc' as const },
+    select: { id: true, itemName: true, quantity: true, lineStatus: true, orderedAt: true, warehouse: true },
+  },
   user: { select: { id: true, name: true, email: true } },
   group: { select: { nameNl: true, nameEn: true } },
   event: { select: { id: true, name: true } },
@@ -441,6 +457,15 @@ export async function adminReservation(id: string) {
     include: {
       ...adminReservationInclude,
       lines: adminReservationLinesDetail,
+      depotLines: {
+        orderBy: { itemName: 'asc' },
+        include: {
+          provincieItem: {
+            select: { subtitle: true, brand: true, itemUrl: true, warehouses: true, maxPerCustomer: true, missingSince: true },
+          },
+          orderedBy: { select: { name: true } },
+        },
+      },
       auditLogs: auditLogInclude,
       // De ritten die als levering bij deze aanvraag horen. Enkel hier en niet in
       // de lijst: die haalt tweehonderd aanvragen op.

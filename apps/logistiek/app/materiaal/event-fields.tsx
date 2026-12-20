@@ -52,6 +52,7 @@ export function EventRequesterFields({
   linkedEventName = null,
   missing = null,
   errorId = '',
+  showCollectGo = true,
 }: {
   value: EventReservationValues;
   onChange: (next: EventReservationValues) => void;
@@ -69,6 +70,8 @@ export function EventRequesterFields({
   missing?: MissingField | null;
   /** Id van de foutmelding van het formulier, voor `aria-describedby`. */
   errorId?: string;
+  /** Het Collect&Go-ordernummer (M10); de depotaanvraag (D14) vraagt het niet. */
+  showCollectGo?: boolean;
 }) {
   const en = locale === 'en';
   const set = <K extends keyof EventReservationValues>(key: K, v: EventReservationValues[K]) =>
@@ -283,7 +286,7 @@ export function EventRequesterFields({
             het ordernummer mee; zodra de bestelmail binnen is, staan de
             producten bij deze aanvraag. Enkel voor het lid: een teambewerking
             laat het nummer staan. */}
-        {mode === 'member' ? (
+        {mode === 'member' && showCollectGo ? (
           <label className="grid gap-1 text-sm">
             <span className="font-medium text-vtk-ink">
               {en ? 'Collect&Go order number (optional)' : 'Collect&Go-ordernummer (optioneel)'}

@@ -31,7 +31,11 @@ export async function approveReservationAction(
   const outcome = await runSerializable(async (tx) => {
     const reservation = await tx.uitleenReservation.findUnique({
       where: { id: reservationId },
-      include: { lines: { include: { item: true } }, flesserkeLines: { include: { item: true } } },
+      include: {
+        lines: { include: { item: true } },
+        flesserkeLines: { include: { item: true } },
+        depotLines: { select: { lineStatus: true } },
+      },
     });
     if (!reservation) return { error: 'NOT_FOUND' as const };
     if (reservation.status !== 'REQUESTED') return { error: 'NOT_REQUESTED' as const };
@@ -40,7 +44,10 @@ export async function approveReservationAction(
     // staan met de reden erbij, maar nemen geen voorraad in en hoeven dus ook
     // geen beschikbaarheidscheck te doorstaan.
     const grantedLines = reservation.lines.filter((line) => line.lineStatus !== 'REJECTED');
-    if (grantedLines.length === 0 && reservation.flesserkeLines.length === 0) {
+    // Depotlijnen (D14) nemen geen voorraad van VTK in: de provincie beslist
+    // zelf wat er vrij is, en Logistiek bestelt ze pas na het goedkeuren.
+    const grantedDepot = reservation.depotLines.filter((line) => line.lineStatus !== 'REJECTED');
+    if (grantedLines.length === 0 && reservation.flesserkeLines.length === 0 && grantedDepot.length === 0) {
       return { error: 'ALL_REJECTED' as const };
     }
 
@@ -85,14 +92,20 @@ export async function approveReservationAction(
       where: { reservationId: reservation.id, lineStatus: 'REQUESTED' },
       data: { lineStatus: 'APPROVED' },
     });
-    const rejected = reservation.lines.length - grantedLines.length;
+    await tx.uitleenDepotLine.updateMany({
+      where: { reservationId: reservation.id, lineStatus: 'REQUESTED' },
+      data: { lineStatus: 'APPROVED' },
+    });
+    const rejected =
+      reservation.lines.length - grantedLines.length + (reservation.depotLines.length - grantedDepot.length);
+    const lineCount = reservation.lines.length + reservation.depotLines.length;
     await writeAudit(tx, { reservationId: reservation.id }, {
       kind: 'STATUS_CHANGED',
       fromStatus: reservation.status,
       toStatus: 'APPROVED',
       note: [
         paymentMode === 'ONLINE' ? 'online betalen' : 'betalen aan de balie',
-        rejected > 0 ? `${rejected} van de ${reservation.lines.length} items niet toegekend` : null,
+        rejected > 0 ? `${rejected} van de ${lineCount} items niet toegekend` : null,
       ]
         .filter(Boolean)
         .join('; '),

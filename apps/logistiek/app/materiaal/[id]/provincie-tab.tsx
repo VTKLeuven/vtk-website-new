@@ -1,5 +1,5 @@
 import { LogisticsIcon } from '@/components/logistics-icon';
-import { formatEuro } from '@/lib/uitleen';
+import Link from '@vtk/ui/link';
 import { brandAndModel } from '@/lib/provincie/parse';
 import type { ProvincieAlternative } from '@/lib/provincie/server';
 import { ProvincieAvailability } from './provincie-availability';
@@ -30,18 +30,22 @@ function Photo({ src }: { src: string | null }) {
 
 /**
  * Het tabblad "Bij de provincie" op de pagina van een item: per artikel dat het
- * team in /beheer/provincie koppelde de balies, de prijs per periode, een link
- * naar hun pagina en de live vraag naar wat er vrij is. Hoe een lid daar leent,
- * staat er bewust niet: dat is nog niet beslist.
+ * team in /beheer/provincie koppelde de balies, een link naar hun pagina, de
+ * live vraag naar wat er vrij is, en een knop om het via het depot aan te vragen
+ * (D14): Logistiek bestelt het dan bij de provincie. Geen prijzen: het lid
+ * betaalt de provincie niet zelf (D14).
  */
 export function ProvincieTab({
   alternatives,
   locale,
   today,
+  canRequest,
 }: {
   alternatives: ProvincieAlternative[];
   locale: 'nl' | 'en';
   today: string;
+  /** Een externe vraagt het depot niet via VTK aan (D14): dan geen knop. */
+  canRequest: boolean;
 }) {
   const t = provincieCopy[locale];
   // Naam, model en de namen van de periodes komen Nederlandstalig uit hun catalogus.
@@ -75,24 +79,6 @@ export function ProvincieTab({
                     <dd className="text-vtk-ink">
                       {item.warehouses.length > 0 ? item.warehouses.join(', ') : t.noWarehouse}
                     </dd>
-                    {item.periodPrices.length > 0 ? (
-                      <>
-                        <dt className="text-vtk-muted">{t.price}</dt>
-                        <dd>
-                          <ul className="space-y-0.5">
-                            {item.periodPrices.map((price) => (
-                              <li key={price.period} className="tabular-nums text-vtk-ink">
-                                <span lang={theirLang} className="text-vtk-muted">
-                                  {price.label}
-                                </span>{' '}
-                                {formatEuro(price.cents)}
-                              </li>
-                            ))}
-                          </ul>
-                          <p className="mt-1 text-xs text-vtk-muted">{t.priceNote}</p>
-                        </dd>
-                      </>
-                    ) : null}
                   </dl>
                   <a
                     href={item.itemUrl}
@@ -104,6 +90,17 @@ export function ProvincieTab({
                     <LogisticsIcon name="external" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                     <span className="sr-only"> {t.opensElsewhere}</span>
                   </a>
+                  {canRequest ? (
+                    <div className="mt-4">
+                      <Link
+                        href={`/depot?artikel=${encodeURIComponent(item.rentMagicId)}`}
+                        className="inline-flex min-h-10 items-center rounded-full bg-vtk-navy px-4 py-2 text-sm font-semibold text-vtk-on-emphasis transition hover:opacity-90"
+                      >
+                        {t.requestViaDepot}
+                      </Link>
+                      <p className="mt-2 max-w-md text-xs leading-5 text-vtk-muted">{t.requestViaDepotHint}</p>
+                    </div>
+                  ) : null}
                 </div>
               </div>
             </div>

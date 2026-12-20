@@ -187,6 +187,16 @@ export async function notifyReservation(
           },
         },
         flesserkeLines: { select: { itemName: true, quantity: true } },
+        depotLines: {
+          select: {
+            itemName: true,
+            quantity: true,
+            requestedQuantity: true,
+            note: true,
+            adminNote: true,
+            lineStatus: true,
+          },
+        },
       },
     });
     if (!reservation) return;
@@ -203,7 +213,15 @@ export async function notifyReservation(
       requestName: reservation.eventName,
       pickupDate: formatDateOnly(reservation.pickupDate, recipient.locale),
       returnDate: formatDateOnly(reservation.returnDate, recipient.locale),
-      lines: reservation.lines.map((line) => ({
+      // Depotlijnen (D14) in dezelfde lijst, met de plank erbij: zo blijft het
+      // dezelfde mail en ziet het lid toch wat van de provincie komt.
+      lines: [
+        ...reservation.lines,
+        ...reservation.depotLines.map((line) => ({
+          ...line,
+          itemName: `${line.itemName} (${recipient.locale === 'en' ? 'province depot' : 'depot provincie'})`,
+        })),
+      ].map((line) => ({
         quantity: line.quantity,
         requestedQuantity: line.requestedQuantity,
         name: line.itemName,
@@ -609,9 +627,10 @@ async function pendingFor(kind: NotifyKind): Promise<PendingEntry[]> {
       // Materiaal en flesserke zijn twee soorten melding op dezelfde tabel; welke
       // het is, volgt uit de lijnen die eraan hangen. Een aanvraag met allebei
       // hoort in allebei de bundels, want er kijken twee mensen naar.
+      // Een depotaanvraag (D14) hoort bij materiaal.
       ...(kind === 'flesserke'
         ? { flesserkeLines: { some: {} } }
-        : { lines: { some: {} } }),
+        : { AND: [{ OR: [{ lines: { some: {} } }, { depotLines: { some: {} } }] }] }),
     },
     orderBy: { createdAt: 'asc' },
     take: 25,
@@ -793,6 +812,7 @@ async function reservationSummary(id: string, cancelled: boolean): Promise<Uitle
       group: { select: { nameNl: true } },
       lines: { select: { itemName: true, quantity: true } },
       flesserkeLines: { select: { itemName: true, quantity: true } },
+      depotLines: { select: { itemName: true, quantity: true } },
       ...(cancelled ? cancelledFromSelect : {}),
     },
   });
@@ -805,7 +825,12 @@ async function reservationSummary(id: string, cancelled: boolean): Promise<Uitle
     userName: reservation.user.name,
     pickupDate: formatDateOnly(reservation.pickupDate),
     returnDate: formatDateOnly(reservation.returnDate),
-    lines: [...reservation.lines, ...reservation.flesserkeLines].map((line) => ({
+    lines: [
+      ...reservation.lines,
+      ...reservation.flesserkeLines,
+      // Met de plank erbij: het team moet zien dat dit bij de provincie besteld wordt.
+      ...reservation.depotLines.map((line) => ({ ...line, itemName: `${line.itemName} (depot provincie)` })),
+    ].map((line) => ({
       quantity: line.quantity,
       name: line.itemName,
     })),

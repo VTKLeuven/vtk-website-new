@@ -7,11 +7,12 @@ export const provincieCopy = {
     tabVtk: 'Bij VTK',
     tabProvincie: 'Bij de provincie',
     intro:
-      'Hetzelfde materiaal bij de uitleendienst van de provincie Vlaams-Brabant. Dat is hun uitleendienst, niet die van VTK.',
+      'Hetzelfde materiaal bij de uitleendienst van de provincie Vlaams-Brabant. Dat is hun uitleendienst, niet die van VTK, maar je kan het via het depot aan Logistiek vragen.',
     warehouses: 'Balies',
     noWarehouse: 'Geen balie vermeld',
-    price: 'Prijs',
-    priceNote: 'Per periode, inclusief btw, zoals hun catalogus het vermeldt.',
+    requestViaDepot: 'Aanvragen via het depot',
+    requestViaDepotHint:
+      'Logistiek bestelt het bij de provincie en haalt het op; jij haalt het af in de loods, zoals ander materiaal.',
     viewOnSite: 'Dit artikel op de site van de provincie',
     opensElsewhere: '(opent de site van de provincie in een nieuw tabblad)',
     askTitle: 'Beschikbaar van ... tot ...?',
@@ -42,11 +43,12 @@ export const provincieCopy = {
     tabVtk: 'At VTK',
     tabProvincie: 'At the province',
     intro:
-      'The same equipment at the lending service of the province of Flemish Brabant. That is their lending service, not VTK’s.',
+      'The same equipment at the lending service of the province of Flemish Brabant. That is their lending service, not VTK’s, but you can ask Logistics for it through the depot.',
     warehouses: 'Counters',
     noWarehouse: 'No counter listed',
-    price: 'Price',
-    priceNote: 'Per period, VAT included, as listed in their catalogue.',
+    requestViaDepot: 'Request through the depot',
+    requestViaDepotHint:
+      'Logistics orders it from the province and fetches it; you collect it at the warehouse, like other equipment.',
     viewOnSite: 'This item on the province website',
     opensElsewhere: '(opens the province website in a new tab)',
     askTitle: 'Available from ... to ...?',

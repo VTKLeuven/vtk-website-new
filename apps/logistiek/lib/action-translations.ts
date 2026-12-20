@@ -28,6 +28,11 @@ const EN: Record<string, string> = {
   'Flesserke is enkel voor de interne werking van VTK.': 'Flesserke is only for internal VTK use.',
   'Flesserke-aanvraag ingediend. Je krijgt bericht zodra Logistiek beslist.':
     'Flesserke request submitted. You will hear back once Logistics decides.',
+  'Het depot van de provincie is enkel voor posten, werkgroepen en jaarwerkingen.':
+    'The province depot is only for posts, work groups and year committees.',
+  'Kies minstens één artikel uit het depot.': 'Choose at least one item from the depot.',
+  'Depotaanvraag ingediend. Je krijgt bericht zodra Logistiek beslist.':
+    'Depot request submitted. You will hear back once Logistics decides.',
   'Aanvraag niet gevonden.': 'Request not found.',
   'Deze aanvraag is al beslist; bewerken kan niet meer.': 'This request has already been decided; it can no longer be edited.',
   'Flesserke-aanvraag bijgewerkt.': 'Flesserke request updated.',

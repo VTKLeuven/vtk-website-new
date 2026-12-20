@@ -12,6 +12,7 @@ import {
 import { FORM_MESSAGES } from './form-messages';
 import type { LogistiekLocale } from './i18n-shared';
 import { isQuantityLine, list, str } from './action-input';
+import { depotQuantityProblem } from './depot';
 
 type DayPart = (typeof DAY_PARTS)[number];
 
@@ -55,6 +56,11 @@ export type ReservationFormInput = {
   note?: string;
   lines: ReservationLineInput[];
   flesserkeLines?: ReservationLineInput[];
+  /**
+   * Artikels uit het depot van de provincie (D14); `itemId` is de id van
+   * `ProvincieItem`. Enkel `createDepotReservationAction` geeft ze mee.
+   */
+  depotLines?: ReservationLineInput[];
 };
 
 export type ReservationLineCreate = {
@@ -69,6 +75,15 @@ export type ReservationLineCreate = {
 };
 
 export type FlesserkeLineCreate = { flesserkeItemId: string; itemName: string; quantity: number };
+
+export type DepotLineCreate = {
+  provincieItemId: string;
+  itemName: string;
+  rentMagicId: string;
+  quantity: number;
+  requestedQuantity: number;
+  note: string | null;
+};
 
 export type ReservationScalars = {
   requesterType: 'INTERN' | 'WERKGROEP' | 'EXTERN';
@@ -170,6 +185,7 @@ export async function buildReservationData(
       scalars: ReservationScalars;
       lineCreates: ReservationLineCreate[];
       flesserkeLineCreates: FlesserkeLineCreate[];
+      depotLineCreates: DepotLineCreate[];
     }
 > {
   const m = FORM_MESSAGES[locale];
@@ -295,7 +311,34 @@ export async function buildReservationData(
     }
   }
 
-  if (lines.length === 0 && flesserkeInput.length === 0) {
+  // Het depot van de provincie (D14): de hele catalogus, zolang een artikel er
+  // nog in staat, en net als flesserke niet voor externen.
+  const depotInput = list(input.depotLines).filter(isQuantityLine);
+  if (depotInput.length > 0 && requesterType === 'EXTERN') {
+    return { ok: false, error: m.depotInternal };
+  }
+  const depotIds = depotInput.map((line) => line.itemId);
+  if (new Set(depotIds).size !== depotIds.length) {
+    return { ok: false, error: m.depotTwice };
+  }
+  const depotItems = depotIds.length
+    ? await prisma.provincieItem.findMany({
+        where: { id: { in: depotIds }, missingSince: null },
+        select: { id: true, name: true, rentMagicId: true, maxPerCustomer: true },
+      })
+    : [];
+  if (depotItems.length !== depotIds.length) {
+    return { ok: false, error: m.depotGone };
+  }
+  const depotById = new Map(depotItems.map((item) => [item.id, item]));
+  for (const line of depotInput) {
+    const item = depotById.get(line.itemId)!;
+    if (depotQuantityProblem(line.quantity, item.maxPerCustomer) === 'MAX') {
+      return { ok: false, error: m.depotMax(item.name, item.maxPerCustomer!) };
+    }
+  }
+
+  if (lines.length === 0 && flesserkeInput.length === 0 && depotInput.length === 0) {
     return { ok: false, error: m.chooseOneItem };
   }
 
@@ -321,6 +364,18 @@ export async function buildReservationData(
     itemName: flesserkeById.get(line.itemId)!.name,
     quantity: line.quantity,
   }));
+
+  const depotLineCreates: DepotLineCreate[] = depotInput.map((line) => {
+    const item = depotById.get(line.itemId)!;
+    return {
+      provincieItemId: item.id,
+      itemName: item.name,
+      rentMagicId: item.rentMagicId,
+      quantity: line.quantity,
+      requestedQuantity: line.quantity,
+      note: str(line.note).trim().slice(0, FIELD_MAX) || null,
+    };
+  });
 
   const trim = (v?: string) => str(v).trim().slice(0, FIELD_MAX) || null;
 
@@ -349,5 +404,6 @@ export async function buildReservationData(
     },
     lineCreates,
     flesserkeLineCreates,
+    depotLineCreates,
   };
 }

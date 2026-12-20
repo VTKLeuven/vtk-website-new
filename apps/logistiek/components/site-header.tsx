@@ -55,6 +55,9 @@ export async function SiteHeader() {
     // dus ook wie niet ingelogd is, ziet of de kar vrij is.
     { href: planningShortcut ? '/beheer/vervoer/week' : '/vervoer/planning', label: t.navPlanning },
     ...(session && session.groups.length > 0 ? [{ href: '/flesserke', label: t.navFlesserke }] : []),
+    // Het depot van de provincie (D14): naast flesserke, en net als flesserke
+    // enkel voor wie bij een post, werkgroep of jaarwerking hoort.
+    ...(session && session.groups.length > 0 ? [{ href: '/depot', label: t.navDepot }] : []),
     // Eén ingang voor wat van jou is (M13): aanvragen, evenementen, ritten en
     // beschikbaarheid zijn tabbladen op de pagina zelf (`lib/my-tabs.ts` beslist
     // welke je ziet). Aanvragen heeft elk ingelogd lid, dus daar opent "Mijn".

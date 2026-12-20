@@ -52,7 +52,7 @@ export async function matchableItems() {
 
 /**
  * Voor een lid op de pagina van een item, in het tabblad "Bij de provincie"
- * (D11): welke artikels van de provincie hetzelfde zijn. Enkel wat nog in hun
+ * (D11, zonder prijzen sinds D14): welke artikels van de provincie hetzelfde zijn. Enkel wat nog in hun
  * catalogus staat; een verdwenen artikel zou naar een lege pagina linken, en
  * zonder zo'n artikel is er geen tabblad.
  */
@@ -70,15 +70,15 @@ export async function provincieAlternativesFor(uitleenItemId: string) {
           itemUrl: true,
           imageUrl: true,
           warehouses: true,
-          periodPrices: true,
+          rentMagicId: true,
+          // Geen `periodPrices`: een lid ziet geen prijzen van de provincie
+          // (D14). Logistiek bestelt, en wat de client niet krijgt, staat ook
+          // niet in de HTML.
         },
       },
     },
   });
-  return matches.map(({ provincieItem: row }) => ({
-    ...row,
-    periodPrices: Array.isArray(row.periodPrices) ? (row.periodPrices as ProvinciePeriodPrice[]) : [],
-  }));
+  return matches.map(({ provincieItem: row }) => row);
 }
 
 export type ProvincieAlternative = Awaited<ReturnType<typeof provincieAlternativesFor>>[number];

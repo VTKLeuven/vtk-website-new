@@ -84,7 +84,12 @@ export default async function ItemDetailPage({
       tabs={tabs}
     >
       {showProvincie ? (
-        <ProvincieTab alternatives={provincie} locale={locale} today={brusselsToday(new Date())} />
+        <ProvincieTab
+          alternatives={provincie}
+          locale={locale}
+          today={brusselsToday(new Date())}
+          canRequest={!requestsAsExternal(session)}
+        />
       ) : (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="space-y-6">

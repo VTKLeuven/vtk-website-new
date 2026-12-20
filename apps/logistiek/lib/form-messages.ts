@@ -49,6 +49,10 @@ export const FORM_MESSAGES = {
         ? `Van "${name}" is niets meer vrij: alles is al gereserveerd door andere aanvragen.`
         : `Van "${name}" zijn er nog maar ${available} vrij; de rest is al gereserveerd door andere aanvragen.`,
     chooseOneItem: 'Kies minstens één item.',
+    depotInternal: 'Het depot van de provincie is enkel voor posten, werkgroepen en jaarwerkingen.',
+    depotTwice: 'Elk artikel van het depot mag maar één keer in de aanvraag staan.',
+    depotGone: 'Een van de artikels staat niet meer in de catalogus van de provincie; herlaad de lijst.',
+    depotMax: (name: string, max: number) => `Van "${name}" leent de provincie hoogstens ${max} stuks per keer uit.`,
   },
   en: {
     tripLegOutbound: ' of the outbound trip',
@@ -86,6 +90,10 @@ export const FORM_MESSAGES = {
         ? `Nothing of "${name}" is left: everything is reserved by other requests.`
         : `Only ${available} of "${name}" are still free; the rest is reserved by other requests.`,
     chooseOneItem: 'Choose at least one item.',
+    depotInternal: 'The province depot is only for posts, work groups and year committees.',
+    depotTwice: 'Each depot item can only appear once in the request.',
+    depotGone: 'One of the items is no longer in the province catalogue; reload the list.',
+    depotMax: (name: string, max: number) => `The province lends at most ${max} of "${name}" at a time.`,
   },
 } satisfies Record<LogistiekLocale, Record<string, unknown>>;
 

@@ -95,5 +95,6 @@ export {
   setFlesserkeItemActiveAction,
   deactivateFlesserkeCategoryAction,
 } from './beheer/flesserke';
+export { saveDepotLineAction, setDepotWarehouseAction, setDepotOrderedAction } from './beheer/depot';
 export type { BulkActionResult } from './beheer/aanvragen';
 export { saveWeekDownloadFormatAction } from './beheer/materiaallijsten';

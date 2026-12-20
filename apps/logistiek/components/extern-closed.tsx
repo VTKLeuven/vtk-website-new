@@ -23,13 +23,17 @@ export function ExternClosed({
   reason = 'notYetOpen',
 }: {
   locale: LogistiekLocale;
-  reason?: 'notYetOpen' | 'internalOnly';
+  reason?: 'notYetOpen' | 'internalOnly' | 'depotOnly';
 }) {
   const t = copy[locale];
+  // `depotOnly`: het depot van de provincie (D14), net als flesserke enkel voor
+  // de eigen werking, maar met een eigen zin: die van flesserke noemt flesserke.
   const [title, lead, action] =
     reason === 'internalOnly'
       ? [t.internalOnlyTitle, t.internalOnlyLead, t.internalOnlyAction]
-      : [t.externClosedTitle, t.externClosedLead, t.externClosedAction];
+      : reason === 'depotOnly'
+        ? [t.internalOnlyTitle, t.depotOnlyLead, t.internalOnlyAction]
+        : [t.externClosedTitle, t.externClosedLead, t.externClosedAction];
   const [before, after] = action.split('logistiek@vtk.be');
   return (
     <section className="grid gap-2 rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6 sm:p-7">

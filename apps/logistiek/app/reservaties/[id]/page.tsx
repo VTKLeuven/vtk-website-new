@@ -8,6 +8,8 @@ import { PageShell } from '@/components/page-shell';
 import { PayButton } from '@/components/pay-button';
 import { ReservationStatusBadge } from '@/components/status-badge';
 import { GrantBadge, LineGrantBadge } from '@/components/grant-badge';
+import { DepotLineStatus, depotLineState } from '@/components/depot-line-status';
+import { LogisticsIcon } from '@/components/logistics-icon';
 import { requestedOf, reservationGrant } from '@/lib/line-grant';
 import { reconcilePayments } from '@/lib/payments';
 import { getLocale } from '@/lib/i18n';
@@ -90,11 +92,16 @@ export default async function ReservatieDetailPage({
   // Bewerken mag ook na de goedkeuring (M2); de goedkeuring valt dan wel weg.
   // Niet meer zodra het materiaal betaald of afgehaald is: dan is de afspraak
   // rond en staat het al buiten.
+  const isFlesserke = reservation.flesserkeLines.length > 0 && reservation.lines.length === 0;
+  // Een depotaanvraag (D14) bewerk je niet in het formulier: wat al besteld is
+  // bij de provincie, verandert niet met één klik. Een opmerking hieronder of
+  // annuleren en opnieuw aanvragen kan wel.
+  const isDepot = reservation.depotLines.length > 0;
   const editable =
     isOwner &&
     !paid &&
+    !isDepot &&
     (reservation.status === 'REQUESTED' || reservation.status === 'APPROVED');
-  const isFlesserke = reservation.flesserkeLines.length > 0 && reservation.lines.length === 0;
 
   const requesterLabel =
     reservation.requesterType === 'INTERN'
@@ -139,7 +146,7 @@ export default async function ReservatieDetailPage({
               {reservation.status === 'APPROVED' ||
               reservation.status === 'PICKED_UP' ||
               reservation.status === 'RETURNED' ? (
-                <GrantBadge grant={reservationGrant(reservation.lines)} locale={locale} />
+                <GrantBadge grant={reservationGrant([...reservation.lines, ...reservation.depotLines])} locale={locale} />
               ) : null}
               <ReservationStatusBadge status={reservation.status} locale={locale} />
             </span>
@@ -302,6 +309,62 @@ export default async function ReservatieDetailPage({
             </>
           ) : null}
 
+          {/* Het depot van de provincie (D14), onder een eigen kop: wat Logistiek
+              bij de provincie bestelt, ligt niet in onze loods tot het opgehaald
+              is. Geen prijzen. */}
+          {isDepot ? (
+            <>
+              <h3 className="mt-6 text-sm font-semibold text-vtk-ink">
+                {en ? 'From the depot (province)' : 'Uit het depot (provincie)'}
+              </h3>
+              <p className="mt-1 text-xs leading-5 text-vtk-muted">
+                {en
+                  ? 'Logistics orders this from the province lending service and fetches it; you collect it at the warehouse on your pickup day.'
+                  : 'Logistiek bestelt dit bij de uitleendienst van de provincie en haalt het op; jij haalt het af in de loods op je afhaaldag.'}
+              </p>
+              <ul className="mt-2 divide-y divide-vtk-navy/10">
+                {reservation.depotLines.map((line) => (
+                  <li key={line.id} className="py-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-vtk-ink">
+                        <span
+                          lang={en ? 'nl-BE' : undefined}
+                          className={line.lineStatus === 'REJECTED' ? 'text-vtk-muted line-through' : undefined}
+                        >
+                          {line.quantity}× {line.itemName}
+                        </span>
+                        <LineGrantBadge line={line} locale={locale} />
+                      </span>
+                      <DepotLineStatus state={depotLineState(line)} locale={locale} />
+                    </div>
+                    <a
+                      href={line.provincieItem.itemUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-1 inline-flex min-h-6 items-center gap-1 text-xs font-medium text-vtk-ink underline underline-offset-2 hover:no-underline"
+                    >
+                      {en ? 'View at the province' : 'Bekijk bij de provincie'}
+                      <LogisticsIcon name="external" className="h-3 w-3 shrink-0" />
+                      <span className="sr-only">
+                        {en ? ' (opens the province website in a new tab)' : ' (opent de site van de provincie in een nieuw tabblad)'}
+                      </span>
+                    </a>
+                    {line.note ? (
+                      <p className="mt-0.5 text-xs italic text-vtk-body">
+                        <span className="font-semibold not-italic">{en ? 'You:' : 'Jij:'}</span> {line.note}
+                      </p>
+                    ) : null}
+                    {line.adminNote ? (
+                      <p className="mt-0.5 text-xs italic text-vtk-body">
+                        <span className="font-semibold not-italic">Logistiek:</span> {line.adminNote}
+                      </p>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+
           <CollectGoOrderLines
             orderNumber={reservation.collectGoOrderNumber}
             orders={collectGoOrders}
@@ -453,6 +516,14 @@ export default async function ReservatieDetailPage({
               </div>
             ) : null}
           </dl>
+
+          {isDepot && isOwner && (reservation.status === 'REQUESTED' || reservation.status === 'APPROVED') ? (
+            <p className="mt-4 text-sm leading-6 text-vtk-muted">
+              {en
+                ? 'A depot request cannot be edited here. Leave a comment for Logistics, or cancel it and submit a new one.'
+                : 'Een depotaanvraag pas je hier niet aan. Laat een opmerking voor Logistiek achter, of annuleer ze en dien een nieuwe in.'}
+            </p>
+          ) : null}
 
           {reservation.status === 'REQUESTED' && isOwner ? (
             <p className="mt-4 text-sm leading-6 text-vtk-muted">

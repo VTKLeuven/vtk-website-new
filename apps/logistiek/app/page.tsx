@@ -77,6 +77,8 @@ export default async function LogistiekHome() {
             title: t.navFlesserke,
             lead: en ? 'Drinks and supplies for an activity of your post.' : 'Drank en verbruik voor een activiteit van je post.',
           },
+          // Het depot van de provincie (D14), apart van ons materiaal.
+          { href: '/depot', icon: 'building' as const, title: t.navDepot, lead: t.homeDepotLead },
         ]),
   ];
 
@@ -169,7 +171,7 @@ export default async function LogistiekHome() {
           <h2 id="home-new" className="text-lg font-semibold tracking-tight text-vtk-ink">
             {en ? 'Request something' : 'Iets aanvragen'}
           </h2>
-          <ul className="mt-3 grid gap-2 sm:grid-cols-3">
+          <ul className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
             {actions.map((action) => (
               <li key={action.href}>
                 <Link

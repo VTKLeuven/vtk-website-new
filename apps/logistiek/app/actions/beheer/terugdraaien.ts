@@ -295,13 +295,14 @@ export async function adminEditFlesserkeReservationAction(
 ): Promise<ActionResult> {
   const session = await requireManage();
 
-  const built = await buildReservationData({ ...input, lines: [] }, null);
+  const built = await buildReservationData({ ...input, lines: [], depotLines: [] }, null);
   if (!built.ok) return built;
 
   const outcome = await runSerializable(
     async (tx): Promise<{ error: string | null; changes?: string[] }> => {
+      // Een depotaanvraag (D14) heeft haar eigen bediening per lijn.
       const existing = await tx.uitleenReservation.findUnique({
-        where: { id: reservationId },
+        where: { id: reservationId, depotLines: { none: {} } },
         select: {
           status: true,
           paidOfflineAt: true,
@@ -453,6 +454,8 @@ export async function shiftReservationDatesAction(
 
   const outcome = await runSerializable(
     async (tx): Promise<{ error: string | null; note?: string }> => {
+      // Ook voor een depotaanvraag (D14): die heeft geen materiaallijnen, dus er
+      // is geen voorraad van VTK na te kijken.
       const existing = await tx.uitleenReservation.findUnique({
         where: { id: reservationId },
         select: {
@@ -535,7 +538,7 @@ export async function adminEditReservationAction(
   const session = await requireManage();
 
   // Team-editor beheert de materiaallijnen; flesserke loopt via een eigen flow.
-  const built = await buildReservationData({ ...input, flesserkeLines: [] }, null);
+  const built = await buildReservationData({ ...input, flesserkeLines: [], depotLines: [] }, null);
   if (!built.ok) return built;
 
   // Status, betaalstatus, voorraadcontrole en write gebeuren in één serializable
@@ -543,8 +546,9 @@ export async function adminEditReservationAction(
   // controle en de edit komen, en een validatiefout commit geen halve edit.
   const outcome = await runSerializable(
     async (tx): Promise<{ error: string | null; changes?: string[] }> => {
+      // Een depotaanvraag (D14) heeft haar eigen bediening per lijn.
       const existing = await tx.uitleenReservation.findUnique({
-        where: { id: reservationId },
+        where: { id: reservationId, depotLines: { none: {} } },
         select: {
           status: true,
           paidOfflineAt: true,
