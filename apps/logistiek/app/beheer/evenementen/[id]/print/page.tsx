@@ -8,8 +8,10 @@ import {
   tripHoursLabel,
 } from '@/lib/uitleen';
 import { adminEvent } from '@/lib/uitleen-server';
+import { lineNotes } from '@/lib/material-list';
+import { factRows, printedAtLabel, SHEET_LANDSCAPE_CONTENT_MM, SHEET_MM } from '@/lib/material-list-layout';
 import { PrintButton } from '../../../aanvragen/print-button';
-import { CheckCells, CheckHeads } from '../../../aanvragen/print-checks';
+import { SheetFacts, SheetFooter, SheetMasthead, SheetTable } from '../../../aanvragen/print-parts';
 import { manageTitle } from '@/lib/page-title';
 import { prisma } from '@vtk/db';
 
@@ -27,13 +29,18 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
  * De bestaande klaarzetlijst is per aanvraag; die volstaat aan het rek, maar wie
  * de dag zelf vertrekt, heeft drie of vier van die blaadjes en geen overzicht.
  * Dit blad zet het logi-materiaal, het materiaal van elders, de flesserke, de
- * boodschappen en de ritten onder elkaar, met per regel de vakjes Klaar, Mee en
- * Terug (M16, `print-checks.tsx`).
+ * boodschappen en de ritten onder elkaar, met per regel een kolom Notities en
+ * rechts de vakjes Klaar, Mee en Terug (M16, `print-checks.tsx`). Dezelfde
+ * bouwstenen en dezelfde kolomvolgorde als de klaarzetlijst (M27,
+ * `print-parts.tsx`).
  *
- * Liggend A4: de kolommen (aantal, item, plaats, nota, vinkje) passen staand
- * niet zonder de nota af te knippen, en die nota is precies waarvoor het blad
- * bestaat.
+ * Liggend A4: de kolommen (aantal, item, plaats, afhalen, nota, vakjes) passen
+ * staand niet zonder de nota af te knippen, en die nota is precies waarvoor het
+ * blad bestaat.
  */
+/** De kolom Notities op het liggende blad: er is plaats, en die nota is waarvoor het blad bestaat. */
+const EVENT_NOTES_MM = 80;
+
 export default async function EvenementPrintPage({
   params,
 }: {
@@ -68,9 +75,17 @@ export default async function EvenementPrintPage({
     order.lines.map((line) => ({ ...line, reservationNumber: order.reservationNumber }))
   );
 
-  const moment = formatEventMoment(event);
-  const th = 'border-b border-vtk-navy/30 py-1.5 text-left font-semibold';
-  const td = 'border-b border-vtk-navy/10 py-1.5 align-top';
+  const facts = factRows(
+    [
+      { label: 'Wanneer', value: formatEventMoment(event) ?? 'niet ingevuld' },
+      { label: 'Locatie', value: event.location || 'niet ingevuld' },
+      ...(event.expectedAttendance !== null
+        ? [{ label: 'Verwacht', value: `${event.expectedAttendance} personen` }]
+        : []),
+    ],
+    event.note ? [{ label: 'Nota van Logistiek', text: event.note }] : []
+  );
+  const quantityColumn = { key: 'quantity', label: 'Aantal', width: SHEET_MM.quantity, align: 'right' as const };
 
   return (
     <div>
@@ -81,188 +96,129 @@ export default async function EvenementPrintPage({
         <PrintButton />
       </div>
 
-      <article className="print-sheet print-landscape mx-auto w-full max-w-[1100px] rounded-[18px] border border-vtk-navy/15 bg-vtk-surface p-8 text-vtk-ink print:max-w-none print:rounded-none print:border-0 print:p-0">
-        <header className="flex flex-wrap items-baseline justify-between gap-3 border-b border-vtk-navy/20 pb-3">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-vtk-muted">
-              VTK Logistiek · materiaallijst
-            </p>
-            <h1 className="text-2xl font-semibold tracking-tight">{event.name}</h1>
-          </div>
-          <dl className="grid gap-0.5 text-right text-sm">
-            <div>
-              <dt className="inline text-vtk-muted">Wanneer: </dt>
-              <dd className="inline font-medium">{moment ?? 'niet ingevuld'}</dd>
-            </div>
-            <div>
-              <dt className="inline text-vtk-muted">Locatie: </dt>
-              <dd className="inline font-medium">{event.location || 'niet ingevuld'}</dd>
-            </div>
-            {event.expectedAttendance !== null ? (
-              <div>
-                <dt className="inline text-vtk-muted">Verwacht: </dt>
-                <dd className="inline font-medium">{event.expectedAttendance} personen</dd>
-              </div>
-            ) : null}
-          </dl>
-        </header>
+      <article className="print-sheet print-landscape" aria-label={`Materiaallijst: ${event.name}`}>
+        <SheetMasthead kind="Materiaallijst evenement" title={event.name} />
+        <SheetFacts rows={facts} />
 
-        {event.note ? (
-          <p className="mt-3 text-sm">
-            <span className="font-semibold">Nota van Logistiek:</span> {event.note}
-          </p>
-        ) : null}
-
-        <section className="mt-5">
-          <h2 className="text-sm font-semibold uppercase tracking-wide">Materiaal van Logistiek</h2>
-          {materialLines.length === 0 ? (
-            <p className="mt-1 text-sm text-vtk-muted">Niets aangevraagd.</p>
-          ) : (
-            <table className="mt-2 w-full border-collapse text-sm">
-              <thead>
-                <tr>
-                  <CheckHeads th={th} />
-                  <th className={`${th} w-14 text-right`}>Aantal</th>
-                  <th className={`${th} pl-4`}>Item</th>
-                  <th className={`${th} w-28`}>Plaats</th>
-                  <th className={`${th} w-40`}>Afhalen</th>
-                  <th className={`${th} w-64`}>Nota</th>
-                </tr>
-              </thead>
-              <tbody>
-                {materialLines.map((line) => (
-                  <tr key={line.id}>
-                    <CheckCells td={td} prepared={line.preparedAt !== null} />
-                    <td className={`${td} text-right tabular-nums`}>{line.quantity}×</td>
-                    <td className={`${td} pl-4`}>
-                      {line.itemName}
-                      <span className="block text-xs text-vtk-muted">{line.requester}</span>
-                    </td>
-                    <td className={`${td} tabular-nums`}>{itemLocation(line.item) ?? '—'}</td>
-                    <td className={td}>{line.pickup}</td>
-                    <td className={`${td} text-xs`}>
-                      {line.note ? <span className="block italic">{line.note}</span> : null}
-                      {line.adminNote ? (
-                        <span className="block italic">Logi: {line.adminNote}</span>
-                      ) : null}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </section>
+        {materialLines.length === 0 ? (
+          <section className="sheet-section">
+            <div className="sheet-section-head">
+              <h3>Materiaal van Logistiek</h3>
+            </div>
+            <p className="sheet-empty">Niets aangevraagd.</p>
+          </section>
+        ) : (
+          <SheetTable
+            title="Materiaal van Logistiek"
+            checks="all"
+            notesWidth={EVENT_NOTES_MM}
+            contentWidth={SHEET_LANDSCAPE_CONTENT_MM}
+            columns={[
+              quantityColumn,
+              { key: 'name', label: 'Materiaal' },
+              { key: 'location', label: 'Plaats', width: SHEET_MM.detail },
+              { key: 'pickup', label: 'Afhalen', width: 52 },
+            ]}
+            rows={materialLines.map((line) => ({
+              id: line.id,
+              prepared: line.preparedAt !== null,
+              notes: lineNotes(line.note, line.adminNote),
+              cells: {
+                quantity: `${line.quantity}×`,
+                name: (
+                  <>
+                    {line.itemName}
+                    <span className="sheet-sub">{line.requester}</span>
+                  </>
+                ),
+                location: itemLocation(line.item) ?? '',
+                pickup: line.pickup,
+              },
+            }))}
+          />
+        )}
 
         {event.extraItems.length > 0 ? (
-          <section className="mt-5">
-            <h2 className="text-sm font-semibold uppercase tracking-wide">Materiaal van elders</h2>
-            <table className="mt-2 w-full border-collapse text-sm">
-              <thead>
-                <tr>
-                  <CheckHeads th={th} />
-                  <th className={`${th} w-14 text-right`}>Aantal</th>
-                  <th className={`${th} pl-4`}>Item</th>
-                  <th className={`${th} w-40`}>Van wie</th>
-                  <th className={`${th} w-64`}>Nota</th>
-                </tr>
-              </thead>
-              <tbody>
-                {event.extraItems.map((item) => (
-                  <tr key={item.id}>
-                    <CheckCells td={td} />
-                    <td className={`${td} text-right tabular-nums`}>{item.quantity}×</td>
-                    <td className={`${td} pl-4`}>{item.itemName}</td>
-                    <td className={td}>{item.source}</td>
-                    <td className={`${td} text-xs italic`}>{item.note ?? ''}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
+          <SheetTable
+            title="Materiaal van elders"
+            checks="all"
+            notesWidth={EVENT_NOTES_MM}
+            contentWidth={SHEET_LANDSCAPE_CONTENT_MM}
+            columns={[
+              quantityColumn,
+              { key: 'name', label: 'Materiaal' },
+              { key: 'source', label: 'Van wie', width: 52 },
+            ]}
+            rows={event.extraItems.map((item) => ({
+              id: item.id,
+              notes: lineNotes(null, item.note),
+              cells: { quantity: `${item.quantity}×`, name: item.itemName, source: item.source },
+            }))}
+          />
         ) : null}
 
         {drinkLines.length > 0 ? (
-          <section className="mt-5">
-            <h2 className="text-sm font-semibold uppercase tracking-wide">Flesserke</h2>
-            <table className="mt-2 w-full border-collapse text-sm">
-              <thead>
-                <tr>
-                  <CheckHeads th={th} unopened />
-                  <th className={`${th} w-14 text-right`}>Aantal</th>
-                  <th className={`${th} pl-4`}>Item</th>
-                  <th className={`${th} w-40`}>Aangevraagd door</th>
-                </tr>
-              </thead>
-              <tbody>
-                {drinkLines.map((line) => (
-                  <tr key={line.id}>
-                    <CheckCells td={td} unopened />
-                    <td className={`${td} text-right tabular-nums`}>{line.quantity}×</td>
-                    <td className={`${td} pl-4`}>{line.itemName}</td>
-                    <td className={td}>{line.requester}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
+          <SheetTable
+            title="Flesserke"
+            caption="Terug: schrijf erbij hoeveel er ongeopend terugkomt"
+            checks="unopened"
+            notesWidth={EVENT_NOTES_MM}
+            contentWidth={SHEET_LANDSCAPE_CONTENT_MM}
+            columns={[
+              quantityColumn,
+              { key: 'name', label: 'Product' },
+              { key: 'requester', label: 'Aangevraagd door', width: 52 },
+            ]}
+            rows={drinkLines.map((line) => ({
+              id: line.id,
+              cells: { quantity: `${line.quantity}×`, name: line.itemName, requester: line.requester },
+            }))}
+          />
         ) : null}
 
         {groceries.length > 0 ? (
-          <section className="mt-5">
-            <h2 className="text-sm font-semibold uppercase tracking-wide">
-              Collect&amp;Go
-              <span className="ml-2 font-normal normal-case text-vtk-muted">
-                {event.groceryOrders.map((order) => order.reservationNumber).join(', ')}
-              </span>
-            </h2>
-            <table className="mt-2 w-full border-collapse text-sm">
-              <thead>
-                <tr>
-                  <CheckHeads th={th} />
-                  <th className={`${th} w-20 text-right`}>Aantal</th>
-                  <th className={`${th} pl-4`}>Product</th>
-                </tr>
-              </thead>
-              <tbody>
-                {groceries.map((line, index) => (
-                  <tr key={`${line.productName}-${index}`}>
-                    <CheckCells td={td} />
-                    <td className={`${td} text-right tabular-nums`}>
-                      {line.quantityText || `${line.quantity}${line.unit ? ` ${line.unit}` : ''}`}
-                    </td>
-                    <td className={`${td} pl-4`}>{line.productName}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
+          <SheetTable
+            title="Collect&Go"
+            caption={event.groceryOrders.map((order) => `Bestelling ${order.reservationNumber}`).join(', ')}
+            checks="noReturn"
+            notesWidth={EVENT_NOTES_MM}
+            contentWidth={SHEET_LANDSCAPE_CONTENT_MM}
+            columns={[{ ...quantityColumn, width: 20 }, { key: 'name', label: 'Product' }]}
+            rows={groceries.map((line, index) => ({
+              id: `${line.productName}-${index}`,
+              cells: {
+                quantity: line.quantityText || `${line.quantity}${line.unit ? ` ${line.unit}` : ''}`,
+                name: line.productName,
+              },
+            }))}
+          />
         ) : null}
 
         {event.transport.length > 0 ? (
-          <section className="mt-5">
-            <h2 className="text-sm font-semibold uppercase tracking-wide">Ritten</h2>
-            <table className="mt-2 w-full border-collapse text-sm">
-              <thead>
-                <tr>
-                  <th className={`${th} w-40`}>Wanneer</th>
-                  <th className={`${th} w-32`}>Voertuig</th>
-                  <th className={`${th} w-40`}>Chauffeur</th>
-                  <th className={`${th} pl-4`}>Waarvoor</th>
-                </tr>
-              </thead>
-              <tbody>
-                {event.transport.map((booking) => (
-                  <tr key={booking.id}>
-                    <td className={td}>{tripHoursLabel(booking.startAt, booking.endAt)}</td>
-                    <td className={td}>{booking.vehicle.nameNl}</td>
-                    <td className={td}>{booking.driver?.name ?? 'nog geen'}</td>
-                    <td className={`${td} pl-4`}>{booking.purpose}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
+          <SheetTable
+            title="Ritten"
+            contentWidth={SHEET_LANDSCAPE_CONTENT_MM}
+            columns={[
+              { key: 'when', label: 'Wanneer', width: 46 },
+              { key: 'vehicle', label: 'Voertuig', width: 40 },
+              { key: 'driver', label: 'Chauffeur', width: 46 },
+              { key: 'purpose', label: 'Waarvoor' },
+            ]}
+            rows={event.transport.map((booking) => ({
+              id: booking.id,
+              cells: {
+                when: tripHoursLabel(booking.startAt, booking.endAt),
+                vehicle: booking.vehicle.nameNl,
+                driver: booking.driver?.name ?? 'nog geen',
+                purpose: booking.purpose,
+              },
+            }))}
+          />
         ) : null}
+
+        <div className="sheet-end">
+          <SheetFooter left={event.name} right={printedAtLabel(new Date())} />
+        </div>
       </article>
     </div>
   );

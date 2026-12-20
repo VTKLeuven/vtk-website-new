@@ -35,29 +35,438 @@
     margin: 0 !important;
   }
 
+  /* Een gewone pagina (een week in de planning, een lijst) die iemand afdrukt. */
   @page {
     size: A4;
     margin: 14mm;
   }
+}
 
-  /* De materiaallijst per evenement (E4) is liggend: staand knipt ze de
-     notakolom af, en die nota is precies waarvoor het blad bestaat. Een
-     `@page`-regel geldt per benoemde pagina, dus het blad claimt er zelf een. */
-  .print-landscape {
-    page: landscape;
-  }
+/*
+ * De printbladen (M27): de klaarzetlijst per aanvraag en de materiaallijst per
+ * evenement. Opgebouwd in `app/beheer/aanvragen/print-parts.tsx`; de maten
+ * komen uit `SHEET_MM` in `lib/material-list-layout.ts`, die de PDF van de week
+ * (`lib/material-list-pdf.ts`) ook gebruikt. Verander je hier een maat, doe het
+ * dan daar en hier samen.
+ *
+ * De pagina van een blad heeft geen marge (`@page sheet`). Zo is er geen plaats
+ * voor de kop- en voetregel die Chrome en Firefox zelf afdrukken (de titel van
+ * het tabblad en het adres): die zetten ze in de marge, en zonder marge laten ze
+ * ze weg. De witruimte rond de tekst is de padding van het blad, met
+ * `box-decoration-break: clone` op elke pagina van een lang blad opnieuw.
+ * Een benoemde pagina en geen `@page { margin: 0 }` voor alles: een andere
+ * pagina die iemand afdrukt, houdt haar gewone marge.
+ *
+ * Op het scherm is het blad een voorvertoning van het papier: een wit A4 op de
+ * pagina, ook in de donkere modus (`--sheet-*` in theme.css keert niet om).
+ */
+@page sheet {
+  size: A4;
+  margin: 0;
+}
 
-  @page landscape {
-    size: A4 landscape;
-    margin: 12mm;
-  }
+/* De materiaallijst per evenement (E4) is liggend: staand knipt ze de kolommen
+   af die er per regel bij staan (aanvrager, afhalen, nota). */
+@page sheet-landscape {
+  size: A4 landscape;
+  margin: 0;
+}
 
+.print-sheet {
+  page: sheet;
+  display: flex;
+  flex-direction: column;
+  width: 210mm;
+  max-width: 100%;
+  min-height: 297mm;
+  margin-inline: auto;
+  padding: 12mm 14mm 11mm;
+  border-radius: 4px;
+  background: var(--sheet-paper);
+  color: var(--sheet-ink);
+  box-shadow: var(--shadow-2);
+  font-size: 10pt;
+  line-height: 1.3;
+}
+
+.print-sheet.print-landscape {
+  page: sheet-landscape;
+  width: 297mm;
+  min-height: 210mm;
+}
+
+/* --- Kop ------------------------------------------------------------------ */
+
+.sheet-letterhead {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 6mm;
+  padding-bottom: 2.4mm;
+  border-bottom: 1pt solid var(--sheet-ink);
+}
+
+.sheet-brand {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2.4mm;
+}
+
+.sheet-logo {
+  display: block;
+  height: 7mm;
+  width: auto;
+  color: var(--sheet-ink);
+}
+
+.sheet-brand-name {
+  font-size: 12pt;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1;
+}
+
+.sheet-kind {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.8mm;
+  text-align: right;
+  line-height: 1;
+}
+
+.sheet-kind-label {
+  font-size: 7.5pt;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.sheet-kind-ref {
+  font-size: 8pt;
+  color: var(--sheet-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* De titel met de gele lijn eronder, zoals een kop op de site: zo breed als de
+   titel zelf. Op een zwart-witprinter wordt ze lichtgrijs; niets hangt eraan. */
+.sheet-title {
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 5.5mm;
+  font-size: 20pt;
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+
+.sheet-title::after {
+  content: '';
+  display: block;
+  height: 1mm;
+  margin-top: 2.4mm;
+  background: var(--sheet-accent);
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+/* --- Gegevens ------------------------------------------------------------- */
+
+.sheet-facts {
+  margin-top: 5mm;
+  border-top: 1pt solid var(--sheet-ink);
+  border-bottom: 0.6pt solid var(--sheet-hairline);
+  break-inside: avoid;
+}
+
+.sheet-facts-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.sheet-facts-row + .sheet-facts-row {
+  border-top: 0.6pt solid var(--sheet-hairline);
+}
+
+.sheet-fact {
+  min-width: 0;
+  padding: 1.6mm 3mm 1.9mm;
+}
+
+.sheet-fact:first-child {
+  padding-left: 0;
+}
+
+.sheet-fact + .sheet-fact {
+  border-left: 0.6pt solid var(--sheet-hairline);
+}
+
+.sheet-fact dt,
+.sheet-table thead th,
+.sheet-signature-label {
+  font-size: 6.5pt;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--sheet-muted);
+}
+
+.sheet-fact dd {
+  margin-top: 0.7mm;
+  font-size: 9.5pt;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.sheet-fact-note dd {
+  font-weight: 400;
+  color: var(--sheet-body);
+}
+
+/* --- Secties -------------------------------------------------------------- */
+
+.sheet-section {
+  margin-top: 6.5mm;
+}
+
+.sheet-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4mm;
+  padding-bottom: 1.6mm;
+  break-after: avoid;
+}
+
+.sheet-section-head h3 {
+  font-size: 11pt;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+}
+
+.sheet-section-head p {
+  font-size: 8pt;
+  color: var(--sheet-muted);
+  text-align: right;
+}
+
+.sheet-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.sheet-table thead th {
+  padding: 0 2mm 1.4mm;
+  border-bottom: 1pt solid var(--sheet-ink);
+  text-align: left;
+  vertical-align: bottom;
+}
+
+/* Elke regel heeft plaats om te schrijven, en breekt nooit over twee bladen. */
+.sheet-table tbody tr {
+  height: 8.5mm;
+  break-inside: avoid;
+}
+
+.sheet-table td {
+  padding: 2.2mm 2mm 2mm;
+  border-bottom: 0.6pt solid var(--sheet-hairline);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.sheet-table th:first-child,
+.sheet-table td:first-child {
+  padding-left: 0;
+}
+
+.sheet-table th:last-child,
+.sheet-table td:last-child {
+  padding-right: 0;
+}
+
+.sheet-table .sheet-num {
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Een tweede regel onder de naam: wie het aanvroeg (blad van een evenement). */
+.sheet-sub {
+  display: block;
+  margin-top: 0.4mm;
+  font-size: 8pt;
+  color: var(--sheet-muted);
+}
+
+.sheet-empty {
+  padding: 2mm 0;
+  border-top: 1pt solid var(--sheet-ink);
+  font-size: 9pt;
+  color: var(--sheet-muted);
+}
+
+/* Notities: wat het lid of het team al schreef, anders een stippellijn. */
+.sheet-note {
+  display: block;
+  font-size: 8.5pt;
+  line-height: 1.3;
+  color: var(--sheet-body);
+}
+
+.sheet-note + .sheet-note {
+  margin-top: 0.8mm;
+}
+
+.sheet-note-by {
+  margin-right: 0.8mm;
+  font-size: 6pt;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--sheet-muted);
+}
+
+.sheet-table td.sheet-notes-empty {
+  vertical-align: bottom;
+  padding-bottom: 1.7mm;
+}
+
+.sheet-guide {
+  display: block;
+  border-bottom: 0.8pt dotted var(--sheet-guide);
+}
+
+/* De vakjes, rechts op de regel. */
+.sheet-table .sheet-check {
+  padding: 1.7mm 0 0;
+  text-align: center;
+}
+
+.sheet-table thead th.sheet-check {
+  padding: 0 0 1.4mm;
+  letter-spacing: 0.06em;
+  text-align: center;
+}
+
+.sheet-table .sheet-check-first {
+  border-left: 0.6pt solid var(--sheet-hairline);
+}
+
+.sheet-check-sub {
+  display: block;
+  margin-top: 0.3mm;
+  font-size: 6pt;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+.sheet-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 5mm;
+  height: 5mm;
+  border: 0.9pt solid var(--sheet-ink);
+  border-radius: 0.6mm;
+  vertical-align: top;
+}
+
+.sheet-box svg {
+  width: 4.2mm;
+  height: 4.2mm;
+}
+
+.sheet-unopened {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 1.6mm;
+}
+
+.sheet-count-line {
+  width: 12mm;
+  height: 5mm;
+  border-bottom: 0.9pt solid var(--sheet-ink);
+}
+
+/* --- Onderaan ------------------------------------------------------------- */
+
+/* Handtekeningen en voetregel blijven samen, en staan onderaan het blad
+   wanneer de lijst korter is dan een pagina. */
+.sheet-end {
+  margin-top: auto;
+  padding-top: 8mm;
+  break-inside: avoid;
+}
+
+.sheet-signatures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6mm;
+}
+
+.sheet-signature {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 17mm;
+  padding: 1.8mm 2.6mm 1.6mm;
+  border: 0.9pt solid var(--sheet-ink);
+  border-radius: 1mm;
+}
+
+.sheet-signature-label {
+  color: var(--sheet-ink);
+}
+
+.sheet-signature-hint {
+  align-self: flex-end;
+  font-size: 7pt;
+  color: var(--sheet-muted);
+}
+
+.sheet-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 4mm;
+  margin-top: 4mm;
+  padding-top: 1.6mm;
+  border-top: 0.6pt solid var(--sheet-hairline);
+  font-size: 7pt;
+  color: var(--sheet-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media print {
   .print-sheet {
-    break-inside: avoid;
+    width: auto;
+    max-width: none;
+    /* Net onder een A4: exact 297 mm geeft door afronding soms een lege pagina. */
+    min-height: 296mm;
+    margin: 0;
+    border-radius: 0;
+    box-shadow: none;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+
+  .print-sheet.print-landscape {
+    width: auto;
+    min-height: 209mm;
   }
 
   /* Eén aanvraag per blad; het laatste blad krijgt er geen lege pagina bij. */
   .print-sheet + .print-sheet {
     break-before: page;
+  }
+
+  /* De kolomkoppen staan op elke pagina van een lange lijst opnieuw. */
+  .sheet-table thead {
+    display: table-header-group;
   }
 }
