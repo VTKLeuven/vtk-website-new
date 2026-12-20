@@ -175,6 +175,14 @@ er een op, dan faalt die test en zet je hem om naar een gewone `test`.
   Beslist door Maxime op 20 december 2026. De site bestelt niets zelf bij de
   provincie (deel B blijft buiten bereik).
 
+- **D15. Het depot staat in /materiaal, niet op een eigen pagina** (M24, D14).
+  Boven de zoekbalk kies je de bron: Loods, Depot (en later andere). Een
+  artikel uit het depot ziet eruit en werkt zoals een item uit de loods (zelfde
+  kaart, knoppen en detailvenster), en loods en depot delen één aanvraag:
+  een post vraagt per evenement één keer aan, met lijnen van beide. Beslist door
+  Maxime op 20 december 2026; dat het één aanvraag is, koos Claude (zeg het als
+  het twee aparte aanvragen moeten blijven).
+
 ## Aannames (zeg het als het anders moet)
 
 - **M6 is een layoutfout, geen aanvraag die blijft hangen.** De schermafbeelding
