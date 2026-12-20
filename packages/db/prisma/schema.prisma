@@ -887,6 +887,7 @@ model User {
   uitleenTransportDone     UitleenTransportBooking[]       @relation("UitleenTransportCompletedBy")
   collectEnGoImported      CollectEnGoOrder[]              @relation("CollectEnGoImportedBy")
   provincieItemMatches     ProvincieItemMatch[]            @relation("ProvincieItemMatchCreatedBy")
+  uitleenDepotLinesOrdered UitleenDepotLine[]              @relation("UitleenDepotLineOrderedBy")
   uitleenDriver            UitleenDriver?                  @relation("UitleenDriverUser")
   uitleenFeedTokens        UitleenFeedToken[]              @relation("UitleenFeedTokenUser")
   uitleenAvailability      UitleenDriverAvailability[]     @relation("UitleenDriverAvailabilityUser")
@@ -5890,6 +5891,9 @@ model UitleenReservation {
 
   lines             UitleenReservationLine[]
   flesserkeLines    UitleenFlesserkeLine[]
+  /// Artikels uit het depot van de provincie (D14). Een depotaanvraag heeft
+  /// enkel deze lijnen; materiaal van VTK vraag je apart aan.
+  depotLines        UitleenDepotLine[]
   payments          UitleenPayment[]
   auditLogs         UitleenAuditLog[]
   /// Ritten die Logistiek voor de levering van deze aanvraag aanmaakte.
@@ -6876,7 +6880,8 @@ model ProvincieItem {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
-  matches ProvincieItemMatch[]
+  matches    ProvincieItemMatch[]
+  depotLines UitleenDepotLine[]
 
   @@index([categoryId])
   @@index([missingSince])
@@ -6899,6 +6904,60 @@ model ProvincieItemMatch {
 
   @@unique([provincieItemId, uitleenItemId])
   @@index([uitleenItemId])
+}
+
+/// Een artikel uit het depot van de provincie in een aanvraag (D14).
+///
+/// Een post vraagt het aan op /depot, Logistiek keurt goed en bestelt het zelf
+/// op de site van de provincie, met het ene account van VTK. De site bestelt
+/// niets bij de provincie: `orderedAt` is het vinkje dat iemand van het team
+/// dat gedaan heeft. Neemt geen voorraad van VTK in; de provincie beslist zelf
+/// wat er vrij is.
+///
+/// Een nieuwe tabel, dus er zijn geen oude rijen: elke lijn is ingediend met
+/// alle velden hieronder gekend.
+model UitleenDepotLine {
+  id              String @id @default(cuid())
+  reservationId   String
+  provincieItemId String
+
+  /// Momentopname van het artikel bij het indienen: de catalogus van de
+  /// provincie verandert elke nacht, de aanvraag niet.
+  itemName    String
+  rentMagicId String
+
+  /// Wat toegekend is. `requestedQuantity` is wat het lid vroeg; `NULL` =
+  /// gelijk aan `quantity` (zoals bij `UitleenReservationLine`).
+  quantity          Int
+  requestedQuantity Int?
+
+  /// Opmerking van het lid bij dit artikel, en die van Logistiek (de reden van
+  /// een afwijzing, of "Leuven had er geen, het wordt Asse").
+  note      String?
+  adminNote String?
+
+  lineStatus UitleenLineStatus @default(REQUESTED)
+
+  /// De balie van de provincie (`Leuven`, `Bekkevoort`, `Asse`) die Logistiek
+  /// koos. Leeg zolang er niet gekozen is.
+  warehouse String?
+
+  /// Logistiek bestelde dit op de site van de provincie.
+  orderedAt   DateTime? @db.Timestamptz(3)
+  orderedById String?
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  reservation   UitleenReservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  // Een artikel wordt nooit gewist (de sync zet `missingSince`); Restrict houdt
+  // dat zo zolang er een aanvraag aan hangt.
+  provincieItem ProvincieItem      @relation(fields: [provincieItemId], references: [id], onDelete: Restrict)
+  orderedBy     User?              @relation("UitleenDepotLineOrderedBy", fields: [orderedById], references: [id], onDelete: SetNull)
+
+  @@index([reservationId])
+  @@index([provincieItemId])
+  @@index([lineStatus, orderedAt])
 }
 
 /// Wat er met een aanvraag of een rit gebeurd is, in volgorde.
