@@ -14,8 +14,9 @@ Vragen: **logistiek@vtk.be**, of bel de groco Logistiek.
 - **Bijrijders zoek je zelf**, bij elke karrit en autorit, één of twee.
 - **De auto rijden enkel de goedgekeurde autochauffeurs.**
 - **Collect&Go** bestel je zelf online, ten laatste op vrijdag de week voordien;
-  Logistiek haalt alles samen op maandag om 10u. Zet in je aanvraag bij "Extra
-  info" dat er een C&G-bestelling is, met het ordernummer.
+  Logistiek haalt alles samen op maandag om 10u. Vul in je aanvraag het veld
+  **Collect&Go-ordernummer** in; zodra de bevestigingsmail binnen is, staan de
+  producten op je aanvraag en op de materiaallijst in het rek.
 - **Depotmateriaal** (KUL, stad, provincie, LOKO, LIMEL) loopt nog via
   **depot@vtk.be**, minstens drie weken op voorhand. Vraag het transport ervoor
   wel aan op de site.
@@ -92,5 +93,7 @@ Onder **Mijn › Aanvragen** staat elke aanvraag met haar status:
 Alles staat in **Beheer** op logistiek.vtk.be: nieuwe aanvragen, de kalender van
 afhalen en terugbrengen, de transportplanning en de chauffeurs. Een aanvraag
 keur je goed of wijs je af met een reden; een item dat op is, ken je per lijn
-niet toe; botst iets, verzet het dan een dag. Druk de materiaallijsten van de
-dag af en hang ze aan de rekken.
+niet toe; botst iets, verzet het dan een dag. Onder **Kalender › Week met
+krapte** zie je per week welke aanvragen tegelijk lopen en welk materiaal te
+krap is, ook voor wat nog niet goedgekeurd is. Druk de materiaallijsten van de
+dag af (of download de hele week) en hang ze aan de rekken.

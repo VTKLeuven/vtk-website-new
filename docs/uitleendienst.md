@@ -365,7 +365,7 @@ de same-origin `publicUrl`.
   `materiaal/` (inventaris +
   set-editor + foto-upload), `flesserke/` (stockscherm met inline voorraad +
   vervaldatum-highlight), `collectengo/` (klaarstaande Collect&Go-mails +
-  importscherm per bestelling), `kalender/`, `statistieken/` (wie reed wanneer,
+  importscherm per bestelling), `kalender/` (lijst per dag, en `?weergave=week`: de week met krapte uit `lib/stock-window.ts`, dezelfde telling als het goedkeuren en het conflictpaneel), `statistieken/` (wie reed wanneer,
   hoelang en voor wie; zie hieronder), `instellingen/` (voertuigtarieven +
   huurprijs-toggle, en het icoon per voertuig).
 - **Actions**: `app/actions/uitleen.ts` (leden), `app/actions/beheer/` (team, per
