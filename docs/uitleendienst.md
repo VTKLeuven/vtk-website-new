@@ -43,7 +43,10 @@ zelf doet staat in `docs/logistiek-ingebruikname.md`.
    kilometers in). Het team kan het voertuig wisselen (re-snapshot + herberekening).
 4. **Betalen**: enkel de huurprijs gaat online (Mollie/mock); de waarborg blijft
    cash bij afhaling. `OFFLINE` markeert het team aan de balie.
-5. **Afhalen/terugbrengen**: `PICKED_UP` -> `RETURNED`. Bij flesserke voert het
+5. **Klaarzetten en meegeven**: in Logikot (`/beheer/logikot`, M28) per dag en
+   per evenement, op papier of op een telefoon, met Klaar en Mee per lijn
+   (loods, depot en flesserke). Zie "Logikot" hieronder.
+6. **Afhalen/terugbrengen**: `PICKED_UP` -> `RETURNED`. Bij flesserke voert het
    team per lijn het teruggekeerde (gesloten) aantal in; het verbruik
    (`quantity - returned`) wordt in dezelfde tx van de flesserke-voorraad
    afgeboekt. Daarna "waarborg terug".
@@ -62,6 +65,7 @@ Daarvoor heette de publieke bezettingspagina "Transportplanning",
 | Transport | Een rit aanvragen met de kar, de auto of de bakfiets | `/vervoer` |
 | Mijn aanvragen | Alles wat je aanvroeg: materiaal, flesserke en ritten | `/reservaties` |
 | Transportplanning | Publiek: wanneer een voertuig bezet is (in het beheer: "Ledenweergave") | `/vervoer/planning` |
+| Logikot | Beheer: de week van de loods per dag en per evenement, afdrukken, en de digitale lijst om Klaar en Mee aan te tikken (M28) | `/beheer/logikot`, `/beheer/logikot/<aanvraag>` |
 | Materiaalaanvragen | Beheer: materiaalaanvragen beslissen | `/beheer/aanvragen` |
 | Flesserke › Aanvragen | Beheer: flesserke-aanvragen beslissen (M4); een gemengde aanvraag staat ook bij materiaal | `/beheer/flesserke/aanvragen` |
 | Ritaanvragen | Beheer: ritten beslissen en opvolgen | `/beheer/vervoer` |
@@ -108,7 +112,7 @@ Nederlands. Drie plekken, elk met een eigen reden (N3 uit de audit van november
 | `UitleenEvent` | Optionele koepel boven materiaal-, flesserke- en vervoeraanvragen van hetzelfde evenement (A8). `onDelete: SetNull`: verwijderen is loskoppelen. `calendarEventId` koppelt aan een kalenderevenement op vtk.be: aangevinkt bij "Logistiek nodig", en naam/locatie/uren volgen dat evenement. |
 | `UitleenRequestTemplate` / `...Line` / `...DepotLine` | Vaste set materiaal die het aanvraagformulier invult (M17): `...Line` uit de loods (naar `UitleenItem`), `...DepotLine` uit het depot van de provincie (naar `ProvincieItem`, `Restrict` zoals de loods; een sjabloon weghalen neemt beide mee). Beheerd door Logistiek in Beheer › Sjablonen (met de hand, met dezelfde keuze Loods of Depot als op `/materiaal`), of vanaf een aanvraag ("Bewaar als sjabloon"); een post maakt er een uit zijn mandje ("Sjabloon maken"). Elke actie die lijnen schrijft, kijkt de artikels van het depot na op de server: bestaat, niet `missingSince`, aantal tussen 1 en `maxPerCustomer` (afgetopt, met een melding). De regels staan puur in `lib/request-template.ts`, ook het toepassen en "Toch niet". Zie "Sjablonen met materiaal uit het depot" in `docs/provincie-uitleendienst.md`. |
 | `UitleenItemUnit` | Eén fysiek exemplaar met een eigen staat, optioneel per item. Bestaan er exemplaren, dan is `item.quantity` de telling van de bruikbare (actief en niet KAPOT), bijgehouden door `syncItemQuantityFromUnits`. |
-| `UitleenReservation` + `UitleenReservationLine` | Aanvraag met event-context + `requesterType` (+ `groupId`/`requesterName`), dagbereik, snapshots. Statusmachine `REQUESTED -> APPROVED/REJECTED/CANCELLED -> PICKED_UP -> RETURNED`. Per lijn: `note` (M15), `lineStatus` + `adminNote` (beslissing en teamnota per lijn), `requestedQuantity` (wat het lid vroeg; `quantity` is wat toegekend is, `NULL` = gelijk aan `quantity`, zie `lib/line-grant.ts`) en `preparedAt`/`preparedById` (klaarzetten, A7). `pickupPart`/`returnPart` zijn een afspraak tussen mensen: de voorraad rekent op hele dagen. |
+| `UitleenReservation` + `UitleenReservationLine` | Aanvraag met event-context + `requesterType` (+ `groupId`/`requesterName`), dagbereik, snapshots. Statusmachine `REQUESTED -> APPROVED/REJECTED/CANCELLED -> PICKED_UP -> RETURNED`. Per lijn: `note` (M15), `lineStatus` + `adminNote` (beslissing en teamnota per lijn), `requestedQuantity` (wat het lid vroeg; `quantity` is wat toegekend is, `NULL` = gelijk aan `quantity`, zie `lib/line-grant.ts`), `preparedAt`/`preparedById` (klaarzetten, A7) en `takenAt`/`takenById` (Mee, M28; zie "Logikot"). `pickupPart`/`returnPart` zijn een afspraak tussen mensen: de voorraad rekent op hele dagen. |
 | `UitleenVehicle` | Voertuig (kar/auto/bakfiets); `pricingMode` (FREE/PER_HOUR/PER_KM/FLAT) + `rateCents`, team-configureerbaar. `pattern` = de arcering in de transportplanning, `icon` = het icoon in een ritblok (`null` = automatisch, uit de code), `requestableByMembers` = mogen leden het zelf aanvragen (uit voor een gehuurd busje). |
 | `UitleenTransportBooking` | Rit met voertuig, tijdvenster, chauffeur, tarief-snapshot, `kilometers`/`priceCents` (nullable). `cargoNote` = wat er mee moet (ronde 3). |
 | `UitleenTransportBooking.seriesId` | De reeks waartoe een herhaalde rit hoort (F6.22). `NULL` = geen reeks. Geen tabel: zie "Herhaalde ritten" hieronder. |
@@ -119,9 +123,9 @@ Nederlands. Drie plekken, elk met een eigen reden (N3 uit de audit van november
 | `UitleenDriverAvailability` | Wanneer een chauffeur kan rijden: vensters, geen rooster, elk met een `kind` (`JA`, `LIEVER_NIET`, `NOOD`). Een hint voor de planning, geen blokkade. |
 | `UitleenDriverAvailabilityNote` | Eén vrije nota per chauffeur per week (F4.5), naast de nota per venster. "Die week examens" hoort bij de week en niet bij een uurvak. Leeg maken wist de rij; het team leest ze onder de beschikbaarheidsstrook in de planning. |
 | `UitleenFeedToken` | Abonneerbare `.ics`-feed op de planning (`TEAM` of `DRIVER`). Enkel de sha256 staat opgeslagen; `revokedAt` in plaats van verwijderen. |
-| `UitleenFlesserkeCategory` / `UitleenFlesserkeItem` / `UitleenFlesserkeLine` | Verbruiksstock (vervaldatum, merk, Colruyt-link). Lijnen hangen aan `UitleenReservation`. Gereserveerd (lijnen van aanvragen in `REQUESTED`, `APPROVED` of `PICKED_UP`) en beschikbaar (voorraad min gereserveerd) worden berekend, nooit opgeslagen; `returnedQuantity` legt het verbruik vast, en pas dan zakt de voorraad. |
+| `UitleenFlesserkeCategory` / `UitleenFlesserkeItem` / `UitleenFlesserkeLine` | Verbruiksstock (vervaldatum, merk, Colruyt-link). Lijnen hangen aan `UitleenReservation`. Gereserveerd (lijnen van aanvragen in `REQUESTED`, `APPROVED` of `PICKED_UP`) en beschikbaar (voorraad min gereserveerd) worden berekend, nooit opgeslagen; `returnedQuantity` legt het verbruik vast, en pas dan zakt de voorraad. Een lijn draagt `preparedAt`/`preparedById` en `takenAt`/`takenById` voor Klaar en Mee in Logikot (M28). |
 | `CollectEnGoOrder` / `...Line` / `CollectEnGoProductMatch` | Een uitgelezen Collect&Go-bevestigingsmail, klaar om als ladingen in de flesserke-voorraad te zetten. Lijnen bewaren aantal, prijs, leeggoed en de notitie van de besteller ("Acti - livecantus"); `...ProductMatch` onthoudt naar welk item een Colruyt-product ging. Zie "Collect&Go-import" hieronder. |
-| `UitleenDepotLine` | Een artikel uit het depot van de provincie op een aanvraag (D14). Hangt aan `UitleenReservation` zoals een materiaallijn, maar wijst naar een `ProvincieItem` (`Restrict`: een artikel met lijnen wis je niet; de sync wist sowieso niets). Naam en `rentMagicId` als momentopname, `quantity`/`requestedQuantity`/`lineStatus`/`note`/`adminNote` zoals bij materiaal, plus `warehouse` (de balie die Logistiek kiest, een van `ProvincieItem.warehouses`) en `orderedAt`/`orderedById` (het vinkje "Besteld bij de provincie"). Neemt geen voorraad van VTK in; geen prijs. Staat in dezelfde aanvraag als de lijnen uit de loods (D15). Het lid bewerkt ze in het materiaalformulier met dezelfde regels als een materiaallijn (`planDepotMemberEdit` in `lib/depot.ts`), behalve een lijn met `orderedAt`: die blijft staan. Het teamformulier laat ze staan; het team stuurt ze per lijn bij in het blok "Uit het depot (provincie)". Zie `docs/provincie-uitleendienst.md`. |
+| `UitleenDepotLine` | Een artikel uit het depot van de provincie op een aanvraag (D14). Hangt aan `UitleenReservation` zoals een materiaallijn, maar wijst naar een `ProvincieItem` (`Restrict`: een artikel met lijnen wis je niet; de sync wist sowieso niets). Naam en `rentMagicId` als momentopname, `quantity`/`requestedQuantity`/`lineStatus`/`note`/`adminNote` zoals bij materiaal, plus `warehouse` (de balie die Logistiek kiest, een van `ProvincieItem.warehouses`) en `orderedAt`/`orderedById` (het vinkje "Besteld bij de provincie"), plus `preparedAt`/`preparedById` en `takenAt`/`takenById` voor Klaar en Mee in Logikot (M28). Neemt geen voorraad van VTK in; geen prijs. Staat in dezelfde aanvraag als de lijnen uit de loods (D15). Het lid bewerkt ze in het materiaalformulier met dezelfde regels als een materiaallijn (`planDepotMemberEdit` in `lib/depot.ts`), behalve een lijn met `orderedAt`: die blijft staan. Het teamformulier laat ze staan; het team stuurt ze per lijn bij in het blok "Uit het depot (provincie)". Zie `docs/provincie-uitleendienst.md`. |
 | `ProvincieItem` / `ProvincieItemMatch` | De publieke catalogus van de provinciale uitleendienst (RentMagic), elke nacht gelezen (M24). `missingSince` in plaats van wissen, de foto als link. `...Match` koppelt een artikel aan een `UitleenItem`, veel-op-veel. Zie `docs/provincie-uitleendienst.md`. |
 | `UitleenPayment` / `UitleenPaymentWebhook` | Spiegel van `TicketPayment`; `provider` vrije string; precies één van `reservationId`/`transportBookingId`. |
 
@@ -379,7 +383,11 @@ de same-origin `publicUrl`.
   (`tripNotesFor` + `canReadTripNote`).
 - **Beheer** (`app/beheer/`): `aanvragen/` (tabs, last-minute, decision/edit/
   return-forms, klaarzetlijst per lijn + printblad `[id]/print` en dag-afdruk
-  `print?datum=`), `vervoer/` (decision + controls: chauffeur, voertuigwissel, km;
+  `print?datum=`), `logikot/` (M28: de week per dag en evenement in
+  `page.tsx`, de digitale lijst in `checklist.tsx` voor één aanvraag `[id]` of
+  een evenement `evenement/[id]?dag=`, en alles afdrukken in
+  `print?week=|dag=|evenement=`, met `afdrukken=1` voor het afdrukvenster
+  meteen; zie "Logikot" hieronder), `vervoer/` (decision + controls: chauffeur, voertuigwissel, km;
   `driver-select.tsx` groepeert de chauffeurs per bron), `chauffeurs/`
   (chauffeurslijst + user-picker op vtk.be-leden, de nummers uit de gedeelde
   gsm-lijst en de doorsnede per post; zie "De chauffeurslijst" hieronder),
@@ -419,6 +427,60 @@ de same-origin `publicUrl`.
   dry-run tenzij `--apply`, via `npm run group:events -w @vtk/logistiek`),
   `scripts/collectengo-poll.ts` (de mailbox één keer nakijken:
   `npm run collectengo:poll -w @vtk/logistiek`).
+
+## Logikot: klaarzetten en meegeven
+
+`/beheer/logikot` (M28) is de week van de loods: per dag, per evenement, wat
+er af te halen valt, uit de loods, het depot en het flesserke. De keuzes staan
+in `docs/design-decisions.md`, "Logikot".
+
+- **Welke aanvragen**: `APPROVED` en `PICKED_UP` met afhaling in de week
+  (`logikotWeekReservations`), gegroepeerd per dag en per `UitleenEvent`
+  (`logikotWeek` in `lib/logikot.ts`, puur en getest). Wat nog `REQUESTED` is,
+  telt `logikotUndecided` per dag, met een link naar de lijst waar het beslist
+  wordt (flesserke apart).
+- **Welke lijnen en aantallen**: dezelfde als het blad aan het rek, maar uit
+  een eigen query in `lib/uitleen-server/logikot.ts`, omdat de lijst de id's
+  van de lijnen en hun vinkjes nodig heeft. Loods en depot: de toegekende
+  aantallen, zonder wat niet toegekend is (`decidedLineGoes`). Flesserke heeft
+  (nog) geen beslissing per lijn: `flesserkeLineGoes`, `flesserkeLineQuantity`
+  en `FLESSERKE_GOING_WHERE` zijn de drie plaatsen waar die erbij komt.
+- **Klaar en Mee per lijn**, op `UitleenReservationLine`, `UitleenDepotLine` en
+  `UitleenFlesserkeLine`: `preparedAt`/`preparedById` en `takenAt`/`takenById`
+  (migratie `20261220230600_uitleen_logikot_mee`; bestaande lijnen kregen
+  `NULL`, niet aangetikt). De regels staan puur in `lib/logikot.ts`
+  (`lineCheckUpdate`, `tickRefusal`, `effectiveChecks`), het schrijven in
+  `applyLineCheck` en `applyAllChecks`, de acties in
+  `app/actions/beheer/logikot.ts`. `setLinePreparedAction` en
+  `setAllPreparedAction` (de klaarzetlijst op de aanvraag zelf, enkel de loods)
+  lopen langs dezelfde weg.
+  - Mee is ook Klaar; Klaar weghalen haalt ook Mee weg.
+  - Geweigerd, als fout en niet als uitzondering: een aanvraag die niet
+    goedgekeurd is (`NOT_DECIDED`), al teruggebracht (`RETURNED`), Mee na de
+    afhaling (`PICKED_UP`), een lijn die niet toegekend is (`LINE_NOT_GOING`) of
+    niet meer bestaat (`NOT_FOUND`).
+  - **Een afgehaalde aanvraag staat helemaal op Mee en Klaar, afgeleid uit
+    `pickedUpAt`, niet opgeslagen** (`effectiveChecks`). Zo ziet ook elke
+    aanvraag van voor de migratie er juist uit.
+  - Een lijn waarvan het aantal verandert, verliest Klaar en Mee (team-edit,
+    `saveLineQuantityAction`, het aantal van een depotlijn); een ongewijzigde
+    lijn houdt ze bij een team-edit. Een team-edit van de flesserkelijnen maakt
+    ze opnieuw aan en wist dus hun vinkjes.
+  - "Alles mee" schrijft een `NOTE` "Alles meegegeven" in de historiek; die
+    geeft de aanvrager geen merkteken "gewijzigd" (`unseenChanges`), net zoals
+    "Alles klaargezet".
+- **De digitale lijst** (`app/beheer/logikot/checklist.tsx`): optimistisch met
+  `useOptimistic`, langs `unsentGuard`, ververst bij focus en om de vijftien
+  seconden zolang de pagina zichtbaar is, Wake Lock en `navigator.vibrate`
+  waar de browser ze kent. `data-ready` op de lijst zegt dat ze gehydrateerd is
+  (de e2e wacht erop).
+- **Het papier pre-tikt Mee (nog) niet.** `PrintSheet` toont Klaar uit
+  `preparedAt`; om ook Mee voor te vullen, leest het `takenAt` per lijn (voor
+  de drie soorten) en de status en `pickedUpAt` van de aanvraag, via
+  `effectiveChecks`.
+- Getest in `test/logikot.test.ts` (de regels), `test/integration/logikot.integration.ts`
+  (tegen de database) en `e2e/06-logikot.spec.ts` (de week, en Mee aantikken
+  op een telefoon).
 
 ## Env & infra
 
