@@ -48,7 +48,7 @@ export async function POST(request: Request): Promise<Response> {
   const digests = await sendTeamDigests(now);
 
   // De catalogus van de provincie (M24), één keer per nacht. Ná het antwoord:
-  // een volledige ronde duurt een minuut of twee (een pauze tussen elke
+  // een volledige ronde duurt een halve minuut (een pauze tussen elke
   // aanvraag), en de worker hierboven wacht niet zo lang op zijn curl.
   // `runProvincieSync` beslist zelf of het uur om is; een fout van de provincie
   // komt in haar eigen status, een databasefout hier in de log.

@@ -34,7 +34,10 @@ export type IconName =
   | 'people'
   | 'alert'
   | 'search'
-  | 'moon';
+  | 'moon'
+  | 'building'
+  | 'link'
+  | 'unlink';
 
 export function LogisticsIcon({ name, className, ...props }: SVGProps<SVGSVGElement> & { name: IconName }) {
   const paths = {
@@ -259,6 +262,28 @@ export function LogisticsIcon({ name, className, ...props }: SVGProps<SVGSVGElem
     ),
     // De nacht in de transportplanning: in- en uitklappen van 00:00 tot 06:00.
     moon: <path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10Z" />,
+    // De provinciale uitleendienst (M24): een gebouw met een fronton, de
+    // overheid, en niet nog een doos zoals ons eigen materiaal.
+    building: (
+      <>
+        <path d="M3.5 9 12 4.5 20.5 9" />
+        <path d="M4.5 20h15M6.5 11v6.5M10 11v6.5M14 11v6.5M17.5 11v6.5" />
+      </>
+    ),
+    // Koppelen aan ons item, en die koppeling weer losmaken.
+    link: (
+      <>
+        <path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1" />
+        <path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1" />
+      </>
+    ),
+    unlink: (
+      <>
+        <path d="M13 6.34l1-1a4 4 0 0 1 5.66 5.66l-1.5 1.5" />
+        <path d="M11 17.66l-1 1a4 4 0 0 1-5.66-5.66l1.5-1.5" />
+        <path d="M4 4l16 16" />
+      </>
+    ),
   } satisfies Record<IconName, ReactNode>;
 
   return (

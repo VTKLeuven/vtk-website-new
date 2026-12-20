@@ -57,6 +57,9 @@ const nodes: AdminNavNode[] = [
       // (een bestelling importeren, geen dagelijkse werklijst), niet iets dat
       // op het hoofdniveau naast Ritten en Flesserke moet staan.
       { key: 'collectengo', href: '/beheer/collectengo', label: 'Collect&Go' },
+      // De catalogus van de provinciale uitleendienst (M24): naast Collect&Go,
+      // want het is net zo een koppeling met een systeem dat niet van ons is.
+      { key: 'provincie', href: '/beheer/provincie', label: 'Provincie' },
       { key: 'texts', href: '/beheer/teksten', label: 'Teksten' },
       { key: 'settings', href: '/beheer/instellingen', label: 'Instellingen' },
     ],
@@ -81,6 +84,7 @@ const icons = {
   drinksStock: <LogisticsIcon name="bottle" className="h-4 w-4 shrink-0" />,
   drinksRequests: <LogisticsIcon name="request" className="h-4 w-4 shrink-0" />,
   collectengo: <LogisticsIcon name="basket" className="h-4 w-4 shrink-0" />,
+  provincie: <LogisticsIcon name="building" className="h-4 w-4 shrink-0" />,
   trips: <LogisticsIcon name="van" className="h-4 w-4 shrink-0" />,
   transportplanning: <LogisticsIcon name="planning" className="h-4 w-4 shrink-0" />,
   drivers: <LogisticsIcon name="driver" className="h-4 w-4 shrink-0" />,

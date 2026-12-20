@@ -1,3 +1,5 @@
+import { RENTMAGIC_ORIGIN } from './provincie/parse';
+
 /**
  * De Content-Security-Policy van de uitleendienst (S7 uit de audit van november
  * 2026).
@@ -29,7 +31,9 @@ export function contentSecurityPolicy(options: {
     ['script-src', ["'self'", "'unsafe-inline'", analytics, options.development && "'unsafe-eval'"]],
     ['style-src', ["'self'", "'unsafe-inline'"]],
     // `blob:` voor het voorbeeld van een gekozen foto voor ze opgeladen is.
-    ['img-src', ["'self'", 'blob:', 'data:']],
+    // RentMagic voor de foto's in /beheer/provincie (M24): die linken we, we
+    // kopiëren ze niet (zie docs/provincie-uitleendienst.md).
+    ['img-src', ["'self'", 'blob:', 'data:', RENTMAGIC_ORIGIN]],
     ['font-src', ["'self'", 'data:']],
     ['connect-src', ["'self'", analytics, options.development && 'ws:', options.development && 'wss:']],
     ['object-src', ["'none'"]],

@@ -10,7 +10,7 @@ import { mayRunNow, nextAllowedAt, readSyncState, shouldRunNightly, type Provinc
 export const SYNC_STATE_KEY = 'logistiek.provincieSync';
 /** Eén sync tegelijk: de nacht en de knop mogen niet allebei lopen. */
 const SYNC_LOCK_KEY = 'logistiek.provincieSync.lock';
-/** Ruim boven een normale ronde (een minuut of twee); daarna vervalt het slot vanzelf. */
+/** Ruim boven een normale ronde (een halve minuut bij het bouwen); daarna vervalt het slot vanzelf. */
 const LOCK_TTL_MS = 15 * 60 * 1000;
 
 export async function readProvincieSyncState(): Promise<ProvincieSyncState> {

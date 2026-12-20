@@ -72,6 +72,15 @@ describe('de onderhoudsroutes', async () => {
     },
   }));
   vi.doMock('@/lib/uitleen-mail', () => ({ sendTeamDigests: vi.fn(async () => ({})) }));
+  // De nachtronde van de provincie (M24) loopt na het antwoord, via `after`;
+  // buiten een echte request kent Next die niet.
+  const afterCallbacks: Array<() => unknown> = [];
+  vi.doMock('next/server', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('next/server')>()),
+    after: (callback: () => unknown) => afterCallbacks.push(callback),
+  }));
+  const runProvincieSync = vi.fn(async () => ({ status: 'not-now' }));
+  vi.doMock('@/lib/provincie/sync', () => ({ runProvincieSync }));
   vi.doMock('@/lib/collectengo/imap', () => ({
     collectEnGoImapConfig: () => null,
     pollCollectEnGoMailbox: vi.fn(),
@@ -96,6 +105,10 @@ describe('de onderhoudsroutes', async () => {
     const response = await maintenance.POST(post('Bearer s3cret'));
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ open: 0, reconciled: 0, expired: 0, digests: {} });
+    // De sync van de provincie staat klaar voor na het antwoord, als nachtronde.
+    expect(afterCallbacks).toHaveLength(1);
+    await afterCallbacks[0]();
+    expect(runProvincieSync).toHaveBeenCalledWith('nacht', expect.objectContaining({ now: expect.any(Date) }));
     // Collect&Go zonder IMAP-instelling: voorbij de poort, dan 503.
     expect((await collectengo.POST(post('Bearer s3cret'))).status).toBe(503);
   });

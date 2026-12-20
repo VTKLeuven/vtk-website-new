@@ -13,6 +13,9 @@ import {
   itemTeamDetails,
 } from '@/lib/uitleen-server';
 import { ItemGallery } from './item-gallery';
+import { ProvincieHint } from './provincie-hint';
+import { provincieAlternativesFor } from '@/lib/provincie/server';
+import { brusselsToday } from '@/lib/provincie/availability';
 import { localizedTitle } from '@/lib/page-title';
 
 export const generateMetadata = localizedTitle({ nl: copy.nl.navMaterial, en: copy.en.navMaterial });
@@ -40,9 +43,10 @@ export default async function ItemDetailPage({ params }: { params: Promise<{ id:
 
   // Enkel voor Logistiek: waar het ligt en wat er over de staat genoteerd staat.
   // Voor een gewoon lid wordt dit niet eens opgehaald.
-  const [related, team] = await Promise.all([
+  const [related, team, provincie] = await Promise.all([
     frequentlyRequestedWith(item.id),
     canManage(session) ? itemTeamDetails(item.id) : Promise.resolve(null),
+    provincieAlternativesFor(item.id),
   ]);
   const photos = [...(item.photoKey ? [item.photoKey] : []), ...item.photos.map((photo) => photo.key)];
   // Wie namens een post of werkgroep aanvraagt, betaalt geen waarborg. Dit
@@ -156,6 +160,10 @@ export default async function ItemDetailPage({ params }: { params: Promise<{ id:
               </div>
             ) : null}
           </dl>
+          {/* Hetzelfde artikel bij de provinciale uitleendienst (M24), als het
+              team het koppelde in /beheer/provincie. Geen voorraad van hen
+              tenzij het lid ernaar vraagt. */}
+          <ProvincieHint alternatives={provincie} locale={locale} today={brusselsToday(new Date())} />
           {team ? (
             <div className="mt-4 rounded-[14px] border border-dashed border-vtk-navy/25 bg-vtk-paper/60 p-4">
               <p className="text-xs font-semibold text-vtk-muted">Enkel voor Logistiek</p>
