@@ -6741,8 +6741,24 @@ model UitleenFlesserkeLine {
   flesserkeItemId String
 
   itemName         String // snapshot
+  // Wat toegekend is: voorraad, verbruik, afdruk en mail rekenen hiermee.
   quantity         Int
   returnedQuantity Int? // ingevuld bij terugbrengen; verbruik = quantity - returnedQuantity
+
+  // Wat het lid vroeg (M26), zoals `UitleenReservationLine.requestedQuantity`.
+  // Het team zet `quantity` lager of hoger bij het beslissen. `NULL` betekent
+  // "gelijk aan `quantity`": zo staan alle lijnen van voor deze kolom.
+  requestedQuantity Int?
+
+  // Beslissing per lijn (M26). Het team vinkt elke lijn af of weigert ze, en
+  // dat wordt meteen bewaard; pas "Bevestigen" maakt de aanvraag goedgekeurd of
+  // afgewezen, en tot dan ziet het lid niets veranderen. Een REJECTED lijn
+  // houdt geen voorraad vast, ook niet op een open aanvraag.
+  lineStatus UitleenLineStatus @default(REQUESTED)
+
+  // Opmerking van Logistiek bij deze lijn ("nog 4 in de kelder"), naast de
+  // beslissing. Het lid ziet ze pas na het bevestigen.
+  adminNote String?
 
   reservation UitleenReservation   @relation(fields: [reservationId], references: [id], onDelete: Cascade)
   item        UitleenFlesserkeItem @relation(fields: [flesserkeItemId], references: [id], onDelete: Restrict)
