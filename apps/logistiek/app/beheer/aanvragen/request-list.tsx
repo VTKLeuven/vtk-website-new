@@ -525,8 +525,12 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
           </div>
           {/* M15: alle klaarzetlijsten van deze week in één download. */}
           {kind === 'material' ? (
-            <div className="mt-3">
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
               <WeekDownloadButton day={todayDateOnly()} />
+              {/* Afdrukken en aantikken per dag en per evenement staat in Logikot (M28). */}
+              <Link href="/beheer/logikot" className="text-sm font-semibold text-vtk-navy underline decoration-vtk-yellow underline-offset-4">
+                Logikot
+              </Link>
             </div>
           ) : null}
           <div className="mt-3 empty:mt-0">

@@ -234,6 +234,10 @@ export async function WeekView({ monday }: { monday: Date }) {
             </Link>
           </nav>
           <WeekDownloadButton day={monday} />
+          {/* Afdrukken en aantikken per dag en per evenement staat in Logikot (M28). */}
+          <Link href={`/beheer/logikot?week=${toDateInputValue(monday)}`} className="text-sm font-semibold text-vtk-navy underline decoration-vtk-yellow underline-offset-4">
+            Logikot
+          </Link>
         </div>
       </div>
 
