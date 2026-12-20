@@ -266,7 +266,9 @@ export function parseItem(
     rentMagicId,
     slug,
     name,
-    subtitle: text(raw.MediumDescription),
+    // Hun korte omschrijving is soms opgemaakt (`<p><span style=...>`): als
+    // één regel tekst, nooit hun HTML (46 van de 322 artikels in december 2026).
+    subtitle: htmlToLine(raw.MediumDescription),
     brand: text(raw.Brand),
     categoryId: top?.id ?? null,
     categoryName: top?.name ?? null,

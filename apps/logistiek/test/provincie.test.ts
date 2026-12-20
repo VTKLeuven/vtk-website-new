@@ -113,6 +113,16 @@ describe('parseItem', () => {
     });
   });
 
+  it('maakt van een opgemaakte korte omschrijving één regel tekst', () => {
+    const raw = {
+      ...(page.items[0] as Record<string, unknown>),
+      MediumDescription: '<p><span style="color:rgb(33,37,41);">Bose S1 PRO / S1 PRO &amp; co</span></p>',
+    };
+    expect(parseItem(raw, context)?.subtitle).toBe('Bose S1 PRO / S1 PRO & co');
+    expect(parseItem({ ...raw, MediumDescription: 'Roland Cube30' }, context)?.subtitle).toBe('Roland Cube30');
+    expect(parseItem({ ...raw, MediumDescription: '<p> </p>' }, context)?.subtitle).toBeNull();
+  });
+
   it('geeft null voor wat geen artikel is', () => {
     expect(parseItem(page.items[2], context)).toBeNull();
     expect(parseItem(page.items[3], context)).toBeNull();
