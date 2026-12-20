@@ -2,7 +2,8 @@
 
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@vtk/db';
-import { requireManage, requireSession } from '@/lib/session';
+import { externalRequestsBlocked, requireManage, requireSession } from '@/lib/session';
+import { getLogistiekSettings } from '@/lib/uitleen-server';
 import { runProvincieSync } from '@/lib/provincie/sync';
 import { provincieStock } from '@/lib/provincie/server';
 import { brusselsToday, checkAvailabilityQuery, type AvailabilityQueryError } from '@/lib/provincie/availability';
@@ -88,7 +89,7 @@ export async function unlinkProvincieItemAction(provincieItemId: string, uitleen
 
 export type ProvincieAvailabilityResult =
   | { ok: true; rows: ProvincieWarehouseStock[] }
-  | { ok: false; code: AvailabilityQueryError | 'NOT_FOUND' | 'UNREACHABLE' };
+  | { ok: false; code: AvailabilityQueryError | 'NOT_FOUND' | 'UNREACHABLE' | 'BUSY' };
 
 /**
  * "Beschikbaar van ... tot ...?": live gevraagd aan de provincie, niets bewaard.
@@ -99,12 +100,15 @@ export async function provincieAvailabilityAction(
   from: string,
   to: string
 ): Promise<ProvincieAvailabilityResult> {
-  await requireSession();
+  const session = await requireSession();
+  // Zoals de pagina zelf: een externe ziet het item niet zolang indienen dicht is.
+  if (externalRequestsBlocked(session, await getLogistiekSettings())) return { ok: false, code: 'NOT_FOUND' };
   const check = checkAvailabilityQuery({ from, to }, brusselsToday(new Date()));
   if (!check.ok) return { ok: false, code: check.error };
   try {
-    const rows = await provincieStock({ provincieItemId, from, to });
+    const rows = await provincieStock({ provincieItemId, from, to, userId: session.user.id });
     if (!rows) return { ok: false, code: 'NOT_FOUND' };
+    if (rows === 'BUSY') return { ok: false, code: 'BUSY' };
     return { ok: true, rows };
   } catch (error) {
     console.error('[provincie] beschikbaarheid:', error instanceof Error ? error.message : error);

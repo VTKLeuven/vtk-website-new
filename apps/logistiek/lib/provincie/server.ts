@@ -2,6 +2,7 @@ import 'server-only';
 
 import { prisma } from '@vtk/db';
 import { fetchStock } from './fetch';
+import { LiveLimiter, serialized } from './live-limit';
 import type { ProvinciePeriodPrice, ProvincieWarehouseStock } from './parse';
 
 /** De hele catalogus voor /beheer/provincie: een paar honderd rijen, gefilterd in de browser. */
@@ -74,23 +75,39 @@ const STOCK_CACHE_MS = 10 * 60 * 1000;
 const STOCK_CACHE_MAX = 200;
 const stockCache = new Map<string, { at: number; rows: ProvincieWarehouseStock[] }>();
 
-export async function provincieStock(input: { provincieItemId: string; from: string; to: string }) {
-  const item = await prisma.provincieItem.findUnique({
-    where: { id: input.provincieItemId },
-    select: { rentMagicId: true, warehouses: true, missingSince: true },
+const liveLimiter = new LiveLimiter();
+const oneAtATime = serialized(1500, (ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+
+/**
+ * `null`: geen gekoppeld artikel (meer). `'BUSY'`: de rem staat erop, zie
+ * `live-limit.ts`. Enkel een artikel dat aan een van onze items hangt, kan
+ * gevraagd worden: dat is het enige waar het scherm de vraag toont.
+ */
+export async function provincieStock(input: {
+  provincieItemId: string;
+  from: string;
+  to: string;
+  userId: string;
+}): Promise<ProvincieWarehouseStock[] | null | 'BUSY'> {
+  const item = await prisma.provincieItem.findFirst({
+    where: { id: input.provincieItemId, missingSince: null, matches: { some: {} } },
+    select: { rentMagicId: true, warehouses: true },
   });
-  if (!item || item.missingSince) return null;
+  if (!item) return null;
 
   const key = `${item.rentMagicId}|${input.from}|${input.to}`;
   const cached = stockCache.get(key);
   if (cached && Date.now() - cached.at < STOCK_CACHE_MS) return cached.rows;
 
-  const rows = await fetchStock({
-    rentMagicId: item.rentMagicId,
-    from: input.from,
-    to: input.to,
-    warehouses: item.warehouses,
-  });
+  if (!liveLimiter.take(input.userId, Date.now())) return 'BUSY';
+  const rows = await oneAtATime(() =>
+    fetchStock({
+      rentMagicId: item.rentMagicId,
+      from: input.from,
+      to: input.to,
+      warehouses: item.warehouses,
+    })
+  );
   if (stockCache.size >= STOCK_CACHE_MAX) {
     const oldest = stockCache.keys().next().value;
     if (oldest !== undefined) stockCache.delete(oldest);

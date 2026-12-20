@@ -25,7 +25,8 @@ export const provincieCopy = {
       TOO_FAR: 'Zo ver vooruit kan je het nog niet nakijken.',
       NOT_FOUND: 'Dit artikel staat niet meer in de catalogus van de provincie.',
       UNREACHABLE: 'De site van de provincie antwoordt nu niet. Probeer het later opnieuw.',
-    } satisfies Record<AvailabilityQueryError | 'NOT_FOUND' | 'UNREACHABLE', string>,
+      BUSY: 'Er werd net veel gevraagd aan de provincie. Probeer het over tien minuten opnieuw.',
+    } satisfies Record<AvailabilityQueryError | 'NOT_FOUND' | 'UNREACHABLE' | 'BUSY', string>,
   },
   en: {
     alsoAt: (warehouses: string) => `Also available from the province (${warehouses})`,
@@ -50,7 +51,8 @@ export const provincieCopy = {
       TOO_FAR: 'You cannot check that far ahead yet.',
       NOT_FOUND: 'This item is no longer in the province catalogue.',
       UNREACHABLE: 'The province website is not responding. Try again later.',
-    } satisfies Record<AvailabilityQueryError | 'NOT_FOUND' | 'UNREACHABLE', string>,
+      BUSY: 'Many questions were just sent to the province. Try again in ten minutes.',
+    } satisfies Record<AvailabilityQueryError | 'NOT_FOUND' | 'UNREACHABLE' | 'BUSY', string>,
   },
 };
 
