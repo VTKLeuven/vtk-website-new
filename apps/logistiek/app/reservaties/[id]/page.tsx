@@ -41,6 +41,8 @@ import { FlesserkeEditor } from '@/app/flesserke/edit-form';
 import { localizedTitle } from '@/lib/page-title';
 import { CollectGoOrderLines } from '@/components/collectgo-order-lines';
 import { collectGoOrdersForReservation } from '@/lib/collectgo-link';
+import { RequestCollectGoNumber } from '@/components/collectgo-number-form';
+import { acceptsCollectGoNumber } from '@/lib/member-collectgo';
 import { ReservationNotes } from '@/components/reservation-notes';
 import { noteItemOptions } from '@/lib/reservation-notes';
 import { reservationNotesFor } from '@/lib/uitleen-server/opmerkingen';
@@ -384,6 +386,16 @@ export default async function ReservatieDetailPage({
             orders={collectGoOrders}
             locale={locale}
           />
+          {/* M29: wie de aanvraag niet (meer) via het formulier bewerkt, geeft het
+              Collect&Go-nummer hier door, ook na het afhalen. */}
+          {!editable && acceptsCollectGoNumber(reservation.status) ? (
+            <RequestCollectGoNumber
+              reservationId={reservation.id}
+              current={reservation.collectGoOrderNumber}
+              linked={collectGoOrders.length > 0}
+              locale={locale}
+            />
+          ) : null}
 
           {reservation.memberNote ? (
             <p className="mt-4 rounded-lg bg-vtk-paper px-4 py-3 text-sm text-vtk-body">

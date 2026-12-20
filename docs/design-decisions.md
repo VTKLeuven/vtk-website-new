@@ -5804,6 +5804,36 @@ Wat daarbij vastligt:
   afzenders in dezelfde mailbox worden niet gelezen en niet als gelezen gemarkeerd:
   het is een mailbox van mensen, geen wachtrij van ons.
 
+### Het Collect&Go-nummer kan ook achteraf, door wie het evenement ziet (december 2026)
+
+Op vraag van Maxime (20 december 2026, M29 bij M10 en D12). Het nummer kon enkel
+mee in het aanvraagformulier, en dat gaat dicht na het afhalen of betalen.
+Boodschappen worden vaak pas na de afhaling besteld, of het nummer was fout
+overgetypt; dan kon niemand het nog doorgeven.
+
+- **Ook na het afhalen en terugbrengen.** Enkel een geannuleerde of afgewezen
+  aanvraag krijgt geen nummer meer: die trekt ook bij de mailimport geen
+  bestelling meer naar zich toe (`lib/collectgo-link.ts`).
+- **Niet enkel de aanvrager.** Wie de aanvraag of haar evenement vandaag al ziet,
+  mag het nummer doorgeven: de post bij een interne aanvraag, en de groepen van
+  het evenement en wie het aanmaakte. Wie bij Collect&Go bestelde, is vaak niet
+  wie het materiaal aanvroeg. Aanpassen en annuleren blijven wel aan de
+  aanvrager: die halen materiaal weg, een nummer doet dat niet.
+- **Het nummer verandert niets aan de beslissing.** Anders dan bewerken na de
+  goedkeuring (M2) moet de aanvraag niet opnieuw langs het team: er komt geen
+  lijn bij en er gaat geen voorraad af.
+- **Eén veld op het evenement wanneer er één aanvraag is.** Met meer aanvragen
+  kiest het lid zelf bij welke de boodschappen horen; de site raadt dat niet.
+- **Geen hint "nog niet doorgegeven" op de lijst van Mijn evenementen**, al staat
+  daar per aanvraag de stand. De meeste evenementen hebben geen boodschappen;
+  een melding bij elk ervan zou een gemis aanwijzen dat er niet is. Daarom toont
+  ook de evenementkaart in het beheer het blok Collect&Go enkel wanneer er een
+  bestelling aan hangt.
+- **Een verkeerde koppeling blijft werk voor het team (D12).** Ontkoppelen haalt
+  het nummer weg; het lid tikt daarna het juiste in. Hangt de mail met het
+  nieuwe nummer al aan een andere aanvraag, dan blijft ze daar (wie eerst kwam,
+  houdt ze) en zegt de melding het lid dat het Logistiek moet vragen.
+
 ### Flesserke is voor de hele interne werking, niet enkel het praesidium
 
 De toegangsregel was altijd "heeft een groep" (`session.groups.length > 0`), dus
