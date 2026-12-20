@@ -975,7 +975,7 @@ describe('eventRequestLines', () => {
       {
         reservations: [
           { status: 'REQUESTED', lines: [{ quantity: 10 }, { quantity: 4 }], flesserkeLines: [] },
-          { status: 'APPROVED', lines: [], flesserkeLines: [{ quantity: 6 }] },
+          { status: 'APPROVED', lines: [], flesserkeLines: [{ quantity: 6, requestedQuantity: null, lineStatus: 'APPROVED' }] },
         ],
         transport: [],
       },
@@ -983,6 +983,24 @@ describe('eventRequestLines', () => {
     );
     expect(lines[0]).toMatch(/^Materiaal: 14 stuks/);
     expect(lines[1]).toMatch(/^Flesserke: 6 stuks/);
+  });
+
+  it('flesserke: open telt wat gevraagd is, beslist wat toegekend is (M26)', () => {
+    const flesserkeLines = [
+      { quantity: 4, requestedQuantity: 6, lineStatus: 'APPROVED' as const },
+      { quantity: 3, requestedQuantity: null, lineStatus: 'REJECTED' as const },
+    ];
+    const open = eventRequestLines(
+      { reservations: [{ status: 'REQUESTED', lines: [], flesserkeLines }], transport: [] },
+      'nl'
+    );
+    // Het lid ziet niets van wat het team al afvinkte: 6 + 3 gevraagd.
+    expect(open[0]).toMatch(/^Flesserke: 9 stuks/);
+    const decided = eventRequestLines(
+      { reservations: [{ status: 'APPROVED', lines: [], flesserkeLines }], transport: [] },
+      'nl'
+    );
+    expect(decided[0]).toMatch(/^Flesserke: 4 stuks/);
   });
 
   it('geeft niets terug zonder aanvragen', () => {

@@ -79,7 +79,11 @@ const eventInclude = {
           },
         },
       },
-      flesserkeLines: { select: { id: true, quantity: true, itemName: true } },
+      // Met de beslissing per lijn (M26): het beheer toont wat meegaat, het lid
+      // wat het vroeg zolang de aanvraag open staat (`memberFlesserkeLines`).
+      flesserkeLines: {
+        select: { id: true, quantity: true, requestedQuantity: true, lineStatus: true, itemName: true },
+      },
     },
   },
   transport: {
