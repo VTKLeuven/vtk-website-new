@@ -111,10 +111,11 @@ function DepotRow({ line, editable, approved }: { line: DepotDecisionLine; edita
             ) : null}
             <DepotLineStatus state={depotLineState(line)} />
           </p>
-          <p className="mt-0.5 text-xs text-vtk-muted">
-            {line.model ? `${line.model} · ` : ''}nr. {line.rentMagicId}
-            {line.maxPerCustomer ? ` · hoogstens ${line.maxPerCustomer} per keer` : ''}
-            {line.missing ? ' · niet meer in hun catalogus' : ''}
+          <p className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-vtk-muted">
+            {line.model ? <span>{line.model}</span> : null}
+            <span>Nr. {line.rentMagicId}</span>
+            {line.maxPerCustomer ? <span>Hoogstens {line.maxPerCustomer} per keer</span> : null}
+            {line.missing ? <span className="font-semibold text-vtk-danger">Niet meer in hun catalogus</span> : null}
           </p>
           <a
             href={line.itemUrl}

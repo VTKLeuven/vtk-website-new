@@ -536,7 +536,7 @@ export default async function BeheerAanvraagDetailPage({
               <h3 className="mt-6 flex flex-wrap items-center gap-2 text-sm font-semibold text-vtk-ink">
                 Uit het depot (provincie)
                 {depotShortNotice(reservation.pickupDate, reservation.createdAt) ? (
-                  <span className="rounded-full bg-vtk-danger-soft px-2 py-0.5 text-[11px] font-semibold text-vtk-danger">
+                  <span className="rounded-lg bg-vtk-danger-soft px-2 py-0.5 text-[11px] font-semibold text-vtk-danger">
                     Kort dag: {depotDaysAhead(reservation.pickupDate, reservation.createdAt)} dagen op voorhand aangevraagd,
                     minder dan {DEPOT_LEAD_DAYS / 7} weken
                   </span>

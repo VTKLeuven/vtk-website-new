@@ -345,10 +345,17 @@ export function DepotForm({
                             {item.model}
                           </p>
                         ) : null}
-                        <p className="mt-0.5 text-xs text-vtk-muted">
-                          {t.number} {item.rentMagicId}
-                          {item.warehouses.length > 0 ? ` · ${t.counters}: ${item.warehouses.join(', ')}` : ''}
-                          {item.maxPerCustomer ? ` · ${t.maxPerCustomer(item.maxPerCustomer)}` : ''}
+                        {/* Elk feit met zijn eigen label, geen rij met middots. */}
+                        <p className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-vtk-muted">
+                          <span>
+                            {t.number} {item.rentMagicId}
+                          </span>
+                          {item.warehouses.length > 0 ? (
+                            <span>
+                              {t.counters}: {item.warehouses.join(', ')}
+                            </span>
+                          ) : null}
+                          {item.maxPerCustomer ? <span>{t.maxPerCustomer(item.maxPerCustomer)}</span> : null}
                         </p>
                         <a
                           href={item.itemUrl}
