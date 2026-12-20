@@ -44,3 +44,20 @@ export function focusField(name: string): void {
 export function fieldClass(base: string, name: string, missing: MissingField | null): string {
   return missing?.name === name ? `${base} border-vtk-danger! ring-1 ring-vtk-danger` : base;
 }
+
+/**
+ * Wat een screenreader over het ontbrekende veld moet weten (U5): dat het
+ * ongeldig is, en welke melding erbij hoort. De melding staat onder de
+ * indienknop, ver van het veld; zonder `aria-describedby` hoort wie op het
+ * veld landt enkel "ongeldig" en niet waarom.
+ *
+ * `errorId` is de id van het `role="alert"`-blok met de melding. Enkel het
+ * veld dat ontbreekt krijgt iets; de rest blijft zonder attributen.
+ */
+export function invalidAttrs(
+  name: string,
+  missing: MissingField | null,
+  errorId: string
+): { 'aria-invalid'?: true; 'aria-describedby'?: string } {
+  return missing?.name === name ? { 'aria-invalid': true, 'aria-describedby': errorId } : {};
+}

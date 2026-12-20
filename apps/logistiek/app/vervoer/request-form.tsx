@@ -13,6 +13,7 @@ import { QuarterDateTime } from '@/components/quarter-datetime';
 import {
   fieldClass,
   firstMissing,
+  invalidAttrs,
   focusField,
   type MissingField,
 } from '@/lib/required-fields';
@@ -38,6 +39,7 @@ export function VanRequestForm({
 }) {
   const en = locale === 'en';
   const fieldId = useId();
+  const errorId = `${fieldId}-error`;
   const router = useRouter();
   // Meerkeuze: een verhuis met de kar én de auto is één vraag. De eerste staat
   // aangevinkt, zodat de gewone aanvraag (één voertuig) even snel blijft.
@@ -344,7 +346,10 @@ export function VanRequestForm({
         </label>
       ) : null}
 
-      <fieldset className="mt-4">
+      <fieldset
+        className="mt-4"
+        aria-describedby={missing?.name === 'vehicle' ? errorId : undefined}
+      >
         <legend className="text-sm font-medium text-vtk-ink">
           {en ? 'Vehicle' : 'Voertuig'}
         </legend>
@@ -408,6 +413,8 @@ export function VanRequestForm({
             dataField="startAt"
             timeLabel={en ? 'Start time' : 'Startuur'}
             invalid={missing?.name === 'startAt'}
+            required
+            describedBy={missing?.name === 'startAt' ? errorId : undefined}
             className={fieldClass(inputClass, 'startAt', missing)}
           />
         </div>
@@ -423,6 +430,8 @@ export function VanRequestForm({
             dataField="endAt"
             timeLabel={en ? 'End time' : 'Einduur'}
             invalid={missing?.name === 'endAt'}
+            required
+            describedBy={missing?.name === 'endAt' ? errorId : undefined}
             className={fieldClass(inputClass, 'endAt', missing)}
           />
         </div>
@@ -448,7 +457,10 @@ export function VanRequestForm({
                 timeLabel={en ? 'Return start time' : 'Startuur terugrit'}
                 min={endAt || undefined}
                 onChange={setReturnStartAt}
-                className={inputClass}
+                invalid={missing?.name === 'returnStartAt'}
+                required
+                describedBy={missing?.name === 'returnStartAt' ? errorId : undefined}
+                className={fieldClass(inputClass, 'returnStartAt', missing)}
               />
             </div>
             <div className="grid gap-1 text-sm">
@@ -460,7 +472,10 @@ export function VanRequestForm({
                 timeLabel={en ? 'Return end time' : 'Einduur terugrit'}
                 min={returnStartAt || undefined}
                 onChange={setReturnEndAt}
-                className={inputClass}
+                invalid={missing?.name === 'returnEndAt'}
+                required
+                describedBy={missing?.name === 'returnEndAt' ? errorId : undefined}
+                className={fieldClass(inputClass, 'returnEndAt', missing)}
               />
             </div>
             <p className="text-xs text-vtk-muted sm:col-span-2">
@@ -480,7 +495,8 @@ export function VanRequestForm({
             onChange={(e) => setPurpose(e.target.value)}
             placeholder={en ? 'E.g. collect equipment for the 24-hour run' : 'Bv. materiaal ophalen voor de 24 urenloop'}
             data-field="purpose"
-            aria-invalid={missing?.name === 'purpose'}
+            aria-required="true"
+            {...invalidAttrs('purpose', missing, errorId)}
             className={fieldClass(inputClass, 'purpose', missing)}
           />
         </label>
@@ -495,7 +511,7 @@ export function VanRequestForm({
               value={eventName}
               onChange={(e) => setEventName(e.target.value)}
               data-field="eventName"
-              aria-invalid={missing?.name === 'eventName'}
+              {...invalidAttrs('eventName', missing, errorId)}
               className={fieldClass(inputClass, 'eventName', missing)}
             />
           </label>
@@ -616,7 +632,7 @@ export function VanRequestForm({
       </p>
 
       {error ? (
-        <p role="alert" className="mt-4 rounded-lg border border-vtk-danger-line bg-vtk-danger-soft px-3 py-2 text-sm text-vtk-danger">
+        <p id={errorId} role="alert" className="mt-4 rounded-lg border border-vtk-danger-line bg-vtk-danger-soft px-3 py-2 text-sm text-vtk-danger">
           {error}
         </p>
       ) : null}

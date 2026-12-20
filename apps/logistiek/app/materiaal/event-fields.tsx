@@ -7,6 +7,7 @@ import {
   type EventReservationValues,
   type RequesterOption,
 } from './event-values';
+import { fieldClass, invalidAttrs, type MissingField } from '@/lib/required-fields';
 
 export { emptyEventValues };
 export type { EventReservationValues, RequesterOption };
@@ -49,6 +50,8 @@ export function EventRequesterFields({
   locale,
   mode = 'member',
   linkedEventName = null,
+  missing = null,
+  errorId = '',
 }: {
   value: EventReservationValues;
   onChange: (next: EventReservationValues) => void;
@@ -62,6 +65,10 @@ export function EventRequesterFields({
    * opnieuw. Loskoppelen in de kiezer maakt het weer een gewoon veld.
    */
   linkedEventName?: string | null;
+  /** Het veld dat bij indienen ontbrak (R7), zodat de naam het aanwijst (U5). */
+  missing?: MissingField | null;
+  /** Id van de foutmelding van het formulier, voor `aria-describedby`. */
+  errorId?: string;
 }) {
   const en = locale === 'en';
   const set = <K extends keyof EventReservationValues>(key: K, v: EventReservationValues[K]) =>
@@ -196,7 +203,9 @@ export function EventRequesterFields({
               onChange={(e) => set('eventName', e.target.value)}
               placeholder={en ? 'E.g. 24-hour run' : 'Bv. 24 urenloop'}
               data-field="eventName"
-              className={inputClass}
+              aria-required="true"
+              {...invalidAttrs('eventName', missing, errorId)}
+              className={fieldClass(inputClass, 'eventName', missing)}
             />
           </label>
         )}

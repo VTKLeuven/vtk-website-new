@@ -29,6 +29,8 @@ export function QuarterDateTime({
   disabled,
   timeLabel,
   dateLabel,
+  required,
+  describedBy,
 }: {
   /** Gecontroleerd gebruik; laat weg en gebruik `defaultValue` in een gewoon formulier. */
   value?: string;
@@ -50,6 +52,10 @@ export function QuarterDateTime({
    * de datum heette dan "Van 14:00", met de waarde van de urenlijst erin.
    */
   dateLabel?: string;
+  /** Verplicht (U4): `aria-required` op de datum en op het uur. */
+  required?: boolean;
+  /** Id van een foutmelding die bij beide velden hoort (U5). */
+  describedBy?: string;
 }) {
   const [parts, setParts] = useState(() => splitMoment(value ?? defaultValue ?? ''));
   // Wat we het laatst naar boven stuurden. Zonder dit kan een parent die de
@@ -109,6 +115,8 @@ export function QuarterDateTime({
           data-field={dataField}
           aria-label={dateLabel}
           aria-invalid={invalid}
+          aria-required={required || undefined}
+          aria-describedby={describedBy}
           disabled={disabled}
           className={`${className} w-full`}
         />
@@ -119,6 +127,8 @@ export function QuarterDateTime({
           onChange={(event) => update({ ...parts, time: event.target.value })}
           aria-label={timeLabel}
           aria-invalid={invalid}
+          aria-required={required || undefined}
+          aria-describedby={describedBy}
           disabled={disabled}
           className={`${className} w-full`}
         >

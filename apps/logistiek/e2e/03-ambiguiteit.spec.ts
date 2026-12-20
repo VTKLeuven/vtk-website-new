@@ -110,19 +110,7 @@ const VIEWPORTS = [
  * Wat op dit moment echt fout is, per pagina en per controle. Een sleutel hier
  * maakt van die test een `test.fail()`; de reden komt in het verslag.
  */
-const KNOWN: Record<string, string> = {
-  // Lid: materiaal
-  'lid-materiaal:verplicht':
-    'Evenement / activiteit, Afhalen op en Terugbrengen op zijn verplicht, maar hebben geen required of aria-required.',
-  'lid-materiaal:leeg':
-    'Leeg indienen toont "Geef je activiteit een naam." onder de knop, maar het veld krijgt geen aria-invalid of aria-describedby en de focus blijft op de knop.',
-  // Lid: flesserke
-  'lid-flesserke:verplicht': 'Evenement / activiteit en Klaarzetten tegen hebben geen required of aria-required.',
-  'lid-flesserke:leeg':
-    'Leeg indienen toont "Geef je activiteit een naam." maar wijst het veld niet aan (geen aria-invalid, focus blijft op de knop).',
-  // Lid: vervoer
-  'lid-vervoer:verplicht': 'Van, Startuur, Tot, Einduur en "Waarvoor dient de rit?" hebben geen required of aria-required.',
-};
+const KNOWN: Record<string, string> = {};
 
 async function open(page: Page, form: FormPage, path: string): Promise<Locator> {
   await loginAs(page, form.persona);

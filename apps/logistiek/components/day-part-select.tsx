@@ -65,6 +65,8 @@ export function DateWithDayPart({
   locale,
   dataField,
   invalid = false,
+  required = false,
+  errorId,
 }: {
   label: string;
   date: string;
@@ -78,6 +80,11 @@ export function DateWithDayPart({
   /** Waar `focusField` naartoe springt wanneer de datum ontbreekt. */
   dataField?: string;
   invalid?: boolean;
+  /** Verplicht (U4). Als `aria-required` en niet als `required`: de browser
+   *  zou anders zijn eigen ballon tonen in plaats van de melding van het formulier. */
+  required?: boolean;
+  /** Id van de foutmelding; het datumveld wijst ernaar zolang het ontbreekt (U5). */
+  errorId?: string;
 }) {
   const id = useId();
   return (
@@ -94,6 +101,8 @@ export function DateWithDayPart({
           onChange={(e) => onDateChange(e.target.value)}
           data-field={dataField}
           aria-invalid={invalid || undefined}
+          aria-required={required || undefined}
+          aria-describedby={invalid ? errorId : undefined}
           className={invalid ? `${DATE_CLASS} border-vtk-danger! ring-1 ring-vtk-danger` : DATE_CLASS}
         />
         <DayPartSelect value={dayPart} onChange={onDayPartChange} locale={locale} label={partLabel} />

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, useTransition, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState, useTransition, type ReactNode } from 'react';
 import Link from '@vtk/ui/link';
 import { useRouter } from 'next/navigation';
 import { Button } from '@vtk/ui';
@@ -116,6 +116,7 @@ export function ReservationForm({
   blocked?: ReactNode;
 }) {
   const en = locale === 'en';
+  const errorId = useId();
   const [event, setEvent] = useState<EventReservationValues>(initial.event);
   const [pickupDate, setPickupDate] = useState(initial.pickupDate);
   const [pickupPart, setPickupPart] = useState(initial.pickupPart ?? '');
@@ -596,6 +597,8 @@ export function ReservationForm({
         locale={locale}
         mode={mode}
         linkedEventName={linkedEvent?.name ?? null}
+        missing={missing}
+        errorId={errorId}
       />
 
       {/* Enkel bij een nieuwe aanvraag: een bestaande koppel je vanuit het beheer,
@@ -981,6 +984,8 @@ export function ReservationForm({
                 locale={locale}
                 dataField="pickupDate"
                 invalid={missing?.name === 'pickupDate'}
+                required
+                errorId={errorId}
               />
               <DateWithDayPart
                 label={en ? 'Return on' : 'Terugbrengen op'}
@@ -993,6 +998,8 @@ export function ReservationForm({
                 locale={locale}
                 dataField="returnDate"
                 invalid={missing?.name === 'returnDate'}
+                required
+                errorId={errorId}
               />
               {lastMinuteDays !== undefined ? (
                 <LastMinuteNotice pickupDate={pickupDate} days={lastMinuteDays} locale={locale} />
@@ -1119,7 +1126,7 @@ export function ReservationForm({
             ) : null}
 
             {error ? (
-              <p role="alert" className="mt-4 rounded-lg border border-vtk-danger-line bg-vtk-danger-soft px-3 py-2 text-sm text-vtk-danger">
+              <p id={errorId} role="alert" className="mt-4 rounded-lg border border-vtk-danger-line bg-vtk-danger-soft px-3 py-2 text-sm text-vtk-danger">
                 {error}
               </p>
             ) : null}

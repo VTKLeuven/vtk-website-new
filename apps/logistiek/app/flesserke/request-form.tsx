@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, useTransition } from 'react';
+import { useId, useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@vtk/ui';
 import {
@@ -68,6 +68,7 @@ export function FlesserkeForm({
   events?: SelectableEvent[];
 }) {
   const en = locale === 'en';
+  const errorId = useId();
   const router = useRouter();
   const [event, setEvent] = useState<EventReservationValues>(initial.event);
   const [pickupDate, setPickupDate] = useState(initial.pickupDate);
@@ -255,6 +256,8 @@ export function FlesserkeForm({
         locale={locale}
         mode={mode.kind === 'admin-edit' ? 'team' : 'member'}
         linkedEventName={linkedEvent?.name ?? null}
+        missing={missing}
+        errorId={errorId}
       />
 
       {events ? (
@@ -416,6 +419,8 @@ export function FlesserkeForm({
               locale={locale}
               dataField="pickupDate"
               invalid={missing?.name === 'pickupDate'}
+              required
+              errorId={errorId}
             />
             {/* Flesserke is verbruiksgoed: wat geopend is, komt niet terug. Enkel
                 het gesloten deel gaat terug naar de kelder, en meestal dezelfde
@@ -478,7 +483,7 @@ export function FlesserkeForm({
           </p>
 
           {error ? (
-            <p role="alert" className="mt-4 rounded-lg border border-vtk-danger-line bg-vtk-danger-soft px-3 py-2 text-sm text-vtk-danger">
+            <p id={errorId} role="alert" className="mt-4 rounded-lg border border-vtk-danger-line bg-vtk-danger-soft px-3 py-2 text-sm text-vtk-danger">
               {error}
             </p>
           ) : null}
