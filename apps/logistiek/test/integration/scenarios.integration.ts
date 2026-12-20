@@ -1211,6 +1211,63 @@ describe('TEST Galabal flesserke: reserveren bij het aanvragen, verbruiken, de o
   });
 });
 
+// Na een correctie van de voorraad naar beneden passen twee open aanvragen niet
+// meer samen. Wie eerst aanvroeg, gaat voor; zonder die regel telde elk de
+// andere mee en kon geen van beide nog goedgekeurd worden.
+describe('TEST Fanta: wie eerst aanvroeg, gaat voor bij het goedkeuren', () => {
+  const fanta = randomUUID();
+  const batch = randomUUID();
+  const first = `TEST Fanta eerst ${tag}`;
+  const later = `TEST Fanta later ${tag}`;
+
+  beforeAll(async () => {
+    await prisma.uitleenFlesserkeItem.create({
+      data: {
+        id: fanta,
+        name: `Fanta ${tag}`,
+        quantity: 10,
+        batches: { create: [{ id: batch, quantity: 10, expiryDate: new Date(Date.now() + 100 * DAY) }] },
+      },
+    });
+  });
+
+  afterAll(async () => {
+    await prisma.uitleenFlesserkeLine.deleteMany({ where: { flesserkeItemId: fanta } });
+    await prisma.uitleenFlesserkeBatch.deleteMany({ where: { itemId: fanta } });
+    await prisma.uitleenFlesserkeItem.deleteMany({ where: { id: fanta } });
+  });
+
+  it('twee posten vragen 6 en 4, daarna blijken er maar 8 te zijn', async () => {
+    as('galabal');
+    expect(
+      (await createFlesserkeReservationAction({
+        ...materialRequest(first, ids.feest, []),
+        flesserkeLines: [{ itemId: fanta, quantity: 6 }],
+      })).ok
+    ).toBe(true);
+    as('cantus');
+    expect(
+      (await createFlesserkeReservationAction({
+        ...materialRequest(later, ids.cultuur, []),
+        flesserkeLines: [{ itemId: fanta, quantity: 4 }],
+      })).ok
+    ).toBe(true);
+    await prisma.uitleenFlesserkeBatch.update({ where: { id: batch }, data: { quantity: 8 } });
+    await prisma.uitleenFlesserkeItem.update({ where: { id: fanta }, data: { quantity: 8 } });
+  });
+
+  it('de eerste kan goedgekeurd worden, de latere krijgt een melding over het flesserke', async () => {
+    as('team');
+    const a = await reservationByEvent(first);
+    expect(
+      (await approveReservationAction({ status: 'idle' }, form({ reservationId: a.id, paymentMode: 'OFFLINE' }))).status
+    ).toBe('success');
+    const b = await reservationByEvent(later);
+    const state = await approveReservationAction({ status: 'idle' }, form({ reservationId: b.id, paymentMode: 'OFFLINE' }));
+    expect(state).toMatchObject({ status: 'error', code: 'FLESSERKE_NO_STOCK' });
+  });
+});
+
 describe('TEST Galabal vervoer: ritten, overlap en afwijzen', () => {
   const eventName = `TEST Galabal vervoer ${tag}`;
 

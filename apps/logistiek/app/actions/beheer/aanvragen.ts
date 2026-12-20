@@ -6,7 +6,7 @@ import { requireManage } from '@/lib/session';
 import { PREPARED_ALL_NOTE, writeAudit } from '@/lib/audit';
 import { saveError, saveOk, type SaveState } from '@vtk/ui/save-state';
 import { notifyReservation } from '@/lib/uitleen-mail';
-import { consumeFlesserkeStock, flesserkeReserved, reservedQuantities } from '@/lib/uitleen-server';
+import { consumeFlesserkeStock, findFlesserkeShortage, flesserkeReserved, reservedQuantities } from '@/lib/uitleen-server';
 import { runSerializable } from '@/lib/tx';
 import type { ActionResult } from '@/app/actions/uitleen';
 import { BLOCKING_PAYMENT_STATUSES, revalidateBeheer } from './shared';
@@ -55,14 +55,18 @@ export async function approveReservationAction(
     }
 
     // Flesserke: verbruiksstock, status-gebaseerd gereserveerd (geen datumoverlap).
+    // Wie eerder aanvroeg of al goedgekeurd is, gaat voor; een latere open
+    // aanvraag telt hier niet mee.
     if (reservation.flesserkeLines.length > 0) {
-      const flReserved = await flesserkeReserved(tx, { excludeReservationId: reservation.id });
-      for (const line of reservation.flesserkeLines) {
-        const available = line.item.quantity - (flReserved.get(line.flesserkeItemId) ?? 0);
-        if (line.quantity > available) {
-          return { error: 'NO_STOCK' as const, itemName: line.itemName };
-        }
-      }
+      const flReserved = await flesserkeReserved(tx, {
+        excludeReservationId: reservation.id,
+        requestedBefore: reservation.createdAt,
+      });
+      const stock = new Map(
+        reservation.flesserkeLines.map((line) => [line.flesserkeItemId, { name: line.item.name, quantity: line.item.quantity }])
+      );
+      const shortage = findFlesserkeShortage(reservation.flesserkeLines, stock, flReserved);
+      if (shortage) return { error: 'FLESSERKE_NO_STOCK' as const, itemName: shortage.itemName };
     }
 
     await tx.uitleenReservation.update({
@@ -100,6 +104,7 @@ export async function approveReservationAction(
   if (outcome.error === 'NOT_FOUND') return saveError('NOT_FOUND');
   if (outcome.error === 'NOT_REQUESTED') return saveError('NOT_REQUESTED');
   if (outcome.error === 'NO_STOCK') return saveError('NO_STOCK');
+  if (outcome.error === 'FLESSERKE_NO_STOCK') return saveError('FLESSERKE_NO_STOCK');
   if (outcome.error === 'ALL_REJECTED') return saveError('ALL_REJECTED');
 
   // Pas na de transactie: een mail over een goedkeuring die door een rollback

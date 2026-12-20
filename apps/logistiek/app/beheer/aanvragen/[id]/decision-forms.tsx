@@ -9,6 +9,8 @@ const APPROVE_ERRORS = {
   NOT_FOUND: 'Aanvraag niet gevonden.',
   NOT_REQUESTED: 'Deze aanvraag is al beslist.',
   NO_STOCK: 'Onvoldoende voorraad in deze periode; er is intussen iets anders goedgekeurd.',
+  FLESSERKE_NO_STOCK:
+    'Het flesserke heeft niet genoeg meer voor deze aanvraag: wat eerder aangevraagd of goedgekeurd werd, gaat voor. Verlaag het aantal of wijs af.',
   ALL_REJECTED:
     'Er blijft niets over om goed te keuren: elk item staat op "niet toegekend". Wijs de aanvraag dan af, met een reden, in plaats van ze goed te keuren.',
 };

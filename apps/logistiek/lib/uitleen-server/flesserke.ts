@@ -86,12 +86,28 @@ export const FLESSERKE_RESERVING_STATUSES = ['REQUESTED', 'APPROVED', 'PICKED_UP
  */
 export async function flesserkeReserved(
   tx: Prisma.TransactionClient,
-  opts: { excludeReservationId?: string } = {}
+  opts: {
+    excludeReservationId?: string;
+    /**
+     * Enkel voor het goedkeuren: een open aanvraag telt maar mee als ze voor
+     * dit tijdstip binnenkwam. Wie eerst aanvroeg, gaat voor. Zonder dit kon na
+     * een correctie van de voorraad naar beneden geen enkele open aanvraag nog
+     * goedgekeurd worden, omdat elk de andere meetelde.
+     */
+    requestedBefore?: Date;
+  } = {}
 ): Promise<Map<string, number>> {
   const lines = await tx.uitleenFlesserkeLine.findMany({
     where: {
       reservation: {
-        status: { in: [...FLESSERKE_RESERVING_STATUSES] },
+        ...(opts.requestedBefore
+          ? {
+              OR: [
+                { status: { in: FLESSERKE_RESERVING_STATUSES.filter((status) => status !== 'REQUESTED') } },
+                { status: 'REQUESTED' as const, createdAt: { lt: opts.requestedBefore } },
+              ],
+            }
+          : { status: { in: [...FLESSERKE_RESERVING_STATUSES] } }),
         ...(opts.excludeReservationId ? { id: { not: opts.excludeReservationId } } : {}),
       },
     },
