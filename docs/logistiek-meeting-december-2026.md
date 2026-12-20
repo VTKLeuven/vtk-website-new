@@ -62,7 +62,7 @@ nagekeken, in licht én donker. Raak je het gedrag van een rit aan, draai dan
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 🗄️ | Schema-slot | - | - | - | vervallen | | | zie regel 5 |
 | B4 | Afhaaldatum na de startdatum van het evenement wordt niet tegengehouden | 2 | P2 | | 🔍 review | | | gevonden door de testdata |
-| B5 | Een rit die het team inplant, staat op naam van het teamlid | 6 | P3 | 🗄️ | ⬜ open | | | gevonden door de testdata; eerst vragen |
+| B5 | Een rit die het team inplant, staat op naam van het teamlid | 6 | P3 | | ✅ af | | | bewust zo gelaten, zie D7 |
 | B6 | Conflictpaneel telt afgewezen lijnen van andere aanvragen mee | 2 | P2 | | 🔍 review | | `42f7edeb` | gevonden bij M19; `reservationConflicts()` geeft `other.lines` door i.p.v. `holdingLines(other.lines)` |
 | T1 | Integratietests laten groepen achter in de lokale database | - | P3 | | 🔍 review | | | `integration-<uuid>`, `scan-<uuid>` |
 | U1 | Datum en dagdeel delen één label | 2 | P2 | | 🔍 review | agent lid, 20/12 | `1e84688a`, `c140ec0b` | e2e groen, uit `KNOWN` |
@@ -79,7 +79,7 @@ nagekeken, in licht én donker. Raak je het gedrag van een rit aan, draai dan
 | B1 | Teambewerking wist lijnbeslissingen | 2 | P1 | | 🔍 review | | | bevestigd door `scenarios.integration.ts` |
 | B2 | Teambewerking weigert door een afgewezen lijn | 2 | P1 | | 🔍 review | | | gevonden door `scenarios.integration.ts` |
 | B3 | Nota voor het lid ontbreekt in de goedkeuringsmail | 2 | P1 | ✉️ | 🔍 review | | | gevonden door `scenarios.integration.ts` |
-| M2 | Scanner om voorraad toe te voegen | 1 | P2 | 🗄️ 📦 | 🔍 review | | | camera enkel met `BarcodeDetector` (Android); iPhone wacht op `@zxing/browser` in package.json |
+| M2 | Scanner om voorraad toe te voegen | 1 | P2 | 🗄️ 📦 | 🟡 bezig | agent scanner, 20/12 | | camera met `BarcodeDetector`; terugval `@zxing/browser` voor iPhone (D9) |
 | M3 | Reserveren bij het aanvragen | 1 | P1 | 📝 | 🔍 review | | | | |
 | M4 | Materiaal en flesserke apart in beheer | 2 | P2 | | 🔍 review | | | |
 | M5 | Hoeveelheden snel aanpassen + kleurcode | 2 | P1 | 🗄️ | 🔍 review | | | | na B1 |
@@ -101,7 +101,7 @@ nagekeken, in licht én donker. Raak je het gedrag van een rit aan, draai dan
 | M21 | Mail bij een nieuwe aanvraag, instelbaar | 5 | P2 | 🗄️ ✉️ | 🔍 review | | | |
 | M22 | Evenementen in een week, overlap materiaal | 4 | P2 | | 🔍 review | agent overzicht, 20/12 | `0d596af6` | is M19 |
 | M23 | Beheer van Logistiek in de app | 8 | P3 | | 💤 later | | | beslist: later |
-| M24 | Provinciale uitleendienst (Leuven, Bekkevoort, Asse) | 7 | P3 | 🗄️ 📝 | ⬜ open | | | deel A kan nu; deel B wacht op een netwerkopname, zie Open vragen |
+| M24 | Provinciale uitleendienst (Leuven, Bekkevoort, Asse) | 7 | P3 | 🗄️ 📝 | 🟡 bezig | agent provincie, 20/12 | | deel A (D8); deel B wacht op een netwerkopname, zie Open vragen |
 | M25 | Bijrijder kiezen uit de leden van de post | 6 | P2 | 🗄️ | 🔍 review | | | enkel bij een bestaande rit, niet in het aanvraagformulier |
 **Wat kan tegelijk.** Fase 1, 3, 5 en 6 raken nauwelijks dezelfde bestanden en
 kunnen elk een eigen agent krijgen. Fase 2 en 4 delen
@@ -139,6 +139,17 @@ er een op, dan faalt die test en zet je hem om naar een gewone `test`.
   Bekkevoort en Asse. VTK heeft er een account, maar de inloggegevens komen niet
   in de code, in een env-var of bij een agent. Bevestigd op 19 december 2026.
 
+- **D7. Een rit die het team inplant, blijft op naam van het teamlid** (B5). Het
+  teamlid ziet ze onder "Mijn ritten"; dat stoort niet. Beslist door Maxime op
+  20 december 2026.
+- **D8. De publieke catalogus van de provincie mag automatisch gelezen worden**
+  (M24, deel A): rustig, één keer per nacht, zonder aanmelden. Deel B (een
+  bestelling invullen) wacht nog op de netwerkopname. Beslist door Maxime op 20
+  december 2026.
+- **D9. De scanner werkt ook op een iPhone** (M2): `@zxing/browser` als terugval
+  waar de browser geen `BarcodeDetector` heeft. Beslist door Maxime op 20
+  december 2026.
+
 ## Aannames (zeg het als het anders moet)
 
 - **M6 is een layoutfout, geen aanvraag die blijft hangen.** De schermafbeelding
@@ -175,7 +186,7 @@ er een op, dan faalt die test en zet je hem om naar een gewone `test`.
   reservatienummer in de bevestigingsmail? De code gaat daarvan uit.
 - **M9:** een budget telt soms per bak, het flesserke per fles. Volstaat het om
   op hetzelfde product te matchen?
-- **M2:** moet de camera ook op een iPhone werken? Dat vraagt `@zxing/browser` in
+- ~~**M2:** moet de camera ook op een iPhone werken?~~ Ja, zie D9. Dat vraagt `@zxing/browser` in
   de uitleendienst (zie de dependencyvraag in M15).
 - **M25 (privacy):** wie een collega als bijrijder kiest, ziet daarna diens
   gsm-nummer op de rit. Vandaag ziet een post de nummers van haar leden niet in
@@ -198,10 +209,7 @@ er een op, dan faalt die test en zet je hem om naar een gewone `test`.
   de lijst met aanvragen (URL, methode, body; **zonder** de cookies en de
   `Authorization`-header). Daaruit blijkt hoe het mandje werkt. Zonder dat begint
   niemand aan het invullen van een bestelling.
-- **M24.** Mag een site de publieke catalogus van de provincie automatisch lezen?
-  Er is geen leesbare `robots.txt` en geen gebruiksvoorwaarden over automatische
-  toegang gevonden. Eén mail aan de uitleendienst (016 26 76 85 of het
-  contactformulier) volstaat, en dan staat het zwart op wit.
+- ~~**M24.** Mag een site de publieke catalogus van de provincie automatisch lezen?~~ Ja, zie D8.
 - **M19.** Kan iemand de "overzicht sheet" bezorgen die vroeger gebruikt werd?
   Dan neemt het nieuwe overzicht dezelfde vorm (rijen en kolommen) over.
 - **M10.** Moet het ordernummer ook meteen als bestelling van de post op

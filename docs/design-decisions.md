@@ -5505,6 +5505,11 @@ er iets mee.
   bevestiging voor een aanvrager moet waarschuwen. Een eigen kolom en geen
   afleiding uit de historiek: een waarschuwing die op een stringvergelijking met
   "ingepland door Logistiek" staat, is één hernoemde melding van stuk.
+- **Een rit die het team inplant, staat op naam van het teamlid en blijft onder
+  diens "Mijn ritten" staan.** Gevonden bij de testdata van december 2026 en
+  bewust zo gelaten (Maxime, 20 december 2026): het teamlid volgt zo de ritten
+  die het zelf inplande, en dat stoort niet. Filter ritten met `plannedByTeam`
+  dus niet weg uit "Mijn".
 - **De knop staat er niet wanneer het niet mag.** Een knop die altijd weigert,
   leert mensen op knoppen te klikken die niets doen. De actie hercontroleert het
   hoe dan ook.
