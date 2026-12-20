@@ -6,7 +6,7 @@ import type { Prisma } from '@prisma/client';
 import { driverColorVar } from './driver-colors';
 import { driverColorOverrides } from './uitleen-server';
 import { countsInStats, tripTitle } from './uitleen';
-import { wantedVsDriven, weekKeyOf, weekKeysBetween } from './driver-load';
+import { finishedWeekKeys, wantedVsDriven, weekKeyOf } from './driver-load';
 
 /**
  * De cijfers achter de transportplanning: wie reed wanneer, hoelang en voor wie.
@@ -427,9 +427,9 @@ export async function transportStats(filters: StatsFilters): Promise<TransportSt
     });
   }
 
-  // Gewild naast gereden (M17, M20): enkel over de weken tot vandaag, want een
-  // week die nog moet komen, is nog niet gereden.
-  const statWeeks = weekKeysBetween(filters.from, new Date(Math.min(filters.to.getTime(), Date.now())));
+  // Gewild naast gereden (M17, M20): enkel over de weken die voorbij zijn, want
+  // een week die nog moet komen of nog loopt, is nog niet (helemaal) gereden.
+  const statWeeks = finishedWeekKeys(filters.from, filters.to, new Date());
   if (perDriver.size > 0 && statWeeks.length > 0) {
     const driverIds = [...perDriver.keys()];
     const [defaults, overrides] = await Promise.all([

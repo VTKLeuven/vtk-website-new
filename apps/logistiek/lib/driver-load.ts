@@ -91,6 +91,21 @@ export function weekKeysBetween(from: Date, to: Date): string[] {
 }
 
 /**
+ * De weken van een periode die al voorbij zijn, om gewild naast gereden te
+ * zetten (M17).
+ *
+ * Niet "tot vandaag": de lopende week telt dan haar volle gewilde aantal, maar
+ * enkel de ritten die al gereden zijn, en elke chauffeur lijkt op maandag ver
+ * onder zijn aantal te zitten. De week van `now` valt daarom weg, ook als `to`
+ * verder ligt. Op de Belgische week (`weekKeyOf`), niet op UTC-middernacht van
+ * maandag: dat is zondagavond 23:00 of 22:00 in België.
+ */
+export function finishedWeekKeys(from: Date, to: Date, now: Date): string[] {
+  const current = weekKeyOf(now);
+  return weekKeysBetween(from, new Date(Math.min(to.getTime(), now.getTime()))).filter((key) => key < current);
+}
+
+/**
  * Gewild naast gereden, per week gemiddeld, voor de statistieken (M17, M20).
  *
  * Enkel over de weken waarvoor er een gewild aantal gekend is: de weekwaarde,

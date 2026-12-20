@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  finishedWeekKeys,
   isFull,
   loadFor,
   loadLabel,
@@ -60,6 +61,33 @@ describe('driver-load (M17, M20)', () => {
       '2026-11-30',
       '2026-12-07',
       '2026-12-14',
+    ]);
+  });
+
+  it('telt voor de statistieken de lopende week niet mee', () => {
+    // Woensdag 16 december: de week van 14 december loopt nog.
+    const now = new Date('2026-12-16T10:00:00Z');
+    const from = new Date('2026-11-30T00:00:00Z');
+    expect(finishedWeekKeys(from, new Date('2027-01-31T00:00:00Z'), now)).toEqual(['2026-11-30', '2026-12-07']);
+    expect(finishedWeekKeys(from, new Date('2026-12-17T00:00:00Z'), now)).toEqual(['2026-11-30', '2026-12-07']);
+    // Een periode die al voorbij is, houdt al haar weken.
+    expect(finishedWeekKeys(from, new Date('2026-12-14T00:00:00Z'), now)).toEqual(['2026-11-30', '2026-12-07']);
+    expect(finishedWeekKeys(from, new Date('2026-12-10T00:00:00Z'), now)).toEqual(['2026-11-30', '2026-12-07']);
+  });
+
+  it('rekent de lopende week op de Belgische klok', () => {
+    // Zondag 23:30 UTC is in België al maandag 14 december, 00:30: die week
+    // loopt dan, en de week van 7 december is voorbij.
+    const sundayNight = new Date('2026-12-13T23:30:00Z');
+    expect(finishedWeekKeys(new Date('2026-11-30T00:00:00Z'), new Date('2027-01-31T00:00:00Z'), sundayNight)).toEqual([
+      '2026-11-30',
+      '2026-12-07',
+    ]);
+    // Een uur eerder is het in België nog zondag 23:30: de week van 7 december
+    // loopt nog.
+    const sundayEvening = new Date('2026-12-13T22:30:00Z');
+    expect(finishedWeekKeys(new Date('2026-11-30T00:00:00Z'), new Date('2027-01-31T00:00:00Z'), sundayEvening)).toEqual([
+      '2026-11-30',
     ]);
   });
 
