@@ -278,14 +278,14 @@ export default async function ReservatiesPage({
   // flesserke-aanvraag geen enkel materiaalitem bevat. Een aanvraag met allebei
   // hoort bij materiaal (daar staat het zwaarste werk) en zegt in haar
   // samenvatting dat er ook drank bij zit.
-  const materialRequests = reservations.filter((reservation) => reservation.lines.length > 0);
-  const drinkRequests = reservations.filter(
-    (reservation) => reservation.lines.length === 0 && reservation.flesserkeLines.length > 0
+  // Het depot van de provincie (D14) is materiaal dat je op /materiaal aanvraagt
+  // (D15), in dezelfde aanvraag als de loods; het staat dus onder Materiaal.
+  const materialRequests = reservations.filter(
+    (reservation) => reservation.lines.length > 0 || reservation.depotLines.length > 0
   );
-  // Het depot van de provincie (D14) onder een eigen kop, zoals op /depot zelf.
-  const depotRequests = reservations.filter(
+  const drinkRequests = reservations.filter(
     (reservation) =>
-      reservation.lines.length === 0 && reservation.flesserkeLines.length === 0 && reservation.depotLines.length > 0
+      reservation.lines.length === 0 && reservation.depotLines.length === 0 && reservation.flesserkeLines.length > 0
   );
 
   // Wat Logistiek wijzigde sinds jij het laatst bekeek (R5). Enkel voor je eigen
@@ -327,8 +327,6 @@ export default async function ReservatiesPage({
   const materialPast = materialRequests.filter((r) => isPastReservation(r, today));
   const drinkCurrent = drinkRequests.filter((r) => !isPastReservation(r, today));
   const drinkPast = drinkRequests.filter((r) => isPastReservation(r, today));
-  const depotCurrent = depotRequests.filter((r) => !isPastReservation(r, today));
-  const depotPast = depotRequests.filter((r) => isPastReservation(r, today));
   const vanCurrent = vanBookings.filter((b) => !isPastBooking(b, today));
   const vanPast = vanBookings.filter((b) => isPastBooking(b, today));
 
@@ -359,7 +357,14 @@ export default async function ReservatiesPage({
         subject={reservation.eventName}
         contents={
           <>
-            {itemSummary(reservation.lines, en)}
+            {itemSummary(
+              [
+                ...reservation.lines,
+                // Wat Logistiek bij de provincie bestelt, met dat erbij.
+                ...reservation.depotLines.map((line) => ({ ...line, itemName: `${line.itemName} (depot)` })),
+              ],
+              en
+            )}
             {reservation.flesserkeLines.length > 0
               ? `, ${en ? 'including drinks' : 'inclusief flesserke'}`
               : ''}
@@ -383,7 +388,7 @@ export default async function ReservatiesPage({
             {reservation.status === 'APPROVED' ||
             reservation.status === 'PICKED_UP' ||
             reservation.status === 'RETURNED' ? (
-              <GrantBadge grant={reservationGrant(reservation.lines)} locale={locale} />
+              <GrantBadge grant={reservationGrant([...reservation.lines, ...reservation.depotLines])} locale={locale} />
             ) : null}
             {changed.has(reservation.id) ? <ChangedBadge en={en} /> : null}
           </span>
@@ -408,39 +413,6 @@ export default async function ReservatiesPage({
         status={
           <span className="flex flex-wrap items-center gap-1.5">
             <ReservationStatusBadge status={reservation.status} locale={locale} />
-            {changed.has(reservation.id) ? <ChangedBadge en={en} /> : null}
-          </span>
-        }
-        labels={rowLabels}
-        extra={
-          <RowNotes memberNote={reservation.memberNote} adminNote={reservation.adminNote} en={en} />
-        }
-      />
-      <DeliveryNote reservation={reservation} en={en} locale={locale} />
-    </li>
-  );
-
-  const renderDepotRow = (reservation: (typeof depotRequests)[number]) => (
-    <li key={reservation.id}>
-      <ReservationOverviewRow
-        href={`/reservaties/${reservation.id}`}
-        subject={reservation.eventName}
-        contents={<span lang={en ? 'nl-BE' : undefined}>{itemSummary(reservation.depotLines, en)}</span>}
-        period={
-          <>
-            {formatDateWithPart(reservation.pickupDate, reservation.pickupPart, locale)} {en ? 'to' : 'tot'}{' '}
-            {formatDateWithPart(reservation.returnDate, reservation.returnPart, locale)}
-          </>
-        }
-        requester={requestedBy(reservation.user)}
-        status={
-          <span className="flex flex-wrap items-center gap-1.5">
-            <ReservationStatusBadge status={reservation.status} locale={locale} />
-            {reservation.status === 'APPROVED' ||
-            reservation.status === 'PICKED_UP' ||
-            reservation.status === 'RETURNED' ? (
-              <GrantBadge grant={reservationGrant(reservation.depotLines)} locale={locale} />
-            ) : null}
             {changed.has(reservation.id) ? <ChangedBadge en={en} /> : null}
           </span>
         }
@@ -593,37 +565,6 @@ export default async function ReservatiesPage({
             </>
           )}
         </section>
-
-        {session.groups.length > 0 || depotRequests.length > 0 ? (
-          <section>
-            <h2 className="text-lg font-semibold tracking-tight text-vtk-ink">
-              {en ? 'Depot (province)' : 'Depot (provincie)'}
-            </h2>
-            {postIds.length > 0 ? <p className="mt-1 text-sm text-vtk-muted">{postNote}</p> : null}
-            {depotRequests.length === 0 ? (
-              <p className="mt-3 text-sm text-vtk-muted">
-                {en ? 'No requests yet. ' : 'Nog geen aanvragen. '}
-                <Link href="/depot" className="font-medium text-vtk-navy underline underline-offset-4">
-                  {en ? 'Browse the province depot' : 'Bekijk het depot van de provincie'}
-                </Link>
-                .
-              </p>
-            ) : (
-              <>
-                {depotCurrent.length > 0 ? (
-                  <ul className="mt-4 grid gap-3">{depotCurrent.map(renderDepotRow)}</ul>
-                ) : (
-                  <p className="mt-3 text-sm text-vtk-muted">
-                    {en ? 'No current requests.' : 'Geen lopende aanvragen.'}
-                  </p>
-                )}
-                <PastGroup count={depotPast.length} en={en}>
-                  {depotPast.map(renderDepotRow)}
-                </PastGroup>
-              </>
-            )}
-          </section>
-        ) : null}
 
         <section>
           <h2 className="text-lg font-semibold tracking-tight text-vtk-ink">{'Transport'}</h2>

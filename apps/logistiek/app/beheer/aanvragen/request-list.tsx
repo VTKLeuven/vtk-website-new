@@ -309,7 +309,9 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
                 Depot provincie
               </span>
             ) : null}
-            {lastMinute && !isDepot ? (
+            {/* De gewone termijn gaat over de loods; voor het depot zegt
+                "kort dag" het. Een gemengde aanvraag (D15) kan beide hebben. */}
+            {lastMinute && reservation.lines.length > 0 ? (
               <span className="rounded-full bg-vtk-danger-soft px-2 py-0.5 text-[11px] font-semibold text-vtk-danger">
                 Last minute
               </span>
@@ -357,9 +359,11 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
             {itemSummary(
               kind === 'flesserke'
                 ? reservation.flesserkeLines
-                : isDepot && reservation.lines.length === 0
-                  ? reservation.depotLines
-                  : reservation.lines
+                : [
+                    ...reservation.lines,
+                    // Uit de loods en uit het depot in één aanvraag (D15).
+                    ...reservation.depotLines.map((line) => ({ ...line, itemName: `${line.itemName} (depot)` })),
+                  ]
             )}
           </p>
         </div>

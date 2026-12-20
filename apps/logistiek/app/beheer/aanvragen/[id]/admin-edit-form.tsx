@@ -5,21 +5,29 @@ import { Button } from '@vtk/ui';
 import { adminEditReservationAction } from '@/app/actions/beheer';
 import { useToast } from '@vtk/ui/toast';
 import type { RequesterOption } from '@/app/materiaal/event-fields';
-import { ReservationForm, type ReservationFormInitial } from '@/app/materiaal/reservation-form';
+import { ReservationForm, type LockedDepotLine, type ReservationFormInitial } from '@/app/materiaal/reservation-form';
+import { catalogCopy } from '@/app/materiaal/catalog-copy';
+import { loodsCatalogToEntries } from '@/lib/catalog-entry';
 import type { CatalogCategory } from '@/lib/uitleen-server';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
 import { useEditing } from './editing-context';
 
-/** Team-bewerking van een materiaalaanvraag; opent het gedeelde formulier met alle posten. */
+/**
+ * Team-bewerking van een materiaalaanvraag; opent het gedeelde formulier met
+ * alle posten. Enkel de loods: depotlijnen (D14) staan erin, maar vast, want
+ * het team stuurt ze per lijn bij in het blok "Uit het depot (provincie)".
+ */
 export function AdminReservationEditor({
   reservationId,
   catalog,
+  depotLines,
   groups,
   initial,
   showRentPrices,
 }: {
   reservationId: string;
   catalog: CatalogCategory[];
+  depotLines: LockedDepotLine[];
   groups: RequesterOption[];
   initial: ReservationFormInitial;
   showRentPrices: boolean;
@@ -41,7 +49,9 @@ export function AdminReservationEditor({
   return (
     <div className="mt-2">
       <ReservationForm
-        catalog={catalog}
+        sources={[{ key: 'loods', categories: loodsCatalogToEntries(catalog) }]}
+        lockedDepotLines={depotLines}
+        lockedDepotNote={catalogCopy.nl.lockedTeam}
         groups={groups}
         locale="nl"
         initial={initial}
