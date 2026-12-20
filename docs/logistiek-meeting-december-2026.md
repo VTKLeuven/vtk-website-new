@@ -63,6 +63,7 @@ nagekeken, in licht én donker. Raak je het gedrag van een rit aan, draai dan
 | 🗄️ | Schema-slot | - | - | - | vervallen | | | zie regel 5 |
 | B4 | Afhaaldatum na de startdatum van het evenement wordt niet tegengehouden | 2 | P2 | | 🔍 review | | | gevonden door de testdata |
 | B5 | Een rit die het team inplant, staat op naam van het teamlid | 6 | P3 | 🗄️ | ⬜ open | | | gevonden door de testdata; eerst vragen |
+| B6 | Conflictpaneel telt afgewezen lijnen van andere aanvragen mee | 2 | P2 | | ⬜ open | | | gevonden bij M19; `reservationConflicts()` geeft `other.lines` door i.p.v. `holdingLines(other.lines)` |
 | T1 | Integratietests laten groepen achter in de lokale database | - | P3 | | 🔍 review | | | `integration-<uuid>`, `scan-<uuid>` |
 | U1 | Datum en dagdeel delen één label | 2 | P2 | | 🟡 bezig | agent lid, 20/12 | | `e2e/03-ambiguiteit.spec.ts`, `test.fail()` |
 | U2 | Categoriefilter zonder naam | 1 | P2 | | 🟡 bezig | agent lid, 20/12 | | idem |
@@ -95,10 +96,10 @@ nagekeken, in licht én donker. Raak je het gedrag van een rit aan, draai dan
 | M16 | Vakjes Klaar, Mee en Terug op de lijst | 3 | P1 | | 🔍 review | | | | |
 | M17 | Aanduiden hoeveel je liefst rijdt | 6 | P2 | 🗄️ 📝 | 🔍 review | | | samen met M20, na M14 |
 | M18 | Opmerkingen bij een aanvraag | 2 | P2 | 🗄️ | 🔍 review | | | |
-| M19 | Groot overzicht van alle aanvragen | 4 | P2 | | 🟡 bezig | agent overzicht, 20/12 | | samen met M22 |
+| M19 | Groot overzicht van alle aanvragen | 4 | P2 | | 🔍 review | agent overzicht, 20/12 | `0d596af6` | weergave Week met krapte op `/beheer/kalender`; vorm kan wijzigen als de oude sheet opduikt |
 | M20 | Ritten per week | 6 | P2 | | 🔍 review | | | is M17 |
 | M21 | Mail bij een nieuwe aanvraag, instelbaar | 5 | P2 | 🗄️ ✉️ | 🔍 review | | | |
-| M22 | Evenementen in een week, overlap materiaal | 4 | P2 | | 🟡 bezig | agent overzicht, 20/12 | | is M19 |
+| M22 | Evenementen in een week, overlap materiaal | 4 | P2 | | 🔍 review | agent overzicht, 20/12 | `0d596af6` | is M19 |
 | M23 | Beheer van Logistiek in de app | 8 | P3 | | 💤 later | | | beslist: later |
 | M24 | Provinciale uitleendienst (Leuven, Bekkevoort, Asse) | 7 | P3 | 🗄️ 📝 | ⬜ open | | | deel A kan nu; deel B wacht op een netwerkopname, zie Open vragen |
 | M25 | Bijrijder kiezen uit de leden van de post | 6 | P2 | 🗄️ | 🔍 review | | | enkel bij een bestaande rit, niet in het aanvraagformulier |
@@ -184,6 +185,7 @@ er een op, dan faalt die test en zet je hem om naar een gewone `test`.
   indienen? Klopt het dat een eigen keuze je adres uit de gedeelde lijst van die
   soort haalt? Mag elk teamlid de keuzes van een ander instellen, of enkel de
   verantwoordelijke?
+- **M19 + M22:** kan iemand de oude overzichtsheet bezorgen? Moet "tegelijk nodig" de strikte som blijven die het goedkeuren gebruikt (eigen aantal plus alles wat in die periode al vastligt), of een piek per dag? Moeten ritten ook in de week staan?
 - **M17:** de statistiek vergelijkt elke week met het huidige gewenste aantal;
   er is geen historiek van dat getal.
 
