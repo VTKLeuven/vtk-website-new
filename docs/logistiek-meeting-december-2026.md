@@ -161,6 +161,20 @@ er een op, dan faalt die test en zet je hem om naar een gewone `test`.
   kwetsbaarheid in 16.4.3. Apart op te nemen. Beslist door Maxime op 20 december
   2026.
 
+- **D14. Materiaal uit het depot van de provincie vraag je aan in de site**
+  (M24), net zoals materiaal van VTK, maar in een eigen tabblad "Depot" zodat
+  duidelijk is wat vanwaar komt. Logistiek ziet de aanvraag, keurt ze goed en
+  bestelt ze zelf op de site van de provincie, met het ene account van VTK en
+  altijd dezelfde contactpersoon. Daarbij:
+  - de hele catalogus (wat niet verdwenen is) is aan te vragen;
+  - drie weken op voorhand, maar enkel als waarschuwing: later mag, en het team
+    ziet dat het kort dag is;
+  - Logistiek kiest de balie en haalt het materiaal op; de post haalt het af
+    in de loods zoals ander materiaal;
+  - het lid ziet geen prijzen van de provincie.
+  Beslist door Maxime op 20 december 2026. De site bestelt niets zelf bij de
+  provincie (deel B blijft buiten bereik).
+
 ## Aannames (zeg het als het anders moet)
 
 - **M6 is een layoutfout, geen aanvraag die blijft hangen.** De schermafbeelding
@@ -217,7 +231,7 @@ er een op, dan faalt die test en zet je hem om naar een gewone `test`.
   dat vaker (bv. één keer per uur)? Moet de hint "Ook te lenen bij de provincie"
   ook in de lijst op /materiaal staan, niet enkel op de pagina van het item? En
   wat moet een lid doen om iets bij de provincie te lenen (bv. "vraag het aan
-  Logistiek")? Dat staat er nu niet bij. Beslist: D10, D11; wat een lid moet doen, blijft open.
+  Logistiek")? Dat staat er nu niet bij. Beslist: D10, D11, D14.
 - ~~**M10 (uit de review):**~~ beslist in D12. Een lid dat een Collect&Go-ordernummer intikt, krijgt
   elke bestelling met dat nummer die nog aan geen aanvraag hangt, ook die van
   een andere post, en ziet dan de producten. Moet het team zo'n koppeling eerst
