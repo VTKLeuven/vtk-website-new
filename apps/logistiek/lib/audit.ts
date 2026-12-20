@@ -15,6 +15,14 @@ import type { Prisma, UitleenAuditKind } from '@prisma/client';
  */
 export type AuditTarget = { reservationId: string } | { transportBookingId: string };
 
+/**
+ * Het begin van de notitie "Alles klaargezet" (M8). Gedeeld met de merktekens
+ * "gewijzigd" voor het lid: klaarzetten verandert niets aan wat hij aanvroeg,
+ * een levering die het team inplant wel. Eén constante, zodat een hernoemde
+ * melding de filter niet stil laat ontsporen.
+ */
+export const PREPARED_ALL_NOTE = 'Alles klaargezet';
+
 export type AuditEntry = {
   kind: UitleenAuditKind;
   fromStatus?: string | null;

@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@vtk/db';
 import { requireManage } from '@/lib/session';
-import { writeAudit } from '@/lib/audit';
+import { PREPARED_ALL_NOTE, writeAudit } from '@/lib/audit';
 import { saveError, saveOk, type SaveState } from '@vtk/ui/save-state';
 import { notifyReservation } from '@/lib/uitleen-mail';
 import { consumeFlesserkeStock, flesserkeReserved, reservedQuantities } from '@/lib/uitleen-server';
@@ -219,7 +219,7 @@ export async function setAllPreparedAction(reservationId: string): Promise<Actio
     if (updated.count > 0) {
       await writeAudit(tx, { reservationId }, {
         kind: 'NOTE',
-        note: `Alles klaargezet (${updated.count} ${updated.count === 1 ? 'lijn' : 'lijnen'} aangevinkt)`,
+        note: `${PREPARED_ALL_NOTE} (${updated.count} ${updated.count === 1 ? 'lijn' : 'lijnen'} aangevinkt)`,
         actorId: session.user.id,
       });
     }

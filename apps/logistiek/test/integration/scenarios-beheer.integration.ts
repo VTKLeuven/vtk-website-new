@@ -495,6 +495,17 @@ describe('M8: overzicht klaargezet per aanvraag', () => {
     expect(changed.has(reservationId)).toBe(false);
   });
 
+  it('een levering die het team inplant, geeft wel een merkteken "gewijzigd"', async () => {
+    const seen = new Date();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    // Zoals `app/actions/beheer/vervoer.ts` het schrijft bij "Levering nodig".
+    await prisma.uitleenAuditLog.create({
+      data: { reservationId, kind: 'NOTE', note: 'Levering: rit aangemaakt bij transport.', actorId: ids.team },
+    });
+    const changed = await unseenChanges(ids.lid, { reservationIds: [reservationId], transportBookingIds: [] }, new Map([[reservationId, seen]]));
+    expect(changed.has(reservationId)).toBe(true);
+  });
+
   it('klaarzetten kan niet bij een aanvraag die nog beslist moet worden', async () => {
     as('lid');
     const other = `TEST Nog beslissen ${tag}`;

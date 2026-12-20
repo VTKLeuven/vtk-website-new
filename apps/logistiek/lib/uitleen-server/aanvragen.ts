@@ -4,6 +4,7 @@ import type { Prisma, UitleenRequesterType } from '@prisma/client';
 import { STOCK_CONSUMING_STATUSES } from '@/lib/uitleen';
 import { holdingLines, takenInWindow } from '@/lib/stock-window';
 import { auditLogInclude, yearsBetween } from './shared';
+import { PREPARED_ALL_NOTE } from '@/lib/audit';
 
 /**
  * De aanvragen die dit lid mag zien: die van hemzelf, plus de materiaal- en
@@ -63,10 +64,14 @@ export async function unseenChanges(
         { reservationId: { in: targets.reservationIds } },
         { transportBookingId: { in: targets.transportBookingIds } },
       ],
-      // Wat het lid zelf deed, is geen nieuws voor hem. Een notitie van het team
-      // bij een aanvraag ("alles klaargezet", M8) verandert niets aan wat hij
-      // aanvroeg, en hoort dus ook geen merkteken "gewijzigd" te geven.
-      NOT: [{ actorId: userId }, { kind: 'NOTE', reservationId: { not: null } }],
+      // Wat het lid zelf deed, is geen nieuws voor hem. "Alles klaargezet" (M8)
+      // verandert niets aan wat hij aanvroeg en geeft dus geen merkteken
+      // "gewijzigd"; een andere notitie van het team (een levering die
+      // ingepland is) wel.
+      NOT: [
+        { actorId: userId },
+        { kind: 'NOTE', reservationId: { not: null }, note: { startsWith: PREPARED_ALL_NOTE } },
+      ],
     },
     select: { reservationId: true, transportBookingId: true, createdAt: true },
   });
