@@ -1,0 +1,26 @@
+{
+  "Collection": [
+    {
+      "ID": "SET Intercom",
+      "Slug": null,
+      "Description": "Intercomset draadloos",
+      "CategoryIDs": ["9099", "9085", "2010", "20"],
+      "Images": [],
+      "WarehouseIDs": ["Leuven"],
+      "PeriodPrices": []
+    },
+    {
+      "ID": "150099",
+      "Slug": "draadloze-microfoon",
+      "Description": "Draadloze microfoon",
+      "Brand": "Shure",
+      "CategoryIDs": ["9099", "9085"],
+      "Images": ["https://elders.example/foto.jpg"],
+      "WarehouseIDs": ["Bekkevoort", "Asse"],
+      "PeriodPrices": [{ "Period": "Weekend", "PeriodDescription": "Weekend", "PriceGrossIncVAT": 12.1 }]
+    }
+  ],
+  "Index": 1,
+  "Size": 100,
+  "Total": 2
+}

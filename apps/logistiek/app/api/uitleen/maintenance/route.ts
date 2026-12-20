@@ -1,7 +1,9 @@
+import { after } from 'next/server';
 import { prisma } from '@vtk/db';
 import { maintenanceSecret, reconcilePayments } from '@/lib/payments';
 import { sendTeamDigests } from '@/lib/uitleen-mail';
 import { bearerMatches } from '@/lib/bearer';
+import { runProvincieSync } from '@/lib/provincie/sync';
 
 export const runtime = 'nodejs';
 
@@ -44,6 +46,17 @@ export async function POST(request: Request): Promise<Response> {
   // en een mailserver die er even niet is, mag ze niet ophouden. `sendTeamDigests`
   // vangt zelf en gooit niet.
   const digests = await sendTeamDigests(now);
+
+  // De catalogus van de provincie (M24), één keer per nacht. Ná het antwoord:
+  // een volledige ronde duurt een minuut of twee (een pauze tussen elke
+  // aanvraag), en de worker hierboven wacht niet zo lang op zijn curl.
+  // `runProvincieSync` beslist zelf of het uur om is; een fout van de provincie
+  // komt in haar eigen status, een databasefout hier in de log.
+  after(() =>
+    runProvincieSync('nacht', { now }).catch((error: unknown) => {
+      console.error('[provincie] nachtronde:', error instanceof Error ? error.message : error);
+    })
+  );
 
   return Response.json({ open: open.length, reconciled, expired, digests });
 }

@@ -1,0 +1,11 @@
+{
+  "Collection": [
+    { "WarehouseID": "Asse", "CompanyName": "Uitleenbalie Asse", "Municipality": "Asse", "IsVisible": true },
+    { "WarehouseID": "Bekkevoort", "CompanyName": "Uitleenbalie Bekkevoort", "Municipality": "Bekkevoort", "IsVisible": true },
+    { "WarehouseID": "Leuven", "CompanyName": "Uitleenbalie Leuven", "Municipality": "Leuven", "IsVisible": true },
+    { "WarehouseID": "Intern", "CompanyName": "Niet zichtbaar", "IsVisible": false }
+  ],
+  "Index": 1,
+  "Size": 0,
+  "Total": 4
+}

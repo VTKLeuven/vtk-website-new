@@ -1,0 +1,12 @@
+{
+  "ID": "201001",
+  "WarehouseIDs": ["Asse", "Bekkevoort", "Leuven"],
+  "MinReservationDays": 2,
+  "MaxReservationDays": 90,
+  "Warehouses": [
+    { "WarehouseID": "Asse", "HasStock": true, "WarehouseStock": 31.0, "Stock": 12.0, "MaxPerCustomer": 12.0 },
+    { "WarehouseID": "Bekkevoort", "HasStock": false, "WarehouseStock": 27.0, "Stock": 0.0, "MaxPerCustomer": 12.0 },
+    { "WarehouseID": "Leuven", "HasStock": true, "WarehouseStock": 28.0, "Stock": 3.0, "MaxPerCustomer": 12.0 },
+    { "WarehouseID": "Reserve magazijn", "HasStock": true, "Stock": 50.0 }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "Collection": [
+    {
+      "ID": "201001",
+      "Slug": "walkietalkie-set-van-4",
+      "Description": "Walkietalkie - set van 4",
+      "MediumDescription": "Kenwood TK3101 of TK3401",
+      "Brand": "Kenwood",
+      "CategoryIDs": ["2010", "20"],
+      "Images": ["/api/v2/shop/items/201001/image/i1", "/api/v2/shop/items/201001/image/i2"],
+      "WarehouseIDs": ["Asse", "Bekkevoort", "Leuven", "Reserve magazijn"],
+      "PeriodPrices": [
+        { "Period": "Week", "PeriodDescription": "Week", "PriceGrossIncVAT": 1.4036, "PriceNettIncVAT": 1.4036 },
+        { "Period": "Weekend", "PeriodDescription": "Weekend", "PriceGrossIncVAT": 5.6144, "PriceNettIncVAT": 5.6144 }
+      ],
+      "MaxPerCustomer": 0,
+      "MaxReservationDays": null,
+      "EANCode": null,
+      "Stock": { "Stock": 0.0 }
+    },
+    {
+      "ID": "SET Intercom",
+      "Slug": null,
+      "Description": "  Intercomset\n  draadloos ",
+      "MediumDescription": "",
+      "Brand": null,
+      "CategoryIDs": ["2010", "20", "9099", "9085"],
+      "Images": [],
+      "WarehouseIDs": ["Leuven"],
+      "PeriodPrices": "geen lijst",
+      "MaxPerCustomer": 2,
+      "MaxReservationDays": 14
+    },
+    { "ID": "", "Description": "Zonder ID" },
+    "geen object"
+  ],
+  "Index": 1,
+  "Size": 100,
+  "Total": 4
+}

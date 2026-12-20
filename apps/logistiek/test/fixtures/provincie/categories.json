@@ -1,0 +1,14 @@
+{
+  "Collection": [
+    { "CategoryID": 1, "Ranking": 1, "Description": "Geluid", "ParentCategoryID": null, "Slug": "geluid" },
+    { "CategoryID": 20, "Ranking": 20, "Description": "Organisatorisch materiaal", "ParentCategoryID": null, "Slug": "organisatorisch-materiaal" },
+    { "CategoryID": 9085, "Ranking": 98, "Description": "Laatste nieuwe artikelen", "ParentCategoryID": null, "Slug": "Laatste-nieuwe-artikelen" },
+    { "CategoryID": 150, "Ranking": 150, "Description": "Microfoons", "ParentCategoryID": 1, "Slug": "microfoons" },
+    { "CategoryID": 2010, "Ranking": 2010, "Description": "Communicatie", "ParentCategoryID": 20, "Slug": "communicatie" },
+    { "CategoryID": 9099, "Ranking": 9099, "Description": "NIEUW", "ParentCategoryID": 9085, "Slug": null },
+    { "CategoryID": null, "Description": "Zonder ID" }
+  ],
+  "Index": 0,
+  "Size": 0,
+  "Total": 7
+}
