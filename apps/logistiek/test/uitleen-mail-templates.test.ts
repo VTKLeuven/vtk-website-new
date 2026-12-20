@@ -49,6 +49,36 @@ describe('naar de aanvrager', () => {
     );
   });
 
+  it('flesserke per lijn beslist (M26): eigen kop, deels toegekend en wat niet toegekend is apart', () => {
+    const mail = reservationDecisionMail({
+      locale: 'nl',
+      recipientName: 'Wannes',
+      event: 'APPROVED',
+      requestName: 'Cantus',
+      pickupDate: 'do 8 okt 2026',
+      returnDate: 'vr 9 okt 2026',
+      lines: [],
+      flesserkeLines: [
+        { quantity: 4, requestedQuantity: 6, name: 'Bak Jupiler', adminNote: 'meer is er niet' },
+        { quantity: 2, name: 'Bak cola' },
+        // Eerst verlaagd en dan geweigerd: het lid vroeg er 10, niet 3.
+        { quantity: 3, requestedQuantity: 10, name: 'Chips', adminNote: 'vervalt', refused: true },
+      ],
+      teamNote: 'Afhalen in de kelder.',
+      baseUrl: BASE,
+    });
+    expect(mail.text).toBe(
+      [
+        'Dag Wannes,',
+        'Je aanvraag is goedgekeurd.',
+        'Aanvraag: Cantus\nPeriode: do 8 okt 2026 - vr 9 okt 2026',
+        'Flesserke:\n- 4 x Bak Jupiler (6 gevraagd | meer is er niet)\n- 2 x Bak cola\n\nNiet toegekend:\n- 10 x Chips (vervalt)',
+        'Nota van Logistiek: Afhalen in de kelder.',
+        `Je aanvraag bekijken: ${BASE}/reservaties\n\nGroeten,\nLogistiek VTK`,
+      ].join('\n\n')
+    );
+  });
+
   it('goedgekeurd met een nota voor het lid: die staat onder de betaalzin (B3)', () => {
     const mail = reservationDecisionMail({
       locale: 'nl',
@@ -218,6 +248,22 @@ describe('naar het team', () => {
         `Beslissen: ${BASE}/beheer/aanvragen/r1`,
       ].join('\n\n')
     );
+  });
+
+  it('een flesserke-aanvraag linkt naar haar eigen pagina in het beheer (M26)', () => {
+    const entry = reservationRequestSummary({
+      id: 'r2',
+      requestName: 'Cantus',
+      requester: 'Cantus',
+      userName: 'Carol',
+      pickupDate: 'do 8 okt 2026',
+      returnDate: 'vr 9 okt 2026',
+      lines: [{ quantity: 6, name: 'Bak Jupiler' }],
+      delivery: false,
+      baseUrl: BASE,
+      path: '/beheer/flesserke/aanvragen/r2',
+    });
+    expect(entry.text.endsWith(`Beslissen: ${BASE}/beheer/flesserke/aanvragen/r2`)).toBe(true);
   });
 
   it('een geannuleerde aanvraag: enkel wat er nu nog toe doet', () => {

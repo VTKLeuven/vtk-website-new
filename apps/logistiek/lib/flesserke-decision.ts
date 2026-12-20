@@ -153,8 +153,9 @@ function toItemKeyed<T extends { flesserkeItemId: string }>(lines: ReadonlyArray
 }
 
 function withoutItemKey<T extends { itemId: string }>(line: T): Omit<T, 'itemId'> {
-  const { itemId: _itemId, ...rest } = line;
-  return rest;
+  const rest: Partial<T> = { ...line };
+  delete rest.itemId;
+  return rest as Omit<T, 'itemId'>;
 }
 
 /**
