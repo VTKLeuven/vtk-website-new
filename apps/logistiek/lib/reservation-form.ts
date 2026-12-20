@@ -74,7 +74,13 @@ export type ReservationLineCreate = {
   note: string | null;
 };
 
-export type FlesserkeLineCreate = { flesserkeItemId: string; itemName: string; quantity: number };
+export type FlesserkeLineCreate = {
+  flesserkeItemId: string;
+  itemName: string;
+  quantity: number;
+  /** Wat het lid vroeg (M26); bij indienen en bij een bewerking door het lid gelijk aan `quantity`. */
+  requestedQuantity: number;
+};
 
 export type DepotLineCreate = {
   provincieItemId: string;
@@ -379,6 +385,7 @@ export async function buildReservationData(
     flesserkeItemId: line.itemId,
     itemName: flesserkeById.get(line.itemId)!.name,
     quantity: line.quantity,
+    requestedQuantity: line.quantity,
   }));
 
   const depotLineCreates: DepotLineCreate[] = depotInput.map((line) => {

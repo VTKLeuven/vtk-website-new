@@ -8,6 +8,7 @@ import { saveError, saveOk, type SaveState } from '@vtk/ui/save-state';
 import { notifyReservation } from '@/lib/uitleen-mail';
 import { consumeFlesserkeStock, findFlesserkeShortage, flesserkeReserved, reservedQuantities } from '@/lib/uitleen-server';
 import { runSerializable } from '@/lib/tx';
+import { holdsStock } from '@/lib/flesserke-decision';
 import type { ActionResult } from '@/app/actions/uitleen';
 import { BLOCKING_PAYMENT_STATUSES, revalidateBeheer } from './shared';
 
@@ -47,7 +48,10 @@ export async function approveReservationAction(
     // Depotlijnen (D14) nemen geen voorraad van VTK in: de provincie beslist
     // zelf wat er vrij is, en Logistiek bestelt ze pas na het goedkeuren.
     const grantedDepot = reservation.depotLines.filter((line) => line.lineStatus !== 'REJECTED');
-    if (grantedLines.length === 0 && reservation.flesserkeLines.length === 0 && grantedDepot.length === 0) {
+    // Flesserke draagt sinds M26 ook een beslissing per lijn; een gemengde
+    // aanvraag beslist het team hier in één keer, zoals de materiaallijnen.
+    const grantedFlesserke = reservation.flesserkeLines.filter(holdsStock);
+    if (grantedLines.length === 0 && grantedFlesserke.length === 0 && grantedDepot.length === 0) {
       return { error: 'ALL_REJECTED' as const };
     }
 
@@ -64,15 +68,15 @@ export async function approveReservationAction(
     // Flesserke: verbruiksstock, status-gebaseerd gereserveerd (geen datumoverlap).
     // Wie eerder aanvroeg of al goedgekeurd is, gaat voor; een latere open
     // aanvraag telt hier niet mee.
-    if (reservation.flesserkeLines.length > 0) {
+    if (grantedFlesserke.length > 0) {
       const flReserved = await flesserkeReserved(tx, {
         excludeReservationId: reservation.id,
         requestedBefore: reservation.createdAt,
       });
       const stock = new Map(
-        reservation.flesserkeLines.map((line) => [line.flesserkeItemId, { name: line.item.name, quantity: line.item.quantity }])
+        grantedFlesserke.map((line) => [line.flesserkeItemId, { name: line.item.name, quantity: line.item.quantity }])
       );
-      const shortage = findFlesserkeShortage(reservation.flesserkeLines, stock, flReserved);
+      const shortage = findFlesserkeShortage(grantedFlesserke, stock, flReserved);
       if (shortage) return { error: 'FLESSERKE_NO_STOCK' as const, itemName: shortage.itemName };
     }
 
@@ -93,6 +97,10 @@ export async function approveReservationAction(
       data: { lineStatus: 'APPROVED' },
     });
     await tx.uitleenDepotLine.updateMany({
+      where: { reservationId: reservation.id, lineStatus: 'REQUESTED' },
+      data: { lineStatus: 'APPROVED' },
+    });
+    await tx.uitleenFlesserkeLine.updateMany({
       where: { reservationId: reservation.id, lineStatus: 'REQUESTED' },
       data: { lineStatus: 'APPROVED' },
     });
@@ -505,7 +513,9 @@ export async function markReturnedAction(
       where: { id: reservationId },
       data: { status: 'RETURNED', returnedAt: new Date(), returnedById: session.user.id },
     });
-    for (const line of reservation.flesserkeLines) {
+    // Een geweigerde flesserke-lijn (M26) ging niet mee: niets terug te tellen
+    // en niets te verbruiken.
+    for (const line of reservation.flesserkeLines.filter(holdsStock)) {
       const raw = flesserkeReturned?.[line.id];
       const returned = Number.isInteger(raw) ? Math.max(0, Math.min(line.quantity, raw as number)) : 0;
       const consumed = line.quantity - returned;

@@ -2,6 +2,7 @@ import 'server-only';
 import { prisma } from '@vtk/db';
 import type { Prisma } from '@prisma/client';
 import { expiryLimit } from '@/lib/flesserke-expiry';
+import { HOLDING_FLESSERKE_LINE } from '@/lib/flesserke-decision';
 
 // ---------------------------------------------------------------------------
 // Flesserke (verbruiksstock, enkel interne werking)
@@ -83,6 +84,10 @@ export const FLESSERKE_RESERVING_STATUSES = ['REQUESTED', 'APPROVED', 'PICKED_UP
  * datumoverlap). Bij het terugbrengen wordt de voorraad afgeboekt, dus een
  * gereserveerd item telt tot dan mee. Optioneel één aanvraag uitsluiten: de
  * eigen aanvraag bij een bewerking of een goedkeuring.
+ *
+ * Per lijn telt wat toegekend is (`quantity`), en een geweigerde lijn telt niet
+ * mee (M26), ook niet op een aanvraag die nog open staat: wat het team weigert
+ * of verlaagt, komt meteen vrij voor anderen.
  */
 export async function flesserkeReserved(
   tx: Prisma.TransactionClient,
@@ -99,6 +104,7 @@ export async function flesserkeReserved(
 ): Promise<Map<string, number>> {
   const lines = await tx.uitleenFlesserkeLine.findMany({
     where: {
+      ...HOLDING_FLESSERKE_LINE,
       reservation: {
         ...(opts.requestedBefore
           ? {
@@ -302,7 +308,7 @@ export async function adminFlesserke() {
   // het indienen reserveert (M3), houdt een vergeten aanvraag voorraad vast; het
   // team moet ze dan kunnen vinden.
   const lines = await prisma.uitleenFlesserkeLine.findMany({
-    where: { reservation: { status: { in: [...FLESSERKE_RESERVING_STATUSES] } } },
+    where: { ...HOLDING_FLESSERKE_LINE, reservation: { status: { in: [...FLESSERKE_RESERVING_STATUSES] } } },
     select: {
       flesserkeItemId: true,
       quantity: true,

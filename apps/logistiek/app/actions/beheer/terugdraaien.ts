@@ -16,6 +16,7 @@ import {
 } from '@/lib/uitleen-server';
 import { buildReservationData, type ReservationFormInput } from '@/lib/reservation-form';
 import { carryLineDecisions } from '@/lib/line-grant';
+import { carryFlesserkeTeamEdit, holdsStock } from '@/lib/flesserke-decision';
 import { runSerializable } from '@/lib/tx';
 import { FORM_MESSAGES } from '@/lib/form-messages';
 import type { ActionResult } from '@/app/actions/uitleen';
@@ -66,6 +67,9 @@ export async function reopenReservationAction(reservationId: string): Promise<Ac
   const shortage = await runSerializable(async (tx) => {
     // Een afgewezen aanvraag hield niets vast; terug op "aangevraagd" houdt ze
     // haar flessen weer vast (M3). Past dat niet meer, dan blijft ze afgewezen.
+    // Een afgewezen flesserke-aanvraag heeft elke lijn geweigerd (M26, ook de
+    // aanvragen van voor die tijd: zie de migratie); die gaan terug open, zodat
+    // ze weer vraagt wat ze vroeg, zoals voordien.
     if (reservation.status === 'REJECTED') {
       const lines = await tx.uitleenFlesserkeLine.findMany({
         where: { reservationId },
@@ -73,6 +77,10 @@ export async function reopenReservationAction(reservationId: string): Promise<Ac
       });
       const missing = await checkFlesserkeStock(tx, lines, { excludeReservationId: reservationId });
       if (missing) return missing;
+      await tx.uitleenFlesserkeLine.updateMany({
+        where: { reservationId, lineStatus: 'REJECTED' },
+        data: { lineStatus: 'REQUESTED' },
+      });
     }
     await tx.uitleenReservation.update({
       where: { id: reservationId },
@@ -172,7 +180,9 @@ export async function undoReturnedAction(reservationId: string): Promise<ActionR
     // item raken.
     const flReserved = await flesserkeReserved(tx, { excludeReservationId: reservation.id });
     const perItem = new Map<string, { stock: number; restored: number; needed: number; name: string }>();
-    for (const line of reservation.flesserkeLines) {
+    // Een geweigerde lijn (M26) ging niet mee en werd niet afgeboekt.
+    const flesserkeHolding = reservation.flesserkeLines.filter(holdsStock);
+    for (const line of flesserkeHolding) {
       const entry = perItem.get(line.flesserkeItemId) ?? {
         stock: line.item.quantity,
         restored: 0,
@@ -192,7 +202,7 @@ export async function undoReturnedAction(reservationId: string): Promise<ActionR
       where: { id: reservationId },
       data: { status: 'PICKED_UP', returnedAt: null, returnedById: null },
     });
-    for (const line of reservation.flesserkeLines) {
+    for (const line of flesserkeHolding) {
       const consumed = line.quantity - (line.returnedQuantity ?? 0);
       await tx.uitleenFlesserkeLine.update({
         where: { id: line.id },
@@ -311,7 +321,17 @@ export async function adminEditFlesserkeReservationAction(
           pickupPart: true,
           returnPart: true,
           payments: { select: { status: true } },
-          flesserkeLines: { select: { returnedQuantity: true, itemName: true, quantity: true } },
+          flesserkeLines: {
+            select: {
+              returnedQuantity: true,
+              itemName: true,
+              quantity: true,
+              flesserkeItemId: true,
+              requestedQuantity: true,
+              lineStatus: true,
+              adminNote: true,
+            },
+          },
         },
       });
       if (!existing) return { error: 'NOT_FOUND' as const };
@@ -330,15 +350,26 @@ export async function adminEditFlesserkeReservationAction(
       const settled = existing.flesserkeLines.find((line) => line.returnedQuantity !== null);
       if (settled) return { error: `SETTLED:${settled.itemName}` as const };
 
+      // De lijnen worden vervangen, maar de beslissing per product, de nota van
+      // het team en wat het lid vroeg blijven staan (M26, zoals bij materiaal):
+      // een geweigerde lijn blijft geweigerd, ook als het team enkel de datum
+      // verschoof.
+      const lineCreates = carryFlesserkeTeamEdit(
+        existing.flesserkeLines,
+        built.flesserkeLineCreates,
+        existing.status === 'APPROVED'
+      );
+
       // Flesserke neemt voorraad in vanaf het indienen (M3), dus ook een
       // aanvraag die nog beslist moet worden, past enkel als er genoeg vrij is.
+      // Een geweigerde lijn houdt niets vast en hoeft niet te passen.
       const reserved = await flesserkeReserved(tx, { excludeReservationId: reservationId });
       const items = await tx.uitleenFlesserkeItem.findMany({
-        where: { id: { in: built.flesserkeLineCreates.map((l) => l.flesserkeItemId) } },
+        where: { id: { in: lineCreates.map((l) => l.flesserkeItemId) } },
         select: { id: true, quantity: true, name: true },
       });
       const byId = new Map(items.map((item) => [item.id, item]));
-      for (const line of built.flesserkeLineCreates) {
+      for (const line of lineCreates.filter(holdsStock)) {
         const item = byId.get(line.flesserkeItemId);
         const available = (item?.quantity ?? 0) - (reserved.get(line.flesserkeItemId) ?? 0);
         if (line.quantity > available) {
@@ -349,7 +380,7 @@ export async function adminEditFlesserkeReservationAction(
       await tx.uitleenFlesserkeLine.deleteMany({ where: { reservationId } });
       await tx.uitleenReservation.update({
         where: { id: reservationId },
-        data: { ...built.scalars, flesserkeLines: { create: built.flesserkeLineCreates } },
+        data: { ...built.scalars, flesserkeLines: { create: lineCreates } },
       });
       const changes = describeReservationChanges(
         {

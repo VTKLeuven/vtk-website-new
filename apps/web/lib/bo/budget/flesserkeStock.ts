@@ -26,7 +26,9 @@ export async function loadFlesserkeStock(): Promise<FlesserkeStock> {
     }),
     prisma.uitleenFlesserkeLine.groupBy({
       by: ['flesserkeItemId'],
-      where: { reservation: { status: { in: [...RESERVING_STATUSES] } } },
+      // Een geweigerde lijn houdt niets vast (M26), zoals `HOLDING_FLESSERKE_LINE`
+      // in `apps/logistiek/lib/flesserke-decision.ts`.
+      where: { lineStatus: { not: "REJECTED" }, reservation: { status: { in: [...RESERVING_STATUSES] } } },
       _sum: { quantity: true },
     }),
     prisma.collectEnGoProductMatch.findMany({ select: { productKey: true, flesserkeItemId: true } }),

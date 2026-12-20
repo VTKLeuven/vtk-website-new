@@ -248,7 +248,7 @@ describe('buildReservationData — flesserke rules', () => {
     );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.flesserkeLineCreates).toEqual([{ flesserkeItemId: 'f1', itemName: 'Cola', quantity: 3 }]);
+    expect(result.flesserkeLineCreates).toEqual([{ flesserkeItemId: 'f1', itemName: 'Cola', quantity: 3, requestedQuantity: 3 }]);
   });
 
   it('forbids flesserke for an EXTERN request', async () => {
