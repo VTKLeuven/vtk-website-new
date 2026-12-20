@@ -291,6 +291,13 @@ export default async function BeheerKalenderPage({
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {/* M15: de week waarin het gekozen bereik begint. */}
           <WeekDownloadButton day={from} />
+          {/* Afdrukken en aantikken per dag en per evenement staat in Logikot (M28). */}
+          <Link
+            href={`/beheer/logikot?week=${toDateInputValue(startOfWeek(from))}`}
+            className="text-sm font-semibold text-vtk-navy underline decoration-vtk-yellow underline-offset-4"
+          >
+            Logikot
+          </Link>
           <Link
             href="/beheer/vervoer/week"
             className="text-sm font-semibold text-vtk-navy underline decoration-vtk-yellow underline-offset-4"

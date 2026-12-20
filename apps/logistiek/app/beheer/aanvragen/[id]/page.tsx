@@ -322,13 +322,22 @@ export default async function BeheerAanvraagDetailPage({
                 {reservation.user.name} · {reservation.user.email}
               </p>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               {reservation.lines.length > 0 || reservation.flesserkeLines.length > 0 || isDepot ? (
                 <Link
                   href={`/beheer/aanvragen/${reservation.id}/print`}
                   className="rounded-full border border-vtk-navy/15 px-3.5 py-1.5 text-sm font-medium text-vtk-ink transition hover:border-vtk-navy/40"
                 >
                   Printblad
+                </Link>
+              ) : null}
+              {/* Het blad om aan te tikken, met Klaar en Mee per lijn (Logikot, M28). */}
+              {reservation.status === 'APPROVED' || reservation.status === 'PICKED_UP' ? (
+                <Link
+                  href={`/beheer/logikot/${reservation.id}`}
+                  className="rounded-full border border-vtk-navy/15 px-3.5 py-1.5 text-sm font-medium text-vtk-ink transition hover:border-vtk-navy/40"
+                >
+                  Digitale lijst
                 </Link>
               ) : null}
               <GrantBadge grant={grant} />

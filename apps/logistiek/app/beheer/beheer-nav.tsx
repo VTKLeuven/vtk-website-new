@@ -10,6 +10,12 @@ const nodes: AdminNavNode[] = [
     item: { key: 'overview', href: '/beheer', label: 'Overzicht', exact: true },
   },
   {
+    // De week van de loods (M28): wat er per dag en per evenement mee moet,
+    // afdrukken en aantikken. Werk van elke dag, dus vooraan.
+    type: 'item',
+    item: { key: 'logikot', href: '/beheer/logikot', label: 'Logikot' },
+  },
+  {
     type: 'item',
     item: { key: 'events', href: '/beheer/evenementen', label: 'Evenementen' },
   },
@@ -83,6 +89,7 @@ const nodes: AdminNavNode[] = [
 const icons = {
   overview: <LogisticsIcon name="dashboard" className="h-4 w-4 shrink-0" />,
   material: <LogisticsIcon name="material" className="h-4 w-4 shrink-0" />,
+  logikot: <LogisticsIcon name="check" className="h-4 w-4 shrink-0" />,
   requests: <LogisticsIcon name="request" className="h-4 w-4 shrink-0" />,
   events: <LogisticsIcon name="event" className="h-4 w-4 shrink-0" />,
   inventory: <LogisticsIcon name="material" className="h-4 w-4 shrink-0" />,

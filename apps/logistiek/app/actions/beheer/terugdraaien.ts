@@ -17,6 +17,7 @@ import {
 import { buildReservationData, type ReservationFormInput } from '@/lib/reservation-form';
 import { carryLineDecisions } from '@/lib/line-grant';
 import { carryFlesserkeTeamEdit, holdsStock } from '@/lib/flesserke-decision';
+import { carryFlesserkeChecks } from '@/lib/logikot';
 import { runSerializable } from '@/lib/tx';
 import { FORM_MESSAGES } from '@/lib/form-messages';
 import type { ActionResult } from '@/app/actions/uitleen';
@@ -330,6 +331,10 @@ export async function adminEditFlesserkeReservationAction(
               requestedQuantity: true,
               lineStatus: true,
               adminNote: true,
+              preparedAt: true,
+              preparedById: true,
+              takenAt: true,
+              takenById: true,
             },
           },
         },
@@ -354,10 +359,10 @@ export async function adminEditFlesserkeReservationAction(
       // het team en wat het lid vroeg blijven staan (M26, zoals bij materiaal):
       // een geweigerde lijn blijft geweigerd, ook als het team enkel de datum
       // verschoof.
-      const lineCreates = carryFlesserkeTeamEdit(
+      // Klaar en Mee in Logikot (M28) blijven bij een product met hetzelfde aantal.
+      const lineCreates = carryFlesserkeChecks(
         existing.flesserkeLines,
-        built.flesserkeLineCreates,
-        existing.status === 'APPROVED'
+        carryFlesserkeTeamEdit(existing.flesserkeLines, built.flesserkeLineCreates, existing.status === 'APPROVED')
       );
 
       // Flesserke neemt voorraad in vanaf het indienen (M3), dus ook een
@@ -606,6 +611,8 @@ export async function adminEditReservationAction(
               adminNote: true,
               preparedAt: true,
               preparedById: true,
+              takenAt: true,
+              takenById: true,
             },
           },
         },
@@ -671,7 +678,14 @@ export async function adminEditReservationAction(
             create: lineCreates.map((line) => {
               const kept = preparedBefore.get(`${line.itemId}:${line.quantity}`);
               return kept
-                ? { ...line, preparedAt: kept.preparedAt, preparedById: kept.preparedById }
+                ? {
+                    ...line,
+                    preparedAt: kept.preparedAt,
+                    preparedById: kept.preparedById,
+                    // Mee (Logikot, M28) volgt dezelfde regel als Klaar.
+                    takenAt: kept.takenAt,
+                    takenById: kept.takenById,
+                  }
                 : line;
             }),
           },

@@ -6232,6 +6232,10 @@ en de volgende shift moet zien hoever de vorige geraakte.
 - **Enkel materiaal, niet flesserke.** Een bak cola nemen is geen zoekwerk in de
   loods, en flesserke wordt bij het terugbrengen afgerekend in plaats van
   klaargezet. De teller ("7 van 12") telt dus de materiaallijnen.
+  Sinds Logikot (M28, december 2026) kunnen ook depot- en flesserkelijnen op
+  Klaar, en elke lijn op Mee: zie "Logikot" onderaan. De klaarzetlijst op de
+  aanvraag zelf en de tellers in de kalender en de aanvragenlijst tellen nog
+  enkel de loods.
 - **Het vinkje schrijft geen historiekregel.** Twaalf regels "lijn afgevinkt"
   zouden de historiek van de aanvraag onleesbaar maken; wie wat klaarzette staat
   al op de lijn zelf.
@@ -16785,6 +16789,79 @@ december 2026. De techniek staat in `docs/provincie-uitleendienst.md`.
   - Een aantal boven het maximum van de provincie wordt afgetopt, niet
     geweigerd: dat maximum verandert met de nachtelijke ronde, en een sjabloon
     is een vertrekpunt dat bij het indienen opnieuw nagekeken wordt.
+
+## Logikot: de week van de loods, op papier en op de telefoon (uitleendienst)
+
+M28, op vraag van Maxime op 20 december 2026. Het team wilde één plek voor de
+week: wat er per dag en per evenement de loods uit moet, alles in één keer
+afdrukken, en per blad een digitale variant om op een telefoon aan te tikken
+wat mee is. De techniek staat in `docs/uitleendienst.md`, "Logikot".
+
+- **Een eigen tabblad, vooraan.** Het werk van elke dag hoort vooraan (zie
+  "Beheermodules in tabbladen"), en de afdrukknoppen stonden verspreid: de dag
+  in de kalender, de week-PDF (M15) bij de kalender en bij de aanvragen. Wie ze
+  zocht, vond ze niet. Die knoppen blijven waar ze stonden, met een link
+  "Logikot" ernaast; Logikot verzamelt ze.
+- **Per dag, dan per evenement, met loods, depot en flesserke samen.** Voor wie
+  klaarzet, is een fuif één vertrek, ook als de tafels van de ene post komen en
+  de drank van een andere. Een aanvraag zonder evenement staat op zich, onder
+  haar eigen naam. Per aanvraag de drie soorten onder een kleine kop, met de
+  aantallen.
+- **Enkel wat beslist is**, goedgekeurd of al afgehaald, zoals de afdruk per
+  dag en de week-PDF. Wat nog niet goedgekeurd is, zet je niet klaar; de dag
+  zegt wel stil hoeveel er nog open staan, met een link naar waar ze beslist
+  worden, zodat niets ontglipt.
+- **Vandaag eerst**, wanneer de getoonde week deze week is; de dagen die al
+  voorbij zijn, staan dichtgeklapt onderaan.
+- **Afdrukken: de week, een dag, een evenement of één aanvraag**, telkens het
+  gewone blad aan het rek, één A4 per aanvraag, in de afdrukdialoog van de
+  browser. De week-PDF blijft ernaast staan, voor wie ze wil bewaren of
+  doorsturen.
+- **De digitale lijst is gemaakt voor een telefoon in één hand aan het rek.**
+  - Bovenaan een keuze: Klaarzetten of Meegeven. Eén tik op een rij zet het
+    vinkje van die keuze, een tweede tik haalt het weg. Twee kleine vakjes per
+    rij waren op een telefoon te klein en te dicht bij elkaar, en wie aan het
+    rek staat, doet een hele tijd hetzelfde: eerst alles klaarzetten, later
+    alles meegeven. De keuze staat in het adres (`?modus=`) en opent vanzelf
+    op Meegeven zodra alles klaarstaat.
+  - De hele rij is het doel, met het aantal groot en de plaats in de loods
+    eronder. Een aangetikte rij wordt rustig groen met een vinkje en een
+    doorstreepte naam (nooit enkel kleur), en blijft op haar plaats en even
+    hoog: de volgende tik mag niet op een andere rij landen.
+  - De kop met evenement, aanvrager, afhaalmoment en voortgang blijft staan
+    terwijl je scrolt.
+  - Een tik wacht niet op de server, zoals bij het klaarzetten op de aanvraag;
+    lukt het niet, dan springt het vinkje terug en blijft een rode melding
+    staan.
+  - Twee telefoons zien elkaar: de lijst ververst bij terugkomen in het
+    tabblad en om de vijftien seconden zolang ze in beeld is. Geen live
+    verbinding: vijftien seconden is snel genoeg voor twee mensen aan twee
+    rekken, en een open verbinding per telefoon in de loods is het niet waard.
+  - Het scherm blijft aan zolang de lijst open is (Wake Lock), en een tik geeft
+    een korte tril op een Android-toestel. Beide stil waar de telefoon het
+    niet kan; iOS trilt niet vanuit een webpagina.
+  - "Alles klaar" en "Alles mee" staan onderaan, achter een bevestiging, want
+    ze zetten in één keer twintig lijnen om. Ze schrijven één regel in de
+    historiek, zoals "Alles klaargezet" al deed; een enkele lijn schrijft er
+    geen.
+  - Is alles mee, dan biedt de lijst "Markeer als afgehaald" aan, met dezelfde
+    bevestiging als op de aanvraag. Nooit vanzelf: wie de laatste lijn
+    aantikt, is daarmee niet klaar met de afhaling (een waarborg, een
+    handtekening).
+- **Mee staat nu wel in de database, per lijn** (`takenAt`/`takenById`, voor de
+  drie soorten). M16 hield Mee en Terug op papier; met een lijst op de telefoon
+  is Mee de vraag die er aan het rek toe doet. Terug blijft op papier.
+- **Mee is ook Klaar.** Mee aantikken zet Klaar mee als dat nog niet stond, en
+  Klaar weghalen haalt ook Mee weg. Mee weghalen laat Klaar staan. Wie iets al
+  aantikte, houdt zijn naam en tijd.
+- **Het scherm is de waarheid, het papier de werkkopie**, zoals bij het
+  klaarzetten (hierboven). Verschillen ze, dan geldt wat op het scherm staat.
+- **Een aanvraag die al afgehaald is, staat helemaal op Mee (en Klaar),
+  afgeleid uit de afhaling en niet opgeslagen.** Dat geldt ook voor elke
+  aanvraag van voor Logikot: de lijnen kregen bij de migratie geen vinkje,
+  maar wat afgehaald is, ging mee. Na de afhaling ligt Mee vast; wie iets wil
+  rechtzetten, draait de afhaling terug op de aanvraag. Een teruggebrachte
+  aanvraag ligt helemaal vast.
 
 ## Geen grens op reservaties per IP
 
