@@ -79,7 +79,7 @@ nagekeken, in licht én donker. Raak je het gedrag van een rit aan, draai dan
 | B1 | Teambewerking wist lijnbeslissingen | 2 | P1 | | 🔍 review | | | bevestigd door `scenarios.integration.ts` |
 | B2 | Teambewerking weigert door een afgewezen lijn | 2 | P1 | | 🔍 review | | | gevonden door `scenarios.integration.ts` |
 | B3 | Nota voor het lid ontbreekt in de goedkeuringsmail | 2 | P1 | ✉️ | 🔍 review | | | gevonden door `scenarios.integration.ts` |
-| M2 | Scanner om voorraad toe te voegen | 1 | P2 | 🗄️ 📦 | 🟡 bezig | agent scanner, 20/12 | | camera met `BarcodeDetector`; terugval `@zxing/browser` voor iPhone (D9) |
+| M2 | Scanner om voorraad toe te voegen | 1 | P2 | 🗄️ 📦 | 🔍 review | agent scanner, 20/12 | `e8323242` | terugval `@zxing/browser` (D9), getest in Chrome met nepcamera; nog na te kijken op een echte iPhone (https) |
 | M3 | Reserveren bij het aanvragen | 1 | P1 | 📝 | 🔍 review | | | | |
 | M4 | Materiaal en flesserke apart in beheer | 2 | P2 | | 🔍 review | | | |
 | M5 | Hoeveelheden snel aanpassen + kleurcode | 2 | P1 | 🗄️ | 🔍 review | | | | na B1 |
