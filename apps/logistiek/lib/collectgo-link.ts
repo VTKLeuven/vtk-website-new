@@ -62,8 +62,13 @@ export async function linkOrdersToReservation(
   }
   if (!key) return 0;
 
+  // Een bestelling bij een geannuleerde of afgewezen aanvraag is weer vrij: een
+  // post die opnieuw aanvraagt met hetzelfde nummer, krijgt ze mee.
   const candidates = await db.collectEnGoOrder.findMany({
-    where: { reservationId: null, reservationNumber: { endsWith: key } },
+    where: {
+      reservationNumber: { endsWith: key },
+      OR: [{ reservationId: null }, { reservation: { status: { in: [...CLOSED_STATUSES] } } }],
+    },
     select: { id: true, reservationNumber: true, eventId: true },
   });
   const matches = candidates.filter((order) => keyMatches(order.reservationNumber, key));
@@ -94,9 +99,18 @@ export async function linkOrderToReservation(
   db: Db,
   order: { id: string; reservationNumber: string; reservationId: string | null; eventId: string | null }
 ): Promise<string | null> {
-  if (order.reservationId) return order.reservationId;
+  if (order.reservationId) {
+    const current = await db.uitleenReservation.findUnique({
+      where: { id: order.reservationId },
+      select: { status: true },
+    });
+    const closed = current && (CLOSED_STATUSES as readonly string[]).includes(current.status);
+    if (!closed) return order.reservationId;
+  }
+  // Hing ze aan een gesloten aanvraag en loopt er geen nieuwe, dan blijft ze daar.
+  const unchanged = order.reservationId;
   const normalized = normalizeCollectGoOrderNumber(order.reservationNumber);
-  if (!normalized) return null;
+  if (!normalized) return unchanged;
   const key = orderNumberKey(normalized);
 
   const candidates = await db.uitleenReservation.findMany({
@@ -108,7 +122,7 @@ export async function linkOrderToReservation(
     select: { id: true, collectGoOrderNumber: true, eventId: true },
   });
   const reservation = candidates.find((candidate) => keyMatches(candidate.collectGoOrderNumber, key));
-  if (!reservation) return null;
+  if (!reservation) return unchanged;
 
   await db.collectEnGoOrder.update({
     where: { id: order.id },

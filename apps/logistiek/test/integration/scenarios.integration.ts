@@ -676,6 +676,55 @@ describe('TEST Fuif: een afgewezen lijn is geen conflict (B6)', () => {
   });
 });
 
+// Een Collect&Go-bestelling hangt aan de aanvraag met haar ordernummer (M10).
+// Wordt die aanvraag geannuleerd, dan krijgt de volgende aanvraag met hetzelfde
+// nummer de bestelling mee, in plaats van "de mail is nog niet binnen".
+describe('TEST Spaghettiavond: een Collect&Go-bestelling volgt de nieuwe aanvraag', () => {
+  const first = `TEST Spaghettiavond ${tag}`;
+  const second = `TEST Spaghettiavond opnieuw ${tag}`;
+  const orderNumber = `9${String(Date.now()).slice(-8)}`;
+  let orderId = '';
+
+  afterAll(async () => {
+    if (orderId) await prisma.collectEnGoOrder.deleteMany({ where: { id: orderId } });
+  });
+
+  it('de bestelmail is binnen, de post vraagt aan met het nummer en krijgt de bestelling', async () => {
+    orderId = (
+      await prisma.collectEnGoOrder.create({
+        data: { reservationNumber: orderNumber, source: 'test', rawText: 'test' },
+      })
+    ).id;
+    as('galabal');
+    const result = await createReservationAction({
+      ...materialRequest(first, ids.feest, [{ itemId: ids.tafel, quantity: 1 }], { pickup: 60, ret: 60 }),
+      collectGoOrderNumber: orderNumber,
+    });
+    expect(result.ok).toBe(true);
+    const reservation = await reservationByEvent(first);
+    expect((await prisma.collectEnGoOrder.findUniqueOrThrow({ where: { id: orderId } })).reservationId).toBe(
+      reservation.id
+    );
+  });
+
+  it('de post annuleert en vraagt opnieuw aan met hetzelfde nummer: de bestelling gaat mee', async () => {
+    as('galabal');
+    expect((await cancelReservationAction((await reservationByEvent(first)).id)).ok).toBe(true);
+    expect(
+      (
+        await createReservationAction({
+          ...materialRequest(second, ids.feest, [{ itemId: ids.tafel, quantity: 1 }], { pickup: 61, ret: 61 }),
+          collectGoOrderNumber: orderNumber,
+        })
+      ).ok
+    ).toBe(true);
+    const reservation = await reservationByEvent(second);
+    expect((await prisma.collectEnGoOrder.findUniqueOrThrow({ where: { id: orderId } })).reservationId).toBe(
+      reservation.id
+    );
+  });
+});
+
 describe('TEST Fakbar: hoeveelheden snel bijsturen (M5)', () => {
   const eventName = `TEST Fakbar ${tag}`;
   const period = { pickup: 80, ret: 81 };
