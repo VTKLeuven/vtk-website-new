@@ -81,6 +81,12 @@ export type CatalogEntryCardProps = {
   locked?: boolean;
   /** Het merkteken "Depot" tonen: enkel wanneer er meer dan één bron is. */
   showSource: boolean;
+  /**
+   * Het detailvenster in een nieuw tabblad openen. Voor de editor van een
+   * sjabloon in het beheer: die staat niet in de URL, en een gewone klik zou
+   * hem met alles wat er al gekozen was, sluiten.
+   */
+  detailInNewTab?: boolean;
 };
 
 /**
@@ -102,6 +108,7 @@ export function CatalogEntryCard({
   onAddAlternative,
   locked = false,
   showSource,
+  detailInNewTab = false,
 }: CatalogEntryCardProps) {
   const en = locale === 'en';
   const t = catalogCopy[locale];
@@ -114,6 +121,8 @@ export function CatalogEntryCard({
   const lang = entry.depot && en ? 'nl-BE' : undefined;
   const marker = showSource && entry.depot ? <DepotMarker locale={locale} /> : null;
   const photo = entry.photos[0];
+  const newTab = detailInNewTab ? ({ target: '_blank', rel: 'noopener' } as const) : {};
+  const newTabNote = detailInNewTab ? <span className="sr-only"> {t.opensNewTab}</span> : null;
 
   const fewer = (size: 'h-8 w-8' | 'h-9 w-9') => (
     <button
@@ -157,8 +166,9 @@ export function CatalogEntryCard({
             Nu schuiven het aantal en de knoppen naar een tweede regel. */}
         <span className="min-w-0 flex-[1_1_12rem]">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <Link href={entry.href} lang={lang} className="font-medium text-vtk-ink hover:underline">
+            <Link href={entry.href} lang={lang} className="font-medium text-vtk-ink hover:underline" {...newTab}>
               {entry.name}
+              {newTabNote}
             </Link>
             {entry.loods?.isSet ? <SetMarker /> : null}
             {marker}
@@ -201,7 +211,13 @@ export function CatalogEntryCard({
       {/* Dezelfde bestemming als de titel eronder (U3): een tweede link zonder
           tekst zou in de tabvolgorde en voor een screenreader een raadsel zijn.
           Voor de muis blijft de foto klikbaar. */}
-      <Link href={entry.href} aria-hidden="true" tabIndex={-1} className="block aspect-[4/3] w-full bg-vtk-paper-2">
+      <Link
+        href={entry.href}
+        aria-hidden="true"
+        tabIndex={-1}
+        className="block aspect-[4/3] w-full bg-vtk-paper-2"
+        {...newTab}
+      >
         {photo ? (
           <CatalogPhotoImg photo={photo} size="thumb" className="h-full w-full object-cover" />
         ) : (
@@ -210,8 +226,9 @@ export function CatalogEntryCard({
       </Link>
       <div className="flex flex-1 flex-col p-4">
         <p className="flex flex-wrap items-center gap-2 font-medium text-vtk-ink">
-          <Link href={entry.href} lang={lang} className="hover:underline">
+          <Link href={entry.href} lang={lang} className="hover:underline" {...newTab}>
             {entry.name}
+            {newTabNote}
           </Link>
           {entry.loods?.isSet ? <SetMarker /> : null}
           {marker}

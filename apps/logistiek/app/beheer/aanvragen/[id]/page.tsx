@@ -684,9 +684,10 @@ export default async function BeheerAanvraagDetailPage({
             </div>
           ) : null}
 
-          {/* Deze lijst vaker nodig? Dan is ze een sjabloon. Enkel bij materiaal:
-              flesserke is verbruik en verandert per keer. */}
-          {reservation.lines.length > 0 ? (
+          {/* Deze lijst vaker nodig? Dan is ze een sjabloon. Enkel bij materiaal,
+              uit de loods of het depot (D15): flesserke is verbruik en verandert
+              per keer. */}
+          {reservation.lines.length > 0 || reservation.depotLines.length > 0 ? (
             <div className="mt-5 border-t border-vtk-navy/10 pt-4">
               <SaveTemplateForm reservationId={reservation.id} />
             </div>
