@@ -105,6 +105,7 @@ nagekeken, in licht én donker. Raak je het gedrag van een rit aan, draai dan
 | M25 | Bijrijder kiezen uit de leden van de post | 6 | P2 | 🗄️ | 🔍 review | | | enkel bij een bestaande rit, niet in het aanvraagformulier |
 | M26 | Flesserke-aanvragen apart en per lijn beslissen; Materiaal als groep met Aanvragen en Inventaris | 4 | P2 | 🗄️ 📝 | 🟡 bezig | agent flesserke, 20/12 | | op vraag van Maxime, 20/12: eigen detailpagina, vinkje/weigeren/+- per lijn met tussentijds opslaan, één knop Bevestigen, zonder de zijpanelen |
 | M27 | Printbladen (klaarzetlijst, week-PDF) opnieuw vormgeven | 4 | P2 | 📝 | 🟡 bezig | agent printblad, 20/12 | | op vraag van Maxime, 20/12: VTK-stijl, weinig kleur, vakjes rechts, kolom voor notities |
+| M28 | Logikot: de week per dag en per evenement, alles afdrukken, en een digitale klaarzet- en meegeeflijst voor de telefoon | 4 | P1 | 🗄️ 📝 | 🟡 bezig | agent logikot, 20/12 | | op vraag van Maxime, 20/12: nieuw tabblad, loods, depot en flesserke samen, Mee per lijn aantikken |
 **Wat kan tegelijk.** Fase 1, 3, 5 en 6 raken nauwelijks dezelfde bestanden en
 kunnen elk een eigen agent krijgen. Fase 2 en 4 delen
 `app/beheer/aanvragen/**`; doe die na elkaar. Binnen een fase staan de taken in
