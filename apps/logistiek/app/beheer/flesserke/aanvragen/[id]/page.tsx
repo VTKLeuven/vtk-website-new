@@ -260,6 +260,15 @@ export default async function BeheerFlesserkeAanvraagPage({ params }: { params: 
               >
                 Printblad
               </Link>
+              {/* Het blad om aan te tikken, met Klaar en Mee per lijn (Logikot, M28). */}
+              {reservation.status === 'APPROVED' || reservation.status === 'PICKED_UP' ? (
+                <Link
+                  href={`/beheer/logikot/${reservation.id}`}
+                  className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-vtk-navy/15 px-3.5 py-1.5 text-sm font-medium text-vtk-ink transition hover:border-vtk-navy/40"
+                >
+                  Digitale lijst
+                </Link>
+              ) : null}
             </div>
           </div>
 
