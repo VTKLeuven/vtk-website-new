@@ -51,20 +51,37 @@ export async function matchableItems() {
 }
 
 /**
- * Voor een lid op de pagina van een item: welke artikels van de provincie
- * hetzelfde zijn. Enkel wat nog in hun catalogus staat; een verdwenen artikel
- * zou naar een lege pagina linken.
+ * Voor een lid op de pagina van een item, in het tabblad "Bij de provincie"
+ * (D11): welke artikels van de provincie hetzelfde zijn. Enkel wat nog in hun
+ * catalogus staat; een verdwenen artikel zou naar een lege pagina linken, en
+ * zonder zo'n artikel is er geen tabblad.
  */
 export async function provincieAlternativesFor(uitleenItemId: string) {
   const matches = await prisma.provincieItemMatch.findMany({
     where: { uitleenItemId, provincieItem: { missingSince: null } },
     orderBy: { createdAt: 'asc' },
     select: {
-      provincieItem: { select: { id: true, name: true, itemUrl: true, warehouses: true } },
+      provincieItem: {
+        select: {
+          id: true,
+          name: true,
+          subtitle: true,
+          brand: true,
+          itemUrl: true,
+          imageUrl: true,
+          warehouses: true,
+          periodPrices: true,
+        },
+      },
     },
   });
-  return matches.map((match) => match.provincieItem);
+  return matches.map(({ provincieItem: row }) => ({
+    ...row,
+    periodPrices: Array.isArray(row.periodPrices) ? (row.periodPrices as ProvinciePeriodPrice[]) : [],
+  }));
 }
+
+export type ProvincieAlternative = Awaited<ReturnType<typeof provincieAlternativesFor>>[number];
 
 /**
  * Wat de provincie in een periode heeft, per balie. Live gevraagd en nergens

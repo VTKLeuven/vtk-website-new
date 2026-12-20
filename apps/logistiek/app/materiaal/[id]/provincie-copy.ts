@@ -1,12 +1,21 @@
 import type { AvailabilityQueryError } from '@/lib/provincie/availability';
 
-/** De teksten van het blok over de provincie op de pagina van een item (M24). */
+/** De teksten van het tabblad "Bij de provincie" op de pagina van een item (M24, D11). */
 export const provincieCopy = {
   nl: {
-    alsoAt: (warehouses: string) => `Ook te lenen bij de provincie (${warehouses})`,
-    alsoAtMany: 'Ook te lenen bij de provincie',
+    tabsLabel: 'Waar te lenen',
+    tabVtk: 'Bij VTK',
+    tabProvincie: 'Bij de provincie',
+    intro:
+      'Hetzelfde materiaal bij de uitleendienst van de provincie Vlaams-Brabant. Dat is hun uitleendienst, niet die van VTK.',
+    warehouses: 'Balies',
+    noWarehouse: 'Geen balie vermeld',
+    price: 'Prijs',
+    priceNote: 'Per periode, inclusief btw, zoals hun catalogus het vermeldt.',
+    viewOnSite: 'Dit artikel op de site van de provincie',
     opensElsewhere: '(opent de site van de provincie in een nieuw tabblad)',
-    askToggle: 'Beschikbaar van ... tot ...?',
+    askTitle: 'Beschikbaar van ... tot ...?',
+    askHint: 'We vragen het aan de provincie wanneer je op Nakijken drukt.',
     from: 'Van',
     to: 'Tot',
     check: 'Nakijken',
@@ -29,10 +38,19 @@ export const provincieCopy = {
     } satisfies Record<AvailabilityQueryError | 'NOT_FOUND' | 'UNREACHABLE' | 'BUSY', string>,
   },
   en: {
-    alsoAt: (warehouses: string) => `Also available from the province (${warehouses})`,
-    alsoAtMany: 'Also available from the province',
+    tabsLabel: 'Where to borrow',
+    tabVtk: 'At VTK',
+    tabProvincie: 'At the province',
+    intro:
+      'The same equipment at the lending service of the province of Flemish Brabant. That is their lending service, not VTK’s.',
+    warehouses: 'Counters',
+    noWarehouse: 'No counter listed',
+    price: 'Price',
+    priceNote: 'Per period, VAT included, as listed in their catalogue.',
+    viewOnSite: 'This item on the province website',
     opensElsewhere: '(opens the province website in a new tab)',
-    askToggle: 'Available from ... to ...?',
+    askTitle: 'Available from ... to ...?',
+    askHint: 'We ask the province when you press Check.',
     from: 'From',
     to: 'To',
     check: 'Check',

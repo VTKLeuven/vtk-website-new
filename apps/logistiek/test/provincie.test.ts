@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
   absoluteRentMagicUrl,
+  brandAndModel,
   missingPlan,
   parseCategories,
   parseItem,
@@ -131,6 +132,14 @@ describe('urls', () => {
   it('linkt op slug, en anders op het ID', () => {
     expect(shopItemUrl({ slug: 'a-b', rentMagicId: '1' })).toBe('https://uitleendienst.vlaamsbrabant.be/product/details/a-b');
     expect(shopItemUrl({ slug: null, rentMagicId: '12/3' })).toBe('https://uitleendienst.vlaamsbrabant.be/product/details/12%2F3');
+  });
+});
+
+describe('brandAndModel', () => {
+  it('noemt het merk niet twee keer', () => {
+    expect(brandAndModel({ brand: 'Kenwood', subtitle: 'Kenwood KMC45' })).toBe('Kenwood KMC45');
+    expect(brandAndModel({ brand: 'Kenwood', subtitle: 'TK3101 of TK3401' })).toBe('Kenwood, TK3101 of TK3401');
+    expect(brandAndModel({ brand: null, subtitle: null })).toBe('');
   });
 });
 

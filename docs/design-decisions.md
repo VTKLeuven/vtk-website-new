@@ -16007,24 +16007,31 @@ De techniek staat in `docs/provincie-uitleendienst.md`.
 - **Foto's linken we, we kopiëren ze niet.** `ProvincieItem.imageUrl` wijst naar
   RentMagic, en de CSP laat dat ene domein toe voor afbeeldingen. In de bucket
   komt niets: het zijn hun foto's, ze veranderen met hun catalogus, en een kopie
-  zou bij hen niet meer weggaan wanneer zij ze weghalen. De foto staat enkel in
-  het beheer, zonder referrer.
+  zou bij hen niet meer weggaan wanneer zij ze weghalen. De foto staat in het
+  beheer en in het tabblad "Bij de provincie", telkens zonder referrer.
 - **Wat verdwijnt, wordt gemarkeerd en niet gewist.** Een artikel dat een
   volledige ronde niet meer terugbrengt, krijgt `missingSince` en blijft staan,
   met zijn koppelingen. Komt het terug, dan valt de markering weg. Een ronde die
   meer dan de helft van de catalogus mist, markeert niets: dat is eerder een
   storing bij hen dan een uitverkoop. Een ronde die halfweg faalt, schrijft
   niets weg.
-- **Een lid ziet enkel de hint**, en enkel bij een item dat het team koppelde in
-  `/beheer/provincie`: "Ook te lenen bij de provincie (Leuven, Bekkevoort,
-  Asse)" met de balies die het artikel hebben en een link naar hun pagina. Geen
-  prijs en geen voorraad op die regel: wij kennen hun voorraad niet.
+- **De provincie heeft een eigen tabblad op de pagina van het item** (D11,
+  Maxime op 20 december 2026), en enkel bij een item dat het team koppelde in
+  `/beheer/provincie`: "Bij VTK" en "Bij de provincie" in de paginakop, niet in
+  de lijst op /materiaal. Eerst stond er een regel "Ook te lenen bij de
+  provincie" onder ons item; in een eigen tabblad is er plaats voor wat een lid
+  nodig heeft om te vergelijken: de balies, hun prijs per periode, hun foto en
+  een link naar hun pagina. Twee links met `?tab=provincie` en geen tabs in de
+  browser, zodat een lid de link kan doorsturen. Er staat een neutrale regel dat
+  dit de uitleendienst van de provincie is en niet die van VTK; wat een lid moet
+  doen om daar te lenen, staat er nog niet bij, want dat is nog niet beslist.
+  Hun voorraad tonen we nooit zonder vraag: wij kennen ze niet.
 - **Beschikbaarheid enkel op vraag, live, en nergens bewaard.** De provincie
   geeft zonder aanmelden per balie en per periode terug of een artikel vrij is.
   "Beschikbaar van ... tot ...?" vraagt dat op het moment dat een lid op
   "Nakijken" drukt; het cijfer dat de shop geeft, is afgetopt op het maximum per
-  klant, en zo staat het er ook ("tot 12 stuks"), niet als hun voorraad. Een
-  gewone bezoek aan de pagina vraagt niets aan de provincie.
+  klant, en zo staat het er ook ("tot 12 stuks"), niet als hun voorraad. Het
+  tabblad openen vraagt hun API niets; enkel hun foto laadt.
 - **Koppelen is veel-op-veel en meteen.** Onze walkietalkies passen bij hun set
   en bij hun oortjes. Een koppeling weghalen vraagt geen bevestiging: ze is met
   één klik terug te leggen.

@@ -95,6 +95,19 @@ export function parseWarehouses(json: unknown): string[] {
   return sortWarehouses(ids);
 }
 
+function folded(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase();
+}
+
+/** Merk en model op één regel; "Kenwood, Kenwood KMC45" wordt "Kenwood KMC45". */
+export function brandAndModel(row: { brand: string | null; subtitle: string | null }): string {
+  if (row.brand && row.subtitle && folded(row.subtitle).includes(folded(row.brand))) return row.subtitle;
+  return [row.brand, row.subtitle].filter(Boolean).join(', ');
+}
+
 export function sortWarehouses(ids: Iterable<string>): string[] {
   const unique = [...new Set(ids)];
   const rank = (id: string) => {

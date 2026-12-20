@@ -57,7 +57,9 @@ export function nextAllowedAt(state: ProvincieSyncState, trigger: ProvincieSyncT
   if (trigger === 'knop') {
     // De laatste ronde, wat haar uitkomst ook was. `lastAttemptAt` staat er bij
     // elke ronde; `lastSuccessAt` enkel voor een Setting van vóór dat veld.
-    const last = [time(state.lastAttemptAt), time(state.lastSuccessAt)].filter((value): value is number => value !== null);
+    const last = [time(state.lastAttemptAt), time(state.lastSuccessAt)].filter(
+      (value): value is number => value !== null
+    );
     return last.length === 0 ? null : new Date(Math.max(...last) + MANUAL_INTERVAL_MS);
   }
   const candidates: number[] = [];

@@ -8,6 +8,7 @@ import { LogisticsIcon } from '@/components/logistics-icon';
 import { Input, Select } from '@vtk/ui';
 import { formatEuro } from '@/lib/uitleen';
 import type { ProvincieCatalogueRow } from '@/lib/provincie/server';
+import { brandAndModel } from '@/lib/provincie/parse';
 import { LinkDialog, type MatchableItem } from './link-dialog';
 
 type Linked = 'all' | 'linked' | 'unlinked';
@@ -66,12 +67,6 @@ function Thumb({ row }: { row: ProvincieCatalogueRow }) {
   );
 }
 
-/** Merk en model; "Kenwood, Kenwood KMC45" wordt "Kenwood KMC45". */
-function subline(row: ProvincieCatalogueRow): string {
-  if (row.brand && row.subtitle && normalize(row.subtitle).includes(normalize(row.brand))) return row.subtitle;
-  return [row.brand, row.subtitle].filter(Boolean).join(', ');
-}
-
 function ArticleCell({ row }: { row: ProvincieCatalogueRow }) {
   return (
     <div className="min-w-0">
@@ -86,7 +81,7 @@ function ArticleCell({ row }: { row: ProvincieCatalogueRow }) {
         <span className="sr-only"> (opent de site van de provincie in een nieuw tabblad)</span>
       </a>
       <span className="block text-xs text-vtk-muted">
-        {subline(row) || 'Geen merk vermeld'}
+        {brandAndModel(row) || 'Geen merk vermeld'}
       </span>
       <span className="block text-xs text-vtk-muted">
         Artikel {row.rentMagicId}

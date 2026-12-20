@@ -83,11 +83,18 @@ Niet bewaard: `LongDescription` (HTML), `Properties`, `ItemAttachments`
   (filter op balie, categorie en koppeling, zoeken op naam, merk of nummer), met
   per artikel een link naar hun pagina en "Koppel aan ons item" (één dialoog met
   een zoekveld over onze actieve items). Koppelingen zijn veel-op-veel.
-- **Leden** (`/materiaal/<id>`): bij een gekoppeld item de regel "Ook te lenen
-  bij de provincie (Leuven, Bekkevoort, Asse)" met de balies van dat artikel en
-  een link. Daaronder "Beschikbaar van ... tot ...?": dat vraagt `/stock` live
-  aan de provincie via `provincieAvailabilityAction`, bewaart niets, en houdt
-  een antwoord tien minuten in het geheugen van het proces vast.
+- **Leden** (`/materiaal/<id>`, D11): bij een item met een gekoppeld artikel
+  dat nog in hun catalogus staat, twee tabbladen in de paginakop, "Bij VTK" en
+  "Bij de provincie" (`?tab=provincie`, `provincie-tab.tsx`). Het zijn twee
+  links die de server rendert, met dezelfde pillen als "Mijn" (`PageShell`,
+  prop `tabs`), zodat de URL te delen is; zonder koppeling geen tabbalk, en
+  `?tab=provincie` toont dan gewoon ons item. Het tweede tabblad toont per
+  artikel de naam, merk en model, hun foto (zonder referrer), de balies, de
+  prijs per periode, een link naar hun pagina en "Beschikbaar van ... tot
+  ...?": dat vraagt `/stock` live aan de provincie via
+  `provincieAvailabilityAction`, bewaart niets, en houdt een antwoord tien
+  minuten in het geheugen van het proces vast. Hoe een lid daar leent, staat er
+  niet: dat is nog niet beslist.
 - **Een rem op die live vraag** (`lib/provincie/live-limit.ts`): enkel voor een
   artikel dat aan een van onze items hangt, niet voor een externe zolang
   indienen voor externen dicht staat, hoogstens 10 vragen per lid en 60 voor de
@@ -143,7 +150,8 @@ Niet bewaard: `LongDescription` (HTML), `Properties`, `ItemAttachments`
    halve minuut). Daarna kan het een uur niet opnieuw; wis lokaal de rij
    `logistiek.provincieSync` in `Setting` om het toch te doen, en doe dat niet
    vaker dan nodig.
-3. Koppel een artikel aan een item en open `/materiaal/<id>` van dat item.
+3. Koppel een artikel aan een item en open `/materiaal/<id>?tab=provincie` van
+   dat item. Hun foto laadt dan rechtstreeks van RentMagic.
 
 De tests raken de API nooit: `test/provincie.test.ts` gebruikt fixtures en een
 nagebootste `fetch`, en `test/integration/provincie.integration.ts` schrijft
