@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useId, useOptimistic, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useId, useOptimistic, useRef, useState, useSyncExternalStore, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from '@vtk/ui/link';
 import { Button, ConfirmDialog } from '@vtk/ui';
@@ -102,6 +102,10 @@ function applyChange(requests: ChecklistRequest[], change: Change): ChecklistReq
   });
 }
 
+function subscribeNothing() {
+  return () => {};
+}
+
 /** Een korte tril bij een tik, een dubbele bij een fout. Stil waar het niet kan (iOS). */
 function buzz(kind: 'tick' | 'error') {
   if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
@@ -197,6 +201,9 @@ export function LogikotChecklist({
   const [optimistic, applyOptimistic] = useOptimistic(requests, applyChange);
   const pendingRef = useRef(0);
   const radioName = useId();
+  // Waar op de server gerenderd, maar nog niet gehydrateerd: dan doet een tik
+  // niets. De e2e wacht op `data-ready` voor ze tikt.
+  const hydrated = useSyncExternalStore(subscribeNothing, () => true, () => false);
 
   const refresh = useCallback(() => router.refresh(), [router]);
   useLiveRefresh(refresh, pendingRef);
@@ -260,7 +267,7 @@ export function LogikotChecklist({
   const multiple = optimistic.length > 1;
 
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-4" data-ready={hydrated ? '' : undefined}>
       {/* De kop blijft staan terwijl je scrolt: welk evenement, voor wie, wanneer, en hoever. */}
       <div className="sticky top-[var(--vtk-header-height)] z-20 -mx-1 grid gap-2 border-b border-vtk-navy/15 bg-vtk-paper px-1 pb-3 pt-2">
         <div className="flex items-start gap-3">
