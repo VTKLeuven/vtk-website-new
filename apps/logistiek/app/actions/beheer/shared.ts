@@ -18,12 +18,24 @@ export function revalidateBeheer() {
   revalidatePath('/beheer/flesserke/aanvragen');
   revalidatePath('/beheer/evenementen');
   revalidatePath('/beheer/kalender');
+  revalidatePath('/beheer/logikot', 'layout');
   revalidatePath('/beheer/instellingen');
   revalidatePath('/beheer/chauffeurs');
   revalidatePath('/materiaal');
   revalidatePath('/vervoer');
   revalidatePath('/reservaties');
   revalidatePath('/ritten');
+}
+
+/**
+ * Na een vinkje Klaar of Mee (Logikot, M28): de lijst zelf, de week, de
+ * aanvraag en de kalender (die telt "Klaargezet 5/7").
+ */
+export function revalidateLogikot(reservationId: string) {
+  revalidatePath('/beheer/logikot', 'layout');
+  revalidatePath(`/beheer/aanvragen/${reservationId}`);
+  revalidatePath('/beheer/aanvragen');
+  revalidatePath('/beheer/kalender');
 }
 
 export function parseEuroToCents(raw: FormDataEntryValue | null): number | null {

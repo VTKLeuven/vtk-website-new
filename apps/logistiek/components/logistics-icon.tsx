@@ -37,7 +37,10 @@ export type IconName =
   | 'moon'
   | 'building'
   | 'link'
-  | 'unlink';
+  | 'unlink'
+  // Logikot (M28): het blad afdrukken, en de lijst om aan te tikken.
+  | 'print'
+  | 'checklist';
 
 export function LogisticsIcon({ name, className, ...props }: SVGProps<SVGSVGElement> & { name: IconName }) {
   const paths = {
@@ -282,6 +285,19 @@ export function LogisticsIcon({ name, className, ...props }: SVGProps<SVGSVGElem
         <path d="M13 6.34l1-1a4 4 0 0 1 5.66 5.66l-1.5 1.5" />
         <path d="M11 17.66l-1 1a4 4 0 0 1-5.66-5.66l1.5-1.5" />
         <path d="M4 4l16 16" />
+      </>
+    ),
+    print: (
+      <>
+        <path d="M7 9V4h10v5" />
+        <path d="M7 17H5a1.5 1.5 0 0 1-1.5-1.5v-5A1.5 1.5 0 0 1 5 9h14a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 19 17h-2" />
+        <path d="M7 14h10v6H7z" />
+      </>
+    ),
+    checklist: (
+      <>
+        <path d="m4 6.5 1.5 1.5L8.5 5M4 12.5 5.5 14l3-3M4 18.5 5.5 20l3-3" />
+        <path d="M11.5 7h8.5M11.5 13h8.5M11.5 19h8.5" />
       </>
     ),
   } satisfies Record<IconName, ReactNode>;

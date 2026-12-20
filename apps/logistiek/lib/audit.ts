@@ -23,6 +23,13 @@ export type AuditTarget = { reservationId: string } | { transportBookingId: stri
  */
 export const PREPARED_ALL_NOTE = 'Alles klaargezet';
 
+/**
+ * Het begin van de notitie "Alles meegegeven" (Logikot, M28). Net als
+ * `PREPARED_ALL_NOTE` geen nieuws voor de aanvrager: wat meeging, is wat hij
+ * aanvroeg.
+ */
+export const TAKEN_ALL_NOTE = 'Alles meegegeven';
+
 export type AuditEntry = {
   kind: UitleenAuditKind;
   fromStatus?: string | null;

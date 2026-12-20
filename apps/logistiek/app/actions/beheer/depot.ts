@@ -97,7 +97,17 @@ export async function saveDepotLineAction(
   await prisma.$transaction(async (tx) => {
     await tx.uitleenDepotLine.update({
       where: { id: lineId },
-      data: { quantity: input.quantity, requestedQuantity, lineStatus, adminNote: adminNote || null },
+      data: {
+        quantity: input.quantity,
+        requestedQuantity,
+        lineStatus,
+        adminNote: adminNote || null,
+        // Een ander aantal maakt Klaar en Mee (Logikot, M28) onwaar, zoals bij
+        // een lijn uit de loods.
+        ...(input.quantity !== line.quantity
+          ? { preparedAt: null, preparedById: null, takenAt: null, takenById: null }
+          : {}),
+      },
     });
     if (changes.length > 0) {
       await writeAudit(tx, { reservationId: reservation.id }, {

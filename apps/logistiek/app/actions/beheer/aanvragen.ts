@@ -3,13 +3,14 @@
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@vtk/db';
 import { requireManage } from '@/lib/session';
-import { PREPARED_ALL_NOTE, writeAudit } from '@/lib/audit';
+import { writeAudit } from '@/lib/audit';
 import { saveError, saveOk, type SaveState } from '@vtk/ui/save-state';
 import { notifyReservation } from '@/lib/uitleen-mail';
 import { consumeFlesserkeStock, findFlesserkeShortage, flesserkeReserved, reservedQuantities } from '@/lib/uitleen-server';
 import { runSerializable } from '@/lib/tx';
 import type { ActionResult } from '@/app/actions/uitleen';
-import { BLOCKING_PAYMENT_STATUSES, revalidateBeheer } from './shared';
+import { applyAllChecks, applyLineCheck } from '@/lib/uitleen-server/logikot';
+import { BLOCKING_PAYMENT_STATUSES, revalidateBeheer, revalidateLogikot } from './shared';
 
 // ---------------------------------------------------------------------------
 // Materiaalaanvragen
@@ -172,85 +173,46 @@ export async function rejectReservationAction(
 }
 
 /**
- * Eén lijn af- of terug aanvinken bij het klaarzetten.
+ * Eén lijn uit de loods af- of terug aanvinken bij het klaarzetten.
  *
  * Bewust per lijn en niet per aanvraag: een shift zet een aanvraag zelden in één
  * keer klaar, en de volgende shift moet zien hoever de vorige raakte. Het schrijft
  * geen historiekregel; twaalf regels "lijn afgevinkt" zouden de historiek van de
  * aanvraag onleesbaar maken, en wie wat klaarzette staat al op de lijn zelf.
+ *
+ * Sinds Logikot (M28) is dit één geval van `applyLineCheck`: dezelfde regels
+ * voor Klaar en Mee, voor de loods, het depot en flesserke. Klaar weghalen haalt
+ * ook Mee weg.
  */
 export async function setLinePreparedAction(
   lineId: string,
   prepared: boolean
 ): Promise<ActionResult> {
   const session = await requireManage();
-
-  const line = await prisma.uitleenReservationLine.findUnique({
-    where: { id: lineId },
-    select: { reservation: { select: { id: true, status: true } } },
-  });
-  if (!line) return { ok: false, error: 'Lijn niet gevonden.' };
-  // Klaarzetten hoort bij een aanvraag die nog moet vertrekken. Na het
-  // terugbrengen is het vinkje geschiedenis, niet iets om nog te wijzigen.
-  if (line.reservation.status !== 'APPROVED' && line.reservation.status !== 'PICKED_UP') {
-    return { ok: false, error: 'Klaarzetten kan enkel bij een goedgekeurde aanvraag.' };
-  }
-
-  await prisma.uitleenReservationLine.update({
-    where: { id: lineId },
-    data: prepared
-      ? { preparedAt: new Date(), preparedById: session.user.id }
-      : { preparedAt: null, preparedById: null },
-  });
-
-  revalidatePath(`/beheer/aanvragen/${line.reservation.id}`);
-  revalidatePath('/beheer/aanvragen');
-  return { ok: true };
+  const outcome = await applyLineCheck(session.user.id, 'loods', lineId, 'klaar', prepared);
+  if (outcome.reservationId) revalidateLogikot(outcome.reservationId);
+  return outcome.ok ? { ok: true } : { ok: false, error: outcome.error };
 }
 
 /**
- * Alles klaargezet (M8): elke lijn die meegaat in één keer aanvinken.
+ * Alles klaargezet (M8): elke lijn uit de loods die meegaat in één keer aanvinken.
  *
  * Een lijn die al klaarstond, houdt haar tijdstip en wie ze klaarzette; een
  * niet toegekende lijn gaat niet mee en blijft leeg. Eén regel in de historiek
  * voor de hele aanvraag, niet per lijn: twaalf vinkjes aan een rek zijn geen
  * twaalf gebeurtenissen. Als `NOTE`, zodat de aanvrager geen merkteken
  * "gewijzigd" krijgt voor iets dat aan zijn aanvraag niets verandert.
+ *
+ * Enkel de loods: de klaarzetlijst op de aanvraag toont enkel die lijnen, en
+ * een knop mag niet aanvinken wat je er niet ziet. "Alles klaar" in Logikot
+ * neemt alle soorten (`setLogikotAllAction`).
  */
 export async function setAllPreparedAction(reservationId: string): Promise<ActionResult> {
   const session = await requireManage();
-
-  const reservation = await prisma.uitleenReservation.findUnique({
-    where: { id: reservationId },
-    select: { id: true, status: true },
-  });
-  if (!reservation) return { ok: false, error: 'Aanvraag niet gevonden.' };
-  if (reservation.status !== 'APPROVED' && reservation.status !== 'PICKED_UP') {
-    return { ok: false, error: 'Klaarzetten kan enkel bij een goedgekeurde aanvraag.' };
-  }
-
-  const marked = await prisma.$transaction(async (tx) => {
-    const updated = await tx.uitleenReservationLine.updateMany({
-      where: { reservationId, preparedAt: null, lineStatus: { not: 'REJECTED' } },
-      data: { preparedAt: new Date(), preparedById: session.user.id },
-    });
-    if (updated.count > 0) {
-      await writeAudit(tx, { reservationId }, {
-        kind: 'NOTE',
-        note: `${PREPARED_ALL_NOTE} (${updated.count} ${updated.count === 1 ? 'lijn' : 'lijnen'} aangevinkt)`,
-        actorId: session.user.id,
-      });
-    }
-    return updated.count;
-  });
-
-  revalidatePath(`/beheer/aanvragen/${reservationId}`);
-  revalidatePath('/beheer/aanvragen');
-  revalidatePath('/beheer/kalender');
-  return {
-    ok: true,
-    message: marked === 0 ? 'Alles stond al klaar.' : `Alles klaargezet (${marked} ${marked === 1 ? 'lijn' : 'lijnen'}).`,
-  };
+  const outcome = await applyAllChecks(session.user.id, reservationId, 'klaar', true, ['loods']);
+  if (!outcome.ok) return { ok: false, error: outcome.error };
+  revalidateLogikot(reservationId);
+  return { ok: true, message: outcome.message };
 }
 
 /**
@@ -407,9 +369,9 @@ export async function saveLineQuantityAction(lineId: string, quantity: number): 
     const requestedQuantity = line.requestedQuantity ?? line.quantity;
     await tx.uitleenReservationLine.update({
       where: { id: lineId },
-      // Een ander aantal maakt het vinkje "klaargezet" onwaar, zoals bij een
+      // Een ander aantal maakt de vinkjes Klaar en Mee onwaar, zoals bij een
       // teambewerking van de hele aanvraag.
-      data: { quantity, requestedQuantity, preparedAt: null, preparedById: null },
+      data: { quantity, requestedQuantity, preparedAt: null, preparedById: null, takenAt: null, takenById: null },
     });
     const lines = await tx.uitleenReservationLine.findMany({
       where: { reservationId: reservation.id },

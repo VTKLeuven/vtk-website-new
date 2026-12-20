@@ -575,6 +575,8 @@ export async function adminEditReservationAction(
               adminNote: true,
               preparedAt: true,
               preparedById: true,
+              takenAt: true,
+              takenById: true,
             },
           },
         },
@@ -640,7 +642,14 @@ export async function adminEditReservationAction(
             create: lineCreates.map((line) => {
               const kept = preparedBefore.get(`${line.itemId}:${line.quantity}`);
               return kept
-                ? { ...line, preparedAt: kept.preparedAt, preparedById: kept.preparedById }
+                ? {
+                    ...line,
+                    preparedAt: kept.preparedAt,
+                    preparedById: kept.preparedById,
+                    // Mee (Logikot, M28) volgt dezelfde regel als Klaar.
+                    takenAt: kept.takenAt,
+                    takenById: kept.takenById,
+                  }
                 : line;
             }),
           },
