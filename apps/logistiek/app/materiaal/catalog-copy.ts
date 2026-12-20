@@ -1,5 +1,6 @@
 import { DEPOT_LEAD_DAYS } from '@/lib/depot';
 import type { CatalogSourceKey } from '@/lib/catalog-entry';
+import { quotedList } from '@/lib/request-template';
 
 const WEEKS = DEPOT_LEAD_DAYS / 7;
 
@@ -56,6 +57,20 @@ export const catalogCopy = {
     requestHint: `Vraag minstens ${WEEKS} weken op voorhand aan. Je haalt het af in de loods op je afhaaldag.`,
     properties: 'Eigenschappen',
     downloads: 'Downloads',
+    opensNewTab: '(opent in een nieuw tabblad)',
+    // Een sjabloon toepassen (M17): wat erbij kwam, en wat niet en waarom.
+    templateAdded: (name: string, count: number) => `${name} is toegevoegd. Jouw aanvraag bevat nu ${count} items.`,
+    templateNothingAdded: (name: string) => `Uit ${name} kwam er niets bij.`,
+    templateSkippedLoods: (names: string[]) =>
+      `Niet toegevoegd: ${quotedList(names)}. ${names.length === 1 ? 'Het staat' : 'Ze staan'} niet meer in onze catalogus.`,
+    templateSkippedDepot: (names: string[]) =>
+      `Niet toegevoegd: ${quotedList(names)}. ${names.length === 1 ? 'Het staat' : 'Ze staan'} niet meer in de catalogus van de provincie.`,
+    templateCappedLoods: (lines: Array<{ name: string; max: number }>) =>
+      `Afgetopt op de voorraad van de loods: ${lines.map((line) => `"${line.name}" op ${line.max}`).join(', ')}.`,
+    templateCappedDepot: (lines: Array<{ name: string; max: number }>) =>
+      `Afgetopt op het maximum van de provincie per aanvraag: ${lines.map((line) => `"${line.name}" op ${line.max}`).join(', ')}.`,
+    templateDepotLeftOut: (count: number) =>
+      `${count === 1 ? '1 artikel' : `${count} artikels`} uit het depot niet toegevoegd: het depot is enkel voor posten, werkgroepen en jaarwerkingen.`,
   },
   en: {
     sourcesLabel: 'Where does it come from?',
@@ -103,6 +118,19 @@ export const catalogCopy = {
     requestHint: `Request at least ${WEEKS} weeks ahead. You collect it at the warehouse on your pickup day.`,
     properties: 'Properties',
     downloads: 'Downloads',
+    opensNewTab: '(opens in a new tab)',
+    templateAdded: (name: string, count: number) => `${name} was added. Your request now contains ${count} items.`,
+    templateNothingAdded: (name: string) => `${name} added nothing.`,
+    templateSkippedLoods: (names: string[]) =>
+      `Not added: ${quotedList(names, 'and')}. ${names.length === 1 ? 'It is' : 'They are'} no longer in our catalogue.`,
+    templateSkippedDepot: (names: string[]) =>
+      `Not added: ${quotedList(names, 'and')}. ${names.length === 1 ? 'It is' : 'They are'} no longer in the province catalogue.`,
+    templateCappedLoods: (lines: Array<{ name: string; max: number }>) =>
+      `Capped at the warehouse stock: ${lines.map((line) => `"${line.name}" at ${line.max}`).join(', ')}.`,
+    templateCappedDepot: (lines: Array<{ name: string; max: number }>) =>
+      `Capped at the province maximum per request: ${lines.map((line) => `"${line.name}" at ${line.max}`).join(', ')}.`,
+    templateDepotLeftOut: (count: number) =>
+      `${count === 1 ? '1 depot item' : `${count} depot items`} not added: the depot is only for posts, work groups and year committees.`,
   },
 };
 

@@ -16658,6 +16658,23 @@ december 2026. De techniek staat in `docs/provincie-uitleendienst.md`.
   en wie ze toch wil veranderen, laat een opmerking achter. Het team past de
   depotlijnen per lijn aan in hun eigen blok; zijn formulier "Aanvraag
   bewerken" laat ze staan.
+- **Een sjabloon kan materiaal uit het depot bevatten** (december 2026, op
+  vraag). Een cantus of een fuif vraagt elk jaar dezelfde tenten van de
+  provincie, naast hetzelfde materiaal uit de loods. Met de hand, vanaf een
+  aanvraag en uit het mandje op `/materiaal`; overal in de twee groepen van
+  "Jouw aanvraag", zonder prijzen.
+  - Wie als externe aanvraagt, krijgt bij het toepassen enkel de loods, met
+    een zin waarom: het depot is enkel voor de eigen werking (hierboven). Een
+    externe maakt zelf geen sjablonen.
+  - Een artikel dat de provincie intussen niet meer aanbiedt, valt bij het
+    toepassen weg, en de melding noemt het. Het sjabloon zelf blijft staan;
+    Logistiek ziet het in de lijst en haalt het weg door het sjabloon op te
+    slaan. Een aanvraag als sjabloon bewaren laat zo'n artikel weg en noemt
+    het, in plaats van te weigeren: anders bewaar je een oude aanvraag nooit
+    meer.
+  - Een aantal boven het maximum van de provincie wordt afgetopt, niet
+    geweigerd: dat maximum verandert met de nachtelijke ronde, en een sjabloon
+    is een vertrekpunt dat bij het indienen opnieuw nagekeken wordt.
 
 ## Geen grens op reservaties per IP
 

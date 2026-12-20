@@ -106,7 +106,7 @@ Nederlands. Drie plekken, elk met een eigen reden (N3 uit de audit van november
 | --- | --- |
 | `UitleenCategory` / `UitleenItem` | Catalogus. `isSet` + `UitleenSetContent` (vrije-tekst inhoud, telt niet apart mee), `photoKey`, locatie (`locationShelf`/`Rack`), `condition` (informatief zolang het item geen exemplaren heeft). Soft-delete via `active`. |
 | `UitleenEvent` | Optionele koepel boven materiaal-, flesserke- en vervoeraanvragen van hetzelfde evenement (A8). `onDelete: SetNull`: verwijderen is loskoppelen. `calendarEventId` koppelt aan een kalenderevenement op vtk.be: aangevinkt bij "Logistiek nodig", en naam/locatie/uren volgen dat evenement. |
-| `UitleenRequestTemplate` / `...Line` | Vaste set materiaal die het aanvraagformulier invult (M17). Beheerd door Logistiek; aanmaken gebeurt vanaf een bestaande aanvraag. |
+| `UitleenRequestTemplate` / `...Line` / `...DepotLine` | Vaste set materiaal die het aanvraagformulier invult (M17): `...Line` uit de loods (naar `UitleenItem`), `...DepotLine` uit het depot van de provincie (naar `ProvincieItem`, `Restrict` zoals de loods; een sjabloon weghalen neemt beide mee). Beheerd door Logistiek in Beheer › Sjablonen (met de hand, met dezelfde keuze Loods of Depot als op `/materiaal`), of vanaf een aanvraag ("Bewaar als sjabloon"); een post maakt er een uit zijn mandje ("Sjabloon maken"). Elke actie die lijnen schrijft, kijkt de artikels van het depot na op de server: bestaat, niet `missingSince`, aantal tussen 1 en `maxPerCustomer` (afgetopt, met een melding). De regels staan puur in `lib/request-template.ts`, ook het toepassen en "Toch niet". Zie "Sjablonen met materiaal uit het depot" in `docs/provincie-uitleendienst.md`. |
 | `UitleenItemUnit` | Eén fysiek exemplaar met een eigen staat, optioneel per item. Bestaan er exemplaren, dan is `item.quantity` de telling van de bruikbare (actief en niet KAPOT), bijgehouden door `syncItemQuantityFromUnits`. |
 | `UitleenReservation` + `UitleenReservationLine` | Aanvraag met event-context + `requesterType` (+ `groupId`/`requesterName`), dagbereik, snapshots. Statusmachine `REQUESTED -> APPROVED/REJECTED/CANCELLED -> PICKED_UP -> RETURNED`. Per lijn: `note` (M15), `lineStatus` + `adminNote` (beslissing en teamnota per lijn), `requestedQuantity` (wat het lid vroeg; `quantity` is wat toegekend is, `NULL` = gelijk aan `quantity`, zie `lib/line-grant.ts`) en `preparedAt`/`preparedById` (klaarzetten, A7). `pickupPart`/`returnPart` zijn een afspraak tussen mensen: de voorraad rekent op hele dagen. |
 | `UitleenVehicle` | Voertuig (kar/auto/bakfiets); `pricingMode` (FREE/PER_HOUR/PER_KM/FLAT) + `rateCents`, team-configureerbaar. `pattern` = de arcering in de transportplanning, `icon` = het icoon in een ritblok (`null` = automatisch, uit de code), `requestableByMembers` = mogen leden het zelf aanvragen (uit voor een gehuurd busje). |
@@ -336,7 +336,12 @@ de same-origin `publicUrl`.
   (`catalog-entry-detail.tsx`, voor `[id]` en voor `depot/[artikel]`), op de
   vorm `CatalogEntry` uit `lib/catalog-entry.ts`. Een artikel van de provincie
   krijgt die vorm in `provincieItemToCatalogEntry` (`lib/depot-entry.ts`), een
-  item van de loods in `loodsItemToCatalogEntry`. `app/vervoer/`
+  item van de loods in `loodsItemToCatalogEntry`. De inhoud van een sjabloon
+  (in de kiezer, in de melding na het toepassen en in Beheer › Sjablonen) toont
+  `template-contents.tsx`, in dezelfde twee groepen als "Jouw aanvraag". De
+  editor van een sjabloon (`app/beheer/sjablonen/template-editor.tsx`) gebruikt
+  dezelfde `source-switch.tsx`, als knoppen in plaats van links, en dezelfde
+  kaart. `app/vervoer/`
   (voertuigkeuze), `app/reservaties/` (overzicht + detail + edit), `app/ritten/`
   ("Mijn ritten" voor een chauffeur; link in de header en een banner op de hub,
   enkel voor wie chauffeur is of nog een rit heeft staan). `ritten/beschikbaarheid`

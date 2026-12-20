@@ -4,8 +4,10 @@ import { useState } from 'react';
 import { deleteTemplateAction } from '@/app/actions/beheer';
 import { ConfirmActionButton } from '@/components/ui/confirm-action-button';
 import { LogisticsIcon } from '@/components/logistics-icon';
+import { TemplateContents } from '@/app/materiaal/template-contents';
 import { TemplateEditor, type TemplateDraft } from './template-editor';
-import type { AdminRequestTemplate, CatalogCategory } from '@/lib/uitleen-server';
+import type { AdminRequestTemplate } from '@/lib/uitleen-server';
+import type { CatalogSource } from '@/lib/catalog-entry';
 
 /**
  * De sjablonen: vaste materiaallijsten die leden in één klik in het
@@ -19,10 +21,11 @@ import type { AdminRequestTemplate, CatalogCategory } from '@/lib/uitleen-server
  */
 export function TemplatesManager({
   templates,
-  catalog,
+  sources,
 }: {
   templates: AdminRequestTemplate[];
-  catalog: CatalogCategory[];
+  /** De loods en het depot van de provincie (D15). */
+  sources: CatalogSource[];
 }) {
   /** `null` = niets open, `'new'` = een nieuw sjabloon, anders een template-id. */
   const [editing, setEditing] = useState<string | null>(null);
@@ -31,13 +34,22 @@ export function TemplatesManager({
     id: template.id,
     name: template.name,
     description: template.description ?? '',
+    // Enkel lijnen die nog in de catalogus staan: de kiezer kent de andere niet.
+    // Ze vallen bij het opslaan weg, en de editor zegt welke.
     quantities: Object.fromEntries(
-      // Enkel lijnen waarvan het item nog in de catalogus staat: de kiezer kent
-      // de andere niet en zou ze bij het opslaan toch laten vallen.
-      template.lines
-        .filter((line) => line.item.active)
-        .map((line) => [line.itemId, line.quantity])
+      template.lines.filter((line) => line.item.active).map((line) => [line.itemId, line.quantity])
     ),
+    depotQuantities: Object.fromEntries(
+      template.depotLines
+        .filter((line) => line.provincieItem.missingSince === null)
+        .map((line) => [line.provincieItemId, line.quantity])
+    ),
+    dropped: {
+      loods: template.lines.filter((line) => !line.item.active).map((line) => line.item.name),
+      depot: template.depotLines
+        .filter((line) => line.provincieItem.missingSince !== null)
+        .map((line) => line.provincieItem.name),
+    },
   });
 
   return (
@@ -48,8 +60,9 @@ export function TemplatesManager({
             <h2 className="text-2xl font-semibold tracking-[-0.03em] text-vtk-ink">Sjablonen</h2>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-vtk-body">
               Vaste sets die leden bovenaan het aanvraagformulier in één klik kunnen invullen. Een
-              sjabloon bevat enkel materiaal: geen datums, geen evenement. Maak er een met de hand,
-              of vanaf een aanvraag die vaker terugkomt met &ldquo;Bewaar als sjabloon&rdquo;.
+              sjabloon bevat enkel materiaal, uit de loods en uit het depot van de provincie: geen
+              datums, geen evenement. Maak er een met de hand, of vanaf een aanvraag die vaker
+              terugkomt met &ldquo;Bewaar als sjabloon&rdquo;.
             </p>
           </div>
           {editing === null ? (
@@ -66,7 +79,7 @@ export function TemplatesManager({
 
       {editing === 'new' ? (
         <TemplateEditor
-          catalog={catalog}
+          sources={sources}
           onDone={() => setEditing(null)}
           onCancel={() => setEditing(null)}
         />
@@ -82,6 +95,7 @@ export function TemplatesManager({
           {templates.map((template) => {
             const open = editing === template.id;
             const inactive = template.lines.filter((line) => !line.item.active).length;
+            const gone = template.depotLines.filter((line) => line.provincieItem.missingSince !== null).length;
             return (
               <li
                 key={template.id}
@@ -100,16 +114,33 @@ export function TemplatesManager({
                     {template.description ? (
                       <p className="text-sm text-vtk-muted">{template.description}</p>
                     ) : null}
-                    <p className="mt-0.5 text-sm text-vtk-muted">
-                      {template.lines
-                        .map((line) => `${line.quantity}× ${line.item.name}`)
-                        .join(', ') || 'Geen items'}
-                    </p>
+                    {/* Twee groepen zodra er iets uit het depot bij is, zoals
+                        in "Jouw aanvraag" (D15). Geen prijzen. */}
+                    {template.lines.length + template.depotLines.length === 0 ? (
+                      <p className="mt-0.5 text-sm text-vtk-muted">Geen items</p>
+                    ) : (
+                      <TemplateContents
+                        className="mt-0.5"
+                        locale="nl"
+                        loods={template.lines.map((line) => ({ name: line.item.name, quantity: line.quantity }))}
+                        depot={template.depotLines.map((line) => ({
+                          name: line.provincieItem.name,
+                          quantity: line.quantity,
+                        }))}
+                      />
+                    )}
                     {inactive > 0 ? (
                       <p className="mt-0.5 text-xs text-vtk-warn">
                         {inactive === 1
                           ? '1 item staat niet meer in de catalogus en wordt overgeslagen.'
                           : `${inactive} items staan niet meer in de catalogus en worden overgeslagen.`}
+                      </p>
+                    ) : null}
+                    {gone > 0 ? (
+                      <p className="mt-0.5 text-xs text-vtk-warn">
+                        {gone === 1
+                          ? '1 artikel staat niet meer in de catalogus van de provincie en wordt overgeslagen.'
+                          : `${gone} artikels staan niet meer in de catalogus van de provincie en worden overgeslagen.`}
                       </p>
                     ) : null}
                   </div>
@@ -138,7 +169,7 @@ export function TemplatesManager({
                 {open ? (
                   <div className="mt-4">
                     <TemplateEditor
-                      catalog={catalog}
+                      sources={sources}
                       initial={draftFor(template)}
                       onDone={() => setEditing(null)}
                       onCancel={() => setEditing(null)}

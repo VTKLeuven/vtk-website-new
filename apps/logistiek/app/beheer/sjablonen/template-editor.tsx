@@ -1,28 +1,47 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { saveTemplateAction } from '@/app/actions/beheer';
-import { CategoryThumb } from '@/components/category-thumb';
-import { QuantityInput } from '@/components/quantity-input';
-import { SetContents } from '@/components/set-contents';
 import { SaveForm } from '@/components/ui/save-form';
-import type { CatalogCategory } from '@/lib/uitleen-server';
-import { thumbUrl } from '@/lib/photo-url';
+import { CatalogEntryCard, DepotMarker } from '@/app/materiaal/catalog-entry-card';
+import { SourceSwitch } from '@/app/materiaal/source-switch';
+import { catalogCopy } from '@/app/materiaal/catalog-copy';
+import {
+  DEFAULT_SOURCE,
+  entryMax,
+  type CatalogEntry,
+  type CatalogSource,
+  type CatalogSourceKey,
+} from '@/lib/catalog-entry';
+import { quotedList } from '@/lib/request-template';
 
 /**
- * Een sjabloon met de hand samenstellen: dezelfde catalogusbrowser als het
- * aanvraagformulier, zonder de datums, het evenement en de contactvelden. Die
- * horen bij een aanvraag en niet bij een sjabloon; een sjabloon is enkel een
+ * Een sjabloon met de hand samenstellen: dezelfde catalogus als /materiaal,
+ * met de keuze tussen de loods en het depot van de provincie (D15) en dezelfde
+ * kaarten, zonder de datums, het evenement en de contactvelden. Die horen bij
+ * een aanvraag en niet bij een sjabloon; een sjabloon is enkel een
  * materiaallijst.
  *
- * Wat er wel bij hoort: de drill-down per categorie, het zoekveld en de
- * plus/min-teller. Wie een sjabloon opstelt zoekt op precies dezelfde manier als
- * wie een aanvraag indient, en een tweede, kalere itemkiezer leren kennen is
- * werk zonder opbrengst.
+ * Wat er wel bij hoort: de bron, de drill-down per categorie, het zoekveld en
+ * de plus/min-teller. Wie een sjabloon opstelt zoekt op precies dezelfde manier
+ * als wie een aanvraag indient, en een tweede, kalere itemkiezer leren kennen
+ * is werk zonder opbrengst.
+ *
+ * De bron staat in de staat van de editor en niet in de URL: de editor zelf
+ * staat er ook niet in (een herlaadbeurt sluit hem). Een detailvenster opent in
+ * een nieuw tabblad, zodat wat je al koos niet verdwijnt.
  */
 const ERRORS = {
   NAME_REQUIRED: 'Geef het sjabloon een naam, bv. "Cantus".',
-  NO_LINES: 'Kies minstens één item; een leeg sjabloon vult niets in.',
+  NO_LINES: 'Kies minstens één item uit de loods of het depot; een leeg sjabloon vult niets in.',
+  // DEPOT_GONE heeft geen vaste tekst: de server noemt het artikel.
+};
+
+/** De zin onder de keuze van de bron, voor wie een sjabloon opstelt in plaats van aanvraagt. */
+const SOURCE_LEAD: Record<CatalogSourceKey, string> = {
+  loods: 'Materiaal van VTK, uit onze loods.',
+  depot:
+    'Artikels uit het depot van de provincie. Wie het sjabloon toepast, krijgt ze in de groep "Uit het depot (provincie)" van zijn aanvraag, hoogstens het maximum per aanvraag; een externe niet, want het depot is enkel voor posten, werkgroepen en jaarwerkingen.',
 };
 
 const inputClass =
@@ -32,70 +51,118 @@ export type TemplateDraft = {
   id: string;
   name: string;
   description: string;
-  /** Aantal per itemId. */
+  /** Aantal per item uit de loods (`UitleenItem.id`). */
   quantities: Record<string, number>;
+  /** Aantal per artikel uit het depot (`ProvincieItem.id`). */
+  depotQuantities: Record<string, number>;
+  /**
+   * Lijnen die de editor niet kan tonen omdat ze niet meer in de catalogus
+   * staan; ze vallen weg bij het opslaan, en de editor zegt dat.
+   */
+  dropped: { loods: string[]; depot: string[] };
 };
 
+type Chosen = { entry: CatalogEntry; quantity: number };
+
 export function TemplateEditor({
-  catalog,
+  sources,
   initial,
   onDone,
   onCancel,
 }: {
-  catalog: CatalogCategory[];
+  /** De loods en het depot van de provincie, zoals op /materiaal. */
+  sources: CatalogSource[];
   /** Leeg voor een nieuw sjabloon. */
   initial?: TemplateDraft;
   onDone: () => void;
   onCancel: () => void;
 }) {
+  const t = catalogCopy.nl;
   const [quantities, setQuantities] = useState<Record<string, number>>(initial?.quantities ?? {});
+  const [depotQuantities, setDepotQuantities] = useState<Record<string, number>>(initial?.depotQuantities ?? {});
+  const sourceKeys = useMemo(() => sources.map((source) => source.key), [sources]);
+  const [source, setSource] = useState<CatalogSourceKey>(sourceKeys[0] ?? DEFAULT_SOURCE);
   const [search, setSearch] = useState('');
-  const [activeCategory, setActiveCategory] = useState<string>('all');
-
-  const itemsById = useMemo(() => {
-    const map = new Map<string, CatalogCategory['items'][number] & { categoryName: string }>();
-    for (const category of catalog) {
-      for (const item of category.items) map.set(item.id, { ...item, categoryName: category.name });
-    }
-    return map;
-  }, [catalog]);
-
-  const chosen = Object.entries(quantities)
-    .filter(([, quantity]) => quantity > 0)
-    .map(([itemId, quantity]) => ({ item: itemsById.get(itemId), quantity }))
-    .filter((row): row is { item: NonNullable<typeof row.item>; quantity: number } => Boolean(row.item))
-    .sort((a, b) => a.item.name.localeCompare(b.item.name, 'nl'));
-
-  const setQuantity = (itemId: string, next: number) =>
-    setQuantities((current) => {
-      const item = itemsById.get(itemId);
-      const clamped = Math.min(Math.max(next, 0), item?.quantity ?? 0);
-      if (clamped === 0) {
-        const { [itemId]: _removed, ...rest } = current;
-        return rest;
-      }
-      return { ...current, [itemId]: clamped };
-    });
-
-  const needle = search.trim().toLowerCase();
-  const shownCatalog = useMemo(
-    () =>
-      catalog
-        .filter((category) => activeCategory === 'all' || (category.id ?? 'overig') === activeCategory)
-        .map((category) => ({
-          ...category,
-          items: category.items.filter(
-            (item) =>
-              !needle ||
-              item.name.toLowerCase().includes(needle) ||
-              (item.description ?? '').toLowerCase().includes(needle)
-          ),
-        }))
-        .filter((category) => category.items.length > 0),
-    [catalog, activeCategory, needle]
+  // Per bron de open categorie: die van de loods en die van de provincie hebben
+  // niets met elkaar te maken.
+  const [categoryBySource, setCategoryBySource] = useState<Partial<Record<CatalogSourceKey, string>>>({});
+  const activeCategory = categoryBySource[source] ?? 'all';
+  const setActiveCategory = useCallback(
+    (category: string) => setCategoryBySource((current) => ({ ...current, [source]: category })),
+    [source]
   );
 
+  const catalog = useMemo(() => sources.find((entry) => entry.key === source)?.categories ?? [], [sources, source]);
+  const entriesOf = useCallback(
+    (key: CatalogSourceKey) =>
+      new Map(
+        (sources.find((entry) => entry.key === key)?.categories ?? [])
+          .flatMap((category) => category.items)
+          .map((entry) => [entry.id, entry])
+      ),
+    [sources]
+  );
+  const loodsById = useMemo(() => entriesOf('loods'), [entriesOf]);
+  const depotById = useMemo(() => entriesOf('depot'), [entriesOf]);
+
+  const chosenOf = (counts: Record<string, number>, byId: Map<string, CatalogEntry>): Chosen[] =>
+    Object.entries(counts)
+      .filter(([, quantity]) => quantity > 0)
+      .map(([id, quantity]) => ({ entry: byId.get(id), quantity }))
+      .filter((row): row is Chosen => Boolean(row.entry))
+      .sort((a, b) => a.entry.name.localeCompare(b.entry.name, 'nl'));
+  const chosenLoods = chosenOf(quantities, loodsById);
+  const chosenDepot = chosenOf(depotQuantities, depotById);
+  const chosenCount = chosenLoods.length + chosenDepot.length;
+
+  /** Een aantal zetten, tussen 0 en de grens van de kaart (voorraad of het maximum van de provincie). */
+  const setCount = (key: CatalogSourceKey, id: string, next: number) => {
+    const entry = (key === 'depot' ? depotById : loodsById).get(id);
+    const clamped = Math.min(Math.max(next, 0), entry ? entryMax(entry) : 0);
+    (key === 'depot' ? setDepotQuantities : setQuantities)((current) => {
+      if (clamped === 0) {
+        const { [id]: _removed, ...rest } = current;
+        return rest;
+      }
+      return { ...current, [id]: clamped };
+    });
+  };
+
+  const needle = search.trim().toLowerCase();
+  const shownCatalog = useMemo(() => {
+    const matches = (item: CatalogEntry) =>
+      item.name.toLowerCase().includes(needle) ||
+      (item.description ?? '').toLowerCase().includes(needle) ||
+      (item.subtitle ?? '').toLowerCase().includes(needle) ||
+      (item.depot?.rentMagicId ?? '').toLowerCase().includes(needle);
+    return catalog
+      .filter((category) => activeCategory === 'all' || category.id === activeCategory)
+      .map((category) => ({ ...category, items: needle ? category.items.filter(matches) : category.items }))
+      .filter((category) => category.items.length > 0);
+  }, [catalog, activeCategory, needle]);
+
   const browsing = Boolean(needle) || activeCategory !== 'all';
+  const dropped = initial?.dropped ?? { loods: [], depot: [] };
+
+  const chip = (key: CatalogSourceKey, row: Chosen) => (
+    <li
+      key={row.entry.id}
+      className="flex items-center gap-2 rounded-full bg-vtk-surface px-3 py-1 text-sm text-vtk-ink shadow-sm"
+    >
+      <span className="font-semibold tabular-nums">{row.quantity}×</span>
+      <span>{row.entry.name}</span>
+      <button
+        type="button"
+        onClick={() => setCount(key, row.entry.id, 0)}
+        title="Uit het sjabloon halen"
+        className="grid h-6 w-6 place-items-center rounded-full text-vtk-muted transition hover:bg-vtk-paper hover:text-vtk-ink"
+        aria-label={`${row.entry.name} uit het sjabloon halen`}
+      >
+        ×
+      </button>
+    </li>
+  );
+  const groupLabel = 'text-xs font-semibold uppercase tracking-wide text-vtk-muted';
 
   return (
     <SaveForm
@@ -111,7 +178,12 @@ export function TemplateEditor({
       <input
         type="hidden"
         name="lines"
-        value={JSON.stringify(chosen.map((row) => ({ itemId: row.item.id, quantity: row.quantity })))}
+        value={JSON.stringify(chosenLoods.map((row) => ({ itemId: row.entry.id, quantity: row.quantity })))}
+      />
+      <input
+        type="hidden"
+        name="depotLines"
+        value={JSON.stringify(chosenDepot.map((row) => ({ provincieItemId: row.entry.id, quantity: row.quantity })))}
       />
 
       <div>
@@ -119,8 +191,8 @@ export function TemplateEditor({
           {initial ? `Sjabloon aanpassen: ${initial.name}` : 'Nieuw sjabloon'}
         </h3>
         <p className="mt-1 text-sm text-vtk-muted">
-          Enkel de materiaallijst. Datums, evenement en contactgegevens vult het lid zelf in wanneer
-          het het sjabloon gebruikt.
+          Enkel de materiaallijst, uit de loods en uit het depot van de provincie. Datums, evenement en
+          contactgegevens vult het lid zelf in wanneer het het sjabloon gebruikt.
         </p>
       </div>
 
@@ -148,54 +220,87 @@ export function TemplateEditor({
       </div>
 
       {/* Het gekozene bovenaan en niet onderaan: bij 405 items scroll je anders
-          terug naar boven om te zien wat er al in zit. */}
+          terug naar boven om te zien wat er al in zit. In de twee groepen van
+          "Jouw aanvraag" zodra er iets uit het depot bij is. */}
       <div className="rounded-[14px] border border-vtk-navy/10 bg-vtk-paper/50 p-4">
         <p className="text-sm font-medium text-vtk-ink">
-          In dit sjabloon{chosen.length > 0 ? ` (${chosen.length})` : ''}
+          In dit sjabloon{chosenCount > 0 ? ` (${chosenCount})` : ''}
         </p>
-        {chosen.length === 0 ? (
-          <p className="mt-1 text-xs text-vtk-muted">
-            Nog niets gekozen. Zoek hieronder of open een categorie.
-          </p>
+        {chosenCount === 0 ? (
+          <p className="mt-1 text-xs text-vtk-muted">Nog niets gekozen. Zoek hieronder of open een categorie.</p>
+        ) : chosenDepot.length === 0 ? (
+          <ul className="mt-2 flex flex-wrap gap-2">{chosenLoods.map((row) => chip('loods', row))}</ul>
         ) : (
-          <ul className="mt-2 flex flex-wrap gap-2">
-            {chosen.map((row) => (
-              <li
-                key={row.item.id}
-                className="flex items-center gap-2 rounded-full bg-vtk-surface px-3 py-1 text-sm text-vtk-ink shadow-sm"
-              >
-                <span className="font-semibold tabular-nums">{row.quantity}×</span>
-                <span>{row.item.name}</span>
-                <button
-                  type="button"
-                  onClick={() => setQuantity(row.item.id, 0)}
-                  className="grid h-5 w-5 place-items-center rounded-full text-vtk-muted transition hover:bg-vtk-paper hover:text-vtk-ink"
-                  aria-label={`${row.item.name} uit het sjabloon halen`}
-                >
-                  ×
-                </button>
-              </li>
-            ))}
-          </ul>
+          <div className="mt-2 grid gap-3">
+            {chosenLoods.length > 0 ? (
+              <div>
+                <h4 className={groupLabel}>{t.cartLoods}</h4>
+                <ul className="mt-1.5 flex flex-wrap gap-2">{chosenLoods.map((row) => chip('loods', row))}</ul>
+              </div>
+            ) : null}
+            <div>
+              <h4 className="flex items-center gap-1.5">
+                <span aria-hidden="true">
+                  <DepotMarker locale="nl" />
+                </span>
+                <span className={groupLabel}>{t.cartDepot}</span>
+              </h4>
+              <ul className="mt-1.5 flex flex-wrap gap-2">{chosenDepot.map((row) => chip('depot', row))}</ul>
+            </div>
+          </div>
         )}
+        {dropped.loods.length > 0 || dropped.depot.length > 0 ? (
+          <p className="mt-2 text-xs text-vtk-warn">
+            {[
+              dropped.loods.length > 0
+                ? `${quotedList(dropped.loods)} ${dropped.loods.length === 1 ? 'staat' : 'staan'} niet meer in onze catalogus.`
+                : null,
+              dropped.depot.length > 0
+                ? `${quotedList(dropped.depot)} ${dropped.depot.length === 1 ? 'staat' : 'staan'} niet meer in de catalogus van de provincie.`
+                : null,
+            ]
+              .filter(Boolean)
+              .join(' ')}{' '}
+            Wanneer je opslaat, {dropped.loods.length + dropped.depot.length === 1 ? 'verdwijnt het' : 'verdwijnen ze'} uit
+            het sjabloon.
+          </p>
+        ) : null}
       </div>
+
+      {/* Waar het vandaan komt (D15), boven de zoekbalk, zoals op /materiaal. */}
+      <SourceSwitch
+        sources={sourceKeys}
+        active={source}
+        onChoose={(next) => {
+          setSource(next);
+          setSearch('');
+        }}
+        locale="nl"
+        lead={SOURCE_LEAD}
+      />
 
       <div className="flex flex-wrap items-center gap-3">
         <input
           type="search"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          placeholder="Zoek materiaal..."
+          // Enter zoekt, het slaat het sjabloon niet op.
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') event.preventDefault();
+          }}
+          placeholder={t.searchPlaceholder[source]}
+          aria-label={t.searchPlaceholder[source].replace(/\.\.\.$/, '')}
           className="h-10 min-w-[200px] flex-1 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink"
         />
         <select
           value={activeCategory}
           onChange={(event) => setActiveCategory(event.target.value)}
+          aria-label="Filter op categorie"
           className={inputClass}
         >
           <option value="all">Alle categorieën</option>
           {catalog.map((category) => (
-            <option key={category.id ?? 'overig'} value={category.id ?? 'overig'}>
+            <option key={category.id} value={category.id}>
               {category.name}
             </option>
           ))}
@@ -204,13 +309,17 @@ export function TemplateEditor({
 
       {/* Zoals in het aanvraagformulier: eerst de categorietegels, en pas na een
           klik of een zoekterm de items zelf. */}
-      {!browsing ? (
+      {catalog.length === 0 ? (
+        <p className="rounded-[14px] border border-dashed border-vtk-navy/20 bg-vtk-surface px-4 py-4 text-sm text-vtk-muted">
+          {t.emptySource[source]}
+        </p>
+      ) : !browsing ? (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {catalog.map((category) => (
             <button
-              key={category.id ?? 'overig'}
+              key={category.id}
               type="button"
-              onClick={() => setActiveCategory(category.id ?? 'overig')}
+              onClick={() => setActiveCategory(category.id)}
               className="min-h-20 rounded-[16px] border border-vtk-navy/10 bg-vtk-surface p-4 text-left transition hover:border-vtk-navy/35"
             >
               <span className="block text-sm font-semibold text-vtk-ink">{category.name}</span>
@@ -238,79 +347,25 @@ export function TemplateEditor({
 
           {shownCatalog.map((category) => (
             <section
-              key={category.id ?? 'overig'}
+              key={category.id}
               className="@container rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-5"
             >
               <h4 className="text-base font-semibold tracking-tight text-vtk-ink">{category.name}</h4>
               <ul className="mt-3 grid gap-3 @lg:grid-cols-2 @4xl:grid-cols-3">
-                {category.items.map((item) => {
-                  const quantity = quantities[item.id] ?? 0;
-                  const imageKey = item.photoKey ?? item.photoKeys[0];
-                  return (
-                    <li
-                      key={item.id}
-                      className="flex flex-col overflow-hidden rounded-[14px] border border-vtk-navy/10 bg-vtk-surface"
-                    >
-                      <div className="aspect-[4/3] w-full bg-vtk-paper-2">
-                        {imageKey ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={thumbUrl(imageKey)}
-                            alt=""
-                            width={400}
-                            height={300}
-                            loading="lazy"
-                            decoding="async"
-                            className="h-full w-full object-cover"
-                          />
-                        ) : (
-                          <CategoryThumb categoryName={category.name} />
-                        )}
-                      </div>
-                      <div className="flex flex-1 flex-col p-3">
-                        <p className="flex items-center gap-2 text-sm font-medium text-vtk-ink">
-                          {item.name}
-                          {item.isSet ? (
-                            <span className="rounded-full bg-vtk-yellow/25 px-2 py-0.5 text-[11px] font-semibold text-vtk-ink">
-                              Set
-                            </span>
-                          ) : null}
-                        </p>
-                        {item.description ? (
-                          <p className="mt-1 line-clamp-2 text-xs text-vtk-muted">{item.description}</p>
-                        ) : null}
-                        <SetContents contents={item.setContents} locale="nl" />
-                        <p className="mt-0.5 text-xs text-vtk-muted">{item.quantity} in voorraad</p>
-                        <div className="mt-auto flex items-center justify-between gap-2 pt-3">
-                          <button
-                            type="button"
-                            onClick={() => setQuantity(item.id, quantity - 1)}
-                            disabled={quantity <= 0}
-                            aria-label={`Minder: ${item.name}`}
-                            className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-vtk-navy/25 text-lg font-medium text-vtk-navy transition hover:bg-vtk-navy/5 disabled:opacity-30"
-                          >
-                            −
-                          </button>
-                          <QuantityInput
-                            value={quantity}
-                            max={item.quantity}
-                            onChange={(next) => setQuantity(item.id, next)}
-                            label={`Aantal: ${item.name}`}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setQuantity(item.id, quantity + 1)}
-                            disabled={quantity >= item.quantity}
-                            aria-label={`Meer: ${item.name}`}
-                            className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-vtk-navy text-lg font-medium text-vtk-on-emphasis transition hover:bg-vtk-ink disabled:opacity-30"
-                          >
-                            +
-                          </button>
-                        </div>
-                      </div>
-                    </li>
-                  );
-                })}
+                {category.items.map((item) => (
+                  <CatalogEntryCard
+                    key={item.id}
+                    entry={item}
+                    view="cards"
+                    quantity={(item.source === 'depot' ? depotQuantities : quantities)[item.id] ?? 0}
+                    onQuantity={(next) => setCount(item.source, item.id, next)}
+                    locale="nl"
+                    categoryName={category.name}
+                    charged={false}
+                    showSource
+                    detailInNewTab
+                  />
+                ))}
               </ul>
             </section>
           ))}

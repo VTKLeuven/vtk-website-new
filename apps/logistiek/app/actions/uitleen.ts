@@ -35,6 +35,7 @@ import {
   isPickableHelper,
   isVanDriver,
   vanBookingForMember,
+  templateDepotArticles,
   type FlesserkeShortage,
 } from '@/lib/uitleen-server';
 import { FORM_MESSAGES } from '@/lib/form-messages';
@@ -50,6 +51,7 @@ import { expireOpenPayments, logistiekBaseUrl, paymentGateway } from '@/lib/paym
 import { runSerializable } from '@/lib/tx';
 import { carryMemberEdit } from '@/lib/line-grant';
 import { planDepotMemberEdit } from '@/lib/depot';
+import { checkTemplateDepotLines, mergeTemplateLines } from '@/lib/request-template';
 import { parseCollectGoOrderField } from '@/lib/collectgo-order';
 import { linkOrdersToReservation } from '@/lib/collectgo-link';
 import {
@@ -601,7 +603,8 @@ async function editFlesserkeReservationActionImpl(
 }
 
 /**
- * Een sjabloon maken van wat er nu in het aanvraagformulier staat (M5).
+ * Een sjabloon maken van wat er nu in het aanvraagformulier staat (M5): de
+ * lijnen uit de loods en die uit het depot van de provincie (D15).
  *
  * Elk lid mag dit, niet enkel Logistiek: de posten vroegen er zelf om, en het
  * oude argument (na één jaar dertig varianten van "cantus") gaat over de
@@ -612,16 +615,25 @@ async function editFlesserkeReservationActionImpl(
  * De post is een label, geen filter: iedereen ziet elk sjabloon (zie
  * `requestTemplates`). Hij komt uit de groep waarnamens je aanvraagt, en enkel
  * als je daar echt bij hoort.
+ *
+ * Een depotlijn volgt de regels van het depot: een artikel dat niet meer in de
+ * catalogus van de provincie staat, weigert het sjabloon met zijn naam (in "Jouw
+ * aanvraag" staat het al met die waarschuwing en een knop om het weg te halen),
+ * en meer dan het maximum wordt dat maximum, zoals de plusknop al doet. Een
+ * externe komt hier niet: die maakt geen sjablonen, met of zonder depot.
  */
 async function createTemplateFromSelectionActionImpl(input: {
   name: string;
   description?: string;
   groupId?: string | null;
   lines: Array<{ itemId: string; quantity: number }>;
+  /** Artikels uit het depot; `itemId` is de id van `ProvincieItem`, zoals in een aanvraag. */
+  depotLines?: Array<{ itemId: string; quantity: number }>;
 }): Promise<ActionResult> {
   const session = await requireSession();
   // Een sjabloon is voor iedereen te kiezen; een externe krijgt er elders geen
   // te zien (B3), en mag er dus ook geen publiceren (S4). Zoals bij flesserke.
+  // Daarmee kan een externe ook geen depotlijnen in een sjabloon zetten (D14).
   if (requestsAsExternal(session)) {
     return { ok: false, error: 'Sjablonen zijn er voor de posten en werkgroepen van VTK.' };
   }
@@ -633,23 +645,35 @@ async function createTemplateFromSelectionActionImpl(input: {
 
   // Twee keer hetzelfde item in één sjabloon botst op de unieke index; optellen
   // geeft een nette lijst in plaats van een databasefout.
-  const totals = new Map<string, number>();
-  for (const line of list(input.lines).filter(isQuantityLine)) {
-    totals.set(line.itemId, (totals.get(line.itemId) ?? 0) + line.quantity);
-  }
-  if (totals.size === 0) {
+  const loodsInput = mergeTemplateLines(
+    list(input.lines).filter(isQuantityLine).map((line) => ({ id: line.itemId, quantity: line.quantity }))
+  );
+  const depotInput = mergeTemplateLines(
+    list(input.depotLines).filter(isQuantityLine).map((line) => ({ id: line.itemId, quantity: line.quantity }))
+  );
+  if (loodsInput.length === 0 && depotInput.length === 0) {
     return { ok: false, error: 'Kies eerst materiaal; een leeg sjabloon heeft geen nut.' };
+  }
+
+  const depot = checkTemplateDepotLines(depotInput, await templateDepotArticles(depotInput.map((line) => line.id)));
+  if (depot.gone.length > 0) {
+    return {
+      ok: false,
+      error: `"${depot.gone[0]}" staat niet meer in de catalogus van de provincie. Haal het uit je aanvraag en bewaar het sjabloon opnieuw.`,
+    };
   }
 
   // Enkel bestaand, actief materiaal: een sjabloon dat naar een verwijderd item
   // wijst, zou bij elk gebruik stilzwijgend een lijn overslaan.
-  const items = await prisma.uitleenItem.findMany({
-    where: { id: { in: [...totals.keys()] }, active: true },
-    select: { id: true },
-  });
+  const items = loodsInput.length
+    ? await prisma.uitleenItem.findMany({
+        where: { id: { in: loodsInput.map((line) => line.id) }, active: true },
+        select: { id: true },
+      })
+    : [];
   const known = new Set(items.map((item) => item.id));
-  const lines = [...totals.entries()].filter(([itemId]) => known.has(itemId));
-  if (lines.length === 0) {
+  const lines = loodsInput.filter((line) => known.has(line.id)).map((line) => [line.id, line.quantity] as const);
+  if (lines.length === 0 && depot.lines.length === 0) {
     return { ok: false, error: 'Geen van de gekozen items staat nog in de catalogus.' };
   }
 
@@ -674,6 +698,7 @@ async function createTemplateFromSelectionActionImpl(input: {
         groupId,
         createdById: session.user.id,
         lines: { create: lines.map(([itemId, quantity]) => ({ itemId, quantity })) },
+        depotLines: { create: depot.lines },
       },
     });
     return 'CREATED' as const;

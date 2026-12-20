@@ -5702,9 +5702,11 @@ model UitleenRequestTemplate {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  group     Group?                       @relation(fields: [groupId], references: [id], onDelete: SetNull)
-  createdBy User?                        @relation("UitleenTemplateCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  lines     UitleenRequestTemplateLine[]
+  group      Group?                            @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  createdBy  User?                             @relation("UitleenTemplateCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  lines      UitleenRequestTemplateLine[]
+  /// Artikels uit het depot van de provincie (D15), naast het materiaal uit de loods.
+  depotLines UitleenRequestTemplateDepotLine[]
 
   @@index([active, sortIndex])
 }
@@ -5722,6 +5724,27 @@ model UitleenRequestTemplateLine {
 
   @@unique([templateId, itemId])
   @@index([itemId])
+}
+
+/// Een artikel uit het depot van de provincie in een sjabloon (D15), zoals
+/// `UitleenRequestTemplateLine` een item uit de loods. Wie het sjabloon
+/// toepast, krijgt het in de groep "Uit het depot (provincie)" van zijn
+/// aanvraag, afgetopt op het maximum van de provincie; een externe krijgt het
+/// niet (D14).
+model UitleenRequestTemplateDepotLine {
+  id              String @id @default(cuid())
+  templateId      String
+  provincieItemId String
+  quantity        Int    @default(1)
+
+  template      UitleenRequestTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  /// Verdwijnt het artikel bij de provincie (`missingSince`), dan blijft de
+  /// lijn staan; het formulier slaat ze over en zegt waarom. De sync wist nooit
+  /// een artikel, en Restrict houdt dat zo zolang een sjabloon het noemt.
+  provincieItem ProvincieItem          @relation(fields: [provincieItemId], references: [id], onDelete: Restrict)
+
+  @@unique([templateId, provincieItemId])
+  @@index([provincieItemId])
 }
 
 /// Eén fysiek exemplaar van een item, met een eigen staat.
@@ -6942,8 +6965,9 @@ model ProvincieItem {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
-  matches    ProvincieItemMatch[]
-  depotLines UitleenDepotLine[]
+  matches       ProvincieItemMatch[]
+  depotLines    UitleenDepotLine[]
+  templateLines UitleenRequestTemplateDepotLine[]
 
   @@index([categoryId])
   @@index([missingSince])

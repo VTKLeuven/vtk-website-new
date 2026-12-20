@@ -30,7 +30,7 @@
   letter-spacing: -0.02em;
 }
 
-.logistics-template-picker p:not(.logistics-form-kicker):not(.logistics-template-feedback) {
+.logistics-template-picker p:not(.logistics-form-kicker):not(.logistics-template-feedback):not(.logistics-template-applied p) {
   max-width: 62ch;
   margin: 7px 0 0;
   color: var(--body);
@@ -80,14 +80,21 @@
   color: var(--danger);
 }
 
+/* Wat een toegepast sjabloon deed (M17, D15): de bevestiging met "Toch niet",
+   wat erbij kwam in de groepen van "Jouw aanvraag", en wat niet en waarom. */
+.logistics-template-applied {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid color-mix(in oklab, var(--yellow-dark) 45%, transparent);
+}
+
 .logistics-template-feedback {
   display: flex;
-  grid-column: 1 / -1;
   align-items: center;
   gap: 8px;
   margin: 0;
-  padding-top: 14px;
-  border-top: 1px solid color-mix(in oklab, var(--yellow-dark) 45%, transparent);
   color: var(--success);
   font-size: 14px;
   font-weight: 600;
@@ -95,6 +102,7 @@
 
 .logistics-template-feedback span {
   display: grid;
+  flex: none;
   width: 24px;
   height: 24px;
   place-items: center;
