@@ -57,7 +57,9 @@ describe('depot: aantallen', () => {
   });
 });
 
-function line(overrides: Partial<DepotOrderLine> & { reservation?: Partial<DepotOrderLine['reservation']> }): DepotOrderLine {
+function line(
+  overrides: Partial<Omit<DepotOrderLine, 'reservation'>> & { reservation?: Partial<DepotOrderLine['reservation']> }
+): DepotOrderLine {
   const { reservation, ...rest } = overrides;
   return {
     id: 'l',
