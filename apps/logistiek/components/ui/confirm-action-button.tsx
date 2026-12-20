@@ -30,10 +30,11 @@ export function ConfirmActionButton({
   /** Tooltip en aria-label van de knop; geef hier de context mee ("Verwijderen: Career Fair"). */
   label: string;
   /**
-   * Context voor een screenreader wanneer de knop tekst toont in plaats van een
-   * icoon. Bij een icoon is `label` al de aria-label; bij tekst is de zichtbare
-   * tekst kort gehouden ("Niet met de kar") en hoort er nog bij wiens knop het
-   * is, anders hoort een screenreader tien keer dezelfde zin.
+   * Context voor een screenreader. Bij tekst is de zichtbare tekst kort
+   * gehouden ("Niet met de kar") en hoort er nog bij wiens knop het is, anders
+   * hoort een screenreader tien keer dezelfde zin. Bij een icoon is `label` de
+   * tooltip; geef je dan ook `srLabel` mee, dan wordt dat de aria-label
+   * ("Ontkoppelen: bestelling 40288042"), zoals bij `IconButton` op vtk.be.
    */
   srLabel?: string;
   /** Korte knoptekst in de bevestigingsdialoog; standaard `label`. */
@@ -79,7 +80,7 @@ export function ConfirmActionButton({
         disabled={pending}
         onClick={() => (confirm ? setOpen(true) : run())}
         className={icon ? 'w-8 !px-0' : undefined}
-        aria-label={icon ? label : srLabel}
+        aria-label={icon ? (srLabel ?? label) : srLabel}
         title={icon ? label : undefined}
       >
         {icon ?? label}
