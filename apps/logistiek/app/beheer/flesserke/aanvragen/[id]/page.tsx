@@ -24,7 +24,6 @@ import {
   DEFAULT_LAST_MINUTE_DAYS,
   eventOptions,
   formatContentAmount,
-  formatDateOnly,
   formatDateTime,
   formatDateWithPart,
   itemLocation,
@@ -56,8 +55,9 @@ import { TeamEdit } from './team-edit';
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return manageTitle('Flesserke-aanvraag', async () =>
-    (await prisma.uitleenReservation.findUnique({ where: { id }, select: { eventName: true } }))?.eventName
+  return manageTitle(
+    'Flesserke-aanvraag',
+    async () => (await prisma.uitleenReservation.findUnique({ where: { id }, select: { eventName: true } }))?.eventName
   );
 }
 
@@ -120,9 +120,7 @@ export default async function BeheerFlesserkeAanvraagPage({ params }: { params: 
           list.filter((vehicle) => vehicle.active).map((vehicle) => ({ id: vehicle.id, name: vehicle.nameNl }))
         )
       : Promise.resolve([]),
-    editable
-      ? Promise.all([getFlesserkeCatalog(), activeGroups(), getLogistiekSettings()])
-      : Promise.resolve(null),
+    editable ? Promise.all([getFlesserkeCatalog(), activeGroups(), getLogistiekSettings()]) : Promise.resolve(null),
   ]);
   const noteItems = noteItemOptions(reservation);
   const itemById = new Map(items.map((item) => [item.id, item]));
@@ -184,6 +182,10 @@ export default async function BeheerFlesserkeAanvraagPage({ params }: { params: 
       action: undoReturnedAction.bind(null, reservation.id),
     });
   }
+
+  // De tweede kolom onder de lijnen: levering, rechtzetten en historiek. Is er
+  // niets van, dan krijgen de opmerkingen de volle breedte.
+  const hasSide = reservation.delivery || undoable.length > 0 || reservation.auditLogs.length > 0 || notes.length > 0;
 
   const grant =
     reservation.status === 'APPROVED' || reservation.status === 'PICKED_UP' || reservation.status === 'RETURNED'
@@ -350,14 +352,9 @@ export default async function BeheerFlesserkeAanvraagPage({ params }: { params: 
         {/* Wat er naast de lijnen te weten valt, onder de lijnen en niet ernaast:
             zo krijgen de lijnen de volle breedte. Op een breed scherm twee
             kolommen. */}
-        <div className="grid items-start gap-5 xl:grid-cols-2">
-          <section
-            aria-labelledby="opmerkingen-titel"
-            className="grid gap-4 rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-5"
-          >
-            <h3 id="opmerkingen-titel" className="text-sm font-semibold text-vtk-ink">
-              Opmerkingen
-            </h3>
+        <div className={`grid items-start gap-5 ${hasSide ? 'xl:grid-cols-2' : ''}`}>
+          {/* `ReservationNotes` draagt zelf de kop "Opmerkingen". */}
+          <section className="grid gap-4 rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-5">
             <ReservationNotes
               reservationId={reservation.id}
               notes={notes.map(({ createdAtDate: _createdAt, ...note }) => note)}
@@ -372,64 +369,66 @@ export default async function BeheerFlesserkeAanvraagPage({ params }: { params: 
             />
           </section>
 
-          <div className="grid gap-5">
-            {reservation.delivery ? (
-              <DeliveryPanel
-                reservationId={reservation.id}
-                deliveryNote={reservation.deliveryNote}
-                trips={reservation.transports}
-                vehicles={vehicles}
-                initial={{
-                  startAt: outbound.startAt,
-                  endAt: outbound.endAt,
-                  returnStartAt: inbound.startAt,
-                  returnEndAt: inbound.endAt,
-                  purpose: `Levering voor ${reservation.eventName}`,
-                  eventName: reservation.eventName,
-                  destination: reservation.eventLocation ?? '',
-                  contactPhone: reservation.contactPhone ?? '',
-                  notifyEmail: reservation.notifyEmail ?? '',
-                  note: reservation.deliveryNote ?? '',
-                }}
+          {hasSide ? (
+            <div className="grid gap-5">
+              {reservation.delivery ? (
+                <DeliveryPanel
+                  reservationId={reservation.id}
+                  deliveryNote={reservation.deliveryNote}
+                  trips={reservation.transports}
+                  vehicles={vehicles}
+                  initial={{
+                    startAt: outbound.startAt,
+                    endAt: outbound.endAt,
+                    returnStartAt: inbound.startAt,
+                    returnEndAt: inbound.endAt,
+                    purpose: `Levering voor ${reservation.eventName}`,
+                    eventName: reservation.eventName,
+                    destination: reservation.eventLocation ?? '',
+                    contactPhone: reservation.contactPhone ?? '',
+                    notifyEmail: reservation.notifyEmail ?? '',
+                    note: reservation.deliveryNote ?? '',
+                  }}
+                />
+              ) : null}
+
+              {/* Eén stap terug: de uitzondering, niet de gewone weg. */}
+              {undoable.length > 0 ? (
+                <section
+                  aria-labelledby="rechtzetten-titel"
+                  className="rounded-[18px] border border-dashed border-vtk-navy/25 p-5"
+                >
+                  <h3 id="rechtzetten-titel" className="text-sm font-semibold text-vtk-ink">
+                    Rechtzetten
+                  </h3>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {undoable.map((undo) => (
+                      <ConfirmActionButton
+                        key={undo.label}
+                        label={undo.label}
+                        successMessage={undo.success}
+                        action={undo.action}
+                        dialogTitle={`${undo.label}?`}
+                        dialogDescription={undo.description}
+                      />
+                    ))}
+                  </div>
+                </section>
+              ) : null}
+
+              <AuditTimeline
+                entries={reservation.auditLogs}
+                notes={notes.map((note) => ({
+                  id: note.id,
+                  createdAt: note.createdAtDate,
+                  text: note.text,
+                  itemName: note.itemName,
+                  authorName: note.authorName,
+                  visibility: note.visibility,
+                }))}
               />
-            ) : null}
-
-            {/* Eén stap terug: de uitzondering, niet de gewone weg. */}
-            {undoable.length > 0 ? (
-              <section
-                aria-labelledby="rechtzetten-titel"
-                className="rounded-[18px] border border-dashed border-vtk-navy/25 p-5"
-              >
-                <h3 id="rechtzetten-titel" className="text-sm font-semibold text-vtk-ink">
-                  Rechtzetten
-                </h3>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {undoable.map((undo) => (
-                    <ConfirmActionButton
-                      key={undo.label}
-                      label={undo.label}
-                      successMessage={undo.success}
-                      action={undo.action}
-                      dialogTitle={`${undo.label}?`}
-                      dialogDescription={undo.description}
-                    />
-                  ))}
-                </div>
-              </section>
-            ) : null}
-
-            <AuditTimeline
-              entries={reservation.auditLogs}
-              notes={notes.map((note) => ({
-                id: note.id,
-                createdAt: note.createdAtDate,
-                text: note.text,
-                itemName: note.itemName,
-                authorName: note.authorName,
-                visibility: note.visibility,
-              }))}
-            />
-          </div>
+            </div>
+          ) : null}
         </div>
       </div>
     </EditLockProvider>
@@ -443,9 +442,16 @@ export default async function BeheerFlesserkeAanvraagPage({ params }: { params: 
  */
 function expiryHint(date: Date | null, pickupDate: Date): BoardLine['expiry'] {
   if (!date) return null;
-  if (date.getTime() < pickupDate.getTime()) {
-    return { tone: 'danger', label: `Vervalt voor de afhaling (${formatDateOnly(date)})` };
-  }
-  if (expiresWithinMonth(date)) return { tone: 'warn', label: `Vervalt ${formatDateOnly(date)}` };
+  const day = SHORT_DATE.format(date);
+  if (date.getTime() < pickupDate.getTime()) return { tone: 'danger', label: `Vervalt ${day}, voor de afhaling` };
+  if (expiresWithinMonth(date)) return { tone: 'warn', label: `Vervalt ${day}` };
   return null;
 }
+
+/** "3 jan. 2027": kort genoeg voor een hint onder de productnaam. */
+const SHORT_DATE = new Intl.DateTimeFormat('nl-BE', {
+  timeZone: 'UTC',
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+});

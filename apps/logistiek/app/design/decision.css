@@ -95,6 +95,7 @@
    zeggen het in woorden; de balk is er enkel voor het oog. */
 .flk-meter {
   display: flex;
+  max-width: 28rem;
   height: 6px;
   overflow: hidden;
   border-radius: 999px;

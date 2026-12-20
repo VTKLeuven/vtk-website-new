@@ -209,7 +209,9 @@ export async function setFlesserkeLineQuantityAction(lineId: string, quantity: n
  */
 export async function setFlesserkeLineNoteAction(lineId: string, adminNote: string): Promise<FlesserkeLineResult> {
   await requireManage();
-  const note = String(adminNote ?? '').trim().slice(0, 500);
+  const note = String(adminNote ?? '')
+    .trim()
+    .slice(0, 500);
 
   const outcome = await runSerializable(async (tx) => {
     const found = await lineForDecision(tx, lineId);
@@ -263,7 +265,9 @@ export async function confirmFlesserkeRequestAction(
   input: { note: string }
 ): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
   const session = await requireManage();
-  const note = String(input?.note ?? '').trim().slice(0, 1000);
+  const note = String(input?.note ?? '')
+    .trim()
+    .slice(0, 1000);
 
   const outcome = await runSerializable(async (tx) => {
     const reservation = await tx.uitleenReservation.findUnique({
@@ -299,13 +303,17 @@ export async function confirmFlesserkeRequestAction(
         where: { id: reservation.id },
         data: { status: 'REJECTED', adminNote: note, decidedAt: new Date(), decidedById: session.user.id },
       });
-      await writeAudit(tx, { reservationId: reservation.id }, {
-        kind: 'STATUS_CHANGED',
-        fromStatus: 'REQUESTED',
-        toStatus: 'REJECTED',
-        note: `elke lijn geweigerd; reden: ${note}`,
-        actorId: session.user.id,
-      });
+      await writeAudit(
+        tx,
+        { reservationId: reservation.id },
+        {
+          kind: 'STATUS_CHANGED',
+          fromStatus: 'REQUESTED',
+          toStatus: 'REJECTED',
+          note: `elke lijn geweigerd; reden: ${note}`,
+          actorId: session.user.id,
+        }
+      );
       return { error: null, event: 'REJECTED' as const, granted: 0, total: reservation.flesserkeLines.length };
     }
 
@@ -343,14 +351,23 @@ export async function confirmFlesserkeRequestAction(
         lineStatus: line.lineStatus === 'REQUESTED' ? ('APPROVED' as const) : line.lineStatus,
       }))
     );
-    await writeAudit(tx, { reservationId: reservation.id }, {
-      kind: 'STATUS_CHANGED',
-      fromStatus: 'REQUESTED',
-      toStatus: 'APPROVED',
-      note: summary ?? undefined,
-      actorId: session.user.id,
-    });
-    return { error: null, event: 'APPROVED' as const, granted: decision.granted, total: reservation.flesserkeLines.length };
+    await writeAudit(
+      tx,
+      { reservationId: reservation.id },
+      {
+        kind: 'STATUS_CHANGED',
+        fromStatus: 'REQUESTED',
+        toStatus: 'APPROVED',
+        note: summary ?? undefined,
+        actorId: session.user.id,
+      }
+    );
+    return {
+      error: null,
+      event: 'APPROVED' as const,
+      granted: decision.granted,
+      total: reservation.flesserkeLines.length,
+    };
   });
 
   if (outcome.error === 'NO_STOCK') {
@@ -391,7 +408,9 @@ export async function rejectFlesserkeRequestAction(
   reason: string
 ): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
   const session = await requireManage();
-  const note = String(reason ?? '').trim().slice(0, 1000);
+  const note = String(reason ?? '')
+    .trim()
+    .slice(0, 1000);
   if (!note) return { ok: false, error: 'Geef een reden mee; het lid ziet die bij de aanvraag en in de mail.' };
 
   const outcome = await runSerializable(async (tx) => {
@@ -407,13 +426,17 @@ export async function rejectFlesserkeRequestAction(
       data: { status: 'REJECTED', adminNote: note, decidedAt: new Date(), decidedById: session.user.id },
     });
     await tx.uitleenFlesserkeLine.updateMany({ where: { reservationId }, data: { lineStatus: 'REJECTED' } });
-    await writeAudit(tx, { reservationId }, {
-      kind: 'STATUS_CHANGED',
-      fromStatus: 'REQUESTED',
-      toStatus: 'REJECTED',
-      note: `reden: ${note}`,
-      actorId: session.user.id,
-    });
+    await writeAudit(
+      tx,
+      { reservationId },
+      {
+        kind: 'STATUS_CHANGED',
+        fromStatus: 'REQUESTED',
+        toStatus: 'REJECTED',
+        note: `reden: ${note}`,
+        actorId: session.user.id,
+      }
+    );
     return null;
   });
   if (outcome) return { ok: false, error: CONFIRM_ERRORS[outcome] };

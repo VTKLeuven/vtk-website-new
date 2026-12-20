@@ -208,7 +208,10 @@ beforeAll(async () => {
 
 afterAll(async () => {
   const users = Object.values(people).map((p) => p.userId);
-  const reservations = await prisma.uitleenReservation.findMany({ where: { userId: { in: users } }, select: { id: true } });
+  const reservations = await prisma.uitleenReservation.findMany({
+    where: { userId: { in: users } },
+    select: { id: true },
+  });
   const reservationIds = reservations.map((r) => r.id);
   await prisma.uitleenAuditLog.deleteMany({ where: { reservationId: { in: reservationIds } } });
   await prisma.uitleenFlesserkeLine.deleteMany({ where: { reservationId: { in: reservationIds } } });
@@ -264,7 +267,9 @@ describe('flesserke per lijn beslissen (M26)', () => {
   });
 
   it('weigert een hoger aantal dan er vrij is, en laat de lijn staan', async () => {
-    const reservation = await prisma.uitleenReservation.findFirstOrThrow({ where: { eventName: `TEST M26 cantus ${tag}` } });
+    const reservation = await prisma.uitleenReservation.findFirstOrThrow({
+      where: { eventName: `TEST M26 cantus ${tag}` },
+    });
     const { cola } = await linesOf(reservation.id);
     as('team');
     const result = await setFlesserkeLineQuantityAction(cola.id, 99);
@@ -273,7 +278,9 @@ describe('flesserke per lijn beslissen (M26)', () => {
   });
 
   it('Bevestigen keurt goed met de toegekende aantallen; een open lijn gaat mee zoals ze staat', async () => {
-    const reservation = await prisma.uitleenReservation.findFirstOrThrow({ where: { eventName: `TEST M26 cantus ${tag}` } });
+    const reservation = await prisma.uitleenReservation.findFirstOrThrow({
+      where: { eventName: `TEST M26 cantus ${tag}` },
+    });
     as('team');
     const result = await confirmFlesserkeRequestAction(reservation.id, { note: 'Afhalen in de kelder.' });
     expect(result).toMatchObject({ ok: true, message: expect.stringContaining('2 van de 3') });
@@ -303,7 +310,9 @@ describe('flesserke per lijn beslissen (M26)', () => {
   });
 
   it('teruggebracht: enkel wat meeging, telt als verbruik', async () => {
-    const reservation = await prisma.uitleenReservation.findFirstOrThrow({ where: { eventName: `TEST M26 cantus ${tag}` } });
+    const reservation = await prisma.uitleenReservation.findFirstOrThrow({
+      where: { eventName: `TEST M26 cantus ${tag}` },
+    });
     const lines = await linesOf(reservation.id);
     const before = { jupiler: await stock(ids.jupiler), chips: await stock(ids.chips), cola: await stock(ids.cola) };
     as('team');
@@ -333,7 +342,9 @@ describe('flesserke per lijn beslissen (M26)', () => {
       'REQUESTED'
     );
     mail.sent.length = 0;
-    expect(await confirmFlesserkeRequestAction(reservation.id, { note: 'Alles al vergeven' })).toMatchObject({ ok: true });
+    expect(await confirmFlesserkeRequestAction(reservation.id, { note: 'Alles al vergeven' })).toMatchObject({
+      ok: true,
+    });
     const after = await prisma.uitleenReservation.findUniqueOrThrow({ where: { id: reservation.id } });
     expect(after).toMatchObject({ status: 'REJECTED', adminNote: 'Alles al vergeven' });
     expect(mail.sent.find((sent) => sent.to === people.lid.email)?.subject).toContain('afgewezen');
@@ -425,11 +436,17 @@ describe('flesserke per lijn beslissen (M26)', () => {
       },
     });
     expect(await confirmFlesserkeRequestAction(openOld.id, { note: '' })).toMatchObject({ ok: true });
-    expect((await linesOf(openOld.id)).jupiler).toMatchObject({ quantity: 3, requestedQuantity: null, lineStatus: 'APPROVED' });
+    expect((await linesOf(openOld.id)).jupiler).toMatchObject({
+      quantity: 3,
+      requestedQuantity: null,
+      lineStatus: 'APPROVED',
+    });
   });
 
   it('de oude link /beheer/aanvragen/<id> stuurt een flesserke-aanvraag door naar haar eigen pagina', async () => {
-    const reservation = await prisma.uitleenReservation.findFirstOrThrow({ where: { eventName: `TEST M26 dubbel ${tag}` } });
+    const reservation = await prisma.uitleenReservation.findFirstOrThrow({
+      where: { eventName: `TEST M26 dubbel ${tag}` },
+    });
     as('team');
     const { default: MaterialPage } = await import('@/app/beheer/aanvragen/[id]/page');
     await expect(

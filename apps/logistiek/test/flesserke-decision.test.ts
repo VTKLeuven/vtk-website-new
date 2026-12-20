@@ -108,8 +108,20 @@ describe('memberFlesserkeLines: the member sees nothing until Bevestigen', () =>
 
 describe('carry rules when the request is edited (M26, like material lines)', () => {
   const before = [
-    { flesserkeItemId: 'jup', quantity: 4, requestedQuantity: 6, lineStatus: 'APPROVED' as const, adminNote: 'meer is er niet' },
-    { flesserkeItemId: 'chips', quantity: 10, requestedQuantity: 10, lineStatus: 'REJECTED' as const, adminNote: 'vervalt' },
+    {
+      flesserkeItemId: 'jup',
+      quantity: 4,
+      requestedQuantity: 6,
+      lineStatus: 'APPROVED' as const,
+      adminNote: 'meer is er niet',
+    },
+    {
+      flesserkeItemId: 'chips',
+      quantity: 10,
+      requestedQuantity: 10,
+      lineStatus: 'REJECTED' as const,
+      adminNote: 'vervalt',
+    },
   ];
 
   it('member: an unchanged amount keeps the team decision, a changed one is a new question', () => {
@@ -119,9 +131,30 @@ describe('carry rules when the request is edited (M26, like material lines)', ()
       { flesserkeItemId: 'cola', itemName: 'Cola', quantity: 2, requestedQuantity: 2 },
     ]);
     expect(after).toEqual([
-      { flesserkeItemId: 'jup', itemName: 'Jupiler', quantity: 4, requestedQuantity: 6, lineStatus: 'APPROVED', adminNote: 'meer is er niet' },
-      { flesserkeItemId: 'chips', itemName: 'Chips', quantity: 5, requestedQuantity: 5, lineStatus: 'REQUESTED', adminNote: null },
-      { flesserkeItemId: 'cola', itemName: 'Cola', quantity: 2, requestedQuantity: 2, lineStatus: 'REQUESTED', adminNote: null },
+      {
+        flesserkeItemId: 'jup',
+        itemName: 'Jupiler',
+        quantity: 4,
+        requestedQuantity: 6,
+        lineStatus: 'APPROVED',
+        adminNote: 'meer is er niet',
+      },
+      {
+        flesserkeItemId: 'chips',
+        itemName: 'Chips',
+        quantity: 5,
+        requestedQuantity: 5,
+        lineStatus: 'REQUESTED',
+        adminNote: null,
+      },
+      {
+        flesserkeItemId: 'cola',
+        itemName: 'Cola',
+        quantity: 2,
+        requestedQuantity: 2,
+        lineStatus: 'REQUESTED',
+        adminNote: null,
+      },
     ]);
     // Geen hulpsleutel die in de database zou belanden.
     expect(after.every((l) => !('itemId' in l))).toBe(true);

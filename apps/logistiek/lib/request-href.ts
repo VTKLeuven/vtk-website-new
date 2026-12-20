@@ -24,9 +24,7 @@ function count(value: { length: number } | number | undefined): number {
 
 /** Enkel flesserke: geen materiaal uit de loods en niets uit het depot. */
 export function isFlesserkeOnly(reservation: LineCounts): boolean {
-  return (
-    count(reservation.flesserkeLines) > 0 && count(reservation.lines) === 0 && count(reservation.depotLines) === 0
-  );
+  return count(reservation.flesserkeLines) > 0 && count(reservation.lines) === 0 && count(reservation.depotLines) === 0;
 }
 
 export const FLESSERKE_REQUESTS_PATH = '/beheer/flesserke/aanvragen';

@@ -58,9 +58,7 @@ export function decisionProgress(lines: ReadonlyArray<{ lineStatus: LineStatus }
  * - `EMPTY`: een aanvraag zonder lijnen; niets te bevestigen.
  */
 export type ConfirmOutcome =
-  | { kind: 'EMPTY' }
-  | { kind: 'REJECT' }
-  | { kind: 'APPROVE'; granted: number; rejected: number; openGranted: number };
+  { kind: 'EMPTY' } | { kind: 'REJECT' } | { kind: 'APPROVE'; granted: number; rejected: number; openGranted: number };
 
 export function confirmOutcome(lines: ReadonlyArray<{ lineStatus: LineStatus }>): ConfirmOutcome {
   if (lines.length === 0) return { kind: 'EMPTY' };

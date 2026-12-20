@@ -306,14 +306,14 @@ export function DecisionBoard({
   }
 
   return (
-    <section aria-labelledby="lijnen-titel" className="flk-board rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-5 md:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-[16rem] flex-1">
-          <h3 id="lijnen-titel" className="text-base font-semibold tracking-tight text-vtk-ink">
-            {open ? 'Beslissen per lijn' : 'Lijnen'}
-          </h3>
-          <Progress progress={progress} open={open} />
-        </div>
+    <section
+      aria-labelledby="lijnen-titel"
+      className="flk-board rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-5 md:p-6"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h3 id="lijnen-titel" className="min-w-[12rem] flex-1 text-base font-semibold tracking-tight text-vtk-ink">
+          {open ? 'Beslissen per lijn' : 'Lijnen'}
+        </h3>
         {editor}
         <div className="flex flex-wrap items-center gap-2">
           {open ? (
@@ -332,6 +332,7 @@ export function DecisionBoard({
           )}
         </div>
       </div>
+      <Progress progress={progress} open={open} />
 
       {open ? (
         <p className="mt-3 max-w-2xl text-xs leading-5 text-vtk-muted">
@@ -397,16 +398,10 @@ export function DecisionBoard({
   );
 }
 
-function Progress({
-  progress,
-  open,
-}: {
-  progress: ReturnType<typeof decisionProgress>;
-  open: boolean;
-}) {
+function Progress({ progress, open }: { progress: ReturnType<typeof decisionProgress>; open: boolean }) {
   const percent = (count: number) => (progress.total === 0 ? 0 : (count / progress.total) * 100);
   return (
-    <div className="mt-2 grid max-w-xl gap-2">
+    <div className="mt-3 grid gap-2">
       <p className="flex flex-wrap items-center gap-2 text-sm">
         {open ? (
           <span className="font-semibold tabular-nums text-vtk-ink">
@@ -435,12 +430,20 @@ const CHIP_TONES = {
   neutral: 'border-vtk-navy/15 bg-vtk-paper-2 text-vtk-ink',
 } as const;
 
-function Chip({ tone, icon, label }: { tone: keyof typeof CHIP_TONES; icon: 'check' | 'close' | 'clock'; label: string }) {
+function Chip({
+  tone,
+  icon,
+  label,
+}: {
+  tone: keyof typeof CHIP_TONES;
+  icon: 'check' | 'close' | 'clock';
+  label: string;
+}) {
   return (
     <span
       className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold tabular-nums ${CHIP_TONES[tone]}`}
     >
-      <LogisticsIcon name={icon} className="h-3.5 w-3.5" aria-hidden="true" />
+      <LogisticsIcon name={icon} className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       {label}
     </span>
   );
@@ -501,13 +504,13 @@ function Row({
             ) : null}
             {line.expiry ? (
               <span
-                className={`mt-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                className={`mt-1 inline-flex items-center gap-1 rounded-[8px] border px-2 py-0.5 text-[11px] font-semibold ${
                   line.expiry.tone === 'danger'
                     ? 'border-vtk-danger-line bg-vtk-danger-soft text-vtk-danger'
                     : 'border-vtk-warn-line bg-vtk-warn-soft text-vtk-warn'
                 }`}
               >
-                <LogisticsIcon name="alert" className="h-3.5 w-3.5" aria-hidden="true" />
+                <LogisticsIcon name="alert" className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 {line.expiry.label}
               </span>
             ) : null}
@@ -559,8 +562,8 @@ function Row({
           )}
           {open && !rejected && line.quantity !== requested ? (
             <span className="mt-1 block text-xs tabular-nums text-vtk-muted">
-              {line.quantity < requested ? `${requested - line.quantity} minder` : `${line.quantity - requested} meer`} dan
-              gevraagd
+              {line.quantity < requested ? `${requested - line.quantity} minder` : `${line.quantity - requested} meer`}{' '}
+              dan gevraagd
             </span>
           ) : null}
         </div>
@@ -574,7 +577,7 @@ function Row({
               <span className="text-vtk-muted">{line.available} vrij</span>
             ) : short ? (
               <span className="inline-flex items-center gap-1 font-semibold text-vtk-danger">
-                <LogisticsIcon name="alert" className="h-4 w-4" aria-hidden="true" />
+                <LogisticsIcon name="alert" className="h-4 w-4 shrink-0" aria-hidden="true" />
                 {Math.max(0, line.available)} vrij, {line.quantity - Math.max(0, line.available)} te weinig
               </span>
             ) : (
@@ -599,7 +602,7 @@ function Row({
             {!interactive ? (
               <LogisticsIcon
                 name={approved ? 'check' : rejected ? 'close' : 'clock'}
-                className="h-4 w-4"
+                className="h-4 w-4 shrink-0"
                 aria-hidden="true"
               />
             ) : null}
@@ -667,7 +670,7 @@ function SaveMark({ saving, saved }: { saving: boolean; saved: boolean }) {
   if (saving) {
     return (
       <span className="inline-flex items-center gap-1 text-xs text-vtk-muted">
-        <LogisticsIcon name="clock" className="h-3.5 w-3.5" aria-hidden="true" />
+        <LogisticsIcon name="clock" className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         Bewaren...
       </span>
     );
@@ -675,7 +678,7 @@ function SaveMark({ saving, saved }: { saving: boolean; saved: boolean }) {
   if (saved) {
     return (
       <span className="inline-flex items-center gap-1 text-xs text-vtk-muted">
-        <LogisticsIcon name="check" className="h-3.5 w-3.5" aria-hidden="true" />
+        <LogisticsIcon name="check" className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         Bewaard
       </span>
     );
@@ -724,7 +727,7 @@ function DecisionButton({
         pressed ? PRESSED[tone] : IDLE[tone]
       }`}
     >
-      <LogisticsIcon name={icon} className="h-4 w-4" aria-hidden="true" />
+      <LogisticsIcon name={icon} className="h-4 w-4 shrink-0" aria-hidden="true" />
     </button>
   );
 }
@@ -813,8 +816,8 @@ function ConfirmButton({
           <div className="grid gap-3">
             {rejectAll ? (
               <p>
-                Elke lijn is geweigerd, dus de aanvraag wordt afgewezen. Het lid krijgt een mail met de reden. Terugdraaien
-                kan daarna onder Rechtzetten.
+                Elke lijn is geweigerd, dus de aanvraag wordt afgewezen. Het lid krijgt een mail met de reden.
+                Terugdraaien kan daarna onder Rechtzetten.
               </p>
             ) : (
               <>
@@ -857,7 +860,9 @@ function ConfirmButton({
                   setNote(event.target.value);
                   setMissing(false);
                 }}
-                placeholder={rejectAll ? 'Bv. alles is al vergeven voor die week' : 'Bv. afhalen in de kelder vanaf 17u'}
+                placeholder={
+                  rejectAll ? 'Bv. alles is al vergeven voor die week' : 'Bv. afhalen in de kelder vanaf 17u'
+                }
                 className={`rounded-lg border bg-vtk-field px-3 py-2 text-sm text-vtk-ink ${
                   missing ? 'border-vtk-danger' : 'border-vtk-navy/15'
                 }`}
@@ -940,9 +945,9 @@ function RejectAllButton({
         description={
           <div className="grid gap-3">
             <p>
-              Elke lijn komt op geweigerd, ook wat je al afvinkte, en de flessen komen meteen vrij voor andere aanvragen.
-              Het lid krijgt een mail met de reden. De aanvraag en haar historiek blijven bestaan; terugdraaien kan onder
-              Rechtzetten.
+              Elke lijn komt op geweigerd, ook wat je al afvinkte, en de flessen komen meteen vrij voor andere
+              aanvragen. Het lid krijgt een mail met de reden. De aanvraag en haar historiek blijven bestaan;
+              terugdraaien kan onder Rechtzetten.
             </p>
             <label htmlFor={reasonId} className="grid gap-1">
               <span className="text-vtk-ink">Reden (verplicht, zichtbaar voor het lid)</span>
