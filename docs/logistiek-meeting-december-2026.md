@@ -87,7 +87,7 @@ nagekeken, in licht én donker. Raak je het gedrag van een rit aan, draai dan
 | M7 | Totaal, gereserveerd, beschikbaar | 1 | P1 | | 🔍 review | | | | na M3 |
 | M8 | Overzicht klaargezet per aanvraag | 3 | P2 | | 🔍 review | | | |
 | M9 | Budget nakijken tegen flesserke | 7 | P3 | | 🔍 review | | | na M3 |
-| M10 | C&G-ordernummer in de aanvraag | 7 | P2 | 🗄️ | 🔍 review | | | ook op het beheerscherm, de materiaallijst en de week-PDF (`7d381161`) |
+| M10 | C&G-ordernummer in de aanvraag | 7 | P2 | 🗄️ | 🔍 review | | | ook op het beheerscherm, de materiaallijst en de week-PDF (`7d381161`); bron van de koppeling en Ontkoppelen (D12, `c1e9679a`) |
 | M11 | Filter op vervaldatum | 1 | P2 | | 🔍 review | | | | |
 | M12 | Bezetting heet Transportplanning | 6 | P1 | | 🔍 review | | | | |
 | M13 | "Mijn"-tabbladen onder één tab | 6 | P2 | 📝 | 🔍 review | | | | |
@@ -101,7 +101,7 @@ nagekeken, in licht én donker. Raak je het gedrag van een rit aan, draai dan
 | M21 | Mail bij een nieuwe aanvraag, instelbaar | 5 | P2 | 🗄️ ✉️ | 🔍 review | | | |
 | M22 | Evenementen in een week, overlap materiaal | 4 | P2 | | 🔍 review | agent overzicht, 20/12 | `0d596af6` | is M19 |
 | M23 | Beheer van Logistiek in de app | 8 | P3 | | 💤 later | | | beslist: later |
-| M24 | Provinciale uitleendienst (Leuven, Bekkevoort, Asse) | 7 | P3 | 🗄️ 📝 | 🔍 review | agent provincie, 20/12 | `35968ca6` | deel A af (322 artikels, live beschikbaarheid werkt zonder aanmelden); deel B wacht op een netwerkopname |
+| M24 | Provinciale uitleendienst (Leuven, Bekkevoort, Asse) | 7 | P3 | 🗄️ 📝 | 🔍 review | agent provincie, 20/12 | `35968ca6` | deel A af (322 artikels, live beschikbaarheid werkt zonder aanmelden); knop één keer per uur (D10), eigen tabblad op de itempagina (D11, `a0ff0549`); deel B wacht op een netwerkopname |
 | M25 | Bijrijder kiezen uit de leden van de post | 6 | P2 | 🗄️ | 🔍 review | | | enkel bij een bestaande rit, niet in het aanvraagformulier |
 **Wat kan tegelijk.** Fase 1, 3, 5 en 6 raken nauwelijks dezelfde bestanden en
 kunnen elk een eigen agent krijgen. Fase 2 en 4 delen
