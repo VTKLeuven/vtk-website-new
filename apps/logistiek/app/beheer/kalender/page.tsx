@@ -6,6 +6,7 @@ import {
   formatDateRange,
   parseDateOnly,
   requesterLabel,
+  startOfWeek,
   toDateInputValue,
   todayDateOnly,
   tripEventName,
@@ -14,6 +15,7 @@ import {
 import { activeVehicles, adminAgenda } from '@/lib/uitleen-server';
 import { WeekDownloadButton } from '@/components/week-download-button';
 import { KalenderFilters } from './kalender-filters';
+import { WeekView } from './week-view';
 import { LogisticsIcon } from '@/components/logistics-icon';
 import { prepareProgress, type PrepareProgress } from '@/lib/prepare-progress';
 import {
@@ -70,13 +72,56 @@ function parseRange(van: string | undefined, tot: string | undefined) {
   return { from, to };
 }
 
+/**
+ * Lijst of week (M19, M22). De lijst blijft de standaard: daarmee stapt een
+ * shift de loods in. De week is om overlap te zien voor je goedkeurt.
+ */
+function ViewSwitch({ view, week }: { view: 'lijst' | 'week'; week?: Date }) {
+  const base = 'rounded-full px-3 py-1.5 text-sm transition';
+  const current = `${base} bg-vtk-navy font-semibold text-vtk-on-emphasis`;
+  const other = `${base} font-medium text-vtk-ink hover:bg-vtk-paper-2`;
+  return (
+    <nav aria-label="Weergave" className="inline-flex w-fit gap-1 rounded-full border border-vtk-navy/15 bg-vtk-surface p-1">
+      <Link href="/beheer/kalender" aria-current={view === 'lijst' ? 'page' : undefined} className={view === 'lijst' ? current : other}>
+        Lijst per dag
+      </Link>
+      <Link
+        href={`/beheer/kalender?weergave=week${week ? `&week=${toDateInputValue(week)}` : ''}`}
+        aria-current={view === 'week' ? 'page' : undefined}
+        className={view === 'week' ? current : other}
+      >
+        Week met krapte
+      </Link>
+    </nav>
+  );
+}
+
 export default async function BeheerKalenderPage({
   searchParams,
 }: {
-  searchParams: Promise<{ soort?: string; voertuig?: string; van?: string; tot?: string }>;
+  searchParams: Promise<{
+    soort?: string;
+    voertuig?: string;
+    van?: string;
+    tot?: string;
+    weergave?: string;
+    week?: string;
+  }>;
 }) {
   await requireManage();
-  const { soort, voertuig, van, tot } = await searchParams;
+  const { soort, voertuig, van, tot, weergave, week } = await searchParams;
+
+  if (weergave === 'week') {
+    // Elke dag in de URL wordt de maandag van haar week.
+    const parsed = week ? parseDateOnly(week) : null;
+    const monday = startOfWeek(parsed ?? todayDateOnly());
+    return (
+      <div className="grid gap-5">
+        <ViewSwitch view="week" />
+        <WeekView monday={monday} />
+      </div>
+    );
+  }
 
   const kinds = parseKinds(soort);
   const vehicleFilter = voertuig ? voertuig.split(',').filter(Boolean) : [];
@@ -208,6 +253,7 @@ export default async function BeheerKalenderPage({
 
   return (
     <div className="grid gap-5">
+      <ViewSwitch view="lijst" week={from} />
       <KalenderFilters
         vehicles={vehicles.map((v) => ({ id: v.id, name: v.nameNl }))}
         kinds={kinds}

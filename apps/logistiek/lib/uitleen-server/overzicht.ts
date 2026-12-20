@@ -2,6 +2,9 @@ import 'server-only';
 import { prisma } from '@vtk/db';
 import type { Prisma } from '@prisma/client';
 import { reservationKindWhere } from './aanvragen';
+import { eventsInRange } from './evenementen';
+import { flesserkeReserved } from './flesserke';
+import { SHORTAGE_STATUSES, flesserkeWeekShortages, weekShortages } from '@/lib/stock-window';
 
 /**
  * Wat de startpagina van een lid toont (C1): zijn openstaande aanvragen en ritten,
@@ -163,3 +166,130 @@ export async function adminAgenda(from: Date, to: Date) {
   ]);
   return { pickups, returns, vanBookings };
 }
+
+/**
+ * Het weekoverzicht van `/beheer/kalender` (M19, M22): elke aanvraag die de week
+ * raakt, de evenementen van die week, en de krapte per item.
+ *
+ * `monday` en `sunday` zijn date-only (UTC-middernacht), zoals `startOfWeek` ze
+ * geeft. Afgewezen en geannuleerde aanvragen staan er niet in; teruggebrachte
+ * wel, zodat een voorbije week niet leeg oogt, maar die tellen niet meer mee in
+ * de krapte.
+ */
+export async function weekOverview(monday: Date, sunday: Date) {
+  const select = {
+    id: true,
+    status: true,
+    eventId: true,
+    eventName: true,
+    pickupDate: true,
+    returnDate: true,
+    pickupPart: true,
+    returnPart: true,
+    requesterType: true,
+    requesterName: true,
+    createdAt: true,
+    group: { select: { nameNl: true } },
+    user: { select: { name: true } },
+    lines: { select: { itemId: true, itemName: true, quantity: true, lineStatus: true } },
+    flesserkeLines: { select: { flesserkeItemId: true, itemName: true, quantity: true } },
+  } satisfies Prisma.UitleenReservationSelect;
+
+  const reservations = await prisma.uitleenReservation.findMany({
+    where: {
+      status: { in: ['REQUESTED', 'APPROVED', 'PICKED_UP', 'RETURNED'] },
+      pickupDate: { lte: sunday },
+      returnDate: { gte: monday },
+    },
+    select,
+    orderBy: [{ pickupDate: 'asc' }, { createdAt: 'asc' }],
+  });
+
+  // Een aanvraag die over de rand van de week loopt, kan botsen met iets dat
+  // buiten de week valt: de krapte rekent dus over de volledige periode van de
+  // aanvragen van deze week, niet enkel over maandag tot zondag.
+  const counting = reservations.filter((reservation) =>
+    (SHORTAGE_STATUSES as readonly string[]).includes(reservation.status)
+  );
+  const spanFrom = counting.reduce((min, r) => (r.pickupDate < min ? r.pickupDate : min), monday);
+  const spanTo = counting.reduce((max, r) => (r.returnDate > max ? r.returnDate : max), sunday);
+  const materialIds = [...new Set(counting.flatMap((r) => r.lines.map((line) => line.itemId)))];
+  const flesserkeIds = [...new Set(counting.flatMap((r) => r.flesserkeLines.map((line) => line.flesserkeItemId)))];
+
+  const [pool, items, flesserkeItems, reservedFlesserke, eventsThisWeek] = await Promise.all([
+    materialIds.length > 0 && (spanFrom < monday || spanTo > sunday)
+      ? prisma.uitleenReservation.findMany({
+          where: {
+            status: { in: [...SHORTAGE_STATUSES] },
+            pickupDate: { lte: spanTo },
+            returnDate: { gte: spanFrom },
+            lines: { some: { itemId: { in: materialIds } } },
+          },
+          select,
+        })
+      : Promise.resolve(counting),
+    prisma.uitleenItem.findMany({ where: { id: { in: materialIds } }, select: { id: true, quantity: true } }),
+    prisma.uitleenFlesserkeItem.findMany({
+      where: { id: { in: flesserkeIds } },
+      select: { id: true, quantity: true },
+    }),
+    flesserkeIds.length > 0 ? flesserkeReserved(prisma) : Promise.resolve(new Map<string, number>()),
+    // `eventsInRange` neemt momenten met een open einde; zondag telt helemaal mee.
+    eventsInRange(monday, new Date(sunday.getTime() + 24 * 60 * 60 * 1000)),
+  ]);
+
+  // Evenementen waar deze week een aanvraag onder hangt, ook als hun eigen
+  // datum erbuiten valt (of nog niet ingevuld is): de groep heeft een kop nodig.
+  const knownEventIds = new Set(eventsThisWeek.map((event) => event.id));
+  const missingEventIds = [
+    ...new Set(reservations.map((r) => r.eventId).filter((id): id is string => !!id && !knownEventIds.has(id))),
+  ];
+  const extraEvents =
+    missingEventIds.length > 0
+      ? await prisma.uitleenEvent.findMany({
+          where: { id: { in: missingEventIds } },
+          select: {
+            id: true,
+            name: true,
+            location: true,
+            startAt: true,
+            startTimeKnown: true,
+            endAt: true,
+            group: { select: { nameNl: true } },
+          },
+        })
+      : [];
+
+  const shortages = weekShortages(
+    { from: monday, to: sunday },
+    counting,
+    new Map(items.map((item) => [item.id, item.quantity])),
+    pool
+  );
+  const flesserkeShortages = flesserkeWeekShortages(
+    counting,
+    new Map(flesserkeItems.map((item) => [item.id, item.quantity])),
+    reservedFlesserke
+  );
+
+  return {
+    reservations,
+    events: [
+      ...eventsThisWeek.map((event) => ({
+        id: event.id,
+        name: event.name,
+        location: event.location,
+        startAt: event.startAt,
+        startTimeKnown: event.startTimeKnown,
+        endAt: event.endAt,
+        group: event.group,
+      })),
+      ...extraEvents,
+    ],
+    shortages,
+    flesserkeShortages,
+  };
+}
+
+export type WeekOverview = Awaited<ReturnType<typeof weekOverview>>;
+export type WeekReservation = WeekOverview['reservations'][number];
