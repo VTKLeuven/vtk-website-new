@@ -33,6 +33,47 @@ export type AccountingCodeRow = {
 export type AccountingCodeOption<T extends AccountingCodeRow = AccountingCodeRow> = T & { depth: 0 | 1 };
 
 /**
+ * Wat voor rekening een code is, volgens haar eerste cijfer: klasse 7 zijn de
+ * opbrengsten, klasse 6 de kosten, zoals in het minimumrekeningstelsel dat elke
+ * Belgische vzw volgt. Al de rest (1 tot 5: balansrekeningen zoals een
+ * ontvangen waarborg op 488000) is "overig". Een subcode begint met de cijfers
+ * van haar hoofdrekening, dus ze is altijd van dezelfde soort.
+ *
+ * Bewust geen veld in de database: het nummer zegt het al, en een veld zou
+ * ervan kunnen afwijken (Dopl WEBSITE-106, zie `docs/design-decisions.md`).
+ */
+export type AccountingCodeKind = "revenue" | "cost" | "other";
+
+export const ACCOUNTING_CODE_KINDS: readonly AccountingCodeKind[] = ["revenue", "cost", "other"];
+
+export function accountingCodeKind(code: string): AccountingCodeKind {
+  const first = normalizeCodeInput(code).charAt(0);
+  if (first === "7") return "revenue";
+  if (first === "6") return "cost";
+  return "other";
+}
+
+/**
+ * Welke codes een keuzelijst aanbiedt: een ticketverkoop, het lidgeld, een
+ * kassa en de online inkomsten kiezen een opbrengst (`revenue`), de kosten van
+ * de online inkomsten en een aankoop in het kasboek een kost (`cost`), en een
+ * ontvangst in het kasboek een van beide (`both`; statiegeld gaat vaak terug op
+ * de kostencode van de drank). Een code van een andere klasse staat in elke
+ * lijst: wie ze aanmaakte, wist waarvoor.
+ */
+export type AccountingCodeAccepts = "revenue" | "cost" | "both";
+
+export function acceptsAccountingCode(accepts: AccountingCodeAccepts, code: string): boolean {
+  const kind = accountingCodeKind(code);
+  return accepts === "both" || kind === "other" || kind === accepts;
+}
+
+/** De codes die een keuzelijst aanbiedt, in dezelfde volgorde. */
+export function codesAccepted<T extends { code: string }>(codes: readonly T[], accepts: AccountingCodeAccepts): T[] {
+  return accepts === "both" ? [...codes] : codes.filter((code) => acceptsAccountingCode(accepts, code.code));
+}
+
+/**
  * Spaties en punten weg: het rekeningstelsel schrijft "700 100", en wie dat
  * overneemt hoort geen foutmelding te krijgen.
  */
@@ -117,6 +158,38 @@ export function groupAccountingCodes<T extends AccountingCodeRow>(
     else groups.at(-1)?.children.push(code);
   }
   return groups;
+}
+
+/**
+ * De groepen per soort, in de volgorde waarin /admin/boekhoudcodes ze toont:
+ * opbrengsten, kosten, overige. Binnen een soort blijft de volgorde van de
+ * lijst. Een soort zonder codes valt weg.
+ */
+export function splitByKind<T extends AccountingCodeRow>(
+  groups: readonly AccountingCodeGroup<T>[],
+): Array<{ kind: AccountingCodeKind; groups: AccountingCodeGroup<T>[] }> {
+  return ACCOUNTING_CODE_KINDS.map((kind) => ({
+    kind,
+    groups: groups.filter((group) => accountingCodeKind(group.main.code) === kind),
+  })).filter((section) => section.groups.length > 0);
+}
+
+/**
+ * Nieuwe volgorde van de hoofdrekeningen na het slepen van `movingId` vóór of
+ * na `targetId`. Op zichzelf loslaten (of een onbekende id) verandert niets.
+ */
+export function reorderMainIds(
+  currentIds: readonly string[],
+  movingId: string,
+  targetId: string,
+  place: "before" | "after",
+): string[] {
+  if (movingId === targetId || !currentIds.includes(movingId)) return [...currentIds];
+  const ids = currentIds.filter((id) => id !== movingId);
+  const at = ids.indexOf(targetId);
+  if (at === -1) return [...currentIds];
+  ids.splice(place === "before" ? at : at + 1, 0, movingId);
+  return ids;
 }
 
 /** Kleine letters, zonder accenten: "Financiële" vind je ook met "financiele". */

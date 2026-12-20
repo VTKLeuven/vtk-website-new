@@ -8,17 +8,27 @@ import {
   appGame,
   betterGameScore,
   type AppBoardRow,
+  type AppGameAttempt,
   type AppGameBoard,
+  type AppGamePeriod,
   type AppGameKey,
   type AppGameScoreResult,
   type AppGameSummary,
 } from "@/lib/app-api/contract";
 
-import { spelWeek } from "./daily";
+import { spelDate } from "./daily";
 import { SpelError, spelFriends, type SpelFriend } from "./friends";
+import { boardPeriod } from "./lineup";
+import { getSpelLineup } from "./lineupSetting";
+import { attemptSeed } from "./random";
 
 /**
- * De scores van de minispellen: per lid en per spel de beste van elke week.
+ * De scores van de minispellen: per lid en per spel de beste van elke periode.
+ *
+ * **De periode volgt de rotatie** (december 2026): een beurt van de spelletjes in
+ * Admin › Website › App › Spelletjes, of zonder rotatie een week (`boardPeriod`).
+ * In een periode speelt iedereen dezelfde reeks: je n-de poging is voor iedereen
+ * dezelfde puzzel (`startAttempt`). In de databank heet de periode nog `week`.
  *
  * De spellen draaien op de telefoon, dus de server kan een score niet narekenen.
  * Wat hij wel doet: enkel spellen die bestaan, enkel scores binnen wat een mens
@@ -57,6 +67,11 @@ export function bestOf(game: AppGameKey, scores: number[]): number | null {
   );
 }
 
+/** De periode van de ranglijst nu. */
+async function periodNow(now: Date): Promise<AppGamePeriod> {
+  return boardPeriod(await getSpelLineup(), spelDate(now));
+}
+
 async function weekBoard(userId: string, game: AppGameKey, week: string, friends: SpelFriend[]): Promise<AppBoardRow[]> {
   const byUser = new Map(friends.map((friend) => [friend.userId, friend]));
   const rows = await prisma.spelScore.findMany({
@@ -83,19 +98,38 @@ async function myBests(userId: string, game: AppGameKey, week: string) {
 /** `GET /spel/scores/:spel`. */
 export async function gameBoard(userId: string, key: string, now = new Date()): Promise<AppGameBoard> {
   const game = requireGame(key);
-  const week = spelWeek(now);
+  const period = await periodNow(now);
+  const week = period.from;
   const [mine, friends] = await Promise.all([myBests(userId, game, week), spelFriends(userId)]);
-  return { game, ...mine, board: await weekBoard(userId, game, week, friends) };
+  return { game, ...mine, board: await weekBoard(userId, game, week, friends), period };
+}
+
+/**
+ * `POST /spel/scores/:spel/start`: de volgende poging. De teller gaat meteen op,
+ * ook als je ze niet afmaakt: zo krijgt wie opnieuw begint de volgende puzzel en
+ * niet nog eens dezelfde.
+ */
+export async function startAttempt(userId: string, key: string, now = new Date()): Promise<AppGameAttempt> {
+  const game = requireGame(key);
+  const period = await periodNow(now);
+  const row = await prisma.spelAttempt.upsert({
+    where: { userId_game_period: { userId, game, period: period.from } },
+    create: { userId, game, period: period.from, count: 1 },
+    update: { count: { increment: 1 } },
+    select: { count: true },
+  });
+  return { game, attempt: row.count, seed: attemptSeed(game, period.from, row.count), period };
 }
 
 /**
  * `POST /spel/scores`: een gespeelde ronde. Enkel wat beter is dan je beste van
- * deze week, wordt bewaard.
+ * deze periode, wordt bewaard.
  */
 export async function submitScore(userId: string, key: string, score: number, now = new Date()): Promise<AppGameScoreResult> {
   const game = requireGame(key);
   requireScore(game, score);
-  const week = spelWeek(now);
+  const period = await periodNow(now);
+  const week = period.from;
   const before = await myBests(userId, game, week);
 
   const weekRecord = before.weekBest === null || betterGameScore(game, score, before.weekBest);
@@ -108,6 +142,7 @@ export async function submitScore(userId: string, key: string, score: number, no
     best: record ? score : before.best,
     weekBest: weekRecord ? score : before.weekBest,
     board,
+    period,
     record,
     weekRecord,
   };
@@ -138,9 +173,9 @@ async function storeWeekBest(userId: string, game: AppGameKey, week: string, sco
   }
 }
 
-/** Voor het overzicht: per spel je beste en de beste vriend van deze week. */
+/** Voor het overzicht: per spel je beste en de beste vriend van deze periode. */
 export async function gameSummaries(userId: string, friends: SpelFriend[], now = new Date()): Promise<AppGameSummary[]> {
-  const week = spelWeek(now);
+  const week = (await periodNow(now)).from;
   const byUser = new Map(friends.map((friend) => [friend.userId, friend]));
   const [mine, theirs] = await Promise.all([
     prisma.spelScore.findMany({ where: { userId }, select: { game: true, week: true, score: true } }),

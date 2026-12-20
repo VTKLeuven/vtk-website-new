@@ -2,6 +2,8 @@ import "server-only";
 
 import { prisma } from "@vtk/db";
 
+import type { AppLocale } from "@/lib/app-api/contract";
+
 /**
  * Pushberichten versturen naar de VTK-app.
  *
@@ -32,6 +34,12 @@ export type PushMessage = {
   path?: string;
 };
 
+/**
+ * Een bericht in één taal, of per taal (sinds december 2026): dan krijgt elk toestel het
+ * in de taal van zijn app, en een toestel van een oudere app in die van de site.
+ */
+export type PushContent = PushMessage | ((locale: AppLocale) => PushMessage);
+
 type ExpoTicket = {
   status: "ok" | "error";
   id?: string;
@@ -59,16 +67,16 @@ export type PushOutcome = {
  */
 export async function sendPushToUsers(
   userIds: string[],
-  message: PushMessage,
+  content: PushContent,
 ): Promise<PushOutcome> {
   const outcome: PushOutcome = { sent: 0, removed: 0, failed: 0 };
   if (userIds.length === 0) return outcome;
 
-  let devices: { token: string }[];
+  let devices: { token: string; locale?: string | null; user?: { locale?: string | null } | null }[];
   try {
     devices = await prisma.appPushDevice.findMany({
       where: { userId: { in: userIds } },
-      select: { token: true },
+      select: { token: true, locale: true, user: { select: { locale: true } } },
     });
   } catch (error) {
     console.error("[push] toestellen opzoeken mislukt", error);
@@ -76,8 +84,19 @@ export async function sendPushToUsers(
   }
   if (devices.length === 0) return outcome;
 
-  const tokens = devices.map((device) => device.token);
+  // Per taal één reeks: de taal van de app op dat toestel, anders die van de site.
+  const byLocale = new Map<AppLocale, string[]>();
+  for (const device of devices) {
+    const locale: AppLocale = (device.locale ?? device.user?.locale) === "EN" ? "en" : "nl";
+    byLocale.set(locale, [...(byLocale.get(locale) ?? []), device.token]);
+  }
+  for (const [locale, tokens] of byLocale) {
+    await sendBatches(tokens, typeof content === "function" ? content(locale) : content, outcome);
+  }
+  return outcome;
+}
 
+async function sendBatches(tokens: string[], message: PushMessage, outcome: PushOutcome): Promise<void> {
   for (let index = 0; index < tokens.length; index += BATCH_SIZE) {
     const batch = tokens.slice(index, index + BATCH_SIZE);
     const tickets = await postBatch(batch, message);
@@ -115,8 +134,6 @@ export async function sendPushToUsers(
       }
     }
   }
-
-  return outcome;
 }
 
 async function postBatch(tokens: string[], message: PushMessage): Promise<ExpoTicket[] | null> {

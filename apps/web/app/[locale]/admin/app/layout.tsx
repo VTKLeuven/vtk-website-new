@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { hasPermission } from "@vtk/auth";
-import { BarChart3, Building2, Gamepad2, Lightbulb, Link2, ListChecks, Rocket, UsersRound } from "lucide-react";
+import { BarChart3, BookOpen, Building2, Gamepad2, Heart, Lightbulb, Link2, ListChecks, Rocket, UsersRound } from "lucide-react";
 import { hasLocale } from "@/lib/locale";
 import { getCurrentSession } from "@/lib/session";
 import { ModuleAdminShell, type ModuleTab } from "@/components/admin/ModuleAdminShell";
@@ -8,10 +8,10 @@ import { ModuleAdminShell, type ModuleTab } from "@/components/admin/ModuleAdmin
 const ICON = { "aria-hidden": true, size: 15, strokeWidth: 1.8 } as const;
 
 /**
- * Admin › Website › App in tabbladen: de statistieken, wie de app heeft, de
+ * Admin › Website › App in tabbladen: de statistieken, die van Blokken (het studeren), wie de app heeft, de
  * links naar de winkels, welke spelletjes de app toont, de weetjes en
  * quizvragen van Spelen om na te lezen, de gebouwen van Blokken die je eerst
- * ontgrendelt, en App releases (builds starten en
+ * ontgrendelt, de easter eggs (koppels en kringlinten, ook met `users.search`), en App releases (builds starten en
  * indienen, met het eigen recht `app.release`).
  *
  * "Wie heeft de app" toont namen en e-mailadressen en volgt daarom ook
@@ -35,6 +35,7 @@ export default async function AdminAppLayout({
   const tabs: ModuleTab[] = [];
   if (can("home.edit")) {
     tabs.push({ href: base, label: nl ? "Statistieken" : "Statistics", icon: <BarChart3 {...ICON} />, segments: [null] });
+    tabs.push({ href: `${base}/blokken`, label: "Blokken", icon: <BookOpen {...ICON} />, segments: ["blokken"] });
     if (can("users.view")) {
       tabs.push({
         href: `${base}/gebruikers`,
@@ -48,6 +49,9 @@ export default async function AdminAppLayout({
     tabs.push({ href: `${base}/weetjes`, label: nl ? "Weetjes" : "Facts", icon: <Lightbulb {...ICON} />, segments: ["weetjes"] });
     tabs.push({ href: `${base}/quizvragen`, label: nl ? "Quizvragen" : "Quiz questions", icon: <ListChecks {...ICON} />, segments: ["quizvragen"] });
     tabs.push({ href: `${base}/gebouwen`, label: nl ? "Gebouwen" : "Buildings", icon: <Building2 {...ICON} />, segments: ["gebouwen"] });
+    if (can("users.search")) {
+      tabs.push({ href: `${base}/easter-eggs`, label: "Easter eggs", icon: <Heart {...ICON} />, segments: ["easter-eggs"] });
+    }
   }
   if (can("app.release")) {
     tabs.push({ href: `${base}/releases`, label: "App releases", icon: <Rocket {...ICON} />, segments: ["releases"] });

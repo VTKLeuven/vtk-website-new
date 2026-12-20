@@ -1,17 +1,16 @@
 "use client";
 
 import { UNSENT, unsentGuard } from "@/components/ui/unsentGuard";
-import { useRouter } from "next/navigation";
-import { useState, useTransition, type ReactNode } from "react";
+import { useRef, useState, useTransition, type ReactNode } from "react";
 import { FileField } from "@/components/ui/FileField";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { SaveForm } from "@/components/ui/SaveForm";
 import type { SaveAction } from "@/lib/saveState";
-import { combineImportSummaries } from "@/lib/inkomsten/importSummary";
+import { bankImportHasNews, combineImportSummaries } from "@/lib/inkomsten/importSummary";
 import type { ImportFilePreview, ImportPreviewState } from "@/app/actions/inkomsten";
 import Link from "@/components/ui/Link";
 import { displayAccount } from "@/lib/inkomsten/labels";
-import { SOURCE_LABELS } from "../shared";
+import { sourceLabel } from "../shared";
 import { formatTitle } from "./FormatGuide";
 
 /**
@@ -32,11 +31,12 @@ export function UploadForm({
   errorMessages: Record<string, string>;
 }) {
   const nl = locale === "nl";
-  const router = useRouter();
   const [preview, setPreview] = useState<ImportPreviewState>({ status: "idle" });
   const [pending, startTransition] = useTransition();
+  const previewSeq = useRef(0);
   const number = (value: number) => value.toLocaleString(nl ? "nl-BE" : "en-GB");
-  const day = (value: Date | null) => (value ? new Date(value).toLocaleDateString(nl ? "nl-BE" : "en-GB") : "");
+  const day = (value: Date | null) =>
+    value ? new Date(value).toLocaleDateString(nl ? "nl-BE" : "en-GB", { timeZone: "Europe/Brussels" }) : "";
   const closestText = (closest: NonNullable<Extract<ImportFilePreview, { ok: false }>["closest"]>) =>
     nl
       ? ` Het lijkt op ${formatTitle(closest.format, nl)}, maar mist ${closest.missing.join(", ")}.`
@@ -47,6 +47,7 @@ export function UploadForm({
     (file.closest ? closestText(file.closest) : "");
 
   function onFiles(files: FileList | null) {
+    const seq = ++previewSeq.current;
     if (!files || files.length === 0) {
       setPreview({ status: "idle" });
       return;
@@ -55,7 +56,7 @@ export function UploadForm({
     for (const file of Array.from(files)) form.append("file", file);
     startTransition(async () => {
       const result = await unsentGuard.run(() => previewAction(form));
-      if (result !== UNSENT) setPreview(result);
+      if (result !== UNSENT && seq === previewSeq.current) setPreview(result);
     });
   }
 
@@ -67,11 +68,12 @@ export function UploadForm({
   const totals = good.length > 0 ? combineImportSummaries(good) : null;
   // Iets dat opladen de moeite waard maakt. Een balansrapport dat al geüpload
   // was, brengt soms enkel de betalingen om na te kijken: ook dat telt.
-  // Een afschrift is nieuws met nieuwe regels, of met dagen die nog geen
-  // afschrift van die rekening dekte (een maand zonder provider telt ook).
+  // Een afschrift is nieuws met nieuwe regels, met dagen die nog geen
+  // afschrift van die rekening dekte (een maand zonder provider telt ook), of
+  // wanneer het bij bestaande Payconiq-regels de transactiedag aanvult.
   const hasNews =
     (totals !== null && totals.created + totals.updated + totals.payouts + totals.balancePayments > 0) ||
-    banks.some((bank) => bank.created > 0 || bank.newCoverage);
+    banks.some(bankImportHasNews);
   const ymdLabel = (ymd: string) => new Date(`${ymd}T12:00:00Z`).toLocaleDateString(nl ? "nl-BE" : "en-GB", { timeZone: "UTC" });
   const matched = totals
     ? totals.rules.WEBSITE +
@@ -92,8 +94,8 @@ export function UploadForm({
       fallbackErrorMessage={nl ? "Uploaden mislukt." : "Upload failed."}
       submitDisabled={pending || (!totals && banks.length === 0) || failed.length > 0 || !hasNews}
       onSuccess={() => {
+        previewSeq.current += 1;
         setPreview({ status: "idle" });
-        router.refresh();
       }}
       className="space-y-4"
     >
@@ -103,7 +105,7 @@ export function UploadForm({
         multiple
         required
         locale={locale}
-        chooseLabel={nl ? "Exports kiezen" : "Choose exports"}
+        chooseLabel={nl ? "Bestanden kiezen" : "Choose files"}
         hint={
           nl
             ? "Eén of meer CSV's van Payconiq, Mollie, SumUp of Europabank, en de afschriften van KBC, gerust allemaal tegelijk; slepen kan ook."
@@ -162,9 +164,18 @@ export function UploadForm({
                 </p>
                 <p className="text-vtk-muted">
                   {nl
-                    ? `${number(bank.providerLines)} ${bank.providerLines === 1 ? "regel" : "regels"} van providers (${number(bank.created)} nieuw, ${number(bank.matched)} met een uitbetaling op de site). De ${number(bank.lineCount - bank.providerLines)} andere regels en het bestand zelf bewaart de site niet.`
-                    : `${number(bank.providerLines)} provider ${bank.providerLines === 1 ? "line" : "lines"} (${number(bank.created)} new, ${number(bank.matched)} with a payout on the site). The site keeps neither the ${number(bank.lineCount - bank.providerLines)} other lines nor the file.`}
+                    ? `${number(bank.providerLines)} ${bank.providerLines === 1 ? "regel" : "regels"} van providers (${number(bank.created)} nieuw${bank.updated > 0 ? `, ${number(bank.updated)} aangevuld` : ""}, ${number(bank.matched)} met een uitbetaling op de site). De ${number(bank.lineCount - bank.providerLines)} andere regels en het bestand zelf bewaart de site niet.`
+                    : `${number(bank.providerLines)} provider ${bank.providerLines === 1 ? "line" : "lines"} (${number(bank.created)} new${bank.updated > 0 ? `, ${number(bank.updated)} updated` : ""}, ${number(bank.matched)} with a payout on the site). The site keeps neither the ${number(bank.lineCount - bank.providerLines)} other lines nor the file.`}
                 </p>
+                {bank.updated > 0 ? (
+                  <p className="text-vtk-muted">
+                    {nl
+                      ? `${number(bank.updated)} bestaande ${bank.updated === 1 ? "Payconiq-regel krijgt" : "Payconiq-regels krijgen"} de transactiedag uit de mededeling ingevuld.`
+                      : bank.updated === 1
+                        ? "1 existing Payconiq line gets its transaction day filled in from the statement message."
+                        : `${number(bank.updated)} existing Payconiq lines get their transaction day filled in from the statement message.`}
+                  </p>
+                ) : null}
                 {!bank.knownAccount ? (
                   <p className="text-vtk-warn">
                     {nl
@@ -189,8 +200,10 @@ export function UploadForm({
         <div className="rounded-xl border border-vtk-blue/12 bg-vtk-blue-soft/40 px-4 py-3 text-sm">
           <p className="font-medium">
             {several ? `${good.length} ${nl ? "bestanden" : "files"} · ` : ""}
-            {totals.sources.map((source) => SOURCE_LABELS[source]).join(", ")}
-            {totals.firstAt ? ` · ${day(totals.firstAt)} ${nl ? "tot" : "to"} ${day(totals.lastAt)}` : ""}
+            {totals.sources.map((source) => sourceLabel(source, nl)).join(", ")}
+            {totals.firstAt
+              ? ` · ${day(totals.firstAt) === day(totals.lastAt) ? day(totals.firstAt) : `${day(totals.firstAt)} ${nl ? "tot" : "to"} ${day(totals.lastAt)}`}`
+              : ""}
           </p>
           {/* Vier getallen die zeggen wat er gebeurt; hoe het gekoppeld werd, staat eronder. */}
           <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-1 sm:grid-cols-4">
@@ -204,6 +217,20 @@ export function UploadForm({
               {nl
                 ? `${number(totals.locked)} ${totals.locked === 1 ? "regel valt" : "regels vallen"} in een afgesloten periode en ${totals.locked === 1 ? "komt" : "komen"} er niet bij.`
                 : `${number(totals.locked)} ${totals.locked === 1 ? "row falls" : "rows fall"} in a closed period and ${totals.locked === 1 ? "is" : "are"} not added.`}
+            </p>
+          ) : null}
+          {totals.lockedPayouts ? (
+            <p className="mt-2 text-vtk-warn">
+              {nl
+                ? `${number(totals.lockedPayouts)} ${totals.lockedPayouts === 1 ? "regel krijgt haar" : "regels krijgen hun"} uitbetalingsnummer niet: ${totals.lockedPayouts === 1 ? "ze valt" : "ze vallen"} in een afgesloten periode. Heropen die bij Instellingen om het aan te vullen.`
+                : `${number(totals.lockedPayouts)} ${totals.lockedPayouts === 1 ? "row does" : "rows do"} not get ${totals.lockedPayouts === 1 ? "its" : "their"} payout number: ${totals.lockedPayouts === 1 ? "it falls" : "they fall"} in a closed period. Reopen it under Settings to fill it in.`}
+            </p>
+          ) : null}
+          {totals.unpaid ? (
+            <p className="mt-2 text-vtk-muted">
+              {nl
+                ? `${number(totals.unpaid)} ${totals.unpaid === 1 ? "SumUp-verkoop was" : "SumUp-verkopen waren"} nog niet uitbetaald toen de export gemaakt werd, en ${totals.unpaid === 1 ? "heeft" : "hebben"} dus nog geen uitbetalingsnummer. Upload later een nieuwere export van die dagen: die vult het aan.`
+                : `${number(totals.unpaid)} SumUp ${totals.unpaid === 1 ? "sale was" : "sales were"} not paid out yet when the export was made, so ${totals.unpaid === 1 ? "it has" : "they have"} no payout number yet. Upload a newer export of those days later: it fills it in.`}
             </p>
           ) : null}
           <details className="mt-3">
@@ -310,7 +337,7 @@ export function UploadForm({
                     {good.map((summary) => (
                       <tr key={summary.fileName} className="border-t border-vtk-blue/8">
                         <td className="py-1 pr-3 break-all">{summary.fileName}</td>
-                        <td className="py-1 pr-3">{SOURCE_LABELS[summary.source]}</td>
+                        <td className="py-1 pr-3">{sourceLabel(summary.source, nl)}</td>
                         <td className="py-1 pr-3 whitespace-nowrap tabular-nums">
                           {summary.firstAt
                             ? day(summary.firstAt) === day(summary.lastAt)

@@ -3,9 +3,18 @@
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { Button, Input, Label, Textarea } from "@vtk/ui";
+import { AccountingCodePicker } from "@/components/admin/AccountingCodePicker";
 import { SaveForm } from "@/components/ui/SaveForm";
+import type { AccountingCodeOption } from "@/lib/accounting/codes";
 import type { SaveAction } from "@/lib/saveState";
-import { CASH_BOOK_KINDS, cashBookKindLabel, needsInvoice, type CashBookKind } from "@/lib/kassas/cashBook";
+import {
+  CASH_BOOK_KINDS,
+  cashBookCodeAccepts,
+  cashBookKindLabel,
+  needsAccountingCode,
+  needsInvoice,
+  type CashBookKind,
+} from "@/lib/kassas/cashBook";
 import { ReceiptField } from "../../rekeningen/ReceiptField";
 
 export type CashBookFormValues = {
@@ -18,6 +27,8 @@ export type CashBookFormValues = {
   amount: string;
   description: string;
   note: string;
+  /** De boekhoudcode (CODERING); leeg = nog geen. */
+  accountingCodeId: string | null;
   /** De factuur die er nu aan hangt, bij aanpassen. */
   invoice?: { key: string; name: string; mime: string; size: number; previewUrl: string };
 };
@@ -26,12 +37,15 @@ export type CashBookFormValues = {
  * Eén regel in het kasboek van Beheer. De soort kies je met de knop die het
  * formulier opende (nieuw) of in het formulier zelf (aanpassen). Bij een
  * aankoop is de factuur verplicht en bij een ontvangst het bewijs, en dat zegt
- * het veld ook.
+ * het veld ook; enkel zo'n regel krijgt een stuknummer. De boekhoudcode is de
+ * CODERING in de Excel voor de boekhouders: verplicht bij een aankoop of
+ * ontvangst, en bij een afhaling of storting niet gevraagd.
  */
 export function CashBookForm({
   locale,
   action,
   values,
+  codes,
   maxDate,
   errorMessages,
   kindEditable = false,
@@ -41,6 +55,7 @@ export function CashBookForm({
   locale: "nl" | "en";
   action: SaveAction;
   values: CashBookFormValues;
+  codes: AccountingCodeOption[];
   maxDate: string;
   errorMessages: Record<string, string>;
   /** Mag de soort hier nog veranderen? Bij aanpassen wel. */
@@ -54,6 +69,7 @@ export function CashBookForm({
   const isEdit = Boolean(values.id);
   const [kind, setKind] = useState<CashBookKind>(values.kind);
   const invoiceRequired = needsInvoice(kind);
+  const codeRequired = needsAccountingCode(kind);
 
   const descriptionHint = {
     DEPOSIT: nl ? "Bv. de opbrengst van de kassa's van de cantus" : "E.g. the takings of the cantus registers",
@@ -165,6 +181,29 @@ export function CashBookForm({
                 : "Photo or PDF of the invoice. For a cash purchase it is required: without it the accountant cannot justify the expense."
           }
         />
+      )}
+
+      {/* Een afhaling of storting heeft geen code: het geld verhuist enkel
+          tussen de bank en de kas. Het veld verdwijnt dan, en de server bewaart
+          er ook geen. */}
+      {codeRequired && (
+        <div className="max-w-md">
+          <Label htmlFor={`${uid}-code`}>{nl ? "Boekhoudcode" : "Accounting code"}</Label>
+          <AccountingCodePicker
+            accepts={cashBookCodeAccepts(kind)}
+            id={`${uid}-code`}
+            codes={codes}
+            name="accountingCodeId"
+            defaultValue={values.accountingCodeId}
+            locale={locale}
+            required
+          />
+          <p className="mt-1 text-xs text-vtk-muted">
+            {nl
+              ? "De CODERING in het kasboek voor de boekhouders. Een aankoop krijgt een kostencode (6), een ontvangst een opbrengst- of kostencode; een afhaling of storting heeft er geen."
+              : "The CODERING in the cash book for the accountants. A purchase gets a cost code (6), a receipt a revenue or cost code; a withdrawal or deposit has none."}
+          </p>
+        </div>
       )}
 
       <div>

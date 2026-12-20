@@ -75,10 +75,13 @@ function revalidateMeeting(kind: MeetingKind, slug?: string) {
     }
   }
   // De broodjes van een vergadering gaan van dezelfde voorraad af als die van de
-  // studenten, dus de bestelpagina en de turflijst kloppen anders niet meer.
+  // studenten, dus de bestelpagina, sessies en de turflijst kloppen anders niet meer.
   revalidatePath("/theokot");
   revalidatePath("/en/theokot");
+  revalidatePath("/admin/theokot");
+  revalidatePath("/en/admin/theokot");
   revalidatePath("/admin/theokot/turflijst");
+  revalidatePath("/en/admin/theokot/turflijst");
 }
 
 const HHMM = /^([01]\d|2[0-3]):([0-5]\d)$/;

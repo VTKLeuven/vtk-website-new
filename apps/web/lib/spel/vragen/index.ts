@@ -99,9 +99,24 @@ export const CATEGORIEEN: Categorie[] = [
 const byKey = new Map(CATEGORIEEN.map((categorie) => [categorie.key, categorie]));
 const handById = new Map(QUIZVRAGEN.map((vraag) => [vraag.id, vraag]));
 
-/** Alle vragen samen: zoveel dagen kan een groep spelen zonder dat er een terugkomt, maal tien. */
+/**
+ * Uit de quiz gehaald (16 december 2026): hexadecimaal en de kleurcode van een
+ * weerstand kent niemand vanbuiten. Ze blijven in `CATEGORIEEN`, zodat een quiz
+ * die ze al had, zijn vragen nog terugvindt, maar ze worden niet meer gekozen.
+ */
+export const UIT_DE_QUIZ: ReadonlySet<string> = new Set(["hex-dec", "dec-hex", "kleurcode"]);
+
+/** De gegenereerde categorieën waaruit de quiz nog kiest. */
+export const GEGENEREERD: Categorie[] = CATEGORIEEN.filter((categorie) => categorie !== hand && !UIT_DE_QUIZ.has(categorie.key));
+
+/** Hoeveel van de vragen van een dag met de hand geschreven zijn: de helft. */
+export function handPerDag(size: number): number {
+  return Math.floor(size / 2);
+}
+
+/** Alle vragen waaruit de quiz kiest. */
 export function poolSize(): number {
-  return CATEGORIEEN.reduce((total, categorie) => total + categorie.size, 0);
+  return GEGENEREERD.reduce((total, categorie) => total + categorie.size, hand.size);
 }
 
 /** Een vraag uit haar id, of `null` als ze niet (meer) bestaat. */
@@ -115,18 +130,25 @@ export function vraagById(id: string): Vraag | null {
 }
 
 /**
- * De vragen van een dag voor een vriendengroep.
+ * De vragen van een dag voor een reeks (sinds december 2026 één voor iedereen,
+ * `QUIZ_SERIES`).
  *
- * Elke groep heeft zijn eigen toeval (`groupKey`). Per categorie liggen de
- * vragen in een vaste, geschudde volgorde; elke dag kiest de groep `size`
- * verschillende categorieën, gewogen naar hoeveel vragen er nog over zijn, en
- * neemt uit elk de volgende (gewogen naar het kwadraat, zie onder). Zo komen er tien verschillende soorten vragen per
- * dag, en komt een vraag pas terug als alles op is. Pas dan begint een nieuwe
- * ronde, met een nieuwe volgorde.
+ * **De helft is met de hand geschreven** (16 december 2026): die zijn het
+ * boeiendst, dus elke dag vijf van de tien. Ze komen in een geschudde volgorde
+ * en pas terug als de hele bank geweest is; dan begint een nieuwe ronde met een
+ * nieuwe volgorde.
  *
- * Het rekent elke keer van `EPOCH` tot vandaag, maar werkt enkel de vragen van
- * vandaag uit. Alle dagen uitwerken kostte 1,7 ms per dag, en dat zou de server na
- * een jaar bij elke quiz een halve seconde ophouden.
+ * **De andere helft komt uit even veel verschillende gegenereerde categorieën,
+ * elk met dezelfde kans**, hoeveel vragen ze ook heeft: een tabel van zevenhonderd
+ * determinanten mag niet elke dag terugkomen omdat ze groot is. Uit een gekozen
+ * categorie komt de volgende vraag in haar eigen geschudde volgorde, en is die
+ * op, dan begint ze opnieuw in een andere volgorde.
+ *
+ * De tien worden per dag door elkaar gezet, zodat de handgeschreven niet altijd
+ * eerst staan.
+ *
+ * Het rekent elke keer van `EPOCH` tot vandaag (welke categorieën elke dag
+ * kreeg), maar werkt enkel de vragen van vandaag uit.
  */
 export function vragenVoor(groupKey: string, day: number, epochDay: number, size = 10): Vraag[] {
   let current = Math.min(day, epochDay);
@@ -145,49 +167,43 @@ export function* dagReeks(groupKey: string, startDay: number, size = 10): Genera
   for (const picked of dagKeuzes(groupKey, startDay, size)) yield picked();
 }
 
+/** De `count`-ste vraag uit een categorie: haar volgorde wordt per ronde opnieuw geschud. */
+function nth(seed: number, categorie: Categorie, count: number): Vraag {
+  const round = Math.floor(count / categorie.size);
+  const order = shuffled(categorie.size, hashString(`${seed}:${round}:${categorie.key}`));
+  return categorie.get(order[count % categorie.size]);
+}
+
 /** Per dag een functie die de vragen uitwerkt; overslaan kost dan bijna niets. */
 function* dagKeuzes(groupKey: string, startDay: number, size: number): Generator<() => Vraag[]> {
   const seed = hashString(`quiz:${groupKey}`);
-  const total = poolSize();
+  const handCount = Math.min(handPerDag(size), hand.size);
+  const genCount = Math.min(size - handCount, GEGENEREERD.length);
+  // Zoveel volle dagen haalt de bank in één ronde; wat overschiet, komt in een
+  // volgende ronde, zodat een dag nooit twee rondes mengt (en dan dubbel kan zijn).
+  const handDays = handCount > 0 ? Math.floor(hand.size / handCount) : 1;
   const used = new Map<string, number>();
-  let round = 0;
-  let usedTotal = 0;
 
-  for (let current = startDay; ; current += 1) {
-    const live = CATEGORIEEN.filter((categorie) => categorie.size - (used.get(categorie.key) ?? 0) > 0);
-    // Een nieuwe ronde als er niet genoeg meer over is voor een volle dag.
-    if (live.length < size || total - usedTotal < size) {
-      used.clear();
-      usedTotal = 0;
-      round += 1;
-    }
+  for (let current = startDay, index = 0; ; current += 1, index += 1) {
     const random = seededRandom(hashString(`${seed}:${current}`));
-    const candidates = CATEGORIEEN.filter((categorie) => categorie.size - (used.get(categorie.key) ?? 0) > 0);
+    const candidates = [...GEGENEREERD];
     const picked: Categorie[] = [];
-    while (picked.length < size && candidates.length > 0) {
-      // Het kwadraat van wat er nog over is: een grote categorie raakt anders niet
-      // op tijd leeg, want ze kan maar één vraag per dag leveren.
-      const weights = candidates.map((categorie) => (categorie.size - (used.get(categorie.key) ?? 0)) ** 2);
-      let roll = random() * weights.reduce((sum, weight) => sum + weight, 0);
-      let choice = 0;
-      while (roll >= weights[choice] && choice < weights.length - 1) {
-        roll -= weights[choice];
-        choice += 1;
-      }
-      picked.push(candidates[choice]);
-      candidates.splice(choice, 1);
+    while (picked.length < genCount) {
+      picked.push(candidates.splice(Math.floor(random() * candidates.length), 1)[0]);
     }
 
-    const chosen = picked.map((categorie) => ({ categorie, position: used.get(categorie.key) ?? 0 }));
-    const currentRound = round;
-    yield () =>
-      chosen.map(({ categorie, position }) => {
-        const order = shuffled(categorie.size, hashString(`${seed}:${currentRound}:${categorie.key}`));
-        return categorie.get(order[position]);
-      });
-    for (const categorie of picked) {
-      used.set(categorie.key, (used.get(categorie.key) ?? 0) + 1);
-      usedTotal += 1;
-    }
+    const handRound = Math.floor(index / handDays);
+    const handFrom = (index % handDays) * handCount;
+    const chosen = picked.map((categorie) => ({ categorie, count: used.get(categorie.key) ?? 0 }));
+    const mix = hashString(`${seed}:${current}:volgorde`);
+    yield () => {
+      const handOrder = shuffled(hand.size, hashString(`${seed}:${handRound}:hand`));
+      const vragen = [
+        ...Array.from({ length: handCount }, (_, offset) => hand.get(handOrder[handFrom + offset])),
+        ...chosen.map(({ categorie, count }) => nth(seed, categorie, count)),
+      ];
+      return shuffled(vragen.length, mix).map((position) => vragen[position]);
+    };
+    for (const categorie of picked) used.set(categorie.key, (used.get(categorie.key) ?? 0) + 1);
   }
 }

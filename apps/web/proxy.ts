@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { AUTH_BASE_PATH, needsStudyConfirmation } from '@vtk/auth';
+import { canonicalWwwRedirectUrl } from '@/lib/canonicalHost';
 import { googleLinkGateEnabled } from '@/lib/google/config';
 import { getGateUser, getSession } from '@vtk/auth/server';
 import {
@@ -211,6 +212,16 @@ export async function proxy(request: NextRequest) {
     url.pathname = `/api/go/${encodeURIComponent(slug)}`;
     url.search = '';
     return NextResponse.rewrite(url);
+  }
+
+  const canonicalRedirect = canonicalWwwRedirectUrl({
+    host,
+    method: request.method,
+    pathname,
+    search,
+  });
+  if (canonicalRedirect) {
+    return NextResponse.redirect(canonicalRedirect, 308);
   }
 
   // TIJDELIJK, weg te halen rond 20 september 2026: dit ene formulier draait nog

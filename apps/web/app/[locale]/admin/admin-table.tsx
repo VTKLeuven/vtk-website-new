@@ -205,11 +205,20 @@ export function Modal({
   title,
   onClose,
   size = "md",
+  overflowVisible = false,
   children,
 }: {
   title: string;
   onClose: () => void;
   size?: "md" | "lg";
+  /**
+   * Voor een korte modal met een kiezer erin (`AccountingCodePicker`,
+   * `SearchPicker`): de open lijst mag dan over de rand van de modal hangen,
+   * zoals een gewone keuzelijst. Standaard scrollt de inhoud, en dan snijdt
+   * de modal de lijst af tot een paar regels. Enkel voor inhoud die nooit
+   * hoger is dan het scherm: ze scrollt dan niet meer.
+   */
+  overflowVisible?: boolean;
   children: ReactNode;
 }) {
   useEffect(() => {
@@ -239,7 +248,7 @@ export function Modal({
             <CloseIcon />
           </button>
         </div>
-        <div className="overflow-y-auto px-5 py-4">{children}</div>
+        <div className={`${overflowVisible ? "" : "overflow-y-auto "}px-5 py-4`}>{children}</div>
       </div>
     </div>
   );

@@ -194,7 +194,7 @@ function checkoutErrorMessage(
     INVALID_REQUEST: { nl: "Controleer de ingevulde gegevens.", en: "Check the entered details." },
     INVALID_QUANTITY: { nl: "Controleer het gekozen aantal tickets.", en: "Check the selected ticket quantity." },
     INVALID_ANSWER: { nl: "Controleer de antwoorden bij de aanwezigen.", en: "Check the attendee answers." },
-    TOO_MANY_RESERVATIONS: { nl: "Er staan al meerdere reservaties open. Probeer later opnieuw.", en: "Several reservations are already pending. Try again later." },
+    TOO_MANY_RESERVATIONS: { nl: "Op dit e-mailadres staan al drie onbetaalde bestellingen voor dit event. Rond er een af of probeer het binnen een halfuur opnieuw.", en: "This email address already has three unpaid orders for this event. Complete one or try again within half an hour." },
     FREE_TICKET_LIMIT: { nl: "Je hebt het maximum aantal gratis tickets voor dit event bereikt.", en: "You have reached the free-ticket limit for this event." },
     SOLD_OUT: { nl: "Deze tickets zijn net uitverkocht.", en: "These tickets have just sold out." },
     HONORARY_PRICE_USED: { nl: "Je erelidticket voor dit event heb je al. Kies de gewone prijs.", en: "You already have your honorary ticket for this event. Choose the regular price." },

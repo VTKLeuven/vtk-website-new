@@ -6,13 +6,17 @@ import { formatEuro } from "@/lib/rekeningen/expenses";
 import { displayAccount } from "@/lib/inkomsten/labels";
 import type { ReconPart, UnmatchedReason } from "@/lib/inkomsten/bank";
 import type { BankOverview } from "@/lib/inkomsten/bankServer";
-import { SOURCE_LABELS } from "./shared";
+import { sourceLabel } from "./shared";
 
 const REASONS: Record<UnmatchedReason, { nl: string; en: string }> = {
   NO_REFERENCE: { nl: "Geen referentie in de mededeling", en: "No reference in the message" },
   PAYCONIQ_WITHOUT_PAYOUT_ID: {
-    nl: "De Payconiq-export op de site noemt geen payoutId: upload de export met payoutId",
-    en: "The Payconiq export on the site has no payoutId: upload the export with payoutId",
+    nl: "De Payconiq-export noemt voor die dag geen payoutId, en geen uitbetaling op deze rekening komt exact op dit bedrag: kijk de rekening en het sluitingsuur van de kanalen na bij Instellingen, of upload de export met payoutId",
+    en: "The Payconiq export names no payoutId for that day, and no payout on this account adds up to exactly this amount: check the account and closing time of the channels under Settings, or upload the export with payoutId",
+  },
+  PAYCONIQ_AMBIGUOUS: {
+    nl: "Geen payoutId in de Payconiq-export, en meer dan één uitbetaling op deze rekening komt exact op dit bedrag, dus de site kiest er geen: upload de export met payoutId",
+    en: "No payoutId in the Payconiq export, and more than one payout on this account adds up to exactly this amount, so the site picks none: upload the export with payoutId",
   },
   NOT_FOUND: {
     nl: "Geen uitbetaling met die referentie: staat de export van die dagen er al?",
@@ -161,7 +165,10 @@ export function BankSection({
           summary={
             <>
               <span className="font-medium">{nl ? "Regels van providers zonder uitbetaling op de site" : "Provider lines without a payout on the site"}</span>
-              <span className="text-sm text-vtk-muted"> · {bank.unmatched.length}</span>
+              <span className={bank.unmatched.length > 0 ? "text-sm font-medium text-vtk-warn" : "text-sm text-vtk-muted"}>
+                {" · "}
+                {bank.unmatched.length}
+              </span>
             </>
           }
         >
@@ -185,7 +192,7 @@ export function BankSection({
                     <tr key={`${line.account}-${line.bookedOn}-${index}`} className="border-b border-vtk-blue/8 align-top last:border-0">
                       <td className="px-3 py-2 whitespace-nowrap tabular-nums">{ymd(line.bookedOn)}</td>
                       <td className="px-3 py-2 whitespace-nowrap tabular-nums">{displayAccount(line.account)}</td>
-                      <td className="px-3 py-2">{SOURCE_LABELS[line.provider]}</td>
+                      <td className="px-3 py-2">{sourceLabel(line.provider, nl)}</td>
                       <td className="px-3 py-2 break-all">{line.reference ?? ""}</td>
                       <td className="px-3 py-2 text-right whitespace-nowrap tabular-nums">{euro(line.amountCents)}</td>
                       <td className="px-3 py-2 text-vtk-muted">{nl ? REASONS[line.reason].nl : REASONS[line.reason].en}</td>

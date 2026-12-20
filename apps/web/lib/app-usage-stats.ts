@@ -3,6 +3,7 @@ import "server-only";
 import { prisma } from "@vtk/db";
 
 import { addDays, brusselsDay, cohortTable, fill, mondayOf, seriesKeys, share, type CohortRow } from "./app-usage-series";
+import { isAppPageUrl } from "./appPageVisits";
 
 /**
  * De statistieken van de VTK-app voor Admin › Website › App: hoeveel mensen de
@@ -389,6 +390,82 @@ export async function loadAppUsageStats(range: UsageRange, now = new Date()) {
     { key: "piano", total: num(c.pianoTotal), app: num(c.pianoApp), totalCents: null, appCents: null },
   ];
 
+  // ---- Leden met de app per dag, en langs waar mensen op vtk.be/app komen.
+  // Altijd per dag, ook wanneer de rest per week tekent: daar werd om gevraagd, en
+  // een lijn draagt honderd punten zonder moeite.
+  const dayKeys = seriesKeys(fromDay, toDay, "day");
+  const [firstMemberDays, memberDays, visitRows, appShortLinks, installDays] = await Promise.all([
+    // De eerste sessie waarin een lid ingelogd was: vanaf dan heeft dat lid de app.
+    prisma.$queryRaw<Array<{ key: string; value: number }>>`
+      SELECT to_char(first AT TIME ZONE ${TZ}, 'YYYY-MM-DD') AS key, count(*)::int AS value
+      FROM (SELECT min("startedAt") AS first FROM "AppSession" WHERE "userId" IS NOT NULL GROUP BY "userId") f
+      GROUP BY 1
+    `,
+    prisma.$queryRaw<Array<{ key: string; value: number }>>`
+      SELECT to_char(("startedAt" AT TIME ZONE ${TZ})::date, 'YYYY-MM-DD') AS key, count(DISTINCT "userId")::int AS value
+      FROM "AppSession"
+      WHERE "startedAt" >= ${from} AND "startedAt" < ${to} AND "userId" IS NOT NULL
+      GROUP BY 1
+    `,
+    prisma.$queryRaw<Array<{ key: string; via: string | null; platform: string; inApp: string | null; toStore: boolean; value: number }>>`
+      SELECT to_char(("createdAt" AT TIME ZONE ${TZ})::date, 'YYYY-MM-DD') AS key,
+             via, platform, "inApp", "toStore", count(*)::int AS value
+      FROM "AppPageVisit"
+      WHERE "createdAt" >= ${from} AND "createdAt" < ${to}
+      GROUP BY 1, 2, 3, 4, 5
+    `,
+    // De verkorte links die naar vtk.be/app wijzen, met hun teller van voor de meting.
+    prisma.shortLink.findMany({
+      where: { url: { contains: "/app" } },
+      select: { slug: true, url: true, clicks: true, enabled: true, note: true, createdAt: true },
+      orderBy: { clicks: "desc" },
+    }),
+    prisma.$queryRaw<Array<{ key: string; value: number }>>`
+      SELECT to_char(("firstSeenAt" AT TIME ZONE ${TZ})::date, 'YYYY-MM-DD') AS key, count(*)::int AS value
+      FROM "AppInstall"
+      WHERE "firstSeenAt" >= ${from} AND "firstSeenAt" < ${to}
+      GROUP BY 1
+    `,
+  ]);
+  const membersBefore = firstMemberDays.filter((row) => row.key < fromDay).reduce((sum, row) => sum + num(row.value), 0);
+  const newMembers = fill(dayKeys, firstMemberDays.filter((row) => row.key >= fromDay));
+  let memberRunning = membersBefore;
+  const membersCumulative = newMembers.map((value) => (memberRunning += value));
+
+  const appLinks = appShortLinks.filter((link) => isAppPageUrl(link.url));
+  const knownVia = new Set(appLinks.map((link) => link.slug));
+  // Een `via` die geen verkorte link naar de app is, typte iemand zelf: dat telt als rechtstreeks.
+  const sourceOf = (via: string | null) => (via && knownVia.has(via) ? via : "");
+  const sources = ["", ...appLinks.map((link) => link.slug)];
+  const visitSeries = new Map(sources.map((source) => [source, dayKeys.map(() => 0)]));
+  const dayIndex = new Map(dayKeys.map((key, index) => [key, index]));
+  const toStoreSeries = dayKeys.map(() => 0);
+  type SourceTotals = { visits: number; ios: number; android: number; other: number; toStore: number; inApp: Map<string, number> };
+  const sourceTotals = new Map<string, SourceTotals>(
+    sources.map((source) => [source, { visits: 0, ios: 0, android: 0, other: 0, toStore: 0, inApp: new Map() }]),
+  );
+  for (const row of visitRows) {
+    const source = sourceOf(row.via);
+    const value = num(row.value);
+    const index = dayIndex.get(row.key);
+    if (index !== undefined) {
+      visitSeries.get(source)![index]! += value;
+      if (row.toStore) toStoreSeries[index]! += value;
+    }
+    const totals = sourceTotals.get(source)!;
+    totals.visits += value;
+    if (row.platform === "ios") totals.ios += value;
+    else if (row.platform === "android") totals.android += value;
+    else totals.other += value;
+    if (row.toStore) totals.toStore += value;
+    const app = row.inApp ?? "browser";
+    totals.inApp.set(app, (totals.inApp.get(app) ?? 0) + value);
+  }
+  // Alles wat ooit langs een link kwam, om de kliks van voor de meting te kennen.
+  const loggedPerVia = await prisma.appPageVisit.groupBy({ by: ["via"], _count: { _all: true } });
+  const loggedOf = (slug: string) => loggedPerVia.find((row) => row.via === slug)?._count._all ?? 0;
+  const firstVisit = await prisma.appPageVisit.aggregate({ _min: { createdAt: true } });
+
   const mau = num(a.mau);
   const membersActive = num(members[0]?.active);
   const hours = fill(
@@ -480,5 +557,41 @@ export async function loadAppUsageStats(range: UsageRange, now = new Date()) {
       orderingMembers: num(orderingMembers[0]?.members),
     },
     pushDevices: await prisma.appPushDevice.count(),
+    members: {
+      dayKeys,
+      cumulative: membersCumulative,
+      new: newMembers,
+      active: fill(dayKeys, memberDays),
+      before: membersBefore,
+    },
+    downloads: {
+      /** Sinds wanneer bezoeken geteld worden; null zolang er nog geen is. */
+      measuringSince: firstVisit._min.createdAt,
+      dayKeys,
+      toStore: toStoreSeries,
+      installs: fill(dayKeys, installDays),
+      sources: sources.map((source) => {
+        const link = appLinks.find((entry) => entry.slug === source);
+        const totals = sourceTotals.get(source)!;
+        return {
+          /** De slug van de verkorte link, of "" voor vtk.be/app rechtstreeks. */
+          source,
+          enabled: link?.enabled ?? true,
+          note: link?.note ?? null,
+          linkCreatedAt: link?.createdAt ?? null,
+          /** Alle kliks op de link, ook van voor de meting en linkvoorbeelden; null voor rechtstreeks. */
+          clicksAllTime: link ? link.clicks : null,
+          /** Wat daarvan sinds de meting als bezoek telde. */
+          loggedAllTime: link ? loggedOf(link.slug) : null,
+          series: visitSeries.get(source)!,
+          visits: totals.visits,
+          ios: totals.ios,
+          android: totals.android,
+          other: totals.other,
+          toStore: totals.toStore,
+          inApp: [...totals.inApp.entries()].sort((x, y) => y[1] - x[1]),
+        };
+      }),
+    },
   };
 }

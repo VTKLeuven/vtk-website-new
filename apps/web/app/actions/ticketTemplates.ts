@@ -7,6 +7,7 @@ import { slugify } from "@vtk/db/slug";
 import { logAudit } from "@/lib/audit";
 import { saveError, saveOk, type SaveState } from "@/lib/saveState";
 import { requirePermission, requireSession } from "@/lib/session";
+import { acceptsAccountingCode } from "@/lib/accounting/codes";
 import { hasPermission } from "@vtk/auth";
 import { requireTicketEventCapability } from "@/lib/ticketing/authorization";
 import { readTicketDesignSettings } from "@/lib/ticketing/design";
@@ -178,9 +179,10 @@ export async function saveTicketTemplateAction(
   if (accountingCodeId) {
     const code = await prisma.accountingCode.findUnique({
       where: { id: accountingCodeId },
-      select: { id: true },
+      select: { code: true },
     });
     if (!code) return saveError("INVALID_ACCOUNTING_CODE");
+    if (!acceptsAccountingCode("revenue", code.code)) return saveError("REVENUE_CODE_REQUIRED");
   }
 
   const salesOpens = optionalOffset(formData.get("salesOpensMinutesBefore"));

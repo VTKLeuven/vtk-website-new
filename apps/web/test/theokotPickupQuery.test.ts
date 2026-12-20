@@ -9,6 +9,7 @@ describe("normalizeRNumber", () => {
     expect(normalizeRNumber(" r 0123456 ")).toBe("r0123456");
     expect(normalizeRNumber("0123456")).toBe("r0123456");
     expect(normalizeRNumber("u0123456")).toBe("u0123456");
+    expect(normalizeRNumber("s0215517")).toBe("s0215517");
   });
 
   it("laat een naam of een half nummer aan de naamzoeker", () => {

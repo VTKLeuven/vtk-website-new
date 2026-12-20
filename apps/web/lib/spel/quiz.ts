@@ -12,7 +12,7 @@ import type {
 } from "@/lib/app-api/contract";
 
 import { correctPosition, optionOrder, questionsFor, QUIZ_SIZE, spelDate } from "./daily";
-import { quizGroupKey, SpelError, spelFriends, type SpelFriend } from "./friends";
+import { SpelError, spelFriends, type SpelFriend } from "./friends";
 import { vraagById, type Vraag } from "./vragen";
 import { topicName } from "./topics";
 
@@ -176,7 +176,15 @@ export async function getQuiz(userId: string, locale: AppLocale, now = new Date(
 /** `POST /spel/quiz`: beginnen. Twee keer beginnen geeft dezelfde quiz terug. */
 export async function startQuiz(userId: string, locale: AppLocale, now = new Date()): Promise<AppQuiz> {
   const date = spelDate(now);
-  const questionIds = questionsFor(date, await quizGroupKey(userId)).map((found) => found.id);
+  // Wie vandaag al begon, bepaalt de quiz van vandaag. Verandert de keuze van de
+  // vragen (een nieuwe versie van de site midden op de dag), dan blijft iedereen
+  // toch dezelfde tien vergelijken.
+  const earlier = await prisma.spelQuizAttempt.findFirst({
+    where: { date },
+    orderBy: { startedAt: "asc" },
+    select: { questionIds: true },
+  });
+  const questionIds = earlier?.questionIds.length ? earlier.questionIds : questionsFor(date).map((found) => found.id);
   const row = await prisma.spelQuizAttempt.upsert({
     where: { userId_date: { userId, date } },
     create: { userId, date, questionIds, answers: questionIds.map(() => UNANSWERED), startedAt: now },

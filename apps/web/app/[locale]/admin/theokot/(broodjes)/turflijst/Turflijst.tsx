@@ -2,14 +2,30 @@ import Link from "@/components/ui/Link";
 import { prisma } from "@vtk/db";
 import type { Locale } from "@vtk/i18n";
 import { brusselsTimeOnDay } from "@/lib/theokot";
-import { brusselsWallClock, brusselsYMD, shiftYMD } from "@/lib/brussels";
+import { brusselsWallClock, brusselsYMD, shiftYMD, ymdKey } from "@/lib/brussels";
+import {
+  ACTIVE_THEOKOT_MEETING_WHERE,
+  buildMeetingOnlyTurfRows,
+  buildSessionTurfRows,
+  buildTurfDrinks,
+  countUniqueTurfDays,
+  isTheokotMeetingSandwich,
+  meetingKindsLabel,
+  mergeTurfDays,
+  selectTurfDay,
+  turfDayOptionLabel,
+  type TurfDrinkGroup,
+  type TurfRow,
+} from "@/lib/theokotTurflijst";
 import { PrintButton } from "./PrintButton";
 import { SaleDayPicker } from "./SaleDayPicker";
 
 import "@/app/design/vtk-basic.css";
 
 /**
- * De lijst bestelde broodjes van één verkoopdag, om te smeren en te turven.
+ * De lijst bestelde broodjes van één verkoopdag (of van een dag zonder
+ * verkoopdag waarop wel een grocomeet of VTK Bureau met Theokot-broodjes of
+ * -drankjes valt), om te smeren en te turven.
  * Staat op twee adressen: in de admin (`/admin/theokot/turflijst`) en op de
  * balie-pc (`/theokot/balie/turflijst`). Elke pagina controleert zelf de toegang
  * en geeft haar eigen `path` mee, zodat de dagkiezer op dezelfde pagina blijft.
@@ -30,138 +46,190 @@ export async function Turflijst({
   const base = nl ? "" : "/en";
 
   // Beschikbare dagen voor de kiezer. Standaard de laatste drie maanden plus
-  // alles wat nog komt: een lijst van elke verkoopdag ooit wordt na een paar
-  // jaar onbruikbaar. Wie verder terug moet, zet ze met één klik helemaal open.
+  // alles wat nog komt: een lijst van elke dag ooit wordt na een paar jaar
+  // onbruikbaar. Wie verder terug moet, zet ze met één klik helemaal open.
+  // Ook dagen zonder verkoopdag maar mét actieve vergaderingsbroodjes of
+  // -drankjes (grocomeet / VTK Bureau) komen mee, zodat elke Theokotter ze
+  // hier ziet en kan afdrukken.
   const showAll = alles === "1";
   const since = shiftYMD(brusselsYMD(new Date()), -92);
-  const allSessions = await prisma.theokotSession.findMany({
-    where: showAll
-      ? undefined
-      : { date: { gte: brusselsWallClock(since.year, since.month, since.day, "00:00") } },
-    orderBy: { date: "desc" },
-    select: { id: true, date: true },
-  });
+  const sinceDate = brusselsWallClock(since.year, since.month, since.day, "00:00");
+
+  const [allSessions, allMeetings, olderSessions, olderMeetings] = await Promise.all([
+    prisma.theokotSession.findMany({
+      where: showAll ? undefined : { date: { gte: sinceDate } },
+      orderBy: { date: "desc" },
+      select: { id: true, date: true },
+    }),
+    prisma.meeting.findMany({
+      where: showAll
+        ? ACTIVE_THEOKOT_MEETING_WHERE
+        : { AND: [{ startsAt: { gte: sinceDate } }, ACTIVE_THEOKOT_MEETING_WHERE] },
+      orderBy: { startsAt: "desc" },
+      select: { id: true, startsAt: true, kind: true },
+    }),
+    showAll
+      ? Promise.resolve([])
+      : prisma.theokotSession.findMany({
+          where: { date: { lt: sinceDate } },
+          select: { date: true },
+        }),
+    showAll
+      ? Promise.resolve([])
+      : prisma.meeting.findMany({
+          where: { AND: [{ startsAt: { lt: sinceDate } }, ACTIVE_THEOKOT_MEETING_WHERE] },
+          select: { startsAt: true },
+        }),
+  ]);
+
   const olderCount = showAll
     ? 0
-    : await prisma.theokotSession.count({
-        where: { date: { lt: brusselsWallClock(since.year, since.month, since.day, "00:00") } },
-      });
-  const ymd = (d: Date) =>
-    new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Brussels", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+    : countUniqueTurfDays(
+        olderSessions.map((s) => s.date),
+        olderMeetings.map((m) => m.startsAt),
+      );
+
   const dayLabel = (d: Date) =>
-    new Intl.DateTimeFormat(nl ? "nl-BE" : "en-GB", { timeZone: "Europe/Brussels", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(d);
+    new Intl.DateTimeFormat(nl ? "nl-BE" : "en-GB", {
+      timeZone: "Europe/Brussels",
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    }).format(d);
+  const timeLabel = (d: Date) =>
+    new Intl.DateTimeFormat(nl ? "nl-BE" : "en-GB", {
+      timeZone: "Europe/Brussels",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(d);
 
-  // Zonder gekozen dag de eerstvolgende verkoopdag, vandaag inbegrepen: dat is
-  // de lijst die iemand in de Theokot nodig heeft. De kiezer staat van nieuw
-  // naar oud, dus de eerste rij is de verste dag die al gepland is, niet de
-  // volgende. Staat er niets meer gepland, dan de laatste die voorbij is.
-  const today = ymd(new Date());
-  const upcoming = allSessions.filter((s) => ymd(s.date) >= today).at(-1);
-  const selected =
-    allSessions.find((s) => ymd(s.date) === date) ?? upcoming ?? allSessions[0];
+  // Zonder gekozen dag de eerstvolgende dag (verkoopdag of vergaderingsdag),
+  // vandaag inbegrepen: dat is de lijst die iemand in de Theokot nodig heeft.
+  const days = mergeTurfDays(allSessions, allMeetings);
+  const today = ymdKey(brusselsYMD(new Date()));
+  const selected = selectTurfDay(days, date, today);
 
-  type TurfRow = { id: string; name: string; students: number; grocomeet: number; bureau: number };
   let items: TurfRow[] = [];
   let sessionDate: Date | null = null;
-  const meetingDrinks: Array<{ label: string; drinks: Array<{ name: string; count: number }> }> = [];
+  let meetingDrinks: TurfDrinkGroup[] = [];
+  let meetingSchedule: Array<{ label: string; time: string }> = [];
 
   if (selected) {
-    const full = await prisma.theokotSession.findUnique({
-      where: { id: selected.id },
-      include: {
-        items: { orderBy: { order: "asc" } },
-      },
-    });
-    if (full) {
-      sessionDate = full.date;
+    // Niet "plus 24 uur": op de twee dagen dat de klok verspringt, schuift dat
+    // venster een uur en valt een vergadering er net binnen of buiten.
+    const dayStart = brusselsTimeOnDay(selected.date, "00:00");
+    const next = shiftYMD(brusselsYMD(selected.date), 1);
+    const dayEnd = brusselsWallClock(next.year, next.month, next.day, "00:00");
 
-      // De broodjes van de grocomeet en het bureau gaan in een aparte doos, dus
-      // ze krijgen hun eigen kolom in plaats van in het studentenaantal te
-      // verdwijnen. Ze hangen aan hetzelfde aanbod-item.
-      // Niet "plus 24 uur": op de twee dagen dat de klok verspringt, schuift dat
-      // venster een uur en valt een vergadering er net binnen of buiten.
-      const dayStart = brusselsTimeOnDay(full.date, "00:00");
-      const next = shiftYMD(brusselsYMD(full.date), 1);
-      const dayEnd = brusselsWallClock(next.year, next.month, next.day, "00:00");
-      // Wat een groco zelf bij Theokot bestelde op een dag met een grocomeet,
-      // hoort ook in die doos (`TheokotOrder.grocomeetId`), niet bij de studenten.
-      const [used, released, grocoOrdered, reservations] = await Promise.all([
-        prisma.theokotOrderLine.groupBy({
-          by: ["sessionItemId"],
-          where: { sessionItem: { sessionId: full.id }, order: { grocomeetId: null } },
-          _sum: { quantity: true },
-        }),
-        // Na de deadline vrijgegeven: al gemaakt, en wie het overneemt, haalt het
-        // aan dezelfde balie. Een herdruk na een vrijgave toont dus hetzelfde.
-        prisma.theokotOrderRelease.groupBy({
-          by: ["sessionItemId"],
-          where: { sessionItem: { sessionId: full.id } },
-          _sum: { quantity: true },
-        }),
-        prisma.theokotOrderLine.groupBy({
-          by: ["sessionItemId"],
-          where: { sessionItem: { sessionId: full.id }, order: { grocomeetId: { not: null } } },
-          _sum: { quantity: true },
-        }),
+    if (selected.sessionId) {
+      const full = await prisma.theokotSession.findUnique({
+        where: { id: selected.sessionId },
+        include: {
+          items: { orderBy: { order: "asc" } },
+        },
+      });
+      if (full) {
+        sessionDate = full.date;
+
+        // De broodjes van de grocomeet en het bureau gaan in een aparte doos, dus
+        // ze krijgen hun eigen kolom in plaats van in het studentenaantal te
+        // verdwijnen. Wat een groco zelf bij Theokot bestelde op een dag met een
+        // grocomeet (`TheokotOrder.grocomeetId`), hoort ook in die doos.
+        const [used, released, grocoOrdered, reservations] = await Promise.all([
+          prisma.theokotOrderLine.groupBy({
+            by: ["sessionItemId"],
+            where: { sessionItem: { sessionId: full.id }, order: { grocomeetId: null } },
+            _sum: { quantity: true },
+          }),
+          // Na de deadline vrijgegeven: al gemaakt, en wie het overneemt, haalt het
+          // aan dezelfde balie. Een herdruk na een vrijgave toont dus hetzelfde.
+          prisma.theokotOrderRelease.groupBy({
+            by: ["sessionItemId"],
+            where: { sessionItem: { sessionId: full.id } },
+            _sum: { quantity: true },
+          }),
+          prisma.theokotOrderLine.groupBy({
+            by: ["sessionItemId"],
+            where: { sessionItem: { sessionId: full.id }, order: { grocomeetId: { not: null } } },
+            _sum: { quantity: true },
+          }),
+          prisma.meetingReservation.findMany({
+            where: {
+              status: "ACTIVE",
+              meeting: { startsAt: { gte: dayStart, lt: dayEnd } },
+            },
+            include: { meeting: { select: { kind: true, startsAt: true, useTheokot: true } } },
+          }),
+        ]);
+
+        const studentCounts = new Map<string, number>();
+        for (const u of [...used, ...released]) {
+          studentCounts.set(u.sessionItemId, (studentCounts.get(u.sessionItemId) ?? 0) + (u._sum.quantity ?? 0));
+        }
+        const grocoOrderCounts = new Map<string, number>();
+        for (const line of grocoOrdered) {
+          grocoOrderCounts.set(line.sessionItemId, line._sum.quantity ?? 0);
+        }
+
+        items = buildSessionTurfRows({
+          sessionItems: full.items,
+          studentCounts,
+          grocoOrderCounts,
+          reservations,
+          nl,
+        });
+        meetingDrinks = buildTurfDrinks(reservations);
+      }
+    } else {
+      sessionDate = selected.date;
+      const [reservations, products] = await Promise.all([
         prisma.meetingReservation.findMany({
           where: {
             status: "ACTIVE",
             meeting: { startsAt: { gte: dayStart, lt: dayEnd } },
           },
-          include: { meeting: { select: { kind: true, startsAt: true } } },
+          include: { meeting: { select: { kind: true, startsAt: true, useTheokot: true } } },
+        }),
+        prisma.theokotProduct.findMany({
+          select: { id: true, nameNl: true, order: true },
         }),
       ]);
 
-      const usedMap = new Map<string, number>();
-      for (const u of [...used, ...released]) {
-        usedMap.set(u.sessionItemId, (usedMap.get(u.sessionItemId) ?? 0) + (u._sum.quantity ?? 0));
-      }
-      const meetingCounts = new Map<string, { grocomeet: number; bureau: number }>();
-      for (const line of grocoOrdered) {
-        meetingCounts.set(line.sessionItemId, { grocomeet: line._sum.quantity ?? 0, bureau: 0 });
-      }
+      items = buildMeetingOnlyTurfRows({ reservations, products, nl });
+      meetingDrinks = buildTurfDrinks(reservations);
+
+      const seenMeetings = new Map<string, { label: string; time: string; startsAt: number }>();
       for (const reservation of reservations) {
-        if (!reservation.sessionItemId) continue;
-        const row = meetingCounts.get(reservation.sessionItemId) ?? { grocomeet: 0, bureau: 0 };
-        if (reservation.meeting.kind === "GROCOMEET") row.grocomeet += 1;
-        else row.bureau += 1;
-        meetingCounts.set(reservation.sessionItemId, row);
-      }
-
-      items = full.items
-        .map((i) => ({
-          id: i.id,
-          name: nl ? i.nameNl : i.nameEn ?? i.nameNl,
-          students: usedMap.get(i.id) ?? 0,
-          grocomeet: meetingCounts.get(i.id)?.grocomeet ?? 0,
-          bureau: meetingCounts.get(i.id)?.bureau ?? 0,
-        }))
-        .filter((i) => i.students + i.grocomeet + i.bureau > 0);
-
-      // De drankjes horen in dezelfde doos, dus ze staan op hetzelfde blad.
-      for (const kind of ["GROCOMEET", "BUREAU"] as const) {
-        const drinks = new Map<string, number>();
-        for (const reservation of reservations) {
-          if (reservation.meeting.kind !== kind || !reservation.drinkName) continue;
-          drinks.set(reservation.drinkName, (drinks.get(reservation.drinkName) ?? 0) + 1);
-        }
-        if (drinks.size === 0) continue;
-        meetingDrinks.push({
-          label: kind === "GROCOMEET" ? "Grocomeet" : "VTK Bureau",
-          drinks: [...drinks.entries()]
-            .map(([name, count]) => ({ name, count }))
-            .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
+        if (!isTheokotMeetingSandwich(reservation) && !reservation.drinkName) continue;
+        const key = `${reservation.meeting.kind}:${reservation.meeting.startsAt.getTime()}`;
+        if (seenMeetings.has(key)) continue;
+        seenMeetings.set(key, {
+          label: reservation.meeting.kind === "GROCOMEET" ? "Grocomeet" : "VTK Bureau",
+          time: timeLabel(reservation.meeting.startsAt),
+          startsAt: reservation.meeting.startsAt.getTime(),
         });
       }
+      meetingSchedule = [...seenMeetings.values()]
+        .sort((a, b) => a.startsAt - b.startsAt)
+        .map(({ label, time }) => ({ label, time }));
     }
   }
 
+  const hasSession = Boolean(selected?.sessionId);
   const hasGrocomeet = items.some((i) => i.grocomeet > 0);
   const hasBureau = items.some((i) => i.bureau > 0);
+  const showTotal = hasSession || (hasGrocomeet && hasBureau);
   const totalSandwiches = items.reduce(
     (sum, i) => sum + i.students + i.grocomeet + i.bureau,
     0,
   );
+  const meetingsSummary = selected ? meetingKindsLabel(selected.meetingKinds, nl) : "";
+  const scheduleSummary =
+    meetingSchedule.length > 0
+      ? meetingSchedule.map((m) => `${m.label} (${m.time})`).join(" & ")
+      : meetingsSummary;
 
   return (
     <div className="space-y-5">
@@ -182,12 +250,15 @@ export async function Turflijst({
 
       <div className="no-print space-y-5">
         <div className="flex flex-wrap items-end gap-3">
-          {allSessions.length > 0 && (
+          {days.length > 0 && (
             <SaleDayPicker
               base={base}
-              label={nl ? "Verkoopdag" : "Sale day"}
-              options={allSessions.map((s) => ({ value: ymd(s.date), label: dayLabel(s.date) }))}
-              selected={selected ? ymd(selected.date) : ""}
+              label={nl ? "Dag" : "Day"}
+              options={days.map((d) => ({
+                value: d.ymd,
+                label: turfDayOptionLabel(dayLabel(d.date), d, nl),
+              }))}
+              selected={selected ? selected.ymd : ""}
               showAll={showAll}
               path={path}
             />
@@ -198,12 +269,22 @@ export async function Turflijst({
               className="text-sm text-[#5c667f] underline underline-offset-2 hover:text-vtk-ink"
             >
               {nl
-                ? `Toon ook de ${olderCount} oudere verkoopdag(en)`
-                : `Also show the ${olderCount} older sale day(s)`}
+                ? `Toon ook de ${olderCount} oudere dag(en)`
+                : `Also show the ${olderCount} older day(s)`}
             </Link>
           )}
-          {items.length > 0 && <PrintButton label={nl ? "Print / Download" : "Print / Download"} />}
+          {(items.length > 0 || meetingDrinks.length > 0) && (
+            <PrintButton label={nl ? "Print / Download" : "Print / Download"} />
+          )}
         </div>
+
+        {selected && !hasSession && (
+          <div className="rounded-xl border border-vtk-blue/15 bg-vtk-blue-soft/45 px-4 py-3 text-sm text-[#34405e]">
+            {nl
+              ? `Geen gewone broodjesverkoop op deze dag — enkel bestellingen voor ${scheduleSummary}. Zolang er geen verkoopdag is aangemaakt, kan er nog besteld worden tot het begin van de vergadering.`
+              : `No regular sandwich sale on this day — only orders for ${scheduleSummary}. Until a sale day is created, orders stay open until the meeting starts.`}
+          </div>
+        )}
       </div>
 
       {!selected && (
@@ -225,21 +306,32 @@ export async function Turflijst({
                 : totalSandwiches === 1
                   ? "sandwich"
                   : "sandwiches"}
+              {!hasSession && scheduleSummary
+                ? nl
+                  ? ` · enkel ${scheduleSummary} (geen gewone verkoop)`
+                  : ` · ${scheduleSummary} only (no regular sale)`
+                : ""}
             </div>
           </div>
           {items.length === 0 ? (
             <p style={{ fontSize: 14, color: "#5c667f" }}>
-              {nl ? "Geen reservaties voor deze dag." : "No reservations for this day."}
+              {meetingDrinks.length > 0
+                ? nl
+                  ? "Geen broodjes voor deze dag — enkel drankjes hieronder."
+                  : "No sandwiches for this day — only drinks below."
+                : nl
+                  ? "Geen reservaties voor deze dag."
+                  : "No reservations for this day."}
             </p>
           ) : (
             <table>
               <thead>
                 <tr>
                   <th>{nl ? "Broodje" : "Sandwich"}</th>
-                  <th className="num">{nl ? "Studenten" : "Students"}</th>
+                  {hasSession && <th className="num">{nl ? "Studenten" : "Students"}</th>}
                   {hasGrocomeet && <th className="num">GM</th>}
                   {hasBureau && <th className="num">{nl ? "Bureau" : "Bureau"}</th>}
-                  <th className="num">{nl ? "Totaal" : "Total"}</th>
+                  {showTotal && <th className="num">{nl ? "Totaal" : "Total"}</th>}
                   <th className="tally">{nl ? "Gemaakt (turven)" : "Made (tally)"}</th>
                   <th className="check">✓</th>
                 </tr>
@@ -248,10 +340,10 @@ export async function Turflijst({
                 {items.map((i) => (
                   <tr key={i.id}>
                     <td>{i.name}</td>
-                    <td className="num">{i.students}</td>
+                    {hasSession && <td className="num">{i.students}</td>}
                     {hasGrocomeet && <td className="num">{i.grocomeet || ""}</td>}
                     {hasBureau && <td className="num">{i.bureau || ""}</td>}
-                    <td className="num">{i.students + i.grocomeet + i.bureau}</td>
+                    {showTotal && <td className="num">{i.students + i.grocomeet + i.bureau}</td>}
                     <td className="tally">&nbsp;</td>
                     <td className="check">&nbsp;</td>
                   </tr>
@@ -262,9 +354,13 @@ export async function Turflijst({
 
           {(hasGrocomeet || hasBureau) && (
             <p style={{ marginTop: 10, fontSize: 13 }}>
-              {nl
-                ? "De kolommen GM en Bureau gaan in een aparte doos."
-                : "The GM and Bureau columns go in a separate box."}
+              {hasSession
+                ? nl
+                  ? "De kolommen GM en Bureau gaan in een aparte doos."
+                  : "The GM and Bureau columns go in a separate box."
+                : nl
+                  ? `Deze broodjes gaan in de doos voor ${meetingsSummary}.`
+                  : `These sandwiches go in the box for ${meetingsSummary}.`}
             </p>
           )}
 

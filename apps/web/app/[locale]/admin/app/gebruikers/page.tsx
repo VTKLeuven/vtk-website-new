@@ -1,6 +1,6 @@
 import Link from "@/components/ui/Link";
 import { notFound } from "next/navigation";
-import { BellOff, Smartphone, UserRoundX, UsersRound } from "lucide-react";
+import { BellOff, CircleHelp, Smartphone, UserRoundX, UsersRound } from "lucide-react";
 import type { Locale } from "@vtk/i18n";
 import { hasLocale } from "@/lib/locale";
 import { requirePermission } from "@/lib/session";
@@ -9,6 +9,7 @@ import {
   appUserTotals,
   filterAppUsers,
   formatStudySeconds,
+  isEveryAccount,
   loadAppUsers,
   parsePopulation,
   parseSort,
@@ -26,7 +27,8 @@ import { MemberSearch } from "../../(leden)/leden/MemberSearch";
  * Admin › Website › App › Wie heeft de app: per persoon of die de app heeft,
  * op welk toestel en wanneer laatst geopend, en hoeveel uur die al heeft
  * gestudeerd via de app. Voor het praesidium (standaard: wie moet ze zeker
- * hebben), de leden van dit academiejaar, of elk account met de app. De
+ * hebben), de leden van dit academiejaar, elk account met de app, of wie de app
+ * heeft maar volgens KU Leuven niet aan de faculteit studeert. De
  * statistieken zelf blijven totalen; behalve studietijd staat er niets van wat
  * iemand in de app deed hier. Zie `lib/app-users.ts` en docs/app-gebruik.md.
  */
@@ -49,7 +51,7 @@ export default async function AdminAppUsers({
   const now = new Date();
   const population = parsePopulation(filters.groep);
   // Elk account zonder de app is gewoon elk account op de site: die lijst zegt niets.
-  const everyAccount = population === "alle" || population === "buiten";
+  const everyAccount = isEveryAccount(population);
   const status: AppUserStatus = everyAccount ? "met" : parseStatus(filters.status);
   const sort = parseSort(filters.sorteer, population);
   const query = (filters.zoek ?? "").trim().slice(0, 100);
@@ -80,7 +82,7 @@ export default async function AdminAppUsers({
     const groep = next.groep ?? population;
     if (groep !== "praesidium") search.set("groep", groep);
     const nextStatus = next.status ?? (next.groep ? "alle" : status);
-    if (nextStatus !== "alle" && groep !== "alle" && groep !== "buiten") search.set("status", nextStatus);
+    if (nextStatus !== "alle" && !isEveryAccount(groep)) search.set("status", nextStatus);
     // Een andere groep begint met haar eigen standaardvolgorde.
     const nextSort = next.sorteer ?? (next.groep ? undefined : sort);
     if (nextSort && nextSort !== parseSort(undefined, groep)) search.set("sorteer", nextSort);
@@ -94,6 +96,7 @@ export default async function AdminAppUsers({
     { key: "leden", label: t(`Leden ${formatWorkingYear(currentStudyYear(now))}`, `Members ${formatWorkingYear(currentStudyYear(now))}`) },
     { key: "alle", label: t("Elk account met de app", "Every account with the app") },
     { key: "buiten", label: t("Niet in het praesidium", "Not in the praesidium") },
+    { key: "andere-faculteit", label: t("Niet aan de faculteit", "Not in the faculty") },
   ];
   const sorts: Array<{ key: AppUserSort; label: string }> = [
     { key: "nieuw", label: t("Nieuwste eerst", "Newest first") },
@@ -113,7 +116,9 @@ export default async function AdminAppUsers({
   // leden en elk account zie je zo wie van het praesidium is. Buiten het
   // praesidium is de kolom altijd leeg.
   const showPosts = population !== "buiten";
-  const columns = showPosts ? 7 : 6;
+  // Enkel in de groep buiten de faculteit: of KU Leuven dat zei, of het nooit vroeg.
+  const showFaculty = population === "andere-faculteit";
+  const columns = 6 + (showPosts ? 1 : 0) + (showFaculty ? 1 : 0);
 
   return (
     <div className="space-y-5">
@@ -131,6 +136,15 @@ export default async function AdminAppUsers({
           </Link>
         ))}
       </nav>
+
+      {showFaculty ? (
+        <p className="max-w-3xl text-sm text-zinc-500">
+          {t(
+            "Wie de app heeft, maar volgens de KU Leuven-login niet aan de faculteit Ingenieurswetenschappen studeert: studenten die niet tot de kring horen. Wie sinds die controle bestaat nog niet via KU Leuven inlogde, is nooit gecontroleerd en staat er ook bij; dat is niet hetzelfde als een andere faculteit.",
+            "Who has the app but, according to the KU Leuven login, does not study at the Faculty of Engineering Science: students outside the association. Anyone who has not signed in through KU Leuven since that check exists was never checked and is listed too; that is not the same as another faculty.",
+          )}
+        </p>
+      ) : null}
 
       <div className="ticket-admin">
         <div className="ticket-admin-metrics" aria-label={t("Wie heeft de app", "Who has the app")}>
@@ -153,6 +167,17 @@ export default async function AdminAppUsers({
               detail={t(
                 `van ${n(totals.withApp)} met de app; ${n(totals.withApp - totals.outsidePraesidium)} van het praesidium`,
                 `of ${n(totals.withApp)} with the app; ${n(totals.withApp - totals.outsidePraesidium)} in the praesidium`,
+              )}
+            />
+          ) : null}
+          {showFaculty ? (
+            <AdminMetric
+              icon={CircleHelp}
+              label={t("Nooit gecontroleerd", "Never checked")}
+              value={n(totals.facultyUnknown)}
+              detail={t(
+                `${n(totals.withApp - totals.facultyUnknown)} volgens KU Leuven van een andere faculteit`,
+                `${n(totals.withApp - totals.facultyUnknown)} in another faculty according to KU Leuven`,
               )}
             />
           ) : null}
@@ -211,6 +236,7 @@ export default async function AdminAppUsers({
             <tr>
               <th>{t("Naam", "Name")}</th>
               {showPosts ? <th>{t("Post", "Post")}</th> : null}
+              {showFaculty ? <th>{t("Faculteit", "Faculty")}</th> : null}
               <th>App</th>
               <th>{t("App sinds", "App since")}</th>
               <th>{t("Laatst geopend", "Last opened")}</th>
@@ -228,6 +254,15 @@ export default async function AdminAppUsers({
                   <span className="block text-xs text-[#5c667f]">{row.email}</span>
                 </td>
                 {showPosts ? <td data-wrap="true" data-wide data-label={t("Post", "Post")}>{row.posts.length ? row.posts.join(", ") : "–"}</td> : null}
+                {showFaculty ? (
+                  <td data-wrap="true" data-label={t("Faculteit", "Faculty")}>
+                    {row.faculty === "onbekend" ? (
+                      <span className="text-[#5c667f]">{t("nooit gecontroleerd", "never checked")}</span>
+                    ) : (
+                      t("andere faculteit", "other faculty")
+                    )}
+                  </td>
+                ) : null}
                 <td data-wrap="true" data-wide data-label="App">
                   {row.app ? (
                     <>

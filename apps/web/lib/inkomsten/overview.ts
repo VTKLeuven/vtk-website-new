@@ -6,6 +6,7 @@
  * die bron binnenkwam. Bij Mollie zorgt de berekende wijziging van de dynamische
  * reserve (`reserve.ts`) ervoor dat dat ook gelijk is aan wat Mollie overschreef.
  */
+import { parseYMD, shiftYMD, ymdKey } from "@/lib/brussels";
 import { quarterLineKey, type LineRules } from "./lines";
 import { codeKey, REVIEW_DAY_START_HOUR, reviewDay } from "./match";
 import type { CountAndCents, MollieReserve } from "./reserve";
@@ -58,19 +59,29 @@ function emptyLine(): OverviewLine {
   return { bySource: emptyAmounts(), total: 0, count: 0 };
 }
 
-function add(line: OverviewLine, source: IncomeSourceCode, cents: number): void {
+function add(line: OverviewLine, source: IncomeSourceCode, cents: number, count = 1): void {
   line.bySource[source] += cents;
   line.total += cents;
-  line.count += 1;
+  line.count += count;
 }
 
+export type OverviewGroup = {
+  source: IncomeSourceCode;
+  kind: IncomeKindCode;
+  accountingCode: string | null;
+  accountingCodeName: string | null;
+  excluded: boolean;
+  amountCents: number;
+  count: number;
+};
+
 /**
- * @param codeOrder de plaats van elke code in het register (`codeKey` -> index),
- *   zodat de rijen in de volgorde van de penning staan, zoals overal.
- * @param rules wat Beheer in Instellingen bepaalde over wat meetelt.
+ * Hetzelfde overzicht als `computeIncomeOverview`, maar vertrekkend van door de
+ * database gegroepeerde sommen en rekeningtotalen.
  */
-export function computeIncomeOverview(
-  transactions: readonly OverviewTransaction[],
+export function computeIncomeOverviewFromGroups(
+  groups: readonly OverviewGroup[],
+  accounts: ReadonlyMap<string | null, number>,
   codeOrder: ReadonlyMap<string, number>,
   rules: LineRules,
 ): IncomeOverview {
@@ -81,28 +92,26 @@ export function computeIncomeOverview(
   const totals = emptyLine();
   const excluded = emptyLine();
   const separateFees = emptyLine();
-  const accounts = new Map<string | null, number>();
 
-  for (const tx of transactions) {
-    const line = quarterLineKey(tx, rules);
+  for (const group of groups) {
+    const line = quarterLineKey(group, rules);
     if (line === null) {
-      add(tx.excluded ? excluded : separateFees, tx.source, tx.amountCents);
+      add(group.excluded ? excluded : separateFees, group.source, group.amountCents, group.count);
       continue;
     }
-    add(totals, tx.source, tx.amountCents);
-    accounts.set(tx.bankAccount, (accounts.get(tx.bankAccount) ?? 0) + tx.amountCents);
+    add(totals, group.source, group.amountCents, group.count);
 
-    if (line === "Kosten") add(fees, tx.source, tx.amountCents);
-    else if (line === "Reserve") add(reserve, tx.source, tx.amountCents);
-    else if (line === "Na te kijken") add(unassigned, tx.source, tx.amountCents);
+    if (line === "Kosten") add(fees, group.source, group.amountCents, group.count);
+    else if (line === "Reserve") add(reserve, group.source, group.amountCents, group.count);
+    else if (line === "Na te kijken") add(unassigned, group.source, group.amountCents, group.count);
     else {
       // De regel is hier de code zelf.
       let row = codes.get(line);
       if (!row) {
-        row = { ...emptyLine(), code: line, name: tx.accountingCodeName ?? "" };
+        row = { ...emptyLine(), code: line, name: group.accountingCodeName ?? "" };
         codes.set(line, row);
       }
-      add(row, tx.source, tx.amountCents);
+      add(row, group.source, group.amountCents, group.count);
     }
   }
 
@@ -120,6 +129,35 @@ export function computeIncomeOverview(
       // Niet ingesteld onderaan: dat is werk, geen rekening.
       .sort((a, b) => (a.bankAccount === null ? 1 : 0) - (b.bankAccount === null ? 1 : 0) || (a.bankAccount ?? "").localeCompare(b.bankAccount ?? "")),
   };
+}
+
+/**
+ * @param codeOrder de plaats van elke code in het register (`codeKey` -> index),
+ *   zodat de rijen in de volgorde van de penning staan, zoals overal.
+ * @param rules wat Beheer in Instellingen bepaalde over wat meetelt.
+ */
+export function computeIncomeOverview(
+  transactions: readonly OverviewTransaction[],
+  codeOrder: ReadonlyMap<string, number>,
+  rules: LineRules,
+): IncomeOverview {
+  const accounts = new Map<string | null, number>();
+  const groups: OverviewGroup[] = [];
+  for (const tx of transactions) {
+    if (quarterLineKey(tx, rules) !== null) {
+      accounts.set(tx.bankAccount, (accounts.get(tx.bankAccount) ?? 0) + tx.amountCents);
+    }
+    groups.push({
+      source: tx.source,
+      kind: tx.kind,
+      accountingCode: tx.accountingCode,
+      accountingCodeName: tx.accountingCodeName,
+      excluded: tx.excluded,
+      amountCents: tx.amountCents,
+      count: 1,
+    });
+  }
+  return computeIncomeOverviewFromGroups(groups, accounts, codeOrder, rules);
 }
 
 /**
@@ -154,6 +192,8 @@ export type PayoutRow = {
   kind: IncomeKindCode;
   amountCents: number;
   occurredAt: Date;
+  /** De maand waarin de regel telt ("2026-07"); zonder valt ze nergens buiten. */
+  periodMonth?: string | null;
 };
 
 export type PayoutGroup = {
@@ -168,14 +208,26 @@ export type PayoutGroup = {
   reserve: number;
   /** Alles samen, ook wat niet meetelt: dit bedrag kwam op de bank. */
   total: number;
+  /**
+   * Het deel van `total` dat in een maand vóór of na de gekozen periode telt:
+   * een uitbetaling loopt over de rand van een periode, maar staat op het
+   * uittreksel als één bedrag. Het overzicht per code telt dat deel in zijn
+   * eigen maand, niet hier.
+   */
+  before: number;
+  after: number;
 };
 
 /**
  * De regels per uitbetaling. Het totaal telt elke regel, ook een betaling die
  * "telt niet mee" kreeg: het geld kwam toch op de rekening, en dit bedrag moet
  * op het uittreksel staan. Per bron, dan in de volgorde van de uitbetalingen.
+ *
+ * Elke regel met die uitbetaling telt, in welke maand ook; met `period`
+ * ("2026-08" tot "2026-09") zegt `before`/`after` welk deel buiten die periode
+ * valt. Dezelfde som maakt de SQL van `loadIncomeOverview`.
  */
-export function groupPayouts(rows: readonly PayoutRow[]): PayoutGroup[] {
+export function groupPayouts(rows: readonly PayoutRow[], period?: { from: string; to: string }): PayoutGroup[] {
   const payouts = new Map<string, PayoutGroup>();
   for (const row of rows) {
     const key = `${row.source}|${row.reference}`;
@@ -192,6 +244,8 @@ export function groupPayouts(rows: readonly PayoutRow[]): PayoutGroup[] {
         fees: 0,
         reserve: 0,
         total: 0,
+        before: 0,
+        after: 0,
       };
       payouts.set(key, payout);
     }
@@ -201,6 +255,10 @@ export function groupPayouts(rows: readonly PayoutRow[]): PayoutGroup[] {
     else if (row.kind === "REFUND") payout.refunds += row.amountCents;
     else if (row.kind === "FEE") payout.fees += row.amountCents;
     else payout.reserve += row.amountCents;
+    if (period && row.periodMonth) {
+      if (row.periodMonth < period.from) payout.before += row.amountCents;
+      else if (row.periodMonth > period.to) payout.after += row.amountCents;
+    }
     if (row.occurredAt < payout.firstAt) payout.firstAt = row.occurredAt;
     if (row.occurredAt > payout.lastAt) payout.lastAt = row.occurredAt;
   }
@@ -237,6 +295,72 @@ export function payoutState(
   if (bankAmount !== null) return bankAmount === total || bankAmount === providerAmount ? "bank" : "bankDiffers";
   if (providerAmount !== null) return providerAmount === total ? "provider" : "differs";
   return "open";
+}
+
+/** SumUp-regels van een account die (nog) geen uitbetalingsnummer dragen. */
+export type UnnumberedSales = {
+  /** De som, kosten inbegrepen: wat SumUp ervan zou overschrijven. Kan negatief zijn. */
+  cents: number;
+  /** De eerste en de laatste dag op de Brusselse klok, "2026-07-31". */
+  firstDay: string;
+  lastDay: string;
+};
+
+/** Hoeveel dagen voor de bankregel `unnumberedBefore` kijkt: vrijdag tot maandag is drie, plus feestdagen en een dag later op de bank. */
+export const UNNUMBERED_WINDOW_DAYS = 7;
+
+/**
+ * Wat een SumUp-account zonder uitbetalingsnummer heeft in de week voor de
+ * bankregel van een uitbetaling die niet klopt (Dopl WEBSITE-104). Een
+ * verkoop draagt geen nummer wanneer haar export genomen werd voor SumUp ze
+ * uitbetaalde: de oude lijst zet dan "Gepland" zonder nummer of dag, de
+ * tussenlijst "Succesvol", de lijst sinds december een lege ID. Een nieuwere
+ * export van die dagen vult het nummer aan (`importIncomeExport`).
+ *
+ * Dit zegt enkel wat er is, en verandert niets: de uitbetaling blijft
+ * `bankDiffers`, het totaal en het vinkje blijven. De site raadt niet bij welke
+ * uitbetaling een regel zonder nummer hoort; dat stond er eerst
+ * (`salesOnSameLine`) en kon een verkoop van een andere uitbetaling meetellen.
+ *
+ * - Enkel regels zonder enig nummer, ook geen dag-uitbetaling van de
+ *   tussenlijst: die hebben hun eigen rij.
+ * - Het venster loopt op de UTC-dag, zoals SumUp zijn dag knipt: een verkoop om
+ *   0:30 in Brussel valt bij de dag ervoor. Van `bankDay` min
+ *   `UNNUMBERED_WINDOW_DAYS` tot en zonder `bankDay`.
+ *
+ * @param payouts de uitbetalingen met een ander bedrag op de bank: `payoutKey`,
+ *   het kanaal en de dag van de bankregel.
+ * @param rows de regels zonder nummer, per kanaal en UTC-dag, met de eerste en
+ *   laatste Brusselse dag erin.
+ */
+export function unnumberedBefore(input: {
+  payouts: ReadonlyArray<{ key: string; channelId: string | null; bankDay: string }>;
+  rows: ReadonlyArray<{ channelId: string | null; utcDay: string; firstDay: string; lastDay: string; amountCents: number }>;
+}): Map<string, UnnumberedSales> {
+  const byChannel = new Map<string, typeof input.rows[number][]>();
+  for (const row of input.rows) {
+    if (!row.channelId) continue;
+    const list = byChannel.get(row.channelId);
+    if (list) list.push(row);
+    else byChannel.set(row.channelId, [row]);
+  }
+  const result = new Map<string, UnnumberedSales>();
+  for (const payout of input.payouts) {
+    if (!payout.channelId) continue;
+    const bank = parseYMD(payout.bankDay);
+    if (!bank) continue;
+    const from = ymdKey(shiftYMD(bank, -UNNUMBERED_WINDOW_DAYS));
+    let sales: UnnumberedSales | null = null;
+    for (const row of byChannel.get(payout.channelId) ?? []) {
+      if (row.utcDay < from || row.utcDay >= payout.bankDay) continue;
+      if (!sales) sales = { cents: 0, firstDay: row.firstDay, lastDay: row.lastDay };
+      sales.cents += row.amountCents;
+      if (row.firstDay < sales.firstDay) sales.firstDay = row.firstDay;
+      if (row.lastDay > sales.lastDay) sales.lastDay = row.lastDay;
+    }
+    if (sales && sales.cents !== 0) result.set(payout.key, sales);
+  }
+  return result;
 }
 
 // -----------------------------------------------------------------------------

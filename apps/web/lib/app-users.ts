@@ -1,5 +1,5 @@
 import { prisma } from "@vtk/db";
-import { netSeconds } from "@/lib/app-api/study";
+import { STUDY_SESSION_BUILD_INCLUDE, netSeconds } from "@/lib/app-api/study";
 import { currentStudyYear, currentWorkingYear } from "@/lib/workingYear";
 
 /**
@@ -23,9 +23,19 @@ import { currentStudyYear, currentWorkingYear } from "@/lib/workingYear";
 /**
  * `buiten` is elk account met de app dat dit werkingsjaar in geen enkele
  * praesidiumpost zit: de vraag "hoeveel studenten hebben de app, buiten
- * onszelf?".
+ * onszelf?". `andere-faculteit` is elk account met de app dat volgens KU Leuven
+ * niet aan de faculteit Ingenieurswetenschappen studeert (`User.firwStudent`
+ * uit), dus studenten die niet tot de kring horen maar de app wel hebben.
  */
-export type AppUserPopulation = "praesidium" | "leden" | "alle" | "buiten";
+export type AppUserPopulation = "praesidium" | "leden" | "alle" | "buiten" | "andere-faculteit";
+/**
+ * Wat de KU Leuven-login over de faculteit zei. `firw`: Ingenieurswetenschappen;
+ * `elders`: gecontroleerd en een andere faculteit (of geen student);
+ * `onbekend`: nooit gecontroleerd (`firwStudentChangedAt` leeg), want sinds die
+ * kolom bestaat nog geen KU Leuven-login met userinfo. Dat is "niet gevraagd",
+ * niet "nee".
+ */
+export type AppUserFaculty = "firw" | "elders" | "onbekend";
 export type AppUserStatus = "alle" | "met" | "zonder";
 /** `nieuw`: wie de app het laatst kreeg, eerst. */
 export type AppUserSort = "naam" | "nieuw";
@@ -51,6 +61,7 @@ export type AppUserRow = {
   rNumber: string | null;
   /** De praesidiumposten van dit werkingsjaar; leeg = niet in het praesidium. */
   posts: string[];
+  faculty: AppUserFaculty;
   app: AppUsage | null;
   /** Studiesessies in "Samen blokken"; null = nog nooit een sessie gestart. */
   study: AppStudyUsage | null;
@@ -65,16 +76,28 @@ export type AppUserTotals = {
   dormant: number;
   /** Met de app en dit werkingsjaar in geen enkele praesidiumpost. */
   outsidePraesidium: number;
+  /** Met de app, maar de faculteit is nooit door KU Leuven bevestigd of ontkend. */
+  facultyUnknown: number;
 };
 
 export function parsePopulation(raw: string | undefined): AppUserPopulation {
-  return raw === "leden" || raw === "alle" || raw === "buiten" ? raw : "praesidium";
+  return raw === "leden" || raw === "alle" || raw === "buiten" || raw === "andere-faculteit" ? raw : "praesidium";
+}
+
+/** De groepen die vertrekken van elk account met de app, niet van een ledenlijst. */
+export function isEveryAccount(population: AppUserPopulation): boolean {
+  return population === "alle" || population === "buiten" || population === "andere-faculteit";
+}
+
+export function facultyOf(user: { firwStudent: boolean; firwStudentChangedAt: Date | null }): AppUserFaculty {
+  if (user.firwStudent) return "firw";
+  return user.firwStudentChangedAt ? "elders" : "onbekend";
 }
 
 /** Zonder keuze: bij elk account met de app de nieuwste eerst, anders op naam. */
 export function parseSort(raw: string | undefined, population: AppUserPopulation): AppUserSort {
   if (raw === "naam" || raw === "nieuw") return raw;
-  return population === "alle" || population === "buiten" ? "nieuw" : "naam";
+  return isEveryAccount(population) ? "nieuw" : "naam";
 }
 
 export function parseStatus(raw: string | undefined): AppUserStatus {
@@ -91,15 +114,17 @@ export function appUserTotals(rows: AppUserRow[], now: Date): AppUserTotals {
   let android = 0;
   let dormant = 0;
   let outsidePraesidium = 0;
+  let facultyUnknown = 0;
   for (const row of rows) {
     if (!row.app) continue;
     withApp += 1;
     if (row.posts.length === 0) outsidePraesidium += 1;
+    if (row.faculty === "onbekend") facultyUnknown += 1;
     if (row.app.platforms.includes("ios")) ios += 1;
     if (row.app.platforms.includes("android")) android += 1;
     if (row.app.lastSeenAt.getTime() < since) dormant += 1;
   }
-  return { total: rows.length, withApp, ios, android, dormant, outsidePraesidium };
+  return { total: rows.length, withApp, ios, android, dormant, outsidePraesidium, facultyUnknown };
 }
 
 /**
@@ -194,7 +219,7 @@ async function studyUsageByUser(userIds: string[], now: Date): Promise<Map<strin
       WHERE "userId" = ANY(${userIds}::text[])
       GROUP BY "userId"
     `,
-    prisma.studySession.findMany({ where: { userId: { in: userIds }, endedAt: null } }),
+    prisma.studySession.findMany({ where: { userId: { in: userIds }, endedAt: null }, include: STUDY_SESSION_BUILD_INCLUDE }),
   ]);
   const usage = new Map<string, AppStudyUsage>();
   for (const row of settled) usage.set(row.userId, { seconds: row.seconds });
@@ -220,12 +245,30 @@ export function formatStudySeconds(seconds: number, nl: boolean): string {
   return rest === 0 ? `${hours}${h}` : `${hours}${h} ${String(rest).padStart(2, "0")}`;
 }
 
-type Person = { id: string; name: string; email: string; rNumber: string | null };
+const PERSON = {
+  id: true,
+  name: true,
+  email: true,
+  rNumber: true,
+  firwStudent: true,
+  firwStudentChangedAt: true,
+} as const;
+
+type Person = {
+  id: string;
+  name: string;
+  email: string;
+  rNumber: string | null;
+  firwStudent: boolean;
+  firwStudentChangedAt: Date | null;
+};
 
 /**
  * De groep met per persoon de app. `alle` is elk account dat de app heeft: wie
  * ze niet heeft, is daar elk account op de site, en zo'n lijst zegt niets.
- * `buiten` is daarvan wie dit werkingsjaar niet in het praesidium zit.
+ * `buiten` is daarvan wie dit werkingsjaar niet in het praesidium zit,
+ * `andere-faculteit` wie volgens KU Leuven niet aan de faculteit studeert. Wie
+ * nooit gecontroleerd werd, staat daar ook bij, met `faculty: "onbekend"`.
  *
  * De praesidiumposten komen bij elke groep mee, ook bij de leden en bij elk
  * account: zo zie je overal wie van het praesidium is, en telt
@@ -238,7 +281,7 @@ export async function loadAppUsers(population: AppUserPopulation, locale: "nl" |
     const memberships = await prisma.groupMembership.findMany({
       where: { year: currentWorkingYear(now), group: { type: "PRAESIDIUM" } },
       select: {
-        user: { select: { id: true, name: true, email: true, rNumber: true } },
+        user: { select: PERSON },
         group: { select: { nameNl: true, nameEn: true, orderInPraesidium: true } },
       },
       orderBy: { group: { orderInPraesidium: "asc" } },
@@ -252,18 +295,21 @@ export async function loadAppUsers(population: AppUserPopulation, locale: "nl" |
   } else if (population === "leden") {
     const memberships = await prisma.membership.findMany({
       where: { year: currentStudyYear(now), activatedAt: { not: null } },
-      select: { user: { select: { id: true, name: true, email: true, rNumber: true } } },
+      select: { user: { select: PERSON } },
     });
     for (const { user } of memberships) people.set(user.id, { ...user, posts: [] });
   }
 
-  const everyAccount = population === "alle" || population === "buiten";
+  const everyAccount = isEveryAccount(population);
   const usage = await appUsageByUser(everyAccount ? null : [...people.keys()]);
 
   if (everyAccount) {
     const users = await prisma.user.findMany({
-      where: { id: { in: [...usage.keys()] } },
-      select: { id: true, name: true, email: true, rNumber: true },
+      where: {
+        id: { in: [...usage.keys()] },
+        ...(population === "andere-faculteit" ? { firwStudent: false } : {}),
+      },
+      select: PERSON,
     });
     for (const user of users) people.set(user.id, { ...user, posts: [] });
   }
@@ -293,6 +339,7 @@ export async function loadAppUsers(population: AppUserPopulation, locale: "nl" |
     email: person.email,
     rNumber: person.rNumber,
     posts: person.posts,
+    faculty: facultyOf(person),
     app: usage.get(person.id) ?? null,
     study: study.get(person.id) ?? null,
   }));

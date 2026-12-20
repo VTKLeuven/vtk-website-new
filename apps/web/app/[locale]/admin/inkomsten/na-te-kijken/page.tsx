@@ -5,7 +5,7 @@ import Link from "@/components/ui/Link";
 import { requirePermission } from "@/lib/session";
 import { formatEuro } from "@/lib/rekeningen/expenses";
 import { listAccountingCodes } from "@/lib/accounting/server";
-import { listIncomeChannels, listUnassignedGroups, type UnassignedGroup } from "@/lib/inkomsten/server";
+import { listIncomeChannelOptions, listUnassignedGroups, type UnassignedGroup } from "@/lib/inkomsten/server";
 import { listChannelLendings, type ChannelLendingItem } from "@/lib/inkomsten/lendingServer";
 import { REVIEW_DAY_START_HOUR } from "@/lib/inkomsten/overview";
 import {
@@ -19,7 +19,7 @@ import { SaveForm } from "@/components/ui/SaveForm";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { AdminDisclosure } from "@/components/admin/AdminDisclosure";
 import { incomeErrorMessages } from "../messages";
-import { SOURCE_LABELS } from "../shared";
+import { sourceLabel } from "../shared";
 import { AssignGroupForm } from "./AssignGroupForm";
 import { LendingForm } from "./LendingForm";
 import { LendingList, type LendingListItem } from "./LendingList";
@@ -41,7 +41,7 @@ export default async function IncomeReviewPage({ params }: { params: Promise<{ l
   const [groups, codes, channels, lendings] = await Promise.all([
     listUnassignedGroups(),
     listAccountingCodes(),
-    listIncomeChannels(),
+    listIncomeChannelOptions(),
     listChannelLendings(),
   ]);
   const errorMessages = incomeErrorMessages(locale);
@@ -121,7 +121,7 @@ export default async function IncomeReviewPage({ params }: { params: Promise<{ l
     return {
       id: lending.id,
       channelId: lending.channelId,
-      channel: `${SOURCE_LABELS[lending.source]} · ${lending.channel}`,
+      channel: `${sourceLabel(lending.source, nl)} · ${lending.channel}`,
       from: lending.days.from,
       to: lending.days.to,
       daysLabel: daysLabel(lending.days.from, lending.days.to),
@@ -144,7 +144,7 @@ export default async function IncomeReviewPage({ params }: { params: Promise<{ l
   };
   const lendingChannels = channels.map((channel) => ({
     id: channel.id,
-    label: `${SOURCE_LABELS[channel.source]} · ${channel.label || channel.identifier}`,
+    label: `${sourceLabel(channel.source, nl)} · ${channel.label || channel.identifier}`,
   }));
 
   return (
@@ -204,7 +204,7 @@ export default async function IncomeReviewPage({ params }: { params: Promise<{ l
                       {group.channel} · {group.day ? groupDay(group.day) : day(group.firstAt)}
                       <span className="font-normal text-vtk-muted">
                         {" "}
-                        {time(group.firstAt)} {nl ? "tot" : "to"} {time(group.lastAt)} · {SOURCE_LABELS[group.source]}
+                        {time(group.firstAt)} {nl ? "tot" : "to"} {time(group.lastAt)} · {sourceLabel(group.source, nl)}
                       </span>
                     </>
                   ) : (
@@ -212,7 +212,7 @@ export default async function IncomeReviewPage({ params }: { params: Promise<{ l
                       {group.label ?? (nl ? "(zonder omschrijving)" : "(no description)")}
                       <span className="font-normal text-vtk-muted">
                         {" "}
-                        · {SOURCE_LABELS[group.source]}
+                        · {sourceLabel(group.source, nl)}
                         {group.source === "PAYCONIQ" && group.channel ? `, ${group.channel}` : ""}
                       </span>
                     </>
@@ -285,7 +285,7 @@ export default async function IncomeReviewPage({ params }: { params: Promise<{ l
           <div className="flex items-start gap-1">
             <p className="text-sm text-vtk-muted">
               {nl
-                ? "Elke betaling van dat toestel op die dagen krijgt de code, ook wat je later nog oplaadt."
+                ? "Elke betaling van dat toestel op die dagen krijgt de code, ook wat je later nog uploadt."
                 : "Every payment on that device on those days gets the code, including what you upload later."}
             </p>
             <InfoTip label={nl ? "Hoe een uitlening koppelt" : "How a lending matches"}>

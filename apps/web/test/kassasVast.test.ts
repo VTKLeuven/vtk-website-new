@@ -11,18 +11,15 @@ import {
   entryVoucherCents,
   voucherValuesFor,
   vouchersText,
-  ledgerYearOf,
-  ledgerYearResultCents,
-  quarterLabel,
-  quarterOf,
-  quarterResult,
+  bookPeriodResult,
+  bookYearResultCents,
   resultsPerCheckpoint,
   sortEntries,
   withinPostWindow,
   type PermanentEntry,
   type PermanentEntryKind,
-  type Quarter,
 } from "@/lib/kassas/permanent";
+import { bookPeriodLabel, bookPeriodOf, type BookPeriod } from "@/lib/bookYear";
 import { accessFor, brusselsToday, canEditPermanentEntry, permanentTabLabel } from "@/lib/kassas/server";
 
 let sequence = 0;
@@ -55,11 +52,16 @@ function entry(
 }
 
 const day = (value: string) => new Date(`${value}T00:00:00.000Z`);
-const Q3_2026: Quarter = { year: 2026, quarter: 3 };
-const Q4_2026: Quarter = { year: 2026, quarter: 4 };
+// Periodes van het boekjaar van Beheer: Q3 is augustus en september, juli staat apart.
+const Q3_2026: BookPeriod = { bookYear: 2026, name: "Q3" };
+const Q4_2026: BookPeriod = { bookYear: 2026, name: "Q4" };
+const Q1_2027: BookPeriod = { bookYear: 2026, name: "Q1" };
+const Q2_2027: BookPeriod = { bookYear: 2026, name: "Q2" };
+const JULY_2027: BookPeriod = { bookYear: 2026, name: "JULY" };
+const Q3_2027: BookPeriod = { bookYear: 2027, name: "Q3" };
 
-function resultOf(entries: PermanentEntry[], quarter: Quarter, today: string): number | string {
-  const result = quarterResult(sortEntries(entries), quarter, day(today));
+function resultOf(entries: PermanentEntry[], period: BookPeriod, today: string): number | string {
+  const result = bookPeriodResult(sortEntries(entries), period, day(today));
   return result.state === "done" ? result.resultCents : result.state;
 }
 
@@ -79,7 +81,7 @@ describe("vaste kassa's: winst per kwartaal", () => {
     expect(resultOf(theokot, Q3_2026, "2027-01-06")).toBe(31_240);
     // 455,10 + 900 terug - 612,40 opening - 50 meegegeven.
     expect(resultOf(theokot, Q4_2026, "2027-01-06")).toBe(69_270);
-    expect(ledgerYearResultCents(sortEntries(theokot), 2026, day("2027-01-06"))).toBe(100_510);
+    expect(bookYearResultCents(sortEntries(theokot), 2026, day("2027-01-06"))).toBe(100_510);
   });
 
   it("telt de bonnen wel in wat de post telde, en niet in het cash voor Beheer", () => {
@@ -120,7 +122,7 @@ describe("vaste kassa's: winst per kwartaal", () => {
     const october = fakbar.slice(0, 1);
     expect(resultOf(october, Q3_2026, "2026-10-24")).toBe("missing");
     expect(resultOf(october, Q4_2026, "2026-10-24")).toBe("open");
-    expect(resultOf(october, { year: 2027, quarter: 1 }, "2026-10-24")).toBe("future");
+    expect(resultOf(october, Q1_2027, "2026-10-24")).toBe("future");
     // Zonder telling eind september schuift die winst mee naar het vierde kwartaal.
     expect(resultOf(fakbar, Q4_2026, "2027-01-06")).toBe(245_260);
   });
@@ -148,9 +150,11 @@ describe("vaste kassa's: winst per kwartaal", () => {
       entry("2027-09-20", "HANDED_OUT", 30_000),
       entry("2027-09-30", "COUNT", 40_000),
     ];
-    expect(resultOf(year, { year: 2027, quarter: 2 }, "2027-10-10")).toBe(10_000);
+    expect(resultOf(year, Q2_2027, "2027-10-10")).toBe(10_000);
+    // Juli: de kassa was volledig terug en er gebeurde niets, dus niets te tellen.
+    expect(resultOf(year, JULY_2027, "2027-10-10")).toBe("idle");
     // Het nieuwe jaar begint van nul, niet van de telling van maart.
-    expect(resultOf(year, { year: 2027, quarter: 3 }, "2027-10-10")).toBe(10_000);
+    expect(resultOf(year, Q3_2027, "2027-10-10")).toBe(10_000);
   });
 
   it("volgt op dezelfde dag de volgorde van ingeven", () => {
@@ -161,7 +165,7 @@ describe("vaste kassa's: winst per kwartaal", () => {
     ];
     // De afgifte van na de telling hoort bij de volgende periode, niet bij Q4.
     expect(resultOf(sameDay, Q4_2026, "2027-04-02")).toBe(50_000);
-    expect(resultOf(sameDay, { year: 2027, quarter: 1 }, "2027-04-02")).toBe(45_000 + 10_000 - 50_000);
+    expect(resultOf(sameDay, Q1_2027, "2027-04-02")).toBe(45_000 + 10_000 - 50_000);
   });
 });
 
@@ -188,12 +192,28 @@ describe("vaste kassa's: per munt en briefje", () => {
 });
 
 describe("vaste kassa's: kwartalen en jaren", () => {
-  it("noemt het kwartaal en zet juli tot juni in één kasboekjaar", () => {
-    expect(quarterOf(day("2026-12-31"))).toEqual({ year: 2026, quarter: 4 });
-    expect(quarterLabel(Q4_2026, true)).toBe("Oktober tot december 2026");
-    expect(quarterLabel({ year: 2027, quarter: 1 }, false)).toBe("January to March 2027");
-    expect(ledgerYearOf(day("2026-07-01"))).toBe(2026);
-    expect(ledgerYearOf(day("2027-06-30"))).toBe(2026);
+  it("noemt de periodes van het boekjaar, met juli apart", () => {
+    expect(bookPeriodOf(day("2026-12-31"))).toEqual(Q4_2026);
+    expect(bookPeriodLabel(Q3_2026, true)).toBe("Augustus en september 2026");
+    expect(bookPeriodLabel(Q4_2026, true)).toBe("Oktober tot december 2026");
+    expect(bookPeriodLabel(Q1_2027, false)).toBe("January to March 2027");
+    expect(bookPeriodLabel(JULY_2027, true)).toBe("Juli 2027");
+  });
+
+  it("rekent juli als een eigen periode, niet in het derde kwartaal", () => {
+    const summer = [
+      entry("2027-06-29", "COUNT", 30_000),
+      entry("2027-07-20", "RETURNED", 5_000),
+      entry("2027-07-31", "COUNT", 40_000),
+      entry("2027-09-30", "COUNT", 46_000),
+    ];
+    // 400 + 50 terug - 300 opening: de winst van juli, bij het boekjaar 26-27.
+    expect(resultOf(summer, JULY_2027, "2027-10-10")).toBe(15_000);
+    // Q3 begint pas op 1 augustus, met de telling van 31 juli als opening.
+    expect(resultOf(summer, Q3_2027, "2027-10-10")).toBe(6_000);
+    // Blijft de kassa bij de post en telt niemand eind juli, dan ontbreekt die telling.
+    expect(resultOf(summer.slice(0, 2), JULY_2027, "2027-08-02")).toBe("missing");
+    expect(resultOf(summer.slice(0, 1), JULY_2027, "2027-07-20")).toBe("open");
   });
 
   it("neemt vandaag op de Brusselse kalender", () => {

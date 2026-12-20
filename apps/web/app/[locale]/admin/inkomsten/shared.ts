@@ -4,6 +4,7 @@ import type { IncomeRuleCode } from "@/lib/inkomsten/match";
 import type { IncomeCheck } from "@/lib/inkomsten/overview";
 import { formatEuro } from "@/lib/rekeningen/expenses";
 import { monthLabel } from "@/lib/inkomsten/labels";
+import { bookPeriodMonths, bookPeriodOfMonth, bookPeriodShort, previousBookPeriod, type MonthKey } from "@/lib/bookYear";
 
 /** De naam van een bron, zoals ze in de kolomkop en de lijst staat. */
 export const SOURCE_LABELS: Record<IncomeSourceCode, string> = {
@@ -13,6 +14,12 @@ export const SOURCE_LABELS: Record<IncomeSourceCode, string> = {
   EUROPABANK: "Europabank",
   TRANSFER: "Overschrijvingen",
 };
+
+/** De naam van een bron in de gekozen taal (enkel Overschrijvingen verschilt). */
+export function sourceLabel(source: IncomeSourceCode, nl: boolean): string {
+  if (!nl && source === "TRANSFER") return "Transfers";
+  return SOURCE_LABELS[source];
+}
 
 export { monthLabel, periodLabel } from "@/lib/inkomsten/labels";
 
@@ -35,23 +42,20 @@ export const KIND_LABELS: Record<IncomeKindCode, { nl: string; en: string }> = {
 };
 
 /**
- * Het lopende kalenderkwartaal en de vier ervoor, als snelkeuze. Een andere
- * reeks (augustus en september, enkel juli) kiest Beheer zelf: de site legt
- * geen boekjaar vast.
+ * De lopende periode van het boekjaar van Beheer en de vier ervoor, als
+ * snelkeuze: Q3 (augustus en september), Q4, Q1, Q2 en juli apart, zoals ze
+ * naar de boekhouders gaan (`lib/bookYear.ts`). Een periode blijft een reeks
+ * maanden: een andere reeks kiest Beheer zelf, en wat al afgesloten is, blijft
+ * zoals het is.
  */
-export function quarterOptions(today: YMD): Array<{ from: string; to: string; label: string }> {
+export function periodOptions(today: YMD, nl: boolean): Array<{ from: string; to: string; label: string }> {
+  const text = (month: MonthKey) => `${month.year}-${String(month.month).padStart(2, "0")}`;
   const options: Array<{ from: string; to: string; label: string }> = [];
-  let year = today.year;
-  let quarter = Math.floor((today.month - 1) / 3) + 1;
+  let period = bookPeriodOfMonth({ year: today.year, month: today.month });
   for (let i = 0; i < 5; i++) {
-    const first = (quarter - 1) * 3 + 1;
-    const pad = (m: number) => String(m).padStart(2, "0");
-    options.push({ from: `${year}-${pad(first)}`, to: `${year}-${pad(first + 2)}`, label: `Q${quarter} ${year}` });
-    quarter -= 1;
-    if (quarter === 0) {
-      quarter = 4;
-      year -= 1;
-    }
+    const { from, to } = bookPeriodMonths(period);
+    options.push({ from: text(from), to: text(to), label: bookPeriodShort(period, nl) });
+    period = previousBookPeriod(period);
   }
   return options;
 }
@@ -79,7 +83,7 @@ export function checkText(
             text:
               (nl ? "Geen enkele regel van " : "No rows from ") +
               check.missing
-                .map((gap) => `${gap.channel ? `${SOURCE_LABELS[gap.source]} ${gap.channel}` : SOURCE_LABELS[gap.source]} in ${monthLabel(gap.month, nl)}`)
+                .map((gap) => `${gap.channel ? `${sourceLabel(gap.source, nl)} ${gap.channel}` : sourceLabel(gap.source, nl)} in ${monthLabel(gap.month, nl)}`)
                 .join(", ") +
               (nl ? ": nog niet geüpload, of toen niet gebruikt?" : ": not uploaded yet, or not used then?"),
             href: `${base}/admin/inkomsten/opladen`,
@@ -119,7 +123,7 @@ export function checkText(
               (nl
                 ? `${check.total === 1 ? "De uitbetaling klopt" : `Alle ${check.total} uitbetalingen kloppen`} met het uittreksel of met de overschrijving van Mollie`
                 : `All ${check.total} payouts match the bank statement or the Mollie transfer`) +
-              (check.bank ? (nl ? ` (${check.bank} gevonden op een opgeladen afschrift)` : ` (${check.bank} found on an uploaded statement)`) : "") +
+              (check.bank ? (nl ? ` (${check.bank} gevonden op een geüpload afschrift)` : ` (${check.bank} found on an uploaded statement)`) : "") +
               (check.differs
                 ? nl
                   ? `; bij ${check.differs} wijkt de som van de betalingen af van wat Mollie overschreef, en dat verschil zit in de reserve.`

@@ -9,23 +9,33 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@vtk/db", () => ({ prisma: {} }));
 
 import {
+  STUDY_AVATARS,
+  STUDY_AVATAR_VARIANTS,
   STUDY_BUILDINGS,
+  STUDY_BUILDINGS_BEFORE_2026_12_18,
+  STUDY_DRAWING_EMPTY,
+  STUDY_DRAWING_PALETTE,
+  STUDY_DRAWING_PRICE,
   STUDY_LANDMARKS,
   STUDY_LOOK_DEFAULT,
-  STUDY_LOOK_SCALE,
-  STUDY_LOOK_SLOTS,
-  STUDY_LOOK_SLOT_KEYS,
+  STUDY_LOOK_ITEMS,
+  STUDY_LOOK_MAX_EXTRAS,
+  STUDY_LOOK_PARTS,
   currentLandmarkKey,
+  isStudyDrawing,
   parseStudyLookKey,
+  builtMinutes,
   stopwatchBuilding,
+  studyAvatarBase,
+  studyAvatarVariants,
   studyBuildingMinutes,
   studyLandmarkSeconds,
-  studyLookItems,
   studyLookKey,
+  studyLookPaidKeys,
   studyLookPrice,
 } from "@/lib/app-api/contract";
 import { appStudyLookSchema, appStudyShopSchema } from "@/lib/app-api/schemas";
-import { netSeconds, pomodoroPosition, streakFrom, type StudySessionRow } from "@/lib/app-api/study";
+import { STUDY_MAX_SECONDS, netSeconds, pomodoroPosition, streakFrom, type StudySessionRow } from "@/lib/app-api/study";
 import {
   StudyShopError,
   achievementProgress,
@@ -34,14 +44,16 @@ import {
   earnedAvatarKeys,
   freeDayAllowed,
   longestStreak,
+  readStudyDrawings,
   readStudyLook,
   saveStudyLook,
   secondsPerSubject,
   studyItemPrice,
 } from "@/lib/app-api/studyCity";
+import { STUDY_KRING_SASH_KEYS } from "@/lib/app-api/studyEasterEggs";
 import { parseBuildingLocks } from "@/lib/app-api/studyLockRules";
 import { buildReward, earnableSeconds, nightSeconds } from "@/lib/app-api/studyRewards";
-import { lengthsOf, rhythmOf, sittingsOf } from "@/lib/app-api/studyStats";
+import { lengthsOf, longestFocus, longestStretch, rhythmOf, secondsPerHour, sittingPauses, sittingsOf } from "@/lib/app-api/studyStats";
 import { ymdKey } from "@/lib/brussels";
 
 const START = new Date("2026-12-03T10:00:00.000Z");
@@ -77,6 +89,19 @@ describe("een pomodoro", () => {
     expect(pomodoroPosition(pomodoro(), after(28))).toBe(28 * 60);
     expect(netSeconds(pomodoro(), after(40))).toBe(35 * 60);
     expect(pomodoroPosition(pomodoro(), after(40))).toBe(10 * 60);
+  });
+
+  it("telt door voorbij het werkblok wanneer je zelf pauze neemt (intake #43)", () => {
+    const manual = pomodoro({ manualBreaks: true });
+    // Geen pauze na 25 minuten: de tijd telt door, en de ronde duurt al 40 minuten.
+    expect(netSeconds(manual, after(40))).toBe(40 * 60);
+    expect(pomodoroPosition(manual, after(40))).toBe(40 * 60);
+    // Na een pauze van tien minuten (op slot, dus zonder marge) begint de ronde opnieuw.
+    const resumed = pomodoro({ manualBreaks: true, pausedSeconds: 10 * 60, cycleOffset: -40 * 60 });
+    expect(netSeconds(resumed, after(50))).toBe(40 * 60);
+    expect(pomodoroPosition(resumed, after(50))).toBe(0);
+    expect(pomodoroPosition(resumed, after(62))).toBe(12 * 60);
+    expect(netSeconds(resumed, after(62))).toBe(52 * 60);
   });
 
   it("geeft geen tijd voor een pauze die je oversloeg", () => {
@@ -155,11 +180,28 @@ describe("gebouwen", () => {
 
   it("geeft bij een stopwatch het grootste waar je tijd voor volstaat", () => {
     expect(stopwatchBuilding(0, "a")).toBe("bos");
-    expect(stopwatchBuilding(44 * 60, "a")).toBe("alma3");
+    expect(stopwatchBuilding(59 * 60, "a")).toBe("alma3");
     expect(stopwatchBuilding(10 * 3600, "a")).toBe("hal");
-    expect(stopwatchBuilding(6 * 3600 - 1, "a")).toBe("pieter");
-    const sixty = new Set(["a", "b", "c"].map((seed) => stopwatchBuilding(3600, seed)));
-    expect(sixty).toEqual(new Set(["begijnhof", "totem"]));
+    expect(stopwatchBuilding(8 * 3600 - 1, "a")).toBe("abinbev");
+    const eighty = new Set(["a", "b", "c"].map((seed) => stopwatchBuilding(80 * 60, seed)));
+    expect(eighty).toEqual(new Set(["begijnhof", "totem"]));
+  });
+
+  it("laat de Universiteitshal het langst duren, en past ze in de langste sessie", () => {
+    expect(STUDY_BUILDINGS.at(-1)).toEqual({ key: "hal", minutes: 480 });
+    expect((STUDY_BUILDINGS.at(-1)?.minutes ?? 0) * 60).toBeLessThanOrEqual(STUDY_MAX_SECONDS);
+  });
+
+  it("laat een gebouw van voor 18 december 2026 zijn oude duur houden", () => {
+    expect(builtMinutes({ building: "kot" })).toBe(25);
+    expect(builtMinutes({ building: "kot", minutes: null })).toBe(25);
+    expect(builtMinutes({ building: "kot", minutes: 35 })).toBe(35);
+    expect(builtMinutes({ building: "waaiberg" })).toBe(45);
+    expect(builtMinutes({ building: "imec" })).toBe(150);
+    expect(builtMinutes({ building: "bestaatniet" })).toBeNull();
+    for (const [key, old] of Object.entries(STUDY_BUILDINGS_BEFORE_2026_12_18)) {
+      expect(old).toBeLessThan(studyBuildingMinutes(key) ?? 0);
+    }
   });
 });
 
@@ -174,7 +216,7 @@ describe("grote bouwwerken", () => {
     expect(studyLandmarkSeconds("stadhuis")).toBe(250 * 3600);
     expect(studyLandmarkSeconds("oudemarkt")).toBe(150 * 3600);
     expect(studyLandmarkSeconds("gasthuis")).toBe(100 * 3600);
-    expect(studyBuildingMinutes("wtk")).toBe(165);
+    expect(studyBuildingMinutes("wtk")).toBe(220);
     expect(studyLandmarkSeconds("cba")).toBeNull();
   });
 
@@ -312,8 +354,8 @@ describe("vergrendelde gebouwen", () => {
   });
 
   it("laat een stopwatch een gebouw dat dicht is overslaan", () => {
-    expect(stopwatchBuilding(270 * 60, "x")).toBe("kbc");
-    expect(stopwatchBuilding(270 * 60, "x", ["kbc"])).not.toBe("kbc");
+    expect(stopwatchBuilding(360 * 60, "x")).toBe("kbc");
+    expect(stopwatchBuilding(360 * 60, "x", ["kbc"])).not.toBe("kbc");
   });
 });
 
@@ -338,6 +380,54 @@ describe("statistieken", () => {
   it("deelt elke keer in bij hoelang ze duurde", () => {
     expect(lengthsOf([0, 600, 1800, 3000, 5400, 9000])).toEqual([1, 2, 0, 1, 1]);
   });
+
+  const ms = (minutes: number) => after(minutes).getTime();
+
+  it("rekent het langste stuk zonder pauze, ook over een wissel van het slot heen", () => {
+    // 0 tot 360 min, met pauzes van 60 tot 120 en van 200 tot 260; de wissel op 150.
+    const a = { ...row("a", "b1", 0, 150, 90 * 60), pausedSeconds: 3600, pauses: [[ms(60), ms(120)]] };
+    const b = { ...row("b", "b1", 150, 360, 150 * 60), pausedSeconds: 3600, pauses: [[ms(200), ms(260)]] };
+    expect(sittingPauses([a, b], after(400))).toEqual([
+      [ms(60), ms(120)],
+      [ms(200), ms(260)],
+    ]);
+    expect(longestStretch([a, b], after(400))).toBe(100 * 60);
+    // Zonder pauzes is het de hele keer.
+    expect(longestStretch([row("c", null, 0, 90, 90 * 60)], after(400))).toBe(90 * 60);
+  });
+
+  it("laat het langste stuk doorlopen als je binnen vier minuten een nieuw gebouw begint", () => {
+    // Gebouw af om 60, stop, een nieuw om 63 tot 120: samen 117 minuten zonder pauze.
+    const first = [row("a", "b1", 0, 60, 60 * 60)];
+    const next = [row("b", "b2", 63, 120, 57 * 60)];
+    expect(longestFocus([first, next], after(200))).toBe(117 * 60);
+    // Pas na vijf minuten: twee aparte stukken.
+    expect(longestFocus([first, [row("c", "b3", 65, 120, 55 * 60)]], after(200))).toBe(60 * 60);
+    // Een pauze in de tweede keer knipt het stuk daar.
+    const paused = [{ ...row("d", "b4", 62, 150, 58 * 60), pausedSeconds: 30 * 60, pauses: [[ms(90), ms(120)]] }];
+    expect(longestFocus([first, paused], after(200))).toBe(88 * 60);
+    // Een pomodoro met zijn pauzes sluit niet aan.
+    const tomato = [{ ...row("e", "b5", 62, 87, 25 * 60), focusSeconds: 25 * 60, breakSeconds: 5 * 60 }];
+    expect(longestFocus([first, tomato], after(200))).toBe(60 * 60);
+  });
+
+  it("telt een oude keer met pauzes helemaal, want waar die vielen, weten we niet", () => {
+    const old = { ...row("a", null, 0, 360, 240 * 60), pausedSeconds: 120 * 60, pauses: null };
+    expect(sittingPauses([old], after(400))).toBeNull();
+    expect(longestStretch([old], after(400))).toBe(240 * 60);
+  });
+
+  it("zet de tijd per uur niet in een pauze", () => {
+    // START is 11:00 in Brussel: studeren van 11 tot 12 en van 13 tot 14, pauze ertussen.
+    const session = { ...row("a", null, 0, 180, 120 * 60), pausedSeconds: 3600, pauses: [[ms(60), ms(120)]] };
+    const hours = secondsPerHour([session], after(200));
+    expect([hours[11], hours[12], hours[13]]).toEqual([3600, 0, 3600]);
+  });
+
+  it("laat het ritme stoppen waar je pauzeerde, niet waar je op stop drukte", () => {
+    const session = { ...row("a", null, 0, 120, 60 * 60), pausedSeconds: 3600, pauses: [[ms(60), ms(120)]] };
+    expect(rhythmOf([[session]], after(200))?.latestEnd).toBe(720);
+  });
 });
 
 describe("je figuur", () => {
@@ -346,113 +436,134 @@ describe("je figuur", () => {
     Object.fromEntries(Object.entries(source).filter(([key]) => !fields.includes(key)));
   const valid = (input: unknown) => appStudyLookSchema.safeParse(input).success;
 
-  it("heeft per vak sleutels vanaf 01, en een prijs per stuk", () => {
-    expect(studyLookKey("tshirt", 7)).toBe("tshirt-07");
-    expect(parseStudyLookKey("tshirt-07")).toEqual({ slot: "tshirt", index: 7 });
-    expect(parseStudyLookKey("hairColor-16")).toEqual({ slot: "hairColor", index: 16 });
-    for (const key of ["tshirt-00", "tshirt-51", "tshirt-7", "tshirt-007", "trui-01", "constructor-01", "look:tshirt-01"]) {
+  it("kent elk stuk bij zijn deel en naam, met een prijs", () => {
+    expect(studyLookKey("top", "labojas")).toBe("top.labojas");
+    expect(parseStudyLookKey("top.labojas")).toEqual({ part: "top", name: "labojas" });
+    for (const key of [
+      "top.bestaat",
+      "trui.labojas",
+      "labojas",
+      "top.",
+      ".labojas",
+      "look:top.labojas",
+      "top.constructor",
+    ]) {
       expect(parseStudyLookKey(key)).toBeNull();
     }
-    expect(studyLookPrice("tshirt-08")).toBe(0);
-    expect(studyLookPrice("tshirt-09")).toBe(30);
-    expect(studyLookPrice("tshirt-50")).toBe(300);
-    // 01 tot 25 zijn haar voor een man, 26 tot 50 voor een vrouw: allebei beginnen ze gratis.
-    expect(studyLookPrice("hair-25")).toBe(120);
-    expect(studyLookPrice("hair-26")).toBe(0);
-    expect(studyLookPrice("skin-25")).toBe(0);
-    expect(studyLookPrice("tshirt-51")).toBeNull();
+    expect(studyLookPrice("top.tshirt_wit")).toBe(0);
+    expect(studyLookPrice("top.labojas")).toBe(120);
+    expect(studyLookPrice("extras.lint")).toBe("praesidium");
+    expect(studyLookPrice("extras.lint_lbk")).toBe("kring");
+    expect(studyLookPrice("top.bestaat")).toBeNull();
   });
 
-  it("kent elk stuk één keer, met een prijs, en in elk vak iets gratis", () => {
-    const items = studyLookItems();
-    const count = STUDY_LOOK_SLOT_KEYS.reduce((total, slot) => total + STUDY_LOOK_SLOTS[slot].count, 0);
-    expect(items).toHaveLength(count);
-    expect(new Set(items.map((item) => item.key)).size).toBe(count);
-    for (const item of items) expect(studyLookPrice(item.key)).toBe(item.price);
-    for (const slot of STUDY_LOOK_SLOT_KEYS) {
-      expect(items.some((item) => item.slot === slot && item.price === 0)).toBe(true);
+  it("heeft in elk deel iets gratis, en enkel gehele prijzen, het praesidium of een kring", () => {
+    for (const part of STUDY_LOOK_PARTS) {
+      const prices = Object.values(STUDY_LOOK_ITEMS[part] as Record<string, number | "praesidium" | "kring">);
+      if (part !== "head" && part !== "extras") expect(prices).toContain(0);
+      for (const price of prices)
+        expect(price === "praesidium" || price === "kring" || (Number.isInteger(price) && price >= 0)).toBe(true);
     }
   });
 
-  it("volgt de vakken van het contract, met een beginwaarde voor elk", () => {
-    expect(Object.keys(appStudyLookSchema.shape)).toEqual(["body", "height", "build", "weight", ...STUDY_LOOK_SLOT_KEYS]);
-    expect(Object.keys(STUDY_LOOK_DEFAULT).sort()).toEqual(Object.keys(appStudyLookSchema.shape).sort());
+  it("kent als kringlint elk stuk met \"kring\" en niets anders", () => {
+    // Wie het krijgt, staat in de admin (`StudyKringSash`), niet hier.
+    const kring = Object.entries(STUDY_LOOK_ITEMS.extras)
+      .filter(([, price]) => price === "kring")
+      .map(([name]) => `extras.${name}`);
+    expect([...STUDY_KRING_SASH_KEYS].sort()).toEqual(kring.sort());
+    expect(kring.length).toBeGreaterThan(0);
   });
 
   it("begint met een figuur die kan en niets kost", () => {
     expect(appStudyLookSchema.parse(STUDY_LOOK_DEFAULT)).toEqual(STUDY_LOOK_DEFAULT);
-    for (const slot of STUDY_LOOK_SLOT_KEYS) {
-      const key = STUDY_LOOK_DEFAULT[slot];
-      if (key !== null) expect(studyLookPrice(key)).toBe(0);
-    }
+    expect(studyLookPaidKeys(STUDY_LOOK_DEFAULT)).toEqual([]);
+    expect(Object.keys(STUDY_LOOK_DEFAULT).sort()).toEqual(Object.keys(appStudyLookSchema.shape).sort());
   });
 
-  it("kent schmink en wat je om je nek draagt, ook in een figuur van daarvoor", () => {
-    expect(studyLookPrice("facepaint-06")).toBe(0);
-    expect(studyLookPrice("facepaint-07")).toBe(20);
-    expect(studyLookPrice("facepaint-25")).toBe(100);
-    expect(studyLookPrice("neck-06")).toBe(0);
-    expect(studyLookPrice("neck-07")).toBe(30);
-    expect(studyLookPrice("neck-25")).toBe(120);
-    expect(studyLookPrice("neck-26")).toBeNull();
-    expect(studyItemPrice("look:neck-07")).toBe(30);
-    expect(valid(look({ facepaint: "facepaint-07", neck: "neck-25" }))).toBe(true);
-    expect(valid(look({ neck: "neck-26" }))).toBe(false);
-    expect(valid(look({ neck: "facepaint-01" }))).toBe(false);
-    // Een app van voor die twee vakken stuurt ze niet, en een figuur van toen heeft ze niet: dan zijn ze leeg.
-    const before = without(look({ tshirt: "tshirt-12" }), "facepaint", "neck");
-    expect(appStudyLookSchema.parse(before)).toEqual(look({ tshirt: "tshirt-12" }));
-    expect(readStudyLook(before)).toEqual(look({ tshirt: "tshirt-12" }));
+  it("zegt welke stukken van een figuur iets kosten of exclusief zijn", () => {
+    const mine = look({ top: "labojas", head: "pet", extras: ["koffie", "lint"], hairColor: "vtkgeel", beard: "kort" });
+    expect(studyLookPaidKeys(mine).sort()).toEqual(
+      ["extras.koffie", "extras.lint", "hairColor.vtkgeel", "head.pet", "top.labojas"].sort(),
+    );
   });
 
-  it("prijst in de winkel een stuk als look:<sleutel>, naast avatars en thema's", () => {
-    expect(studyItemPrice("look:tshirt-12")).toBe(30);
-    expect(studyItemPrice("look:tshirt-01")).toBe(0);
-    expect(studyItemPrice("look:tshirt-51")).toBeNull();
-    expect(studyItemPrice("tshirt-12")).toBeNull();
+  it("prijst in de winkel een stuk als look:<deel>.<naam>, en verkoopt geen praesidiumstuk", () => {
+    expect(studyItemPrice("look:top.labojas")).toBe(120);
+    expect(studyItemPrice("look:top.tshirt_wit")).toBe(0);
+    expect(studyItemPrice("look:top.bestaat")).toBeNull();
+    expect(studyItemPrice("look:extras.lint")).toBeNull();
+    expect(studyItemPrice("look:extras.lint_industria")).toBeNull();
+    expect(studyItemPrice("look:top.praesidiumtrui")).toBeNull();
+    expect(studyItemPrice("top.labojas")).toBeNull();
     expect(studyItemPrice("avatar:raket")).toBe(300);
     expect(studyItemPrice("theme:gewoon")).toBe(0);
     // Je figuur aandoen is geen aankoop.
     expect(studyItemPrice("avatar:figuur")).toBeNull();
   });
 
-  it("aanvaardt een figuur met elk stuk in zijn eigen vak", () => {
-    expect(valid(look({ body: "vrouw", height: 0, build: 4, weight: 1, hair: "hair-26", tshirt: "tshirt-50" }))).toBe(true);
+  it("aanvaardt elk lichaam en elk stuk in zijn eigen deel", () => {
+    expect(valid(look({ body: "vrouw", height: 0, build: 3, muscles: 2, skin: 9, hair: "pony", top: "kostuum" }))).toBe(
+      true,
+    );
+    expect(valid(look({ body: "neutraal", extras: ["rugzak", "koffie", "lint"] }))).toBe(true);
   });
 
-  it("weigert een stuk in het verkeerde vak, of een dat niet bestaat", () => {
-    expect(valid(look({ tshirt: "shoes-01" }))).toBe(false);
-    expect(valid(look({ tshirt: "tshirt-51" }))).toBe(false);
-    expect(valid(look({ eyeColor: "eyecolor-01" }))).toBe(false);
+  it("weigert een stuk in het verkeerde deel, of een dat niet bestaat", () => {
+    expect(valid(look({ top: "jeans" }))).toBe(false);
+    expect(valid(look({ top: "bestaat" }))).toBe(false);
+    expect(valid(look({ extras: ["labojas"] }))).toBe(false);
     expect(valid(look({ body: "kind" }))).toBe(false);
   });
 
-  it("houdt lengte, gespierdheid en gewicht binnen de schaal, in gehele stappen", () => {
-    expect(valid(look({ height: STUDY_LOOK_SCALE }))).toBe(true);
-    expect(valid(look({ height: STUDY_LOOK_SCALE + 1 }))).toBe(false);
+  it("houdt de schalen binnen hun grenzen, in gehele stappen", () => {
+    expect(valid(look({ height: 3, skin: 9, muscles: 2 }))).toBe(true);
+    expect(valid(look({ height: 4 }))).toBe(false);
+    expect(valid(look({ skin: 10 }))).toBe(false);
+    expect(valid(look({ muscles: 3 }))).toBe(false);
     expect(valid(look({ build: -1 }))).toBe(false);
-    expect(valid(look({ weight: 1.5 }))).toBe(false);
+    expect(valid(look({ nose: 1.5 }))).toBe(false);
     expect(valid(look({ height: "2" }))).toBe(false);
   });
 
-  it("laat enkel een vak leeg dat leeg mag, en niets erbij", () => {
-    expect(valid(look({ beard: null, sweater: "sweater-03", headwear: null, glasses: "glasses-50" }))).toBe(true);
-    expect(valid(look({ tshirt: null }))).toBe(false);
+  it("laat enkel leeg wat leeg mag, zonder dubbele extra's en niets erbij", () => {
+    expect(valid(look({ beard: null, glasses: null, head: null, extras: [] }))).toBe(true);
+    expect(valid(look({ top: null }))).toBe(false);
     expect(valid(without(STUDY_LOOK_DEFAULT, "shoes"))).toBe(false);
-    expect(valid(without(STUDY_LOOK_DEFAULT, "height"))).toBe(false);
-    expect(valid(without(STUDY_LOOK_DEFAULT, "body"))).toBe(false);
-    expect(valid(look({ cape: "cape-01" }))).toBe(false);
-    // Een vak dat leeg mag en ontbreekt, is leeg.
-    expect(appStudyLookSchema.parse(without(look({ beard: "beard-02" }), "beard"))).toEqual(STUDY_LOOK_DEFAULT);
+    expect(valid(without(STUDY_LOOK_DEFAULT, "extras"))).toBe(false);
+    expect(valid(look({ cape: "rood" }))).toBe(false);
+    expect(valid(look({ extras: ["koffie", "koffie"] }))).toBe(false);
+    expect(valid(look({ extras: Object.keys(STUDY_LOOK_ITEMS.extras).slice(0, STUDY_LOOK_MAX_EXTRAS + 1) }))).toBe(
+      false,
+    );
+  });
+
+  it("aanvaardt enkel een tekening van 20 bij 20 in de kleuren van het blad", () => {
+    expect(isStudyDrawing(STUDY_DRAWING_EMPTY)).toBe(true);
+    const last = (STUDY_DRAWING_PALETTE.length - 1).toString(36);
+    expect(isStudyDrawing(`${last}a0`.padEnd(400, "4"))).toBe(true);
+    expect(isStudyDrawing(STUDY_DRAWING_EMPTY.slice(1))).toBe(false);
+    expect(isStudyDrawing(`${STUDY_DRAWING_PALETTE.length.toString(36)}`.padEnd(400, "4"))).toBe(false);
+    expect(isStudyDrawing("A".padEnd(400, "4"))).toBe(false);
+    expect(isStudyDrawing(null)).toBe(false);
+    expect(studyItemPrice("avatar:tekening")).toBe(STUDY_DRAWING_PRICE);
+    expect(appStudyShopSchema.parse({ drawing: STUDY_DRAWING_EMPTY, slot: 2 })).toEqual({ drawing: STUDY_DRAWING_EMPTY, slot: 2 });
+    expect(appStudyShopSchema.parse({ drawing: null, slot: 0 })).toEqual({ drawing: null, slot: 0 });
+    expect(appStudyShopSchema.safeParse({ drawing: STUDY_DRAWING_EMPTY, slot: 3 }).success).toBe(false);
+    expect(appStudyShopSchema.parse({ avatar: "tekening", slot: 1 })).toEqual({ avatar: "tekening", slot: 1 });
+    expect(readStudyDrawings(["", STUDY_DRAWING_EMPTY, "kapot", "te veel"])).toEqual([null, STUDY_DRAWING_EMPTY, null]);
+    expect(readStudyDrawings(undefined)).toEqual([null, null, null]);
   });
 
   it("koopt een sleutel of een lijst zonder dubbele, en aanvaardt je figuur als avatar", () => {
     expect(appStudyShopSchema.parse({ buy: "avatar:raket" })).toEqual({ buy: "avatar:raket" });
-    expect(appStudyShopSchema.parse({ buy: ["look:tshirt-12", "look:shoes-30", "look:tshirt-12"] })).toEqual({
-      buy: ["look:tshirt-12", "look:shoes-30"],
+    expect(appStudyShopSchema.parse({ buy: ["look:top.labojas", "look:shoes.geel", "look:top.labojas"] })).toEqual({
+      buy: ["look:top.labojas", "look:shoes.geel"],
     });
     expect(appStudyShopSchema.safeParse({ buy: [] }).success).toBe(false);
-    expect(appStudyShopSchema.safeParse({ buy: Array.from({ length: 61 }, (_, index) => `look:x-${index}`) }).success).toBe(false);
+    expect(
+      appStudyShopSchema.safeParse({ buy: Array.from({ length: 61 }, (_, index) => `look:x.${index}`) }).success,
+    ).toBe(false);
     expect(appStudyShopSchema.parse({ avatar: "figuur" })).toEqual({ avatar: "figuur" });
     expect(appStudyShopSchema.parse({ avatar: null })).toEqual({ avatar: null });
     expect(appStudyShopSchema.parse({ look: STUDY_LOOK_DEFAULT })).toEqual({ look: STUDY_LOOK_DEFAULT });
@@ -460,11 +571,14 @@ describe("je figuur", () => {
 
   it("zegt wat er misloopt voor de databank eraan te pas komt", async () => {
     // `prisma` is hier leeg: wat tot daar raakt, zou falen met een andere fout.
-    await expect(saveStudyLook("u1", look({ tshirt: "shoes-01" }))).rejects.toThrow(new StudyShopError("BAD_LOOK"));
+    await expect(saveStudyLook("u1", look({ top: "jeans" }))).rejects.toThrow(new StudyShopError("BAD_LOOK"));
     await expect(saveStudyLook("u1", null)).rejects.toThrow(new StudyShopError("BAD_LOOK"));
-    await expect(buyStudyItem("u1", ["look:tshirt-12", "look:bestaat-01"])).rejects.toThrow(new StudyShopError("UNKNOWN_ITEM"));
+    await expect(buyStudyItem("u1", ["look:top.labojas", "look:top.bestaat"])).rejects.toThrow(
+      new StudyShopError("UNKNOWN_ITEM"),
+    );
+    await expect(buyStudyItem("u1", "look:extras.lint")).rejects.toThrow(new StudyShopError("UNKNOWN_ITEM"));
     // Enkel wat gratis is: er valt niets te kopen.
-    await expect(buyStudyItem("u1", ["look:tshirt-01", "theme:gewoon"])).resolves.toBeUndefined();
+    await expect(buyStudyItem("u1", ["look:top.tshirt_wit", "theme:gewoon"])).resolves.toBeUndefined();
   });
 
   it("leest een bewaarde figuur, en vult aan wat niet meer bestaat", () => {
@@ -472,15 +586,38 @@ describe("je figuur", () => {
     expect(readStudyLook(undefined)).toBeNull();
     expect(readStudyLook("figuur")).toBeNull();
     expect(readStudyLook([STUDY_LOOK_DEFAULT])).toBeNull();
-    const mine = look({ body: "vrouw", hair: "hair-30", tshirt: "tshirt-12", glasses: "glasses-02" });
+    const mine = look({ body: "vrouw", hair: "pony", top: "labojas", glasses: "rond", extras: ["koffie", "rugzak"] });
     expect(readStudyLook(mine)).toEqual(mine);
-    // Een vak dat kleiner werd, een schaal die korter werd, een veld dat ontbreekt en een dat niet meer bestaat.
-    const older = Object.fromEntries(Object.entries(mine).filter(([key]) => key !== "glasses"));
-    expect(readStudyLook({ ...older, tshirt: "tshirt-99", height: 9, cape: "cape-01" })).toEqual({
+    // Een stuk dat er niet meer is, een schaal die korter werd, een veld dat ontbreekt en een dat niet meer bestaat.
+    const older = without(mine, "glasses");
+    expect(
+      readStudyLook({ ...older, top: "bestaat", height: 9, cape: "rood", extras: ["koffie", "weg", "koffie"] }),
+    ).toEqual({
       ...mine,
-      tshirt: STUDY_LOOK_DEFAULT.tshirt,
+      top: STUDY_LOOK_DEFAULT.top,
       height: STUDY_LOOK_DEFAULT.height,
-      glasses: null,
+      glasses: STUDY_LOOK_DEFAULT.glasses,
+      extras: ["koffie"],
     });
+  });
+});
+
+describe("varianten van een avatar", () => {
+  it("draagt een variant op de avatar die je kocht, en kent geen verzonnen variant", () => {
+    expect(studyAvatarBase("panda")).toBe("panda");
+    expect(studyAvatarBase("panda.bamboe")).toBe("panda");
+    expect(studyAvatarBase("panda.gluurt")).toBe("panda");
+    expect(studyAvatarBase("panda.draak")).toBeNull();
+    expect(studyAvatarBase("raket.bamboe")).toBeNull();
+    expect(studyAvatarVariants("panda")).toEqual(["panda", "panda.bamboe", "panda.gluurt"]);
+    expect(studyAvatarVariants("raket")).toEqual(["raket"]);
+    expect(studyAvatarBase("eend.cowboy")).toBe("eend");
+    expect(studyAvatarBase("eendvrouw.koning")).toBe("eendvrouw");
+    expect(studyAvatarBase("woerd.cowboy")).toBeNull();
+  });
+
+  it("heeft enkel varianten van avatars die te koop zijn", () => {
+    const keys = new Set<string>(STUDY_AVATARS.map((avatar) => avatar.key));
+    for (const base of Object.keys(STUDY_AVATAR_VARIANTS)) expect(keys.has(base)).toBe(true);
   });
 });

@@ -2,18 +2,19 @@ import { z } from "zod";
 
 import {
   APP_PUSH_TOKEN_PATTERN,
+  STUDY_DRAWING_SLOTS,
+  STUDY_EXAM_MESSAGE_MAX,
   STUDY_LOOK_BODIES,
-  STUDY_LOOK_SCALE,
-  STUDY_LOOK_SLOTS,
-  STUDY_LOOK_SLOT_KEYS,
+  STUDY_LOOK_ITEMS,
+  STUDY_LOOK_MAX_EXTRAS,
   STUDY_MAX_TASKS,
+  STUDY_NOTE_FLOWERS,
   STUDY_POMODOROS,
   STUDY_VISITORS,
-  parseStudyLookKey,
   studyBuildingMinutes,
   studyLandmarkSeconds,
   type AppStudyLook,
-  type AppStudyLookSlot,
+  type AppStudyLookPart,
 } from "./contract";
 
 /**
@@ -39,6 +40,7 @@ export const appPushRegisterSchema = z.object({
   token: appPushTokenSchema,
   platform: appPushPlatformSchema,
   appVersion: z.string().trim().max(32).optional(),
+  locale: z.enum(["nl", "en"]).optional(),
 });
 
 export const appPushUnregisterSchema = z.object({ token: appPushTokenSchema });
@@ -99,6 +101,14 @@ export const appPollAnswerSchema = z.object({
   answers: z.record(z.string().min(1).max(64), z.string().max(4000)),
 });
 
+/** Een Alma-gerecht scoren (`/api/app/v1/alma/score`); 0 wist je score. */
+export const appAlmaRatingSchema = z.object({
+  restaurant: z.enum(["alma-3", "alma-quadrivium", "de-moete", "esat2", "alma-1", "alma-2", "alma-gasthuisberg"]),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  dishId: z.string().min(1).max(32),
+  score: z.number().int().min(0).max(5),
+});
+
 // -----------------------------------------------------------------------------
 // Samen blokken
 // -----------------------------------------------------------------------------
@@ -132,6 +142,13 @@ export const appStudyStartSchema = z.object({
     .optional(),
   /** De index in `STUDY_POMODOROS`. */
   pomodoro: z.number().int().min(0).max(STUDY_POMODOROS.length - 1).optional(),
+  /** Bij een pomodoro: de pauze zelf nemen in plaats van na elk werkblok (intake #43). */
+  manualBreaks: z.boolean().optional(),
+  /**
+   * De duur die de app bij het gebouw toonde (sinds 18 december 2026). Zonder is het een oudere
+   * app, die de duur van voor die dag toont (`studyStartMinutes`).
+   */
+  minutes: z.number().int().min(1).max(24 * 60).optional(),
   tasks: studyTasksSchema.optional(),
   ...studyAllowedAppsSchema,
 });
@@ -157,45 +174,58 @@ export const appStudyShopSchema = z.union([
         .transform((items) => [...new Set(items)]),
     ]),
   }),
-  z.object({ avatar: z.string().max(40).nullable() }),
+  z.object({
+    avatar: z.string().max(40).nullable(),
+    /** Welke tekening, bij `avatar: "tekening"`. */
+    slot: z.number().int().min(0).max(STUDY_DRAWING_SLOTS - 1).optional(),
+  }),
   z.object({ theme: z.string().max(40) }),
+  // Voor `look`, want `z.unknown()` aanvaardt ook een ontbrekende `look`. Of de tekening
+  // kan, zegt `saveStudyDrawing` (`BAD_DRAWING`).
+  z.object({
+    drawing: z.string().max(1000).nullable(),
+    slot: z.number().int().min(0).max(STUDY_DRAWING_SLOTS - 1),
+  }),
   z.object({ look: z.unknown() }),
 ]);
 
 // ── Je figuur ───────────────────────────────────────────────────────────────
 
-const studyLookScaleSchema = z.number().int().min(0).max(STUDY_LOOK_SCALE);
+const studyLookStep = (max: number) => z.number().int().min(0).max(max);
+
+/** Een naam uit `STUDY_LOOK_ITEMS` voor dit deel, en niets anders. */
+const studyLookName = (part: AppStudyLookPart) =>
+  z.string().refine((name) => Object.prototype.hasOwnProperty.call(STUDY_LOOK_ITEMS[part], name), `Geen ${part}.`);
 
 /**
- * Per vak de stukken die erin passen, rechtstreeks uit `STUDY_LOOK_SLOTS`. Een vak
- * dat leeg mag, aanvaardt `null`, en ontbreekt het, dan is het leeg: zo bewaart een
- * app van voor dat vak (zoals `facepaint` en `neck`) haar figuur nog.
- */
-type StudyLookPieces = {
-  [Slot in AppStudyLookSlot]: (typeof STUDY_LOOK_SLOTS)[Slot]["optional"] extends true
-    ? z.ZodDefault<z.ZodNullable<z.ZodString>>
-    : z.ZodString;
-};
-
-const studyLookPieces = Object.fromEntries(
-  STUDY_LOOK_SLOT_KEYS.map((slot) => {
-    // `tshirt` aanvaardt `tshirt-01` tot en met het laatste T-shirt, en niets anders.
-    const piece = z.string().refine((key) => parseStudyLookKey(key)?.slot === slot, `Geen stuk voor ${slot}.`);
-    return [slot, STUDY_LOOK_SLOTS[slot].optional ? piece.nullable().default(null) : piece];
-  }),
-) as StudyLookPieces;
-
-/**
- * Een figuur (`AppStudyLook`): het lichaam en elk vak dat niet leeg mag, moeten
- * erin staan, een vak is enkel leeg (`null`) waar dat mag, en er komt niets bij. Of
- * de stukken van jou zijn, zegt `saveStudyLook`.
+ * Een figuur (`AppStudyLook`): alles moet erin staan, een deel is enkel leeg
+ * (`null`) waar dat mag, en er komt niets bij. Of de stukken van jou zijn, zegt
+ * `saveStudyLook`.
  */
 export const appStudyLookSchema = z.strictObject({
   body: z.enum(STUDY_LOOK_BODIES),
-  height: studyLookScaleSchema,
-  build: studyLookScaleSchema,
-  weight: studyLookScaleSchema,
-  ...studyLookPieces,
+  height: studyLookStep(3),
+  build: studyLookStep(3),
+  muscles: studyLookStep(2),
+  skin: studyLookStep(9),
+  brows: studyLookStep(2),
+  nose: studyLookStep(2),
+  mouth: studyLookStep(2),
+  jaw: studyLookStep(2),
+  freckles: studyLookStep(2),
+  eyes: studyLookName("eyes"),
+  hair: studyLookName("hair"),
+  hairColor: studyLookName("hairColor"),
+  beard: studyLookName("beard").nullable(),
+  glasses: studyLookName("glasses").nullable(),
+  top: studyLookName("top"),
+  bottom: studyLookName("bottom"),
+  shoes: studyLookName("shoes"),
+  head: studyLookName("head").nullable(),
+  extras: z
+    .array(studyLookName("extras"))
+    .max(STUDY_LOOK_MAX_EXTRAS)
+    .refine((extras) => new Set(extras).size === extras.length, "Twee keer hetzelfde."),
 }) satisfies z.ZodType<AppStudyLook>;
 
 export const appStudyLandmarkSchema = z.object({
@@ -219,26 +249,71 @@ export const appStudyBoardSchema = z.object({
   terug: z.coerce.number().int().min(0).max(400),
 });
 
+/** Het eiland van een groep: ook de lopende periode (het semester of de blok), enkel met `terug=0`. */
+export const appStudyGroupCitySchema = z.object({
+  periode: z.enum(["dag", "week", "maand", "periode"]),
+  terug: z.coerce.number().int().min(0).max(400),
+});
+
 /** Een keer gaan zitten inkorten: de nieuwe netto duur, minstens een minuut. */
-export const appStudySittingSchema = z.object({ seconds: z.number().int().min(60) });
+export const appStudySittingSchema = z.union([
+  z.object({ startedAt: z.string().datetime({ offset: true }), endedAt: z.string().datetime({ offset: true }) }),
+  z.object({ seconds: z.number().int().min(60) }),
+  z.object({ building: z.string().min(1).max(40) }),
+  z.object({ overtime: z.string().min(1).max(40).nullable() }),
+  // Achteraf een vak geven (16 december 2026); leeg haalt het weg.
+  z.object({ subject: z.string().trim().max(60) }),
+]);
 
 export const appStudyNudgeSchema = z.union([
   z.object({ kind: z.literal("pause") }),
   z.object({ kind: z.enum(["cheer", "nudge"]), userId: z.string().max(60) }),
 ]);
 
+/** Succes wensen voor een examen; zonder berichtje het standaardbericht. */
+export const appStudyExamWishSchema = z.object({
+  examId: z.string().min(1).max(60),
+  message: z.string().trim().max(STUDY_EXAM_MESSAGE_MAX).nullable().optional(),
+});
+
+/** Of je groepen je examens zien. */
+export const appStudyExamShareSchema = z.object({ share: z.boolean() });
+
+/**
+ * Je examens zoals Burgieclan ze toont, vanuit de Blokken-tab daar: wie ze enkel op de site
+ * van Burgieclan invult, laat zijn planning nooit langs vtk.be komen. Enkel je eigen examens.
+ */
+export const appStudyExamCopySchema = z.object({
+  exams: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(100),
+        subject: z.string().max(300),
+        subjectLabel: z.string().max(200),
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        time: z.string().max(5).nullable(),
+      }),
+    )
+    .max(80),
+});
+
 /** Iets achterlaten op het eiland van een groepsgenoot; de tekst enkel bij een briefje. */
 export const appStudyNoteSchema = z.object({
   kind: z.enum(["bloem", "tekening", "briefje"]),
   text: z.string().max(400).optional(),
+  drawing: z.string().max(1000).optional(),
+  flower: z.number().int().min(0).max(STUDY_NOTE_FLOWERS - 1).optional(),
 });
 
 export const appStudyActionSchema = z.object({
-  action: z.enum(["pause", "resume", "heartbeat", "skipBreak"]),
+  action: z.enum(["pause", "resume", "heartbeat", "skipBreak", "countAway"]),
   subject: studySubjectSchema,
   subjectHidden: z.boolean().optional(),
   locked: z.boolean().optional(),
   lockLostAt: z.string().datetime().optional(),
+  /** Wanneer het gebeurde en aan welk gebouw, als de app het zonder netwerk deed (`actionMoment`). */
+  at: z.string().datetime().optional(),
+  build: z.string().max(60).optional(),
   ...studyAllowedAppsSchema,
 });
 
@@ -273,7 +348,13 @@ const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 /** "course:<id>" of "name:<naam>", zoals de sleutels in `subjects`. */
 const planningSubject = z.string().trim().min(1).max(210);
-const planningExamInput = z.object({ subject: planningSubject, date: isoDate, time: hhmm.nullable() });
+const planningExamInput = z.object({
+  subject: planningSubject,
+  date: isoDate,
+  time: hhmm.nullable(),
+  // Minuten, null voor drie uur; weggelaten laat Burgieclan staan wat er was.
+  duration: z.number().int().min(15).max(720).nullable().optional(),
+});
 const planningTaskInput = z
   .object({ date: isoDate, subject: planningSubject.nullable(), title: z.string().trim().max(200) })
   .refine((task) => task.subject !== null || task.title !== "", { message: "Een taak heeft een vak of een titel." });

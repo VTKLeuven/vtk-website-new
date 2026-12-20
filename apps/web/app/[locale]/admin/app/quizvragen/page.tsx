@@ -5,7 +5,7 @@ import { requirePermission } from "@/lib/session";
 import { QUIZ_SIZE } from "@/lib/spel/daily";
 import { QUIZVRAGEN } from "@/lib/spel/quizvragen";
 import { topicName } from "@/lib/spel/topics";
-import { CATEGORIEEN, poolSize, type Vraag } from "@/lib/spel/vragen";
+import { CATEGORIEEN, handPerDag, poolSize, UIT_DE_QUIZ, type Vraag } from "@/lib/spel/vragen";
 import { SpelFilter, matches, topicFrom } from "../SpelFilter";
 
 /** Zoveel voorbeelden per gegenereerde categorie. */
@@ -14,7 +14,7 @@ const SAMPLES = 3;
 /**
  * De vragen van de quiz van de dag: de handgeschreven bank volledig, en van elke
  * gegenereerde categorie een paar voorbeelden (die zijn er per honderden, uit een
- * tabel of een formule). Welke tien een vriendengroep op een dag krijgt, rekent
+ * tabel of een formule). Welke tien er op een dag komen, rekent
  * `vragenVoor` in `lib/spel/vragen/index.ts`.
  */
 export default async function AdminAppQuizvragen({
@@ -36,7 +36,7 @@ export default async function AdminAppQuizvragen({
   const keep = (vraag: Vraag) => (!topic || vraag.topic === topic) && matches(q, ...vraag.nl, ...vraag.en, vraag.id);
 
   const hand = QUIZVRAGEN.filter(keep);
-  const generated = CATEGORIEEN.filter((categorie) => categorie.key !== "hand")
+  const generated = CATEGORIEEN.filter((categorie) => categorie.key !== "hand" && !UIT_DE_QUIZ.has(categorie.key))
     .map((categorie) => {
       const step = Math.max(1, Math.floor(categorie.size / SAMPLES));
       const samples = Array.from({ length: Math.min(SAMPLES, categorie.size) }, (_, index) => categorie.get(index * step));
@@ -53,8 +53,8 @@ export default async function AdminAppQuizvragen({
         </h2>
         <p className="mt-1 text-sm text-zinc-500">
           {t(
-            `Elke dag ${QUIZ_SIZE} vragen uit ${QUIZ_SIZE} verschillende categorieën. Vrienden krijgen dezelfde, een ander groepje andere, en een vraag komt pas terug als alles op is. Er zijn er ${total.toLocaleString("nl-BE")}: ${QUIZVRAGEN.length} met de hand geschreven en de rest gegenereerd. De app schudt de mogelijkheden; hieronder staat het juiste antwoord altijd eerst.`,
-            `Every day ${QUIZ_SIZE} questions from ${QUIZ_SIZE} different categories. Friends get the same ones, another group different ones, and a question only returns once all are used. There are ${total.toLocaleString("en-GB")}: ${QUIZVRAGEN.length} written by hand and the rest generated. The app shuffles the options; below the right answer always comes first.`,
+            `Elke dag ${QUIZ_SIZE} vragen, voor iedereen dezelfde: ${handPerDag(QUIZ_SIZE)} met de hand geschreven, en ${QUIZ_SIZE - handPerDag(QUIZ_SIZE)} uit even veel gegenereerde categorieën, die elk dezelfde kans hebben. Een vraag komt pas terug als haar bank of categorie op is. Er zijn er ${total.toLocaleString("nl-BE")}: ${QUIZVRAGEN.length} met de hand geschreven en de rest gegenereerd. De app schudt de mogelijkheden; hieronder staat het juiste antwoord altijd eerst.`,
+            `Every day ${QUIZ_SIZE} questions, the same for everyone: ${handPerDag(QUIZ_SIZE)} written by hand, and ${QUIZ_SIZE - handPerDag(QUIZ_SIZE)} from as many generated categories, each with the same chance. A question only returns once its bank or category is used up. There are ${total.toLocaleString("en-GB")}: ${QUIZVRAGEN.length} written by hand and the rest generated. The app shuffles the options; below the right answer always comes first.`,
           )}
         </p>
       </div>

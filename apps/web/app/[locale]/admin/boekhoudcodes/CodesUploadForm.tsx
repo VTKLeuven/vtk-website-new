@@ -2,16 +2,21 @@
 
 import { UNSENT, unsentGuard } from "@/components/ui/unsentGuard";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 import { FileField } from "@/components/ui/FileField";
 import { SaveForm } from "@/components/ui/SaveForm";
+import { accountingCodeKind, ACCOUNTING_CODE_KINDS, type AccountingCodeKind } from "@/lib/accounting/codes";
 import type { SaveAction } from "@/lib/saveState";
 import type { AccountingCodesPreviewState } from "@/app/actions/accountingCodes";
 
+const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
 /**
- * De lijst van de penning als CSV opladen. Eerst zie je wat er zou gebeuren
- * (nieuw, hernoemd, niet meer in het bestand, fouten); opladen bewaart
- * precies dat. Een code die niet in het bestand staat, blijft altijd staan.
+ * De lijst van de penning opladen, als Excel (xlsx) of CSV. Eerst zie je wat er
+ * zou gebeuren (nieuw, hernoemd, niet meer in het bestand, fouten); opladen
+ * bewaart precies dat. Een code die niet in het bestand staat, blijft altijd
+ * staan. Heeft het rekenblad meer tabbladen met codes, dan kies je er een;
+ * standaard dat met de meeste codes.
  */
 export function CodesUploadForm({
   locale,
@@ -24,7 +29,9 @@ export function CodesUploadForm({
 }) {
   const nl = locale === "nl";
   const router = useRouter();
+  const sheetId = useId();
   const [preview, setPreview] = useState<AccountingCodesPreviewState>({ status: "idle" });
+  const [file, setFile] = useState<File | null>(null);
   const [pending, startTransition] = useTransition();
 
   const errorMessages: Record<string, string> = nl
@@ -33,31 +40,53 @@ export function CodesUploadForm({
         FILE_TOO_LARGE: "Dat bestand is groter dan 1 MB; een lijst met codes is veel kleiner.",
         EMPTY: "Dat bestand heeft geen regels.",
         COLUMNS:
-          "De kolommen zijn niet herkend. De eerste rij moet een kolom \"Boekhoudcode\" (of \"Code\") en \"Naam\" (of \"Omschrijving\") hebben, en optioneel \"Subcode\" (of \"Analytische code\").",
+          "Er zijn geen codes herkend. Zet bovenaan de kolommen \"Boekhoudcode\" (of \"Code\") en \"Naam\" (of \"Omschrijving\"), en optioneel \"Subcode\". Of laat het rekeningstelsel zoals het is: een code van zes cijfers met de naam in de cel ernaast, en een subcode van vijf cijfers een kolom verder op de regels eronder.",
+        UNREADABLE: "Dat rekenblad kan de site niet openen. Sla het op als Excel-werkmap (.xlsx) of als CSV en probeer opnieuw.",
+        SHEET_TOO_LARGE: "Dat rekenblad is te groot voor een lijst met codes: een tabblad loopt verder dan 5000 rijen of 200 kolommen, of er staat veel meer in. Zet de lijst op een eigen tabblad, of upload ze als CSV.",
       }
     : {
         NO_FILE: "Choose a file first.",
         FILE_TOO_LARGE: "That file is larger than 1 MB; a list of codes is much smaller.",
         EMPTY: "That file has no rows.",
         COLUMNS:
-          "The columns were not recognised. The first row needs a column \"Boekhoudcode\" (or \"Code\") and \"Naam\" (or \"Omschrijving\"), and optionally \"Subcode\" (or \"Analytische code\").",
+          "No codes were recognised. Put the columns \"Boekhoudcode\" (or \"Code\") and \"Naam\" (or \"Omschrijving\") at the top, and optionally \"Subcode\". Or leave the chart of accounts as it is: a six-digit code with its name in the cell beside it, and a five-digit sub code one column further on the rows below.",
+        UNREADABLE: "The site cannot open that spreadsheet. Save it as an Excel workbook (.xlsx) or as CSV and try again.",
+        SHEET_TOO_LARGE: "That spreadsheet is too large for a list of codes: a sheet runs past 5000 rows or 200 columns, or it holds much more. Put the list on a sheet of its own, or upload it as CSV.",
       };
 
-  function onFiles(files: FileList | null) {
-    const file = files?.[0];
-    if (!file) {
-      setPreview({ status: "idle" });
-      return;
-    }
+  function runPreview(chosen: File, sheet: string | null) {
     const form = new FormData();
-    form.append("file", file);
+    form.append("file", chosen);
+    if (sheet) form.append("sheet", sheet);
     startTransition(async () => {
       const result = await unsentGuard.run(() => previewAction(form));
       if (result !== UNSENT) setPreview(result);
     });
   }
 
+  function onFiles(files: FileList | null) {
+    const chosen = files?.[0] ?? null;
+    setFile(chosen);
+    if (!chosen) {
+      setPreview({ status: "idle" });
+      return;
+    }
+    runPreview(chosen, null);
+  }
+
   const plan = preview.status === "preview" ? preview.plan : null;
+  const sheets = preview.status === "preview" ? preview.sheets : [];
+  const sheet = preview.status === "preview" ? preview.sheet : null;
+  // De nieuwe codes per soort, zoals de lijst hierboven ze toont.
+  const createdByKind = plan
+    ? ACCOUNTING_CODE_KINDS.map((kind) => ({
+        kind,
+        codes: plan.create.filter((code) => accountingCodeKind(code.code) === kind),
+      })).filter((group) => group.codes.length > 0)
+    : [];
+  const kindLabel: Record<AccountingCodeKind, string> = nl
+    ? { revenue: "opbrengsten", cost: "kosten", other: "overige" }
+    : { revenue: "revenue", cost: "costs", other: "other" };
   // Een deel van de lijst zonder nieuwe of hernoemde codes verandert niets: dan valt er niets op te laden.
   const nothingToDo = plan !== null && plan.create.length === 0 && plan.rename.length === 0 && !plan.reorder;
 
@@ -72,23 +101,49 @@ export function CodesUploadForm({
       submitDisabled={pending || !plan || plan.errors.length > 0 || nothingToDo}
       onSuccess={() => {
         setPreview({ status: "idle" });
+        setFile(null);
         router.refresh();
       }}
       className="space-y-4"
     >
       <FileField
         name="file"
-        accept=".csv,text/csv"
+        accept={`.xlsx,${XLSX_MIME},.csv,text/csv`}
         required
         locale={locale}
         chooseLabel={nl ? "Lijst kiezen" : "Choose list"}
         hint={
           nl
-            ? "Een CSV met de kolommen Boekhoudcode, Subcode (optioneel) en Naam, bv. het rekenblad van de penning als CSV gedownload."
-            : "A CSV with the columns Boekhoudcode, Subcode (optional) and Naam, e.g. the treasurer's spreadsheet downloaded as CSV."
+            ? "Het rekenblad van Beheer zoals het is (Excel), of een CSV met de kolommen Boekhoudcode, Subcode (optioneel) en Naam. Opbrengsten en kosten mogen samen in één bestand, ook als twee tabellen naast elkaar."
+            : "Beheer's spreadsheet as it is (Excel), or a CSV with the columns Boekhoudcode, Subcode (optional) and Naam. Revenue and costs may share one file, also as two tables side by side."
         }
         onChange={onFiles}
       />
+
+      {sheets.length > 1 ? (
+        <div className="max-w-md text-sm">
+          <label htmlFor={sheetId} className="mb-1 block text-xs font-medium text-vtk-muted">
+            {nl ? "Tabblad" : "Sheet"}
+          </label>
+          <select
+            id={sheetId}
+            name="sheet"
+            value={sheet ?? ""}
+            disabled={pending}
+            onChange={(event) => {
+              if (file) runPreview(file, event.target.value);
+            }}
+          >
+            {sheets.map((option) => (
+              <option key={option.name} value={option.name}>
+                {option.name} ({option.codes} {option.codes === 1 ? "code" : "codes"})
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : sheet ? (
+        <input type="hidden" name="sheet" value={sheet} />
+      ) : null}
 
       {pending ? <p className="text-sm text-vtk-muted">{nl ? "Bestand lezen..." : "Reading file..."}</p> : null}
 
@@ -119,26 +174,28 @@ export function CodesUploadForm({
               </p>
               <ul className="mt-1 list-disc pl-5">
                 {plan.errors.slice(0, 10).map((error) => (
-                  <li key={`${error.line}-${error.message}`}>
-                    {nl ? "Regel" : "Row"} {error.line}: {error.message}
+                  <li key={`${error.cell ?? error.line}-${error.message}`}>
+                    {error.cell ? `${nl ? "Cel" : "Cell"} ${error.cell}` : `${nl ? "Regel" : "Row"} ${error.line}`}: {error.message}
                   </li>
                 ))}
               </ul>
               {plan.errors.length > 10 ? <p>{nl ? `En nog ${plan.errors.length - 10}.` : `And ${plan.errors.length - 10} more.`}</p> : null}
             </div>
           ) : null}
-          {plan.create.length > 0 ? (
-            <details>
-              <summary className="cursor-pointer">{nl ? "Nieuwe codes" : "New codes"}</summary>
+          {createdByKind.map((group) => (
+            <details key={group.kind}>
+              <summary className="cursor-pointer">
+                {nl ? `Nieuwe codes: ${kindLabel[group.kind]}` : `New codes: ${kindLabel[group.kind]}`} ({group.codes.length})
+              </summary>
               <ul className="mt-1 columns-2 tabular-nums">
-                {plan.create.map((code) => (
+                {group.codes.map((code) => (
                   <li key={code.code}>
                     {code.code} {code.name}
                   </li>
                 ))}
               </ul>
             </details>
-          ) : null}
+          ))}
           {plan.rename.length > 0 ? (
             <details>
               <summary className="cursor-pointer">{nl ? "Hernoemd" : "Renamed"}</summary>

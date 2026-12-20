@@ -8,6 +8,7 @@ import { formatEuro } from "@/lib/rekeningen/expenses";
 import { cashRegisterAccess } from "@/lib/kassas/server";
 import { resultSharedWithPost, STATUS_SLUGS, statusLabel } from "@/lib/kassas/kassa";
 import { listInclude, toListRows } from "../rows";
+import { getCashBookStartDate } from "@/lib/kassas/cashBookServer";
 
 /**
  * Wat je zelf aanvroeg en wat op een van je posten staat, ook voor wie beheert:
@@ -41,7 +42,8 @@ export default async function MijnKassas({ params }: { params: Promise<{ locale:
     include: listInclude,
     take: 200,
   });
-  const rows = await toListRows(registers, locale);
+  // De status zoals Beheer ze ziet: "Kasboek" zet de site zelf (`shownCashRegisterStatus`).
+  const rows = await toListRows(registers, locale, await getCashBookStartDate());
 
   return (
     <div className="space-y-5">

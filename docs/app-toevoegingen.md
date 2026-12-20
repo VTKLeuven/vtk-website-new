@@ -77,6 +77,7 @@ absolute beeld-URL's. Zie `app-api.md` voor het waarom.
 | `GET /mijn/tickets` | Je tickets, met het `credential` waaruit de app zelf de QR tekent. |
 | `GET /mijn/profiel` | Gegevens, posten, komende shiften, uitbetaling. |
 | `POST /push/register` en `/push/unregister` | Een Expo-pushtoken aan- of afmelden. |
+| `POST /alma/score` | Een Alma-gerecht scoren, 1 tot 5 (0 wist). `GET /alma` zet bij elk gerecht dat wisselt het gemiddelde, het aantal en, met een login, je eigen score (december 2026, tabel `AlmaRating`, `lib/alma/ratings.ts`). |
 
 ### Machine
 

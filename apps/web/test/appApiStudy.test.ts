@@ -11,16 +11,23 @@ import { describe, expect, it, vi } from "vitest";
  * plek waar iemand anders' groep binnen handbereik ligt.
  */
 
-vi.mock("@vtk/db", () => ({ prisma: {} }));
+const findFirst = vi.hoisted(() => vi.fn());
+vi.mock("@vtk/db", () => ({ prisma: { studySession: { findFirst } } }));
 
 import {
   STUDY_AWAY_SECONDS,
+  STUDY_FINISH_GRACE_SECONDS,
   STUDY_MAX_SECONDS,
+  actionApplies,
+  actionMoment,
+  awaitsAnswer,
+  clipSession,
   closesAt,
   countsOnBoard,
   isLive,
   lockChangePoint,
   netSeconds,
+  secondsWithin,
   streakFrom,
   studyLockRequiredFrom,
   totalsPerDay,
@@ -90,6 +97,36 @@ describe("de apps op slot", () => {
   });
 });
 
+/**
+ * Pauzeren of stoppen zonder netwerk, later doorgestuurd. Het moment mag de sessie enkel
+ * korter maken dan doortellen: nooit voor het laatste levensteken, nooit in de toekomst.
+ */
+describe("een actie die de app zonder netwerk deed", () => {
+  const at = async (iso: string | null) => (await actionMoment("u1", iso, NOW)).toISOString();
+
+  it("valt tussen het laatste levensteken en nu", async () => {
+    findFirst.mockResolvedValue(session({ lastSeenAt: new Date("2026-08-25T11:00:00.000Z") }));
+    expect(await at("2026-08-25T11:20:00.000Z")).toBe("2026-08-25T11:20:00.000Z");
+    expect(await at("2026-08-25T10:30:00.000Z")).toBe("2026-08-25T11:00:00.000Z");
+    expect(await at("2026-08-25T13:00:00.000Z")).toBe(NOW.toISOString());
+  });
+
+  it("is nu zonder moment, met een onzinnig moment of zonder open sessie", async () => {
+    findFirst.mockResolvedValue(session({ lastSeenAt: new Date("2026-08-25T11:00:00.000Z") }));
+    expect(await at(null)).toBe(NOW.toISOString());
+    expect(await at("gisteren")).toBe(NOW.toISOString());
+    findFirst.mockResolvedValue(null);
+    expect(await at("2026-08-25T11:20:00.000Z")).toBe(NOW.toISOString());
+  });
+
+  it("laat een sessie aan een ander gebouw staan", async () => {
+    findFirst.mockResolvedValue(session({ buildId: "b2" }));
+    expect(await actionApplies("u1", "b1")).toBe(false);
+    expect(await actionApplies("u1", "b2")).toBe(true);
+    expect(await actionApplies("u1", null)).toBe(true);
+  });
+});
+
 describe("een lopende sessie", () => {
   it("telt tot nu zolang de app zich meldt", () => {
     expect(netSeconds(session(), NOW)).toBe(2 * 60 * 60);
@@ -114,6 +151,92 @@ describe("een lopende sessie", () => {
     expect(netSeconds(forgotten, NOW)).toBe(60 * 60 + STUDY_AWAY_SECONDS);
   });
 
+  it("laat een lopend gebouw langer dan drie uur afwerken zonder de app te openen", () => {
+    // Sint-Michielskerk (3u30): telefoon meteen weggelegd, na 3u37 teruggekeken.
+    const start = new Date("2026-08-25T08:30:00.000Z");
+    const michiel = session({
+      startedAt: start,
+      lastSeenAt: new Date("2026-08-25T08:30:10.000Z"),
+      build: { building: "michiel", mode: "timer" },
+    });
+    const back = new Date("2026-08-25T12:07:00.000Z");
+    expect(isLive(michiel, back)).toBe(true);
+    expect(netSeconds(michiel, back)).toBe(217 * 60);
+    expect(closesAt(michiel, start).getTime()).toBe(start.getTime() + (210 * 60 + STUDY_FINISH_GRACE_SECONDS) * 1000);
+
+    // Wie de telefoon de hele nacht vergeet, krijgt niet meer dan het gebouw + de marge.
+    const nextMorning = new Date("2026-08-26T08:00:00.000Z");
+    expect(isLive(michiel, nextMorning)).toBe(false);
+    expect(netSeconds(michiel, nextMorning)).toBe(210 * 60 + STUDY_FINISH_GRACE_SECONDS);
+  });
+
+  it("rekent bij een pomodoro ook de pauzerondes mee voor het einde van het gebouw", () => {
+    // Universiteitshal (6u focus) met pomodoro 50/10: 7 pauzes van 10 min = 7u10 kloktijd.
+    const start = new Date("2026-08-25T08:00:00.000Z");
+    const hal = session({
+      startedAt: start,
+      lastSeenAt: start,
+      focusSeconds: 50 * 60,
+      breakSeconds: 10 * 60,
+      build: { building: "hal", mode: "pomodoro" },
+    });
+    const done = new Date("2026-08-25T15:15:00.000Z");
+    expect(isLive(hal, done)).toBe(true);
+    expect(netSeconds(hal, done)).toBe(365 * 60);
+    expect(closesAt(hal, start).getTime()).toBe(start.getTime() + (430 * 60 + STUDY_FINISH_GRACE_SECONDS) * 1000);
+  });
+
+  it("breekt een lange pauze ook bij een groot gebouw na drie uur af", () => {
+    // Gepauzeerd na een half uur en pas de volgende dag terug: het gebouw stort in.
+    const paused = session({
+      startedAt: new Date("2026-08-25T19:00:00.000Z"),
+      pausedAt: new Date("2026-08-25T19:30:00.000Z"),
+      lastSeenAt: new Date("2026-08-25T21:00:00.000Z"),
+      build: { building: "michiel", mode: "timer" },
+    });
+    // Zelfs met een levensteken om 21:00 loopt de pauze sinds 19:30, dus om 22:31 is het gedaan.
+    expect(isLive(paused, new Date("2026-08-25T22:29:00.000Z"))).toBe(true);
+    expect(isLive(paused, new Date("2026-08-25T22:31:00.000Z"))).toBe(false);
+    expect(closesAt(paused, new Date("2026-08-25T21:00:00.000Z")).toISOString()).toBe("2026-08-25T22:30:00.000Z");
+  });
+
+  it("houdt een stopwatch en een kort gebouw gewoon op drie uur zonder levensteken", () => {
+    const start = new Date("2026-08-25T08:00:00.000Z");
+    const stopwatch = session({ startedAt: start, lastSeenAt: start, build: { building: "michiel", mode: "stopwatch" } });
+    const kot = session({ startedAt: start, lastSeenAt: start, build: { building: "kot", mode: "timer" } });
+    const later = new Date("2026-08-25T11:05:00.000Z");
+    expect(isLive(stopwatch, later)).toBe(false);
+    expect(isLive(kot, later)).toBe(false);
+  });
+
+  it("vraagt na de grens of je je teller vergat, en telt tot dan enkel tot de grens", () => {
+    // Intake #44: vier uur aan een stuk met een stopwatch, telefoon weg om 08:00.
+    const start = new Date("2026-08-25T08:00:00.000Z");
+    const morning = session({ startedAt: start, lastSeenAt: start, build: { building: "michiel", mode: "stopwatch" } });
+    const back = new Date("2026-08-25T12:00:00.000Z");
+    expect(awaitsAnswer(morning, back)).toBe(true);
+    expect(netSeconds(morning, back)).toBe(STUDY_AWAY_SECONDS);
+    // "Nee, ik studeerde door": met een levensteken van nu telt alles.
+    expect(netSeconds({ ...morning, lastSeenAt: back }, back)).toBe(4 * 60 * 60);
+  });
+
+  it("vraagt niets zolang de app zich meldt, bij een pauze, of als alles meer dan het maximum zou zijn", () => {
+    expect(awaitsAnswer(session(), NOW)).toBe(false);
+    const paused = session({
+      startedAt: new Date("2026-08-25T05:00:00.000Z"),
+      lastSeenAt: new Date("2026-08-25T06:00:00.000Z"),
+      pausedAt: new Date("2026-08-25T06:00:00.000Z"),
+    });
+    expect(awaitsAnswer(paused, NOW)).toBe(false);
+    // Een vergeten teller van gisteravond: geen vraag, die sluit op de grens zoals vroeger.
+    const night = session({
+      startedAt: new Date("2026-08-24T22:00:00.000Z"),
+      lastSeenAt: new Date("2026-08-24T22:00:00.000Z"),
+    });
+    expect(awaitsAnswer(night, NOW)).toBe(false);
+    expect(awaitsAnswer(session({ endedAt: NOW, seconds: 60 }), NOW)).toBe(false);
+  });
+
   it("trekt een pauze af, maar pas na de marge van een minuut", () => {
     const short = session({ pausedAt: new Date("2026-08-25T11:59:30.000Z") });
     expect(netSeconds(short, NOW)).toBe(2 * 60 * 60);
@@ -136,17 +259,60 @@ describe("een lopende sessie", () => {
 });
 
 describe("dagen en weken", () => {
-  it("rekent een sessie toe aan de dag waarop ze begon", () => {
-    // Half twaalf 's avonds Brusselse tijd, doorgaand tot na middernacht. Dat is
-    // één avond en geen twee halve dagen, anders breekt een reeks die niemand brak.
+  it("splitst een sessie op middernacht", () => {
+    // 23:30 tot 2:30 Brusselse tijd (zomeruur), drie uur zonder pauze: een half uur op de
+    // dag waarop ze begon, de rest op de dag erna (15 december 2026).
     const late = session({
       startedAt: new Date("2026-08-24T21:30:00.000Z"),
       endedAt: new Date("2026-08-25T00:30:00.000Z"),
       seconds: 3 * 60 * 60,
     });
     const totals = totalsPerDay([late], NOW);
-    expect(totals.get("2026-08-24")).toBe(3 * 60 * 60);
-    expect(totals.has("2026-08-25")).toBe(false);
+    expect(totals.get("2026-08-24")).toBe(30 * 60);
+    expect(totals.get("2026-08-25")).toBe(150 * 60);
+  });
+
+  it("legt een pauze na middernacht niet op de nieuwe dag", () => {
+    // 23:00 tot 2:00, met een pauze van 0:00 tot 1:30: anderhalf uur gestudeerd, waarvan
+    // een uur voor middernacht.
+    const start = new Date("2026-08-24T21:00:00.000Z").getTime();
+    const paused = session({
+      startedAt: new Date(start),
+      endedAt: new Date(start + 3 * 60 * 60 * 1000),
+      seconds: 90 * 60,
+      pausedSeconds: 90 * 60,
+      pauses: [[start + 60 * 60 * 1000, start + 150 * 60 * 1000]],
+    });
+    const totals = totalsPerDay([paused], NOW);
+    expect(totals.get("2026-08-24")).toBe(60 * 60);
+    expect(totals.get("2026-08-25")).toBe(30 * 60);
+  });
+
+  it("telt een lopende sessie van gisteren vanaf middernacht mee voor vandaag", () => {
+    const running = session({
+      startedAt: new Date("2026-08-24T21:50:00.000Z"),
+      lastSeenAt: new Date("2026-08-24T22:30:00.000Z"),
+    });
+    const at = new Date("2026-08-24T22:30:00.000Z");
+    const midnight = new Date("2026-08-24T22:00:00.000Z");
+    expect(secondsWithin(running, midnight, new Date(8.64e15), at)).toBe(30 * 60);
+    const piece = clipSession(running, midnight, new Date("2026-08-25T22:00:00.000Z"), at);
+    expect(piece?.startedAt).toEqual(midnight);
+    expect(piece?.endedAt).toBeNull();
+    expect(piece && netSeconds(piece, at)).toBe(30 * 60);
+    expect(piece && isLive(piece, at)).toBe(true);
+  });
+
+  it("knipt het einde van een sessie af op de grens", () => {
+    const late = session({
+      startedAt: new Date("2026-08-24T21:30:00.000Z"),
+      endedAt: new Date("2026-08-25T00:30:00.000Z"),
+      seconds: 3 * 60 * 60,
+    });
+    const piece = clipSession(late, new Date("2026-08-23T22:00:00.000Z"), new Date("2026-08-24T22:00:00.000Z"), NOW);
+    expect(piece?.endedAt).toEqual(new Date("2026-08-24T22:00:00.000Z"));
+    expect(piece?.seconds).toBe(30 * 60);
+    expect(clipSession(late, new Date("2026-08-25T22:00:00.000Z"), new Date("2026-08-26T22:00:00.000Z"), NOW)).toBeNull();
   });
 
   it("laat de week op maandag beginnen", () => {

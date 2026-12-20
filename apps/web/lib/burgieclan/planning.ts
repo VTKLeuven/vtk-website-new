@@ -28,12 +28,14 @@ import {
   type Timetable,
 } from "./friends";
 import { applyPersonalOperation, isPersonalOperation, personalItems, PersonalItemNotFound } from "./personal";
+import { mirrorExams } from "@/lib/app-api/studyExams";
 
 /**
  * De planning van Burgieclan voor de app: elke aanvraag gaat door naar
  * `/api/study_planner` bij Burgieclan, en het antwoord wordt hier omgezet naar
  * `AppPlanning`. Niets wordt hier bewaard; zo kunnen de app en Burgieclan nooit
- * iets anders tonen.
+ * iets anders tonen. Enkel de examens krijgen een kopie op vtk.be, voor je groepen in
+ * Samen blokken (`mirrorExams`); de planning zelf leest ze nooit van daar.
  */
 
 type Raw = Record<string, unknown>;
@@ -93,6 +95,7 @@ function toBlock(raw: unknown): AppPlanningBlock {
       subjectLabel: str(e.subjectLabel),
       date: str(e.date),
       time: strOrNull(e.time),
+      duration: typeof e.duration === "number" && Number.isFinite(e.duration) ? e.duration : null,
     })),
     tasks: list(block.tasks).map((t) => ({
       id: str(t.id),
@@ -236,6 +239,13 @@ export async function runPlanning(userId: string, locale: AppLocale, call: Plann
   [planning.personal, planning.friendLessons] = await Promise.all([
     personalItems(userId, planning.today),
     friendLessons(userId, load),
+    // De kopie van je examens voor je groepen in Samen blokken (`lib/app-api/studyExams.ts`),
+    // enkel wanneer Burgieclan de blokkalender meestuurde. Een fout daar breekt je planning niet.
+    raw && typeof raw.block === "object" && raw.block !== null
+      ? mirrorExams(userId, planning.block?.exams ?? []).catch((error: unknown) => {
+          console.error("[studyExams] kopie van de examens mislukt", error);
+        })
+      : Promise.resolve(),
   ]);
   return planning;
 }

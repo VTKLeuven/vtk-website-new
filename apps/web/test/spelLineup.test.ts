@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { APP_GAMES } from "@/lib/app-api/contract";
-import { DEFAULT_LINEUP, LINEUP_EPOCH, lineupFor, parseLineup, turnOf, turnStart } from "@/lib/spel/lineup";
+import { boardPeriod, DEFAULT_LINEUP, LINEUP_EPOCH, lineupFor, parseLineup, turnOf, turnStart } from "@/lib/spel/lineup";
+import { attemptSeed } from "@/lib/spel/random";
 
 const ALL = APP_GAMES.map((game) => game.key);
 
@@ -68,5 +69,49 @@ describe("welke spelletjes de app toont", () => {
       perTurn: 1,
       days: 31,
     });
+  });
+});
+
+describe("de periode van de ranglijst", () => {
+  it("is zonder rotatie een week van maandag tot en met zondag", () => {
+    expect(boardPeriod(DEFAULT_LINEUP, "2026-12-12")).toEqual({ from: "2026-12-07", until: "2026-12-13" });
+    expect(boardPeriod(DEFAULT_LINEUP, "2026-12-14")).toEqual({ from: "2026-12-14", until: "2026-12-20" });
+  });
+
+  it("volgt in een rotatie de beurt", () => {
+    const config = parseLineup({ mode: "rotation", perTurn: 1, days: 2 });
+    expect(boardPeriod(config, "2026-12-01")).toEqual({ from: "2026-11-30", until: "2026-12-01" });
+    expect(boardPeriod(config, "2026-12-12")).toEqual({ from: "2026-12-12", until: "2026-12-13" });
+    expect(boardPeriod(config, "2026-12-13")).toEqual({ from: "2026-12-12", until: "2026-12-13" });
+    // Elke dag van een beurt hoort bij de periode die de rotatie toont.
+    for (const date of ["2026-12-02", "2026-12-03"]) {
+      expect(boardPeriod(config, date).from).toBe(turnStart(turnOf(date, 2), 2));
+    }
+  });
+
+  it("is een week wanneer er niet meer spelletjes aan staan dan er per beurt getoond worden", () => {
+    const games = Object.fromEntries(ALL.map((key, index) => [key, index < 2 ? "on" : "off"]));
+    const config = parseLineup({ mode: "rotation", perTurn: 2, days: 3, games });
+    expect(lineupFor(config, "2026-12-12").changesOn).toBeNull();
+    expect(boardPeriod(config, "2026-12-12")).toEqual({ from: "2026-12-07", until: "2026-12-13" });
+  });
+});
+
+describe("het zaadje van een poging", () => {
+  it("is voor iedereen hetzelfde, en anders per poging, spel en periode", () => {
+    const first = attemptSeed("rekenen", "2026-12-07", 1);
+    expect(attemptSeed("rekenen", "2026-12-07", 1)).toBe(first);
+    expect(attemptSeed("rekenen", "2026-12-07", 2)).not.toBe(first);
+    expect(attemptSeed("binair", "2026-12-07", 1)).not.toBe(first);
+    expect(attemptSeed("rekenen", "2026-12-14", 1)).not.toBe(first);
+  });
+
+  it("valt binnen wat een uitdaging aanvaardt", () => {
+    for (let attempt = 1; attempt <= 500; attempt += 1) {
+      const seed = attemptSeed("kraan", "2026-12-07", attempt);
+      expect(Number.isInteger(seed)).toBe(true);
+      expect(seed).toBeGreaterThanOrEqual(0);
+      expect(seed).toBeLessThanOrEqual(2_147_483_647);
+    }
   });
 });

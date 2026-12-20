@@ -32,3 +32,12 @@ export function shuffled(n: number, seed: number): number[] {
   }
   return order;
 }
+
+/**
+ * Het zaadje van de n-de poging (vanaf 1) in een spel en een periode van de
+ * ranglijst (`from`, haar eerste dag): voor iedereen hetzelfde, zodat de ranglijst
+ * dezelfde puzzels vergelijkt. Tussen 0 en 2^31, zoals een uitdaging het aanvaardt.
+ */
+export function attemptSeed(game: string, from: string, attempt: number): number {
+  return hashString(`spel:${game}:${from}:${attempt}`) % 2_147_483_647;
+}

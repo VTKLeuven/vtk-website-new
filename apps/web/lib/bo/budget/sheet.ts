@@ -51,12 +51,14 @@ function sectionLabel(name: string, nl: boolean): string {
   return RESERVED.has(normalizeKey(clean)) ? `${clean} (${nl ? 'regels' : 'rows'})` : clean;
 }
 
-function text(value: string, style: CellObject = {}): CellObject {
+type CellStyle = Omit<CellObject, 'value' | 'type'>;
+
+function text(value: string, style: CellStyle = {}): CellObject {
   return { value, type: String, ...style };
 }
 
 /** Op de cent, de helft weg van nul zoals de site toont, zodat de scan hetzelfde bedrag leest. */
-function euro(value: number, style: CellObject = {}): CellObject {
+function euro(value: number, style: CellStyle = {}): CellObject {
   return { value: toCents(value) / 100, type: Number, format: EURO, ...style };
 }
 
@@ -64,8 +66,8 @@ function num(value: number): CellObject {
   return { value, type: Number };
 }
 
-const bold: CellObject = { fontWeight: 'bold' };
-const head: CellObject = { fontWeight: 'bold', backgroundColor: '#E6ECF5' };
+const bold: CellStyle = { fontWeight: 'bold' };
+const head: CellStyle = { fontWeight: 'bold', backgroundColor: '#E6ECF5' };
 
 function row(cells: Array<Cell | undefined>, width: number): Cell[] {
   const out: Cell[] = [];

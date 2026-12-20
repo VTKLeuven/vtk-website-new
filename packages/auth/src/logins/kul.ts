@@ -99,7 +99,7 @@ function profileName(profile: ProfileLike): string {
 function profileRNumber(profile: ProfileLike): string | undefined {
   for (const value of Object.values(profile)) {
     if (typeof value !== "string") continue;
-    const match = value.match(/\br\d{7}\b/i);
+    const match = value.match(/\b[rs]\d{7}\b/i);
     if (match) return match[0].toLowerCase();
   }
   return undefined;

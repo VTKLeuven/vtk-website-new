@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { isAppRequest } from "@/lib/app-api/usage";
+import { browserCheckoutUrl } from "@/lib/ticketing/access";
 import { startOrderPayment } from "@/lib/ticketing/orders";
 import { getOrderForViewer } from "@/lib/ticketing/queries";
 import { readLimitedJson, RequestBodyTooLargeError } from "@/lib/ticketing/http";
@@ -36,7 +38,12 @@ export async function POST(
       const status = result.code === "ORDER_NOT_FOUND" ? 404 : result.code === "ALREADY_PAID" ? 409 : 400;
       return Response.json({ error: result.code }, { status });
     }
-    return Response.json({ provider: result.provider, checkoutUrl: result.checkoutUrl });
+    return Response.json({
+      provider: result.provider,
+      checkoutUrl: isAppRequest(request)
+        ? result.checkoutUrl
+        : browserCheckoutUrl(result.checkoutUrl),
+    });
   } catch (error) {
     if (error instanceof RequestBodyTooLargeError) {
       return Response.json({ error: error.message }, { status: 413 });

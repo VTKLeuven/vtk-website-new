@@ -63,6 +63,7 @@ const formErrorMessages: Record<string, { nl: string; en: string }> = {
   INVALID_BANNER: { nl: "De banner is niet opgeslagen: kies een foto of een thema met een standaardbanner.", en: "The banner was not saved: choose a photo or a theme with a default banner." },
   ACCOUNTING_CODE_REQUIRED: { nl: "Kies een boekhoudcode: ze gaat mee in de betaalinfo bij Mollie en Bancontact.", en: "Choose an accounting code: it goes into the payment details at Mollie and Bancontact." },
   INVALID_ACCOUNTING_CODE: { nl: "Die boekhoudcode bestaat niet meer. Kies een andere.", en: "That accounting code no longer exists. Choose another one." },
+  REVENUE_CODE_REQUIRED: { nl: "Een ticketverkoop krijgt een opbrengstcode, een code die met 7 begint. Kies er een bij Boekhoudcode.", en: "A ticket sale gets a revenue code, one that starts with 7. Choose one under Accounting code." },
   NO_TICKET_TYPES: { nl: "Vink minstens één ticket aan: zonder ticket valt er niets te verkopen.", en: "Tick at least one ticket: without a ticket there is nothing to sell." },
   INVALID_TICKET_TYPES: { nl: "Een van de tickets klopt niet. Controleer de naam en of de ledenprijs lager ligt dan de gewone prijs.", en: "One of the tickets is not valid. Check the name and whether the member price is below the regular price." },
   INVALID_MAXTICKETSPERORDER: { nl: "Het maximum per bestelling ligt tussen 1 en 50.", en: "The maximum per order is between 1 and 50." },
@@ -89,6 +90,8 @@ type TicketEventFormValue = {
   ownTimes?: boolean;
   ownerGroupId?: string;
   accountingCodeId?: string | null;
+  /** De code die Beheer goedkeurde in /admin/inkomsten/ticketverkopen (WEBSITE-96). */
+  accountingCodeApprovedId?: string | null;
   slug?: string;
   titleNl?: string;
   titleEn?: string | null;
@@ -271,17 +274,32 @@ function InheritedFromCalendar({
 function AccountingCodeField({
   codes,
   value,
+  approved = null,
   locale,
 }: {
   codes: AccountingCodeOption[];
   value: string | null;
+  /**
+   * Of Beheer de bewaarde code goedkeurde; `null` bij een nieuwe verkoop, die
+   * dan ook geen geladen code meestuurt.
+   */
+  approved?: boolean | null;
   locale: AdminLocale;
 }) {
   const nl = locale === "nl";
   return (
     <div className="ticket-admin-field" data-span="2">
       <label htmlFor="ticket-accounting-code">{nl ? "Boekhoudcode" : "Accounting code"}</label>
+      {/* De code waarmee het formulier laadde: de server schrijft de keuze enkel
+          wanneer ze daarvan verschilt, zodat een formulier dat al openstond een
+          verbetering van Beheer niet terugzet (`ticketCodeToWrite`). De sleutel
+          laat de keuze meeschuiven wanneer de bewaarde code na het opslaan een
+          andere blijkt; anders stond de oude er nog en ging die de volgende
+          keer als wijziging mee. */}
+      {approved !== null ? <input type="hidden" name="accountingCodeIdLoaded" value={value ?? ""} /> : null}
       <AccountingCodePicker
+        accepts="revenue"
+        key={value ?? ""}
         id="ticket-accounting-code"
         name="accountingCodeId"
         codes={codes}
@@ -297,6 +315,20 @@ function AccountingCodeField({
           : nl
             ? "Staat samen met de naam van het event vooraan in de betaalinfo bij Mollie en Bancontact, zodat de penning elke betaling kan boeken. Wijzig je de code later, dan geldt de nieuwe voor nieuwe bestellingen; wat al verkocht is, blijft onder de oude staan (zie Statistieken)."
             : "Goes with the event name at the start of the payment details at Mollie and Bancontact, so the treasurer can book every payment. If you change the code later, the new one applies to new orders; what has been sold stays under the old one (see Statistics)."}
+        {/* Beheer kijkt elke code na; een andere code kiezen zet de verkoop
+            daar terug bij Na te kijken. Zie docs/inkomsten.md, "Ticketverkopen". */}
+        {value && approved !== null ? (
+          <>
+            {" "}
+            {approved
+              ? nl
+                ? "Beheer keurde deze code goed; kies je een andere, dan kijkt Beheer ze opnieuw na."
+                : "The treasurer approved this code; if you choose another, the treasurer checks it again."
+              : nl
+                ? "Beheer kijkt deze code nog na."
+                : "The treasurer has yet to check this code."}
+          </>
+        ) : null}
       </span>
     </div>
   );
@@ -485,7 +517,12 @@ export function TicketEventForm({
               ))}
             </select>
           </div>
-          <AccountingCodeField codes={accountingCodes} value={event.accountingCodeId ?? null} locale={locale} />
+          <AccountingCodeField
+            codes={accountingCodes}
+            value={event.accountingCodeId ?? null}
+            approved={isEdit ? Boolean(event.accountingCodeId) && event.accountingCodeApprovedId === event.accountingCodeId : null}
+            locale={locale}
+          />
           {/* Ook bij bewerken te kiezen: een verkoop die al bestond voor ze
               bij een event mocht, moet er achteraf aan kunnen hangen. Een event
               kan meerdere ticketpagina's hebben. */}

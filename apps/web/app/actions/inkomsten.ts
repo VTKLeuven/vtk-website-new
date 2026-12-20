@@ -12,6 +12,7 @@ import {
   assignUnassignedGroup,
   importIncomeExport,
   listClosedPeriods,
+  loadImportMatchContext,
   lockedMonthTest,
   changeTransactions,
   rematchOpenTransactions,
@@ -23,13 +24,15 @@ import {
 import { paramGetter, parseTransactionFilter } from "@/lib/inkomsten/transactionFilter";
 import { deleteChannelLending, saveChannelLending, takeOverChannelLending } from "@/lib/inkomsten/lendingServer";
 import { deleteTransfer, saveTransfer } from "@/lib/inkomsten/transferServer";
-import { parseBankStatement, recognisesBankStatement } from "@/lib/inkomsten/bank";
+import { cutoffSetting, formatCutoff, parseBankStatement, recognisesBankStatement } from "@/lib/inkomsten/bank";
 import { deleteBankStatement, importBankStatement, type BankImportSummary } from "@/lib/inkomsten/bankServer";
 import { displayAccount } from "@/lib/inkomsten/labels";
 import { formatEuro } from "@/lib/rekeningen/expenses";
 import { decodeUpload } from "@/lib/csv";
 import type { LendingDays } from "@/lib/inkomsten/lending";
 import { CHANNEL_FROM_START } from "@/lib/inkomsten/overview";
+import { acceptsAccountingCode } from "@/lib/accounting/codes";
+import { accountingCodesFit } from "@/lib/accounting/server";
 
 /** Foutcodes die /admin/inkomsten zelf vertaalt (`messages.ts`). */
 export type IncomeErrorCode =
@@ -41,6 +44,8 @@ export type IncomeErrorCode =
   | "BAD_ROW"
   | "NOT_FOUND"
   | "CODE_NOT_FOUND"
+  | "REVENUE_CODE_REQUIRED"
+  | "COST_CODE_REQUIRED"
   | "CODE_REQUIRED"
   | "CANNOT_REMEMBER"
   | "LOCKED"
@@ -54,6 +59,8 @@ export type IncomeErrorCode =
   | "MIXED_ACCOUNTS"
   | "ACCOUNT_REQUIRED"
   | "DEVICE_NOT_FOUND"
+  | "PAYOUT_WITH_INVALID"
+  | "BAD_CUTOFF"
   | "FILTER_CHANGED"
   | "NOTHING_SELECTED";
 
@@ -73,7 +80,7 @@ const MAX_FILES = 250;
 const MAX_TOTAL_BYTES = 40 * 1024 * 1024;
 
 function revalidate(): void {
-  revalidatePath("/admin/inkomsten", "layout");
+  revalidatePath("/[locale]/admin/inkomsten", "layout");
 }
 
 async function readFiles(formData: FormData): Promise<Array<{ text: string; name: string }> | { error: IncomeErrorCode }> {
@@ -110,16 +117,18 @@ export async function previewIncomeImportAction(formData: FormData): Promise<Imp
   await requirePermission("income.manage");
   const files = await readFiles(formData);
   if ("error" in files) return { status: "error", code: files.error };
+  const isBank = files.map((file) => recognisesBankStatement(file.text));
+  const shared = isBank.every(Boolean) ? undefined : await loadImportMatchContext();
   const seen = new Set<string>();
   const results: ImportFilePreview[] = [];
-  for (const file of files) {
+  for (const [index, file] of files.entries()) {
     // Een bankafschrift eerst: geen export heeft de kolommen van KBC.
-    if (recognisesBankStatement(file.text)) {
+    if (isBank[index]) {
       const bank = await importBankStatement(file.text, file.name, { dryRun: true, userId: null, seen });
       results.push(bank.ok ? { fileName: file.name, ok: true, kind: "bank", bank: bank.summary } : { fileName: file.name, ok: false, code: bank.error, detail: bank.detail });
       continue;
     }
-    const outcome = await importIncomeExport(file.text, file.name, { dryRun: true, userId: null, seen });
+    const outcome = await importIncomeExport(file.text, file.name, { dryRun: true, userId: null, seen, shared });
     results.push(
       outcome.ok
         ? { fileName: file.name, ok: true, kind: "income", summary: outcome.summary }
@@ -144,28 +153,37 @@ export async function importIncomeAction(_prev: SaveState, formData: FormData): 
     if (!parsed.ok) return saveError(parsed.error, parsed.detail);
   }
 
+  const shared = isBank.every(Boolean) ? undefined : await loadImportMatchContext();
   let created = 0;
   let duplicates = 0;
   let updated = 0;
   let open = 0;
-  let statements = 0;
+  let bankFiles = 0;
+  let savedStatements = 0;
   let bankLines = 0;
+  let bankUpdated = 0;
   for (const [index, file] of files.entries()) {
     if (isBank[index]) {
       const bank = await importBankStatement(file.text, file.name, { dryRun: false, userId: session.user.id });
       if (!bank.ok) return saveError(bank.error, bank.detail);
+      const backfillOnly = bank.statementId === null && bank.summary.updated > 0;
+      const updatedText = `${bank.summary.updated} ${bank.summary.updated === 1 ? "Payconiq-regel" : "Payconiq-regels"} aangevuld met transactiedag`;
       await logAudit({
-        action: "import",
+        action: backfillOnly ? "update" : "import",
         entity: "incomeBankStatement",
         entityId: bank.statementId ?? undefined,
         target: `${displayAccount(bank.summary.account)} · ${bank.summary.coveredFrom} tot ${bank.summary.coveredTo}`,
-        summary: `${bank.summary.providerLines} regels van providers, ${bank.summary.lineCount - bank.summary.providerLines} andere niet bewaard`,
+        summary: backfillOnly
+          ? updatedText
+          : `${bank.summary.providerLines} regels van providers${bank.summary.updated > 0 ? `, ${updatedText}` : ""}, ${bank.summary.lineCount - bank.summary.providerLines} andere niet bewaard`,
       });
-      statements += 1;
+      bankFiles += 1;
+      if (bank.statementId) savedStatements += 1;
       bankLines += bank.summary.created;
+      bankUpdated += bank.summary.updated;
       continue;
     }
-    const outcome = await importIncomeExport(file.text, file.name, { dryRun: false, userId: session.user.id });
+    const outcome = await importIncomeExport(file.text, file.name, { dryRun: false, userId: session.user.id, shared });
     if (!outcome.ok) return saveError(outcome.error, outcome.detail);
     const { summary } = outcome;
     await logAudit({
@@ -182,12 +200,22 @@ export async function importIncomeAction(_prev: SaveState, formData: FormData): 
   }
   revalidate();
   const parts: string[] = [];
-  if (statements < files.length) parts.push(`${transactions(created)} nieuw`);
+  if (bankFiles < files.length) parts.push(`${transactions(created)} nieuw`);
   if (duplicates) parts.push(`${duplicates} al gekend`);
   if (updated) parts.push(`${updated} nu uitbetaald`);
   if (open) parts.push(`${open} na te kijken`);
-  if (statements) parts.push(`${statements === 1 ? "1 bankafschrift" : `${statements} bankafschriften`} met ${bankLines} nieuwe ${bankLines === 1 ? "regel" : "regels"} van providers`);
-  return saveOk(`Opgeladen${files.length > 1 ? ` (${files.length} bestanden)` : ""}: ${parts.join(", ")}.`);
+  if (bankFiles) {
+    const label = bankFiles === 1 ? "1 bankafschrift" : `${bankFiles} bankafschriften`;
+    const updatedPart = `${bankUpdated} ${bankUpdated === 1 ? "Payconiq-regel" : "Payconiq-regels"} aangevuld met transactiedag`;
+    if (savedStatements === 0 && bankUpdated > 0) {
+      parts.push(`${label} (${updatedPart})`);
+    } else if (bankUpdated > 0) {
+      parts.push(`${label} met ${bankLines} nieuwe ${bankLines === 1 ? "regel" : "regels"} van providers en ${updatedPart}`);
+    } else {
+      parts.push(`${label} met ${bankLines} nieuwe ${bankLines === 1 ? "regel" : "regels"} van providers`);
+    }
+  }
+  return saveOk(`Geüpload${files.length > 1 ? ` (${files.length} bestanden)` : ""}: ${parts.join(", ")}.`);
 }
 
 /**
@@ -246,6 +274,8 @@ export async function assignIncomeGroupAction(_prev: SaveState, formData: FormDa
   const accountingCodeId = String(formData.get("accountingCodeId") ?? "");
   const remember = formData.get("remember") === "on";
   if (!exclude && !accountingCodeId) return saveError("CODE_REQUIRED");
+  // Alles in de online inkomsten is een inkomst: nooit een kostencode.
+  if (!exclude && !(await accountingCodesFit([accountingCodeId], "revenue"))) return saveError("REVENUE_CODE_REQUIRED");
 
   const outcome = await assignUnassignedGroup(
     key,
@@ -295,6 +325,7 @@ export async function saveIncomeLendingAction(_prev: SaveState, formData: FormDa
   const session = await requirePermission("income.manage");
   const accountingCodeId = String(formData.get("accountingCodeId") ?? "");
   if (!accountingCodeId) return saveError("CODE_REQUIRED");
+  if (!(await accountingCodesFit([accountingCodeId], "revenue"))) return saveError("REVENUE_CODE_REQUIRED");
   const outcome = await saveChannelLending(
     {
       id: String(formData.get("id") ?? "") || null,
@@ -322,7 +353,7 @@ export async function saveIncomeLendingAction(_prev: SaveState, formData: FormDa
   const done = outcome.created ? "Uitlening bewaard" : "Uitlening aangepast";
   return saveOk(
     outcome.count === 0
-      ? `${done}: van ${outcome.channel} ${days} is nog niets opgeladen dat de regels aan de uitlening geven; wat later binnenkomt, krijgt ${code}.${kept}`
+      ? `${done}: van ${outcome.channel} ${days} is nog niets geüpload dat de regels aan de uitlening geven; wat later binnenkomt, krijgt ${code}.${kept}`
       : `${done}: ${transactions(outcome.count)} van ${outcome.channel} ${days} ${outcome.count === 1 ? "krijgt" : "krijgen"} ${code}.${kept}`,
   );
 }
@@ -377,6 +408,7 @@ export async function saveIncomeTransferAction(_prev: SaveState, formData: FormD
   const session = await requirePermission("income.manage");
   const accountingCodeId = String(formData.get("accountingCodeId") ?? "");
   if (!accountingCodeId) return saveError("CODE_REQUIRED");
+  if (!(await accountingCodesFit([accountingCodeId], "revenue"))) return saveError("REVENUE_CODE_REQUIRED");
   const outcome = await saveTransfer(
     {
       id: String(formData.get("id") ?? "") || null,
@@ -432,6 +464,9 @@ export async function changeIncomeTransactionsAction(_prev: SaveState, formData:
   const intent = String(formData.get("intent") ?? "");
   const accountingCodeId = String(formData.get("accountingCodeId") ?? "");
   if (intent !== "exclude" && intent !== "reset" && !accountingCodeId) return saveError("CODE_REQUIRED");
+  if (intent !== "exclude" && intent !== "reset" && !(await accountingCodesFit([accountingCodeId], "revenue"))) {
+    return saveError("REVENUE_CODE_REQUIRED");
+  }
 
   const query = String(formData.get("filter") ?? "");
   let selection: TransactionSelection;
@@ -563,8 +598,10 @@ export async function saveIncomeSettingsAction(_prev: SaveState, formData: FormD
   await requirePermission("income.manage");
   const raw = String(formData.get("feeAccountingCodeId") ?? "");
   if (raw) {
-    const code = await prisma.accountingCode.findUnique({ where: { id: raw }, select: { id: true } });
+    const code = await prisma.accountingCode.findUnique({ where: { id: raw }, select: { code: true } });
     if (!code) return saveError("CODE_NOT_FOUND");
+    // De kosten van Mollie, SumUp en Europabank: een kostencode.
+    if (!acceptsAccountingCode("cost", code.code)) return saveError("COST_CODE_REQUIRED");
   }
   // Door de parser, zodat enkel bekende bronnen met kosten overblijven.
   const config = parseIncomeConfig({
@@ -587,17 +624,6 @@ export async function saveIncomeSettingsAction(_prev: SaveState, formData: FormD
   return saveOk();
 }
 
-export async function saveIncomeChannelLabelAction(_prev: SaveState, formData: FormData): Promise<SaveState> {
-  await requirePermission("income.manage");
-  const id = String(formData.get("id") ?? "");
-  const label = String(formData.get("label") ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
-  const updated = await prisma.incomeChannel.updateMany({ where: { id }, data: { label: label || null } });
-  if (updated.count === 0) return saveError("NOT_FOUND");
-  await logAudit({ action: "update", entity: "incomeChannel", entityId: id, target: label || id, summary: "naam gewijzigd" });
-  revalidate();
-  return saveOk();
-}
-
 /**
  * Slaat de basisinstellingen van een kanaal in één keer op: de bankrekening,
  * de standaardcode (indien geen Mollie), het gekoppelde kassatoestel en de
@@ -608,11 +634,15 @@ export async function saveIncomeChannelAction(_prev: SaveState, formData: FormDa
   await requirePermission("income.manage");
   const id = String(formData.get("id") ?? "");
   const label = String(formData.get("label") ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
+  const hasBankAccount = formData.has("bankAccount");
   const bankAccount = String(formData.get("bankAccount") ?? "").trim().replace(/\s+/g, " ").slice(0, 60);
+  const hasCode = formData.has("accountingCodeId");
   const codeId = String(formData.get("accountingCodeId") ?? "") || null;
   const deviceRaw = String(formData.get("device") ?? "");
-
-  if (!bankAccount) return saveError("ACCOUNT_REQUIRED");
+  const hasPayoutWith = formData.has("payoutWithId");
+  const payoutWithId = String(formData.get("payoutWithId") ?? "") || null;
+  const hasCutoff = formData.has("payoutCutoff");
+  const cutoffRaw = String(formData.get("payoutCutoff") ?? "").trim();
 
   // Het kanaal van een overschrijving heeft een vaste rekening: dat past enkel Overschrijvingen aan.
   const channel = await prisma.incomeChannel.findUnique({
@@ -624,10 +654,32 @@ export async function saveIncomeChannelAction(_prev: SaveState, formData: FormDa
   });
   if (!channel) return saveError("NOT_FOUND");
 
+  // Samen uitbetaald met (enkel SumUp): een kanaal wijst naar een kanaal dat zelf
+  // naar geen ander wijst, en een kanaal waar andere naar wijzen, wijst nergens
+  // naar. Zo blijft elke groep één kanaal met de andere eraan, zonder ketens.
+  // Loskoppelen mag altijd. De echte controle gebeurt in de transactie hieronder.
+  const editingPayoutWith = hasPayoutWith && channel.source === "SUMUP" && payoutWithId !== channel.payoutWithId;
+  if (editingPayoutWith && payoutWithId === id) return saveError("PAYOUT_WITH_INVALID");
+
+  // Zodra een kanaal meerdere rekeningen of standaardcodes per startdatum heeft,
+  // wijzigt enkel de gedateerde lijst eronder die regels (anders overschrijft
+  // dit formulier stil de oudste regel).
+  const editingAccount = hasBankAccount && channel.accounts.length <= 1;
+  const editingCode = hasCode && channel.source !== "MOLLIE" && channel.codes.length <= 1;
+
+  if (editingAccount && !bankAccount) return saveError("ACCOUNT_REQUIRED");
+
+  // Het sluitingsuur bestaat enkel bij Payconiq; leeg en 00:00 zijn de standaard van Payconiq.
+  const editingCutoff = hasCutoff && channel.source === "PAYCONIQ";
+  const cutoffValue = editingCutoff ? cutoffSetting(cutoffRaw) : null;
+  if (cutoffValue === "BAD") return saveError("BAD_CUTOFF");
+  const cutoff = cutoffValue;
+
   let code: { code: string; name: string } | null = null;
-  if (codeId && channel.source !== "MOLLIE") {
+  if (editingCode && codeId) {
     code = await prisma.accountingCode.findUnique({ where: { id: codeId }, select: { code: true, name: true } });
     if (!code) return saveError("CODE_NOT_FOUND");
+    if (!acceptsAccountingCode("revenue", code.code)) return saveError("REVENUE_CODE_REQUIRED");
   }
 
   let cashMethod: "BANCONTACT" | "PAYCONIQ" | null = null;
@@ -652,20 +704,44 @@ export async function saveIncomeChannelAction(_prev: SaveState, formData: FormDa
   const startFrom = new Date(`${CHANNEL_FROM_START}T00:00:00Z`);
   const accountFrom = channel.accounts[0]?.from ?? startFrom;
 
-  await prisma.$transaction(async (tx) => {
+  const saved = await prisma.$transaction(async (tx) => {
+    let payoutWith: { label: string | null; identifier: string } | null = null;
+    if (editingPayoutWith && payoutWithId) {
+      // Beide kanalen vergrendelen en dan pas lezen: wie tegelijk A naar B en
+      // B naar A zet, maakte anders een lus, omdat elk de oude stand zag. Wie
+      // een kanaal laat wijzen, vergrendelt ook het kanaal waar het naar wijst,
+      // dus ook de telling hieronder staat stil tot de commit. In een vaste
+      // volgorde, anders wachten twee zulke opslagen op elkaar.
+      const locked = await tx.$queryRaw<
+        Array<{ id: string; source: string; payoutWithId: string | null; label: string | null; identifier: string }>
+      >`
+        SELECT "id", "source"::text AS "source", "payoutWithId", "label", "identifier"
+        FROM "IncomeChannel"
+        WHERE "id" IN (${id}, ${payoutWithId})
+        ORDER BY "id"
+        FOR UPDATE`;
+      const target = locked.find((row) => row.id === payoutWithId);
+      const dependents = await tx.incomeChannel.count({ where: { payoutWithId: id } });
+      if (!target || target.source !== "SUMUP" || target.payoutWithId || dependents > 0) return null;
+      payoutWith = target;
+    }
     await tx.incomeChannel.update({
       where: { id },
       data: {
         label: label || null,
         ...(channel.source !== "MOLLIE" ? { cashMethod, cashTerminal } : {}),
+        ...(editingPayoutWith ? { payoutWithId } : {}),
+        ...(editingCutoff ? { payoutCutoffMinutes: cutoff } : {}),
       },
     });
-    await tx.incomeChannelAccount.upsert({
-      where: { channelId_from: { channelId: id, from: accountFrom } },
-      create: { channelId: id, from: accountFrom, bankAccount },
-      update: { bankAccount },
-    });
-    if (channel.source !== "MOLLIE") {
+    if (editingAccount) {
+      await tx.incomeChannelAccount.upsert({
+        where: { channelId_from: { channelId: id, from: accountFrom } },
+        create: { channelId: id, from: accountFrom, bankAccount },
+        update: { bankAccount },
+      });
+    }
+    if (editingCode) {
       const codeFrom = channel.codes[0]?.from ?? startFrom;
       if (codeId) {
         await tx.incomeChannelCode.upsert({
@@ -677,30 +753,41 @@ export async function saveIncomeChannelAction(_prev: SaveState, formData: FormDa
         await tx.incomeChannelCode.delete({
           where: { channelId_from: { channelId: id, from: channel.codes[0].from } },
         });
-      } else if (channel.codes[0]?.from.getTime() === startFrom.getTime()) {
-        await tx.incomeChannelCode.delete({
-          where: { channelId_from: { channelId: id, from: startFrom } },
-        });
       }
     }
+    return { payoutWith };
   });
+  if (!saved) return saveError("PAYOUT_WITH_INVALID");
+  const { payoutWith } = saved;
 
-  const changed = await rematchOpenTransactions();
+  const deviceChanged =
+    channel.source !== "MOLLIE" && (cashMethod !== channel.cashMethod || cashTerminal !== channel.cashTerminal);
+  const existingFirstCodeId = channel.codes[0]?.accountingCodeId ?? null;
+  const codeChanged =
+    editingCode &&
+    (codeId ? existingFirstCodeId !== codeId || channel.codes.length === 0 : channel.codes.length === 1);
+
+  const changed = deviceChanged || codeChanged ? await rematchOpenTransactions({ channelId: id }) : 0;
+  const summaryParts = [
+    editingAccount ? `rekening ${bankAccount}` : null,
+    editingCode ? (code ? `standaardcode ${code.code} ${code.name}` : "geen standaardcode") : null,
+    cashTerminal ? `toestel ${cashMethod === "BANCONTACT" ? "Bancontact" : "Payconiq"} ${cashTerminal}` : null,
+    editingPayoutWith ? (payoutWith ? `samen uitbetaald met ${payoutWith.label || payoutWith.identifier}` : "eigen uitbetaling") : null,
+    editingCutoff && cutoff !== channel.payoutCutoffMinutes
+      ? cutoff === null
+        ? "sluitingsuur standaard"
+        : `sluitingsuur ${formatCutoff(cutoff)} UTC`
+      : null,
+  ].filter(Boolean);
   await logAudit({
     action: "update",
     entity: "incomeChannel",
     entityId: id,
     target: label || channel.identifier,
-    summary: [
-      `rekening ${bankAccount}`,
-      channel.source !== "MOLLIE" ? (code ? `standaardcode ${code.code} ${code.name}` : "geen standaardcode") : null,
-      cashTerminal ? `toestel ${cashMethod === "BANCONTACT" ? "Bancontact" : "Payconiq"} ${cashTerminal}` : null,
-    ]
-      .filter(Boolean)
-      .join(", "),
+    summary: summaryParts.join(", ") || (label ? `naam ${label}` : "eigen naam gewist"),
   });
   revalidate();
-  revalidatePath("/admin/kassas", "layout");
+  if (deviceChanged) revalidatePath("/[locale]/admin/kassas", "layout");
   return saveOk(changed ? `Opgeslagen; ${transactions(changed)} opnieuw gekoppeld.` : undefined);
 }
 
@@ -737,6 +824,7 @@ export async function addIncomeChannelCodeAction(_prev: SaveState, formData: For
   if (codeId) {
     code = await prisma.accountingCode.findUnique({ where: { id: codeId }, select: { code: true, name: true } });
     if (!code) return saveError("CODE_NOT_FOUND");
+    if (!acceptsAccountingCode("revenue", code.code)) return saveError("REVENUE_CODE_REQUIRED");
   }
 
   const from = new Date(`${fromRaw}T00:00:00Z`);
@@ -745,7 +833,7 @@ export async function addIncomeChannelCodeAction(_prev: SaveState, formData: For
     create: { channelId, from, accountingCodeId: codeId },
     update: { accountingCodeId: codeId },
   });
-  const changed = await rematchOpenTransactions();
+  const changed = await rematchOpenTransactions({ channelId });
   await logAudit({
     action: "update",
     entity: "incomeChannel",
@@ -767,62 +855,10 @@ export async function deleteIncomeChannelCodeAction(formData: FormData): Promise
     where: { channelId, from: new Date(`${fromRaw}T00:00:00Z`) },
   });
   if (deleted.count === 0) return saveError("NOT_FOUND");
-  const changed = await rematchOpenTransactions();
+  const changed = await rematchOpenTransactions({ channelId });
   await logAudit({ action: "update", entity: "incomeChannel", entityId: channelId, target: channelId, summary: `standaardcode vanaf ${fromText(fromRaw)} weg` });
   revalidate();
   return saveOk(changed ? `Verwijderd; ${transactions(changed)} opnieuw gekoppeld.` : undefined);
-}
-
-/**
- * Welk toestel van de kassa's een kanaal is (de sticker "A: Evenement 2" is de
- * Payconiq-rekening "Evenementen 2"), zodat een kassa naast het ingetikte bedrag
- * toont wat de import op dat toestel zag, en wat er tijdens een kassa binnenkwam
- * haar code krijgt (regel 4). Leeg = niet gekoppeld. Een Payconiq-kanaal is een
- * Payconiq-rekening, een SumUp-account of Europabank-terminal een
- * Bancontact-bakje.
- */
-export async function saveIncomeChannelDeviceAction(_prev: SaveState, formData: FormData): Promise<SaveState> {
-  await requirePermission("income.manage");
-  const id = String(formData.get("id") ?? "");
-  const raw = String(formData.get("device") ?? "");
-  const channel = await prisma.incomeChannel.findUnique({
-    where: { id, source: { not: "TRANSFER" } },
-    select: { identifier: true, source: true, cashMethod: true, cashTerminal: true },
-  });
-  if (!channel) return saveError("NOT_FOUND");
-
-  let cashMethod: "BANCONTACT" | "PAYCONIQ" | null = null;
-  let cashTerminal: string | null = null;
-  if (raw) {
-    const separator = raw.indexOf("|");
-    const method = raw.slice(0, separator);
-    const terminal = raw.slice(separator + 1);
-    const config = await getCashRegisterConfig();
-    // Een toestel dat intussen hernoemd werd, mag blijven staan waar het stond.
-    const unchanged = method === channel.cashMethod && terminal === channel.cashTerminal;
-    const fits =
-      channel.source === "PAYCONIQ"
-        ? method === "PAYCONIQ" && config.payconiqAccounts.includes(terminal)
-        : (channel.source === "SUMUP" || channel.source === "EUROPABANK") &&
-          method === "BANCONTACT" &&
-          config.bancontactTerminals.includes(terminal);
-    if (separator < 0 || !(fits || unchanged)) return saveError("DEVICE_NOT_FOUND");
-    cashMethod = method === "BANCONTACT" ? "BANCONTACT" : "PAYCONIQ";
-    cashTerminal = terminal;
-  }
-
-  await prisma.incomeChannel.update({ where: { id }, data: { cashMethod, cashTerminal } });
-  const changed = await rematchOpenTransactions();
-  await logAudit({
-    action: "update",
-    entity: "incomeChannel",
-    entityId: id,
-    target: channel.identifier,
-    summary: cashTerminal ? `toestel ${cashMethod === "BANCONTACT" ? "Bancontact" : "Payconiq"} ${cashTerminal}` : "geen toestel",
-  });
-  revalidate();
-  revalidatePath("/admin/kassas", "layout");
-  return saveOk(changed ? `Opgeslagen; ${transactions(changed)} opnieuw gekoppeld.` : undefined);
 }
 
 /** Vanaf welke dag een kanaal op welke rekening stort. */
@@ -874,10 +910,10 @@ export async function deleteIncomeChannelAccountAction(formData: FormData): Prom
 export async function deleteIncomeNameRuleAction(formData: FormData): Promise<SaveState> {
   await requirePermission("income.manage");
   const id = String(formData.get("id") ?? "");
-  const rule = await prisma.incomeNameRule.findUnique({ where: { id }, select: { text: true } });
+  const rule = await prisma.incomeNameRule.findUnique({ where: { id }, select: { text: true, source: true } });
   if (!rule) return saveError("NOT_FOUND");
   await prisma.incomeNameRule.delete({ where: { id } });
-  await rematchOpenTransactions();
+  await rematchOpenTransactions({ source: rule.source });
   await logAudit({ action: "delete", entity: "incomeNameRule", entityId: id, target: rule.text });
   revalidate();
   return saveOk();

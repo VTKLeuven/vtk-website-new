@@ -3,29 +3,43 @@ import "server-only";
 import { prisma } from "@vtk/db";
 
 import {
+  STUDY_GROUP_CITY_MAX,
   STUDY_SITTING_BUCKETS,
+  stopwatchBuilding,
   type AppLocale,
   type AppStudyCityPeriod,
   type AppStudyGroupBoard,
+  type AppStudyGroupBuild,
+  type AppStudyGroupCity,
+  type AppStudyGroupCityPeriod,
   type AppStudyMemberStats,
   type AppStudyMode,
+  type AppStudyPause,
   type AppStudySitting,
   type AppStudyStats,
 } from "@/lib/app-api/contract";
 import {
+  STUDY_SESSION_BUILD_INCLUDE,
+  activeSpans,
+  clipSession,
   closeAbandonedSessions,
   countsOnBoard,
   cutoffFor,
   freeDaysOf,
   isLive,
   netSeconds,
+  overlapping,
+  pausesOf,
+  secondsWithin,
   streakFrom,
   studyLockRequiredFrom,
   totalsPerDay,
+  type StudyPause,
   type StudySessionRow,
 } from "@/lib/app-api/study";
 import { cityRange, longestStreak, secondsPerSubject } from "@/lib/app-api/studyCity";
-import { groupForHistory, StudyGroupError } from "@/lib/app-api/studyGroups";
+import { groupForHistory, StudyGroupError, studyPeriod } from "@/lib/app-api/studyGroups";
+import { lockedBuildingsFor } from "@/lib/app-api/studyLocks";
 import { brusselsMinutesOfDay, brusselsWallClockMinutes, brusselsYMD, parseYMD, shiftYMD, ymdKey, type YMD } from "@/lib/brussels";
 
 /**
@@ -40,21 +54,25 @@ const bounds = (range: { from: YMD; to: YMD }) => ({
   lt: brusselsWallClockMinutes(shiftYMD(range.to, 1), 0),
 });
 
+export { activeSpans };
+
 /**
- * Seconden per uur van de dag, in Brussel. De netto tijd ligt gelijk uitgesmeerd tussen
- * het begin en het einde van de sessie: waar een pauze juist viel, bewaren we niet.
+ * Seconden per uur van de dag, in Brussel. De netto tijd ligt gelijk uitgesmeerd over
+ * de tijd dat een rij liep, buiten haar pauzes (voor zover we weten waar die vielen).
  */
 export function secondsPerHour(sessions: StudySessionRow[], now: Date): number[] {
   const hours = Array.from({ length: 24 }, () => 0);
   for (const session of sessions) {
-    const start = session.startedAt.getTime();
-    const end = cutoffFor(session, now).getTime();
-    if (end <= start) continue;
-    const share = netSeconds(session, now) / (end - start);
-    for (let at = start; at < end; ) {
-      const next = Math.min(end, (Math.floor(at / HOUR_MS) + 1) * HOUR_MS);
-      hours[Math.floor(brusselsMinutesOfDay(new Date(at)) / 60)] += (next - at) * share;
-      at = next;
+    const spans = activeSpans(session, now);
+    const length = spans.reduce((total, [from, to]) => total + (to - from), 0);
+    if (length <= 0) continue;
+    const share = netSeconds(session, now) / length;
+    for (const [start, end] of spans) {
+      for (let at = start; at < end; ) {
+        const next = Math.min(end, (Math.floor(at / HOUR_MS) + 1) * HOUR_MS);
+        hours[Math.floor(brusselsMinutesOfDay(new Date(at)) / 60)] += (next - at) * share;
+        at = next;
+      }
     }
   }
   return hours.map(Math.round);
@@ -63,8 +81,8 @@ export function secondsPerHour(sessions: StudySessionRow[], now: Date): number[]
 type BuildInfo = { id: string; mode: string; building: string; completed: boolean; coins: number; endedAt: Date | null };
 
 /**
- * De rijen per keer zitten: een wissel van het slot knipt een sessie in rijen met hetzelfde
- * gebouw, en voor het lid is dat één keer. Oudste eerst.
+ * De rijen per keer zitten: een wissel van het slot of van vak knipt een sessie in rijen met
+ * hetzelfde gebouw, en voor het lid is dat één keer. Oudste eerst.
  */
 export function sittingsOf(sessions: StudySessionRow[]): StudySessionRow[][] {
   const groups = new Map<string, StudySessionRow[]>();
@@ -78,6 +96,110 @@ export function sittingsOf(sessions: StudySessionRow[]): StudySessionRow[][] {
 const sittingSeconds = (rows: StudySessionRow[], now: Date) => rows.reduce((total, row) => total + netSeconds(row, now), 0);
 const sittingEnd = (rows: StudySessionRow[], now: Date) => Math.max(...rows.map((row) => cutoffFor(row, now).getTime()));
 const isOpen = (rows: StudySessionRow[], now: Date) => rows.some((row) => !row.endedAt && isLive(row, now));
+
+/**
+ * De pauzes van een keer, oudste eerst, elk binnen haar rij. `null` als we van een rij
+ * niet weten waar haar pauzes vielen.
+ */
+export function sittingPauses(rows: StudySessionRow[], now: Date): StudyPause[] | null {
+  const all: StudyPause[] = [];
+  for (const row of rows) {
+    const own = pausesOf(row, now);
+    if (own === null) return null;
+    const start = row.startedAt.getTime();
+    const end = cutoffFor(row, now).getTime();
+    for (const [from, to] of own) {
+      if (Math.min(to, end) > Math.max(from, start)) all.push([Math.max(from, start), Math.min(to, end)]);
+    }
+  }
+  return all.sort((a, b) => a[0] - b[0]);
+}
+
+const pauseList = (pauses: StudyPause[] | null): AppStudyPause[] | null =>
+  pauses?.map(([from, to]) => ({ from: new Date(from).toISOString(), to: new Date(to).toISOString() })) ?? null;
+
+/** Wat je in deze keer zelf pauzeerde, met de pauze die nu loopt. */
+function sittingPaused(rows: StudySessionRow[], now: Date): number {
+  const known = sittingPauses(rows, now);
+  if (known) return Math.round(known.reduce((total, [from, to]) => total + (to - from), 0) / 1000);
+  return rows.reduce((total, row) => total + row.pausedSeconds, 0);
+}
+
+/** De stukken van een keer zonder pauze, aaneengesloten over haar rijen heen. */
+function sittingSpans(rows: StudySessionRow[], now: Date): StudyPause[] {
+  const merged: StudyPause[] = [];
+  for (const [from, to] of rows.flatMap((row) => activeSpans(row, now)).sort((a, b) => a[0] - b[0])) {
+    const last = merged.at(-1);
+    if (last && from <= last[1] + 1000) last[1] = Math.max(last[1], to);
+    else merged.push([from, to]);
+  }
+  return merged;
+}
+
+/**
+ * Het langste stuk zonder pauze in een keer (december 2026). Nooit meer dan haar netto
+ * tijd, en bij een pomodoro zonder overgeslagen pauze nooit meer dan een werkblok. Van
+ * een keer waarvan we niet weten waar de pauzes vielen, telt de hele keer.
+ */
+export function longestStretch(rows: StudySessionRow[], now: Date): number {
+  const net = sittingSeconds(rows, now);
+  if (sittingPauses(rows, now) === null) return net;
+  const longest = Math.max(0, ...sittingSpans(rows, now).map(([from, to]) => Math.round((to - from) / 1000)));
+  const focus = rows[0].focusSeconds;
+  const cap = focus && rows.every((row) => row.cycleSkip === 0 && !row.manualBreaks) ? focus : Infinity;
+  return Math.min(net, longest, cap);
+}
+
+/**
+ * Zo lang mag er tussen twee keren liggen zonder dat het als pauze telt (13 december 2026):
+ * je gebouw is af, je drukt op stop en kiest een nieuw. Daarvoor begon het langste stuk
+ * zonder pauze bij elk nieuw gebouw opnieuw.
+ */
+export const STUDY_SWITCH_GRACE_MS = 4 * 60 * 1000;
+
+/** Een pomodoro die zijn pauzes nam: die heeft er zelf, en sluit dus nooit aan. */
+const takesBreaks = (rows: StudySessionRow[]) =>
+  Boolean(rows[0].focusSeconds) && rows.every((row) => row.cycleSkip === 0 && !row.manualBreaks);
+
+/**
+ * Het langste stuk zonder pauze over al deze keren (december 2026). Begin je binnen
+ * `STUDY_SWITCH_GRACE_MS` na het einde van een keer aan de volgende, dan loopt het stuk door;
+ * de minuten ertussen tellen zelf niet mee. Een pomodoro met pauzes en een keer waarvan we
+ * niet weten waar de pauzes vielen, sluiten niet aan: die tellen zoals `longestStretch`.
+ */
+export function longestFocus(sittings: StudySessionRow[][], now: Date): number {
+  let best = 0;
+  let run = 0;
+  let runEnd = -Infinity;
+  const ordered = [...sittings].sort((a, b) => a[0].startedAt.getTime() - b[0].startedAt.getTime());
+  for (const rows of ordered) {
+    best = Math.max(best, longestStretch(rows, now));
+    const spans = sittingSpans(rows, now);
+    if (spans.length === 0) continue;
+    if (takesBreaks(rows) || sittingPauses(rows, now) === null) {
+      run = 0;
+      runEnd = -Infinity;
+      continue;
+    }
+    const length = ([from, to]: StudyPause) => (to - from) / 1000;
+    const first = length(spans[0]);
+    const joins = spans[0][0] - runEnd <= STUDY_SWITCH_GRACE_MS;
+    if (spans.length === 1) {
+      run = joins ? run + first : first;
+    } else {
+      if (joins) best = Math.max(best, Math.round(run + first));
+      run = length(spans[spans.length - 1]);
+    }
+    best = Math.max(best, Math.round(run));
+    runEnd = spans[spans.length - 1][1];
+  }
+  return best;
+}
+
+/** Wanneer je in deze keer echt stopte: een pauze op het einde telt niet mee. */
+function lastActive(rows: StudySessionRow[], now: Date): number {
+  return sittingSpans(rows, now).at(-1)?.[1] ?? sittingEnd(rows, now);
+}
 
 function toSitting(rows: StudySessionRow[], builds: Map<string, BuildInfo>, now: Date): AppStudySitting {
   const first = rows[0];
@@ -94,6 +216,8 @@ function toSitting(rows: StudySessionRow[], builds: Map<string, BuildInfo>, now:
     completed: build?.completed ?? false,
     coins: build?.coins ?? 0,
     lockedSeconds: rows.filter((row) => row.locked).reduce((total, row) => total + netSeconds(row, now), 0),
+    pausedSeconds: sittingPaused(rows, now),
+    pauses: pauseList(sittingPauses(rows, now)),
   };
 }
 
@@ -108,7 +232,7 @@ export function rhythmOf(sittings: StudySessionRow[][], now: Date): AppStudyStat
     const ymd = brusselsYMD(rows[0].startedAt);
     const midnight = brusselsWallClockMinutes(ymd, 0).getTime();
     const start = Math.round((rows[0].startedAt.getTime() - midnight) / 60_000);
-    const end = Math.round((sittingEnd(rows, now) - midnight) / 60_000);
+    const end = Math.round((lastActive(rows, now) - midnight) / 60_000);
     const key = ymdKey(ymd);
     const day = days.get(key);
     days.set(key, day ? { start: Math.min(day.start, start), end: Math.max(day.end, end) } : { start, end });
@@ -147,6 +271,11 @@ function best<T extends { seconds: number }>(entries: T[]): T | null {
   return entries.reduce<T | null>((top, entry) => (entry.seconds > (top?.seconds ?? 0) ? entry : top), null);
 }
 
+/** Elke rij geknipt tot `[gte, lt)`; wat er niet in valt, valt weg. */
+function clipAll(rows: StudySessionRow[], gte: Date, lt: Date, now: Date): StudySessionRow[] {
+  return rows.flatMap((row) => clipSession(row, gte, lt, now) ?? []);
+}
+
 export async function studyStats(
   userId: string,
   period: AppStudyCityPeriod,
@@ -157,15 +286,20 @@ export async function studyStats(
   const range = cityRange(period, back, now);
   const { gte, lt } = bounds(range);
 
-  const [sessions, previous, older, everything, profile, freeDays] = await Promise.all([
-    prisma.studySession.findMany({ where: { userId, startedAt: { gte, lt } }, orderBy: { startedAt: "asc" } }),
-    prisma.studySession.findMany({ where: { userId, startedAt: bounds(cityRange(period, back + 1, now)) } }),
+  const before = bounds(cityRange(period, back + 1, now));
+  const [whole, previousRows, older, everything, profile, freeDays] = await Promise.all([
+    prisma.studySession.findMany({ where: { userId, ...overlapping(gte, lt) }, orderBy: { startedAt: "asc" }, include: STUDY_SESSION_BUILD_INCLUDE }),
+    prisma.studySession.findMany({ where: { userId, ...overlapping(before.gte, before.lt) } }),
     prisma.studySession.findFirst({ where: { userId, startedAt: { lt: gte } }, select: { id: true } }),
-    prisma.studySession.findMany({ where: { userId } }),
+    prisma.studySession.findMany({ where: { userId }, include: STUDY_SESSION_BUILD_INCLUDE }),
     prisma.studyProfile.findUnique({ where: { userId }, select: { dailyGoalMinutes: true } }),
     freeDaysOf(userId),
   ]);
 
+  // Elk cijfer telt enkel wat binnen de periode liep (15 december 2026): een keer van 23:00 tot
+  // 2:00 telt twee uur voor de dag erna. De lijst om aan te passen toont wel elke keer heel.
+  const sessions = clipAll(whole, gte, lt, now);
+  const previous = clipAll(previousRows, before.gte, before.lt, now);
   const goal = (profile?.dailyGoalMinutes ?? 240) * 60;
   const totals = totalsPerDay(sessions, now);
   const allTotals = totalsPerDay(everything, now);
@@ -176,8 +310,9 @@ export async function studyStats(
   }
 
   const sittings = sittingsOf(sessions);
-  const allSittings = sittingsOf(everything).map((rows) => sittingSeconds(rows, now));
-  const buildIds = [...new Set(sessions.flatMap((session) => (session.buildId ? [session.buildId] : [])))];
+  const everySitting = sittingsOf(everything);
+  const allSittings = everySitting.map((rows) => ({ seconds: sittingSeconds(rows, now) }));
+  const buildIds = [...new Set(whole.flatMap((session) => (session.buildId ? [session.buildId] : [])))];
   const builds = new Map(
     (
       await prisma.studyBuild.findMany({
@@ -188,6 +323,8 @@ export async function studyStats(
   );
   const sum = (rows: StudySessionRow[]) => rows.reduce((total, session) => total + netSeconds(session, now), 0);
   const list = sittings.map((rows) => toSitting(rows, builds, now));
+  // Om aan te passen: elke keer heel, ook wie voor het begin van de periode begon.
+  const editable = sittingsOf(whole).map((rows) => toSitting(rows, builds, now));
 
   const modes = new Map<AppStudyMode, number>();
   for (const sitting of list) modes.set(sitting.mode ?? "stopwatch", (modes.get(sitting.mode ?? "stopwatch") ?? 0) + sitting.seconds);
@@ -205,7 +342,7 @@ export async function studyStats(
     previousSeconds: sum(previous),
     lockedSeconds: sum(sessions.filter((session) => session.locked)),
     sessions: list.filter((sitting) => sitting.seconds > 0).length,
-    longestSeconds: Math.max(0, ...list.map((sitting) => sitting.seconds)),
+    longestSeconds: longestFocus(sittings, now),
     days,
     hours: secondsPerHour(sessions, now),
     subjects: secondsPerSubject(sessions, now),
@@ -214,8 +351,8 @@ export async function studyStats(
       days: [...allTotals.values()].filter((seconds) => seconds > 0).length,
       streak: streakFrom(allTotals, goal, now, freeDays),
       longestStreak: longestStreak(allTotals, goal, freeDays),
-      sessions: allSittings.filter((seconds) => seconds > 0).length,
-      longestSeconds: Math.max(0, ...allSittings),
+      sessions: allSittings.filter((sitting) => sitting.seconds > 0).length,
+      longestSeconds: longestFocus(everySitting, now),
       bestDay: best([...allTotals].map(([date, seconds]) => ({ date, seconds }))),
       bestWeek: best([...weeks].map(([from, seconds]) => ({ from, seconds }))),
     },
@@ -228,7 +365,7 @@ export async function studyStats(
       unfinished: ended.filter((build) => !build.completed).length,
       coins: ended.reduce((total, build) => total + build.coins, 0),
     },
-    sittings: period === "jaar" ? undefined : list,
+    sittings: period === "jaar" ? undefined : editable,
   };
 }
 
@@ -251,13 +388,16 @@ export async function studyGroupBoard(
   const lockFrom = studyLockRequiredFrom();
   const sessions =
     lt > group.since
-      ? await prisma.studySession.findMany({ where: { userId: { in: group.members }, startedAt: { gte, lt } } })
+      ? await prisma.studySession.findMany({
+          where: { userId: { in: group.members }, ...overlapping(gte, lt) },
+          include: STUDY_SESSION_BUILD_INCLUDE,
+        })
       : [];
 
   const seconds = new Map(group.members.map((member) => [member, 0]));
   for (const session of sessions) {
     if (!countsOnBoard(session, lockFrom)) continue;
-    seconds.set(session.userId, (seconds.get(session.userId) ?? 0) + netSeconds(session, now));
+    seconds.set(session.userId, (seconds.get(session.userId) ?? 0) + secondsWithin(session, gte, lt, now));
   }
 
   const posts = new Map<string, number[]>();
@@ -276,6 +416,92 @@ export async function studyGroupBoard(
       slug,
       averageSeconds: Math.round(values.reduce((total, value) => total + value, 0) / values.length),
     })),
+  };
+}
+
+/**
+ * Wat een groep in een dag, week, maand of de lopende periode bouwde (december 2026): elk
+ * gebouw dat af raakte, elke ruïne die niet geruimd is, en in de lopende periode de werven
+ * van wie nu bezig is. Tot dan toonde het eiland van een groep enkel die werven, en
+ * verdween een gebouw van het eiland op het moment dat het af raakte. Dezelfde grenzen als
+ * de ranglijst: niets van voor de groep bestond.
+ */
+export async function studyGroupCity(
+  userId: string,
+  groupId: string,
+  period: AppStudyGroupCityPeriod,
+  requestedBack: number,
+  locale: AppLocale,
+  now: Date = new Date(),
+): Promise<AppStudyGroupCity> {
+  const group = await groupForHistory(userId, groupId, locale);
+  const back = period === "periode" ? 0 : requestedBack;
+  const range =
+    period === "periode"
+      ? { from: parseYMD(studyPeriod(now).period.from) ?? brusselsYMD(now), to: brusselsYMD(now) }
+      : cityRange(period, back, now);
+  const { gte, lt } = bounds(range);
+  const empty: AppStudyGroupCity = {
+    period,
+    back,
+    from: ymdKey(range.from),
+    to: ymdKey(range.to),
+    hasOlder: period !== "periode" && gte > group.since,
+    total: 0,
+    builds: [],
+  };
+  if (lt <= group.since || group.members.length === 0) return empty;
+
+  const [rows, lockedOf] = await Promise.all([
+    prisma.studyBuild.findMany({
+      where: {
+        userId: { in: group.members },
+        clearedAt: null,
+        // Een werf die gisteren begon en nog loopt, staat ook vandaag op het eiland.
+        OR: [{ startedAt: { gte, lt } }, ...(back === 0 ? [{ endedAt: null }] : [])],
+      },
+      orderBy: { startedAt: "desc" },
+      take: 2000,
+      select: { id: true, userId: true, building: true, mode: true, startedAt: true, endedAt: true, seconds: true, completed: true },
+    }),
+    lockedBuildingsFor(group.members),
+  ]);
+  const openIds = rows.filter((row) => row.endedAt === null).map((row) => row.id);
+  const openSessions = openIds.length
+    ? await prisma.studySession.findMany({ where: { buildId: { in: openIds } }, include: STUDY_SESSION_BUILD_INCLUDE })
+    : [];
+
+  // Met het begin erbij om te sorteren; enkel `build` gaat naar de app.
+  const builds: { at: number; build: AppStudyGroupBuild }[] = [];
+  for (const row of rows) {
+    const at = row.startedAt.getTime();
+    if (row.endedAt !== null) {
+      builds.push({
+        at,
+        build: { id: row.id, userId: row.userId, building: row.building, seconds: row.seconds ?? 0, completed: row.completed, live: false },
+      });
+      continue;
+    }
+    // Een werf zonder levensteken sluit pas wanneer dat lid terugkomt; tot dan weet niemand
+    // of ze af raakt, dus staat ze er niet.
+    const sessions = openSessions.filter((session) => session.buildId === row.id);
+    if (!sessions.some((session) => isLive(session, now))) continue;
+    const seconds = sessions.reduce((total, session) => total + netSeconds(session, now), 0);
+    const locked = (lockedOf.get(row.userId) ?? []).map((entry) => entry.key);
+    const building = row.mode === "stopwatch" ? stopwatchBuilding(seconds, row.id, locked) : row.building;
+    builds.push({ at, build: { id: row.id, userId: row.userId, building, seconds, completed: false, live: true } });
+  }
+
+  // De nieuwste houden, en een werf van nu altijd.
+  const live = builds.filter((entry) => entry.build.live);
+  const done = builds
+    .filter((entry) => !entry.build.live)
+    .sort((a, b) => b.at - a.at)
+    .slice(0, Math.max(0, STUDY_GROUP_CITY_MAX - live.length));
+  return {
+    ...empty,
+    total: builds.length,
+    builds: [...live, ...done].sort((a, b) => a.at - b.at).map((entry) => entry.build),
   };
 }
 
@@ -301,13 +527,19 @@ export async function studyMemberStats(
   const lockFrom = studyLockRequiredFrom();
   const [rows, profile] = await Promise.all([
     lt > group.since
-      ? prisma.studySession.findMany({ where: { userId: memberId, startedAt: { gte, lt } }, orderBy: { startedAt: "asc" } })
+      ? prisma.studySession.findMany({
+          where: { userId: memberId, ...overlapping(gte, lt) },
+          orderBy: { startedAt: "asc" },
+          include: STUDY_SESSION_BUILD_INCLUDE,
+        })
       : Promise.resolve([]),
     prisma.studyProfile.findUnique({ where: { userId: memberId }, select: { allowedApps: true, allowedAppCount: true } }),
   ]);
-  const sessions = rows
-    .filter((session) => countsOnBoard(session, lockFrom))
-    .map((session) => (session.subjectHidden ? { ...session, subject: null } : session));
+  // Enkel wat binnen de periode liep, zoals in de ranglijst: wie tot drie uur 's nachts
+  // doorging, heeft die uren op de nieuwe dag (15 december 2026).
+  const sessions = clipAll(rows.filter((session) => countsOnBoard(session, lockFrom)), gte, lt, now).map((session) =>
+    session.subjectHidden ? { ...session, subject: null } : session,
+  );
 
   const totals = totalsPerDay(sessions, now);
   const days: AppStudyMemberStats["days"] = [];
@@ -328,7 +560,7 @@ export async function studyMemberStats(
     hasOlder: gte > group.since,
     seconds,
     sessions: sittings.length,
-    longestSeconds: Math.max(0, ...sittings.map((rows) => sittingSeconds(rows, now))),
+    longestSeconds: longestFocus(sittings, now),
     lockedSeconds: sessions.filter((session) => session.locked).reduce((total, session) => total + netSeconds(session, now), 0),
     firstStart: sittings[0]?.[0].startedAt.toISOString() ?? null,
     lastEnd: sittings.length === 0 || open ? null : new Date(Math.max(...sittings.map((rows) => sittingEnd(rows, now)))).toISOString(),
@@ -342,6 +574,7 @@ export async function studyMemberStats(
       seconds: sittingSeconds(rows, now),
       subject: rows.find((row) => row.subject)?.subject ?? null,
       locked: rows.every((row) => row.locked),
+      pauses: pauseList(sittingPauses(rows, now)),
     })),
     allowedApps:
       profile?.allowedAppCount === null || profile?.allowedAppCount === undefined

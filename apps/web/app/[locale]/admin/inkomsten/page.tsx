@@ -13,11 +13,13 @@ import { closeIncomePeriodAction, setPayoutCheckAction } from "@/app/actions/ink
 import { CheckIcon, InfoIcon } from "@/components/ui/icons";
 import { InfoTip } from "@/components/ui/InfoTip";
 import { AdminDisclosure } from "@/components/admin/AdminDisclosure";
+import { hasSubcodes } from "@/lib/inkomsten/codeGroups";
 import { PayoutCheckButton } from "./PayoutCheckButton";
+import { CodeGroupRows } from "./CodeGroupRows";
 import { BankSection } from "./BankSection";
 import { displayAccount } from "@/lib/inkomsten/labels";
 import { incomeErrorMessages } from "./messages";
-import { SOURCE_LABELS, checkText, periodLabel, quarterOptions } from "./shared";
+import { checkText, periodLabel, periodOptions, sourceLabel } from "./shared";
 
 /**
  * Het overzicht dat het rekenblad "Oriëntatie Online Inkomsten" vervangt: per
@@ -41,15 +43,17 @@ export default async function IncomeOverviewPage({
   await requirePermission("income.manage");
 
   const query = await searchParams;
-  const quarters = quarterOptions(brusselsYMD(new Date()));
+  const periods = periodOptions(brusselsYMD(new Date()), nl);
   const fromParam = parseMonth(typeof query.van === "string" ? query.van : null);
   const toParam = parseMonth(typeof query.tot === "string" ? query.tot : null);
-  const [from, to] = fromParam && toParam && fromParam <= toParam ? [fromParam, toParam] : [quarters[0].from, quarters[0].to];
+  const [from, to] = fromParam && toParam && fromParam <= toParam ? [fromParam, toParam] : [periods[0].from, periods[0].to];
 
   const data = await loadIncomeOverview(from, to);
   const { overview } = data;
   const money = (cents: number) => (cents === 0 ? "" : formatEuro(cents, locale));
   const ymdLabel = (value: string) => new Date(`${value}T12:00:00Z`).toLocaleDateString(nl ? "nl-BE" : "en-GB", { timeZone: "UTC" });
+  const daysLabel = (first: string, last: string) =>
+    first === last ? ymdLabel(first) : `${ymdLabel(first)} ${nl ? "tot" : "to"} ${ymdLabel(last)}`;
   const transactionsHref = (extra: Record<string, string>) =>
     `${base}/admin/inkomsten/transacties?${new URLSearchParams({ van: from, tot: to, ...extra }).toString()}`;
   const exportHref = (soort: "boekhouder" | "controle") =>
@@ -91,30 +95,30 @@ export default async function IncomeOverviewPage({
       <header>
         <p className="mt-1 max-w-3xl text-sm text-vtk-muted">
           {nl
-            ? "Wat er via Payconiq, Mollie, SumUp en Europabank binnenkwam, per boekhoudcode, in de maand van de betaling. Bij Mollie maakt de wijziging van de dynamische reserve de kolom gelijk aan wat Mollie overschreef."
-            : "What came in through Payconiq, Mollie, SumUp and Europabank, per accounting code, in the month of the payment. For Mollie the change in the rolling reserve makes the column equal to what Mollie transferred."}
+            ? "Wat er via Payconiq, Mollie, SumUp, Europabank en overschrijvingen binnenkwam, per hoofdrekening, in de maand van de betaling. Klik een hoofdrekening open voor haar codes; het blad voor de boekhouder heeft een regel per code. Bij Mollie maakt de wijziging van de dynamische reserve de kolom gelijk aan wat Mollie overschreef."
+            : "What came in through Payconiq, Mollie, SumUp, Europabank and transfers, per main account, in the month of the payment. Open a main account for its codes; the sheet for the accountant has a line per code. For Mollie the change in the rolling reserve makes the column equal to what Mollie transferred."}
         </p>
       </header>
 
       <section className="flex flex-wrap items-end gap-3">
-        <nav className="flex flex-wrap gap-2" aria-label={nl ? "Kwartalen" : "Quarters"}>
-          {quarters.map((quarter) => {
-            const active = quarter.from === from && quarter.to === to;
+        <nav className="flex flex-wrap gap-2" aria-label={nl ? "Periodes" : "Periods"}>
+          {periods.map((period) => {
+            const active = period.from === from && period.to === to;
             return (
               <Link
-                key={quarter.from}
-                href={`${base}/admin/inkomsten?van=${quarter.from}&tot=${quarter.to}`}
+                key={period.from}
+                href={`${base}/admin/inkomsten?van=${period.from}&tot=${period.to}`}
                 aria-current={active ? "page" : undefined}
                 className={`rounded-full border px-3 py-1 text-sm tabular-nums ${
                   active ? "border-vtk-navy bg-vtk-navy text-vtk-surface" : "border-vtk-blue/15 hover:bg-vtk-blue-soft/60"
                 }`}
               >
-                {quarter.label}
+                {period.label}
               </Link>
             );
           })}
         </nav>
-        <form className="flex flex-wrap items-end gap-2" action={`${base}/admin/inkomsten`}>
+        <form key={`${from}|${to}`} className="flex flex-wrap items-end gap-2" action={`${base}/admin/inkomsten`}>
           <label className="text-sm">
             <span className="block text-xs text-vtk-muted">{nl ? "Van" : "From"}</span>
             <input type="month" name="van" defaultValue={from} className="rounded-lg border border-vtk-blue/15 px-2 py-1" />
@@ -149,8 +153,14 @@ export default async function IncomeOverviewPage({
             </a>
             {closedHere ? (
               <span className="text-vtk-muted">
-                {nl ? "Afgesloten" : "Closed"} {closedHere.closedAt.toLocaleDateString(nl ? "nl-BE" : "en-GB")}
+                {nl ? "Afgesloten" : "Closed"} {closedHere.closedAt.toLocaleDateString(nl ? "nl-BE" : "en-GB", { timeZone: "Europe/Brussels" })}
                 {closedHere.closedByName ? ` · ${closedHere.closedByName}` : ""}
+              </span>
+            ) : data.closed.length > 0 ? (
+              <span className="text-vtk-muted">
+                {nl
+                  ? `Deels afgesloten (${data.closed.map((period) => periodLabel(period.from, period.to, nl)).join(", ")})`
+                  : `Partially closed (${data.closed.map((period) => periodLabel(period.from, period.to, nl)).join(", ")})`}
               </span>
             ) : (
               <ConfirmTextButton
@@ -181,39 +191,86 @@ export default async function IncomeOverviewPage({
 
         {overview.totals.count === 0 ? (
           <p className="mt-4 text-sm text-vtk-muted">
-            {nl ? "Nog niets in deze periode. " : "Nothing in this period yet. "}
-            <Link href={`${base}/admin/inkomsten/opladen`} className="font-medium text-vtk-navy underline">
-              {nl ? "Upload een export" : "Upload an export"}
-            </Link>
-            .
+            {overview.excluded.count > 0 || overview.separateFees.count > 0 ? (
+              nl ? (
+                "Niets dat meetelt in deze periode."
+              ) : (
+                "Nothing that counts in this period."
+              )
+            ) : (
+              <>
+                {nl ? "Nog niets in deze periode. " : "Nothing in this period yet. "}
+                <Link href={`${base}/admin/inkomsten/opladen`} className="font-medium text-vtk-navy underline">
+                  {nl ? "Upload een export" : "Upload an export"}
+                </Link>
+                .
+              </>
+            )}
           </p>
         ) : (
           <div className="relative mt-4 overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-vtk-blue/12 text-left text-xs uppercase tracking-wide text-vtk-muted">
-                  <th className="px-3 py-2">{nl ? "Code" : "Code"}</th>
+                  {/* Op één lijn met de codes na het pijltje van een groep (vtk-admin.css). */}
+                  <th className="vtk-income-code-col px-3 py-2">{nl ? "Code" : "Code"}</th>
                   <th className="px-3 py-2">Post</th>
                   {data.sources.map((source) => (
                     <th key={source} className="px-3 py-2 text-right">
-                      {SOURCE_LABELS[source]}
+                      {sourceLabel(source, nl)}
                     </th>
                   ))}
                   <th className="px-3 py-2 text-right">{nl ? "Totaal" : "Total"}</th>
                 </tr>
               </thead>
+              {/* Per hoofdrekening (codeGroups.ts); de bestanden houden een regel per code. */}
+              {data.codeGroups.map((group) => {
+                if (!hasSubcodes(group)) {
+                  return (
+                    <tbody key={group.code}>
+                      <tr className="border-b border-vtk-blue/8">
+                        <td className="vtk-income-code-col px-3 py-2 whitespace-nowrap tabular-nums">
+                          <Link href={transactionsHref({ code: group.code })} className="hover:underline">
+                            {group.code}
+                          </Link>
+                        </td>
+                        <td className="px-3 py-2">{group.name}</td>
+                        {lineCells(group, { code: group.code })}
+                      </tr>
+                    </tbody>
+                  );
+                }
+                const single = group.rows.length === 1;
+                // Hetzelfde woord in beide talen.
+                const codes = single ? "code" : `${group.rows.length} codes`;
+                return (
+                  <CodeGroupRows
+                    // Met de periode erin: een ander kwartaal begint weer met elke groep dicht.
+                    key={`${from}:${to}:${group.code}`}
+                    code={group.code}
+                    name={group.name}
+                    srDetail={`${group.name}, ${single ? "1 code" : codes}`}
+                    openTitle={nl ? `Toon de ${codes} onder ${group.code}` : `Show the ${codes} under ${group.code}`}
+                    closeTitle={nl ? `Verberg de ${codes} onder ${group.code}` : `Hide the ${codes} under ${group.code}`}
+                    // De som van de groep linkt niet: in Transacties is een volledige
+                    // code die code en niets anders, dus het totaal daar zou verschillen.
+                    cells={lineCells(group)}
+                  >
+                    {group.rows.map((row) => (
+                      <tr key={row.code} className="vtk-income-sub border-b border-vtk-blue/8">
+                        <td className="vtk-income-code px-3 py-2 whitespace-nowrap tabular-nums">
+                          <Link href={transactionsHref({ code: row.code })} className="hover:underline">
+                            {row.code}
+                          </Link>
+                        </td>
+                        <td className="vtk-income-name px-3 py-2">{row.name}</td>
+                        {lineCells(row, { code: row.code })}
+                      </tr>
+                    ))}
+                  </CodeGroupRows>
+                );
+              })}
               <tbody>
-                {overview.codes.map((row) => (
-                  <tr key={row.code} className="border-b border-vtk-blue/8">
-                    <td className="px-3 py-2 whitespace-nowrap tabular-nums">
-                      <Link href={transactionsHref({ code: row.code })} className="hover:underline">
-                        {row.code}
-                      </Link>
-                    </td>
-                    <td className="px-3 py-2">{row.name}</td>
-                    {lineCells(row, { code: row.code })}
-                  </tr>
-                ))}
                 {overview.unassigned.count > 0 ? (
                   <tr className="border-b border-vtk-blue/8 bg-vtk-warn-soft/40">
                     <td className="px-3 py-2" />
@@ -227,7 +284,7 @@ export default async function IncomeOverviewPage({
                 ) : null}
                 {overview.fees.count > 0 ? (
                   <tr className="border-b border-vtk-blue/8">
-                    <td className="px-3 py-2 tabular-nums">{data.feeCode?.code ?? ""}</td>
+                    <td className="vtk-income-code-col px-3 py-2 whitespace-nowrap tabular-nums">{data.feeCode?.code ?? ""}</td>
                     <td className="px-3 py-2">
                       {data.feeCode
                         ? `${data.feeCode.name} (${nl ? "kosten" : "fees"})`
@@ -253,7 +310,7 @@ export default async function IncomeOverviewPage({
                             </p>
                             {reserve.accounts.map((account) => (
                               <p key={account.bankAccount ?? "none"}>
-                                {account.bankAccount ?? (nl ? "Rekening niet ingesteld" : "Account not set")}
+                                {account.bankAccount ? displayAccount(account.bankAccount) : nl ? "Rekening niet ingesteld" : "Account not set"}
                                 {": "}
                                 {nl
                                   ? `overgeschreven ${formatEuro(account.transfersCents, locale)} in ${account.transferCount === 1 ? "1 overschrijving" : `${account.transferCount} overschrijvingen`}${account.lastTransferOn ? ` (de laatste op ${dayOf(account.lastTransferOn)})` : ""}; betalingen ${formatEuro(account.paymentsCents, locale)}${account.refundsCents ? `, terugbetalingen ${formatEuro(account.refundsCents, locale)}` : ""}, kosten ${formatEuro(account.feesCents, locale)}${account.storedReserveCents ? `, reserveregels van Mollie ${formatEuro(account.storedReserveCents, locale)}` : ""}. Wijziging: ${formatEuro(account.lineCents, locale)}.`
@@ -301,40 +358,42 @@ export default async function IncomeOverviewPage({
           </div>
         )}
 
-        <ul className="mt-4 space-y-1 text-sm text-vtk-muted">
-          {separateFeeSources.length > 0 ? (
-            <li>
-              {nl ? "De kosten van " : "The fees of "}
-              {separateFeeSources.map((source, index) => (
-                <span key={source}>
-                  {index > 0 ? (index === separateFeeSources.length - 1 ? (nl ? " en " : " and ") : ", ") : ""}
-                  <Link href={transactionsHref({ soort: "kosten", bron: source.toLowerCase() })} className="underline">
-                    {SOURCE_LABELS[source]} ({formatEuro(overview.separateFees.bySource[source], locale)})
-                  </Link>
-                </span>
-              ))}
-              {nl
-                ? " staan niet in het overzicht: daar komt een aparte factuur van ("
-                : " are not in the overview: they come on a separate invoice ("}
-              <Link href={`${base}/admin/inkomsten/instellingen`} className="underline">
-                {nl ? "Instellingen" : "Settings"}
-              </Link>
-              {nl ? "). In de uitbetalingen tellen ze wel mee." : "). They do count in the payouts."}
-            </li>
-          ) : null}
-          {overview.excluded.count > 0 ? (
-            <li>
-              <Link href={transactionsHref({ status: "telt-niet-mee" })} className="underline">
+        {separateFeeSources.length > 0 || overview.excluded.count > 0 ? (
+          <ul className="mt-4 space-y-1 text-sm text-vtk-muted">
+            {separateFeeSources.length > 0 ? (
+              <li>
+                {nl ? "De kosten van " : "The fees of "}
+                {separateFeeSources.map((source, index) => (
+                  <span key={source}>
+                    {index > 0 ? (index === separateFeeSources.length - 1 ? (nl ? " en " : " and ") : ", ") : ""}
+                    <Link href={transactionsHref({ soort: "kosten", bron: source.toLowerCase() })} className="underline">
+                      {sourceLabel(source, nl)} ({formatEuro(overview.separateFees.bySource[source], locale)})
+                    </Link>
+                  </span>
+                ))}
                 {nl
-                  ? `${overview.excluded.count === 1 ? "1 transactie" : `${overview.excluded.count} transacties`} (${formatEuro(overview.excluded.total, locale)}) ${overview.excluded.count === 1 ? "telt" : "tellen"} niet mee.`
-                  : `${overview.excluded.count} ${overview.excluded.count === 1 ? "transaction does" : "transactions do"} not count (${formatEuro(overview.excluded.total, locale)}).`}
-              </Link>
-            </li>
-          ) : null}
-        </ul>
+                  ? " staan niet in het overzicht: daar komt een aparte factuur van ("
+                  : " are not in the overview: they come on a separate invoice ("}
+                <Link href={`${base}/admin/inkomsten/instellingen`} className="underline">
+                  {nl ? "Instellingen" : "Settings"}
+                </Link>
+                {nl ? "). In de uitbetalingen tellen ze wel mee." : "). They do count in the payouts."}
+              </li>
+            ) : null}
+            {overview.excluded.count > 0 ? (
+              <li>
+                <Link href={transactionsHref({ status: "telt-niet-mee" })} className="underline">
+                  {nl
+                    ? `${overview.excluded.count === 1 ? "1 transactie" : `${overview.excluded.count} transacties`} (${formatEuro(overview.excluded.total, locale)}) ${overview.excluded.count === 1 ? "telt" : "tellen"} niet mee.`
+                    : `${overview.excluded.count} ${overview.excluded.count === 1 ? "transaction does" : "transactions do"} not count (${formatEuro(overview.excluded.total, locale)}).`}
+                </Link>
+              </li>
+            ) : null}
+          </ul>
+        ) : null}
       </section>
 
-      {overview.totals.count + overview.excluded.count > 0 ? (
+      {overview.totals.count + overview.excluded.count + overview.separateFees.count > 0 ? (
         <section className="rounded-2xl border border-vtk-blue/12 bg-white p-5">
           <h2 className="text-lg font-semibold">{nl ? "Controle" : "Checks"}</h2>
           <p className="mt-1 text-sm text-vtk-muted">
@@ -387,7 +446,17 @@ export default async function IncomeOverviewPage({
               </p>
               <p>
                 {nl
-                  ? "Bankafschrift: staat de uitbetaling op een opgeladen afschrift met hetzelfde bedrag, dan is ze in orde zonder vinkje. Bij Mollie volstaat dat de overschrijving zelf op de bank staat. Een vinkje met de hand gaat altijd voor."
+                  ? "Over de rand van een periode: een uitbetaling telt elke regel met haar nummer, in welke maand ook, want op het uittreksel is ze één bedrag. Wat in een maand buiten de periode telt, staat onder het totaal; in het overzicht per code telt dat deel in zijn eigen maand."
+                  : "Across the edge of a period: a payout counts every row with its number, in whatever month, because on the statement it is one amount. What counts in a month outside the period is shown under the total; the overview per code counts that part in its own month."}
+              </p>
+              <p>
+                {nl
+                  ? "SumUp, een ander bedrag op de bank: een verkoop krijgt haar uitbetalingsnummer pas wanneer SumUp ze uitbetaalde. Een export van voor die dag laat het leeg, zoals bij de laatste dag van een maand die op de eerste van de volgende gedownload werd. Wat hetzelfde account in de week voor de bankregel zonder nummer heeft, staat onder het verschil. Een nieuwere export van die dagen vult het nummer aan, behalve in een afgesloten periode, en dan telt de uitbetaling die verkopen mee."
+                  : "SumUp, another amount on the bank: a sale only gets its payout number once SumUp paid it out. An export from before that day leaves it empty, like the last day of a month downloaded on the first of the next. What the same account has without a number in the week before the bank line is shown under the difference. A newer export of those days fills in the number, except in a closed period, and then the payout counts those sales."}
+              </p>
+              <p>
+                {nl
+                  ? "Bankafschrift: staat de uitbetaling op een geüpload afschrift met hetzelfde bedrag, dan is ze in orde zonder vinkje. Bij Mollie volstaat dat de overschrijving zelf op de bank staat. Een vinkje met de hand gaat altijd voor."
                   : "Bank statement: if the payout is on an uploaded statement with the same amount, it is fine without a tick. For Mollie it is enough that the transfer itself is on the bank. A tick by hand always wins."}
               </p>
             </InfoTip>
@@ -407,7 +476,7 @@ export default async function IncomeOverviewPage({
                     defaultOpen={done < payouts.length}
                     summary={
                       <>
-                        <span className="font-medium">{SOURCE_LABELS[source]}</span>
+                        <span className="font-medium">{sourceLabel(source, nl)}</span>
                         <span className="text-sm text-vtk-muted">
                           {" · "}
                           {nl
@@ -459,12 +528,23 @@ export default async function IncomeOverviewPage({
                                     {nl ? "overgeschreven" : "transferred"} {formatEuro(payout.providerAmount, locale)}
                                   </span>
                                 ) : null}
+                                {payout.before ? (
+                                  <span className="block text-xs text-vtk-muted">
+                                    {nl ? "waarvan" : "of which"} {formatEuro(payout.before, locale)} {nl ? "vóór de periode" : "before the period"}
+                                  </span>
+                                ) : null}
+                                {payout.after ? (
+                                  <span className="block text-xs text-vtk-muted">
+                                    {nl ? "waarvan" : "of which"} {formatEuro(payout.after, locale)} {nl ? "na de periode" : "after the period"}
+                                  </span>
+                                ) : null}
                               </td>
                               <td className="px-3 py-2">
                                 <div className="flex items-start gap-2">
                                   <PayoutCheckButton
                                     reference={payout.reference}
                                     checked={payout.check !== null}
+                                    locked={payout.locked}
                                     action={setPayoutCheckAction}
                                     locale={locale}
                                     errorMessages={errorMessages}
@@ -479,6 +559,14 @@ export default async function IncomeOverviewPage({
                                             ? `, op ${displayAccount(payout.bank.account)}: een andere rekening dan bij het kanaal`
                                             : `, on ${displayAccount(payout.bank.account)}: another account than the channel's`
                                           : ""}
+                                        {/* Kanalen die SumUp samen uitbetaalt: op het afschrift staat de som. */}
+                                        {payout.bank.together ? (
+                                          <span className="block">
+                                            {nl
+                                              ? `samen met ${payout.bank.together.references.join(", ")}: ${formatEuro(payout.bank.together.lineCents, locale)}`
+                                              : `together with ${payout.bank.together.references.join(", ")}: ${formatEuro(payout.bank.together.lineCents, locale)}`}
+                                          </span>
+                                        ) : null}
                                       </>
                                     ) : payout.state === "bankDiffers" && payout.bank ? (
                                       nl ? (
@@ -486,6 +574,13 @@ export default async function IncomeOverviewPage({
                                       ) : (
                                         `On the bank ${ymdLabel(payout.bank.bookedOn)}: ${formatEuro(payout.bank.amountCents, locale)}, ${formatEuro(payout.bank.amountCents - payout.total, locale)} difference`
                                       )
+                                    ) : null}
+                                    {payout.state === "bankDiffers" && payout.bank && payout.unnumbered ? (
+                                      <span className="block">
+                                        {nl
+                                          ? `${formatEuro(payout.unnumbered.cents, locale)} van dit account heeft nog geen uitbetalingsnummer (${daysLabel(payout.unnumbered.firstDay, payout.unnumbered.lastDay)})${payout.bank.amountCents - payout.total === payout.unnumbered.cents ? ", precies het verschil" : ""}. Een nieuwere SumUp-export van die dagen vult het aan.`
+                                          : `${formatEuro(payout.unnumbered.cents, locale)} of this account has no payout number yet (${daysLabel(payout.unnumbered.firstDay, payout.unnumbered.lastDay)})${payout.bank.amountCents - payout.total === payout.unnumbered.cents ? ", exactly the difference" : ""}. A newer SumUp export of those days fills it in.`}
+                                      </span>
                                     ) : null}
                                     {payout.state === "bank" || payout.state === "bankDiffers"
                                       ? null
@@ -545,8 +640,10 @@ export default async function IncomeOverviewPage({
             <tbody>
               {overview.accounts.map((account) => (
                 <tr key={account.bankAccount ?? "none"} className="border-b border-vtk-blue/8 last:border-0">
-                  <td className="py-2 pr-8">
-                    {account.bankAccount ?? (
+                  <td className="py-2 pr-8 tabular-nums">
+                    {account.bankAccount ? (
+                      displayAccount(account.bankAccount)
+                    ) : (
                       <Link href={`${base}/admin/inkomsten/instellingen`} className="text-vtk-muted underline">
                         {nl ? "Rekening niet ingesteld" : "Account not set"}
                       </Link>

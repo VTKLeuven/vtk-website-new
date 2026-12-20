@@ -9,6 +9,7 @@ import {
   parsePopulation,
   parseSort,
   parseStatus,
+  facultyOf,
   type AppUserRow,
 } from "@/lib/app-users";
 
@@ -26,6 +27,7 @@ const person = (name: string, extra: Partial<AppUserRow> = {}): AppUserRow => ({
   email: `${name.toLowerCase()}@example.com`,
   rNumber: null,
   posts: [],
+  faculty: "firw",
   app: null,
   study: null,
   ...extra,
@@ -34,13 +36,13 @@ const person = (name: string, extra: Partial<AppUserRow> = {}): AppUserRow => ({
 const rows: AppUserRow[] = [
   person("Bram", { app: app("2026-11-25T12:00:00Z", ["ios", "android"]), posts: ["IT"], study: { seconds: 3 * 60 * 60 } }),
   person("Anna"),
-  person("Cas", { app: app("2026-09-01T12:00:00Z", ["android"], "2026-08-15T12:00:00Z"), study: { seconds: 0 } }),
+  person("Cas", { app: app("2026-09-01T12:00:00Z", ["android"], "2026-08-15T12:00:00Z"), study: { seconds: 0 }, faculty: "onbekend" }),
   person("Dirk", { posts: ["Cultuur"] }),
 ];
 
 describe("appUserTotals", () => {
   it("telt wie de app heeft, per platform en wie ze een maand niet opende", () => {
-    expect(appUserTotals(rows, now)).toEqual({ total: 4, withApp: 2, ios: 1, android: 2, dormant: 1, outsidePraesidium: 1 });
+    expect(appUserTotals(rows, now)).toEqual({ total: 4, withApp: 2, ios: 1, android: 2, dormant: 1, outsidePraesidium: 1, facultyUnknown: 1 });
   });
 });
 
@@ -80,12 +82,22 @@ describe("formatStudySeconds", () => {
   });
 });
 
+describe("facultyOf", () => {
+  it("houdt nooit gecontroleerd apart van een andere faculteit", () => {
+    expect(facultyOf({ firwStudent: true, firwStudentChangedAt: null })).toBe("firw");
+    expect(facultyOf({ firwStudent: false, firwStudentChangedAt: now })).toBe("elders");
+    expect(facultyOf({ firwStudent: false, firwStudentChangedAt: null })).toBe("onbekend");
+  });
+});
+
 describe("parsers", () => {
   it("valt terug op het praesidium en op iedereen", () => {
     expect(parsePopulation(undefined)).toBe("praesidium");
     expect(parsePopulation("leden")).toBe("leden");
     expect(parsePopulation("x")).toBe("praesidium");
     expect(parsePopulation("buiten")).toBe("buiten");
+    expect(parsePopulation("andere-faculteit")).toBe("andere-faculteit");
+    expect(parseSort(undefined, "andere-faculteit")).toBe("nieuw");
     expect(parseSort(undefined, "alle")).toBe("nieuw");
     expect(parseSort(undefined, "praesidium")).toBe("naam");
     expect(parseSort("nieuw", "praesidium")).toBe("nieuw");

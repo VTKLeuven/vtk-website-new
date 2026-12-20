@@ -53,6 +53,14 @@ function place(trigger: HTMLElement, list: HTMLElement) {
  * `popover`: die hangt in de top layer, zodat de tabel (`overflow-x: auto`, in
  * een kaart met `overflow: hidden`) haar niet afknipt, terwijl ze in de DOM
  * onder de rij blijft en `data-row-action` de klik dus nog van de rij houdt.
+ *
+ * "Kasboek" kies je niet met de hand zodra de site het zelf zet
+ * (`bookedAutomatic`, Dopl WEBSITE-102): een doorgegeven kassa die geteld is en
+ * een boekhoudcode heeft, toont het vanzelf. De optie staat er dan nog, met
+ * "vanzelf" erbij, maar kiezen zegt enkel wat er nodig is. Is de kassa al geteld
+ * en gecodeerd (`readyForBook`), dan springt "doorgegeven" meteen op "Kasboek",
+ * en zegt de toast waarom. Na het verversen volgt de chip de server: een status
+ * die de site afleidt, verandert ook zonder dat iemand hier kiest.
  */
 export function StatusSelect({
   id,
@@ -61,9 +69,15 @@ export function StatusSelect({
   locale,
   label,
   errorMessages,
+  bookedAutomatic = false,
+  readyForBook = false,
 }: {
   id: string;
   status: SettableStatus;
+  /** Zet de site "Kasboek" hier zelf (vanaf de startdag van het kasboek)? */
+  bookedAutomatic?: boolean;
+  /** Geteld en met een boekhoudcode: wordt "doorgegeven" hier meteen "Kasboek"? */
+  readyForBook?: boolean;
   action: (formData: FormData) => Promise<SaveState>;
   locale: "nl" | "en";
   /** Voor de screenreader: "Status: Croque bar". */
@@ -75,6 +89,13 @@ export function StatusSelect({
   const showToast = useToast();
   const listId = `${useId()}-status`;
   const [value, setValue] = useState(status);
+  // Volg de server na `router.refresh()`: "Kasboek" leidt de site af, dus de
+  // prop kan veranderen zonder dat hier iets gekozen werd.
+  const [serverStatus, setServerStatus] = useState(status);
+  if (status !== serverStatus) {
+    setServerStatus(status);
+    setValue(status);
+  }
   const [pending, startTransition] = useTransition();
   const [open, setOpen] = useState(false);
   const selectedIndex = Math.max(0, SETTABLE_STATUSES.indexOf(value));
@@ -119,7 +140,8 @@ export function StatusSelect({
 
   function save(next: SettableStatus) {
     const previous = value;
-    setValue(next);
+    const booked = bookedAutomatic && readyForBook && next === "PASSED_ON";
+    setValue(booked ? "BOOKED" : next);
     const form = new FormData();
     form.append("id", id);
     form.append("status", next);
@@ -135,17 +157,47 @@ export function StatusSelect({
         return;
       }
       showToast({
-        message: nl ? `Status: ${statusLabel(next, true).toLowerCase()}.` : `Status: ${statusLabel(next, false).toLowerCase()}.`,
+        message: booked
+          ? nl
+            ? "Doorgegeven, en daarmee in het kasboek: de kassa is geteld en heeft een boekhoudcode."
+            : "Passed on, and so in the cash book: the register is counted and has an accounting code."
+          : nl
+            ? `Status: ${statusLabel(next, true).toLowerCase()}.`
+            : `Status: ${statusLabel(next, false).toLowerCase()}.`,
         variant: "success",
       });
       router.refresh();
     });
   }
 
+  /** Waarom kiezen hier niets doet, of `null` als het gewoon kan. */
+  function automaticNotice(next: SettableStatus): string | null {
+    if (!bookedAutomatic) return null;
+    if (next === "BOOKED" && value !== "BOOKED") {
+      return nl
+        ? "Kasboek komt vanzelf: zet de kassa op doorgegeven, tel ze en kies een boekhoudcode."
+        : "Cash book comes by itself: set the register to passed on, count it and choose an accounting code.";
+    }
+    // Kasboek is een doorgegeven kassa met een code: terug naar doorgegeven
+    // gaat enkel door de code weg te halen.
+    if (next === "PASSED_ON" && value === "BOOKED") {
+      return nl
+        ? "Deze kassa staat al op doorgegeven en toont kasboek zolang ze een boekhoudcode heeft. Haal de code weg op de kassa om ze terug op doorgegeven te zetten."
+        : "This register is already passed on and shows cash book while it has an accounting code. Remove the code on the register to put it back to passed on.";
+    }
+    return null;
+  }
+
   function choose(next: SettableStatus) {
     setOpen(false);
     buttonRef.current?.focus();
-    if (next !== value) save(next);
+    if (next === value) return;
+    const notice = automaticNotice(next);
+    if (notice) {
+      showToast({ message: notice, variant: "info" });
+      return;
+    }
+    save(next);
   }
 
   function openAt(index: number) {
@@ -231,24 +283,31 @@ export function StatusSelect({
           // klik op een optie de lijst al voor die klik aankomt.
           onMouseDown={(event) => event.preventDefault()}
         >
-          {SETTABLE_STATUSES.map((option, index) => (
-            <button
-              key={option}
-              id={`${listId}-${index}`}
-              type="button"
-              role="option"
-              tabIndex={-1}
-              aria-selected={option === value}
-              data-highlighted={index === highlighted || undefined}
-              onPointerMove={() => setHighlighted(index)}
-              onClick={() => choose(option)}
-            >
-              <span className="vtk-kassa-status vtk-kassa-status-chip" data-status={STATUS_SLUGS[option]}>
-                {statusLabel(option, nl)}
-              </span>
-              {option === value ? <Check aria-hidden="true" size={16} /> : null}
-            </button>
-          ))}
+          {SETTABLE_STATUSES.map((option, index) => {
+            // Niet uitgeschakeld: wie het toch kiest, krijgt te horen waarom het vanzelf gaat.
+            const automatic = bookedAutomatic && option === "BOOKED";
+            return (
+              <button
+                key={option}
+                id={`${listId}-${index}`}
+                type="button"
+                role="option"
+                tabIndex={-1}
+                aria-selected={option === value}
+                data-highlighted={index === highlighted || undefined}
+                onPointerMove={() => setHighlighted(index)}
+                onClick={() => choose(option)}
+              >
+                <span className="vtk-kassa-status vtk-kassa-status-chip" data-status={STATUS_SLUGS[option]}>
+                  {statusLabel(option, nl)}
+                </span>
+                {automatic ? (
+                  <span className="vtk-kassa-status-auto">{nl ? "vanzelf" : "automatic"}</span>
+                ) : null}
+                {option === value ? <Check aria-hidden="true" size={16} /> : null}
+              </button>
+            );
+          })}
         </div>
       ) : null}
     </span>

@@ -1,4 +1,5 @@
 import "server-only";
+import { brusselsYMD } from "@/lib/brussels";
 
 /**
  * Drempels op inloggen, registreren en de mails die een account verstuurt.
@@ -24,20 +25,45 @@ import "server-only";
 
 const MINUTE = 60 * 1000;
 
+/**
+ * Nieuwe accounts per uur vanaf één adres: 100, behalve van 19 tot en met 30
+ * september (op de Brusselse klok). Dan beginnen de nieuwe studenten aan de KU
+ * Leuven en komen er op een paar uur honderden registraties binnen, vaak vanaf
+ * hetzelfde adres (eduroam, een aula, en achter Cloudflare een gedeelde
+ * edge-server). Buiten die weken houdt 100 een script tegen dat het formulier
+ * gebruikt om bevestigingsmails naar willekeurige adressen te sturen. Zie
+ * docs/design-decisions.md, "Grenzen op inloggen en registreren".
+ */
+export function registerPerIpMax(now: Date): number {
+  const { month, day } = brusselsYMD(now);
+  return month === 9 && day >= 19 && day <= 30 ? 1000 : 100;
+}
+
 export const AUTH_LIMITS = {
   /** Mislukte logins op één account. */
   loginPerAccount: { max: 10, windowMs: 15 * MINUTE },
-  /** Mislukte logins vanaf één adres, over alle accounts samen. */
-  loginPerIp: { max: 100, windowMs: 15 * MINUTE },
-  /** Nieuwe accounts vanaf één adres. */
-  registerPerIp: { max: 10, windowMs: 60 * MINUTE },
+  /**
+   * Mislukte logins vanaf één adres, over alle accounts samen. Ruim: achter
+   * Cloudflare (en op eduroam of in een aula) delen veel mensen één adres, en
+   * de grens per account houdt het raden van één wachtwoord al tegen.
+   */
+  loginPerIp: { max: 1000, windowMs: 15 * MINUTE },
+  /** Nieuwe accounts vanaf één adres; zie `registerPerIpMax`. */
+  registerPerIp: { max: registerPerIpMax, windowMs: 60 * MINUTE },
   /** Herstel- en bevestigingsmails naar één adres. */
-  mailPerAddress: { max: 3, windowMs: 60 * MINUTE },
-  /** Herstel- en bevestigingsmails aangevraagd vanaf één adres. */
-  mailPerIp: { max: 20, windowMs: 60 * MINUTE },
+  mailPerAddress: { max: 10, windowMs: 60 * MINUTE },
+  /**
+   * Herstel- en bevestigingsmails aangevraagd vanaf één adres. Ruim, om dezelfde
+   * reden als `loginPerIp`; `mailPerAddress` voorkomt dat één inbox bestookt wordt.
+   */
+  mailPerIp: { max: 1000, windowMs: 60 * MINUTE },
 } as const;
 
-type Limit = { max: number; windowMs: number };
+/**
+ * Een grens mag van het moment afhangen. De grens op registreren doet dat: in
+ * de laatste twee weken van september (start van het academiejaar) is ze ruim.
+ */
+type Limit = { max: number | ((now: Date) => number); windowMs: number };
 
 /** Een schuivend venster per sleutel. */
 export class SlidingWindow {
@@ -54,7 +80,8 @@ export class SlidingWindow {
 
   /** Zit het venster vol? Telt niets bij. */
   isFull(key: string, now: number = Date.now()): boolean {
-    return this.recent(key, now).length >= this.limit.max;
+    const { max } = this.limit;
+    return this.recent(key, now).length >= (typeof max === "function" ? max(new Date(now)) : max);
   }
 
   /** Telt een poging, ook wanneer het venster al vol zit. */

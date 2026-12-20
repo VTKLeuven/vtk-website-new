@@ -697,8 +697,8 @@
   "privacy": {
     "kicker": "VTK · KU Leuven",
     "title": "Privacy statement",
-    "lead": "This statement explains which personal data VTK processes on the public website, in the member portal, for tickets and reservations, in logistics tools and for optional face recognition.",
-    "updated": "Last updated on 2 September 2026.",
+    "lead": "This statement explains which personal data VTK processes on the public website, in the VTK app, in the member portal, for tickets and reservations, in logistics tools and for optional face recognition.",
+    "updated": "Last updated on 3 December 2026.",
     "sections": [
       {
         "heading": "Who is responsible?",
@@ -706,7 +706,7 @@
       },
       {
         "heading": "Which data do we process?",
-        "body": "Depending on the features you use, we process:\n• account and membership data: name, KU Leuven email, language, r-number, roles and session data\n• profile data: student room and home address, date of birth, personal email, email preferences, optional default IBAN, study profile and profile picture\n• orders and activities: ticket buyer and attendees, answers, payments and refunds, sandwiches, shifts, equipment and van reservations and related notes\n• access and security data: card number/name, door events, IP address, browser and technical logs\n• photo albums: a selfie and biometric face template, but only when you explicitly consent"
+        "body": "Depending on the features you use, we process:\n• account and membership data: name, KU Leuven email, language, r-number, roles and session data\n• profile data: student room and home address, date of birth, personal email, email preferences, optional default IBAN, study profile and profile picture\n• orders and activities: ticket buyer and attendees, answers, payments and refunds, sandwiches, shifts, equipment and van reservations and related notes\n• access and security data: card number/name, door events, IP address, browser and technical logs\n• photo albums: a selfie and biometric face template, but only when you explicitly consent\n• the VTK app: your study time, buildings and goals, your study groups, your friends, your quiz and game scores, your own items in your planner, your notification preferences, a push token and the device you use the app on"
       },
       {
         "heading": "Purposes and legal bases",
@@ -717,12 +717,16 @@
         "body": "When you sign in with your KU Leuven account, the login service of the Associatie KU Leuven shares your name and your verified email address with VTK. We use that email address to link you to your existing VTK account. VTK does not receive your password."
       },
       {
+        "heading": "The VTK app",
+        "body": "The app uses the same account as the website. In addition, VTK stores:\n• your device: a random installation ID the app creates itself, the device type, the operating system and app version, your language, and how often which screens are used, for statistics about the app; and a push token if you allow notifications\n• studying together: when and how long you study, the subject you type in yourself, your buildings, tasks, goals, bricks and what you bought with them. Bricks are not money and cannot be bought\n• study groups: which group you are in. People in the same group see your name and avatar or profile picture, whether you are studying now, which building and subject (unless you hide the subject) and your study time. There is no VTK-wide ranking. Messages between group members (cheer, poke, take a break together) are fixed messages without free text, and they are limited\n• friends: who you are friends with, via a QR code (valid for five minutes) or a link (valid for fourteen days). Friends see each other's timetable, which VTK fetches from Burgieclan and does not store itself\n• Games: your answers to the daily quiz, your best score per game per week and your challenges. Friends see your scores\nSome things never leave your device. If you lock your other apps while studying, the app uses Screen Time (Family Controls) on iOS and usage access on Android: which apps you choose and which app is open stays on your device; VTK only knows whether the lock was on. Your location is only used to draw a walking route to a classroom on your device. The camera scans codes, the app only adds an event to your calendar or a photo to your library when you ask, and the widget and lock screen get their data on the device.\nYou can leave a group or remove a friend at any time. App data is kept while your account exists; if you delete your account, it is deleted too, and statistics about app usage only remain without a link to you."
+      },
+      {
         "heading": "Face recognition in photo albums",
         "body": "This optional feature is disabled by default. If VTK enables it after a data protection impact assessment, you must explicitly consent before every search. The uploaded selfie and its temporary template are deleted after the search, and a cleanup job removes leftovers within one hour. The album index may contain face templates of people shown in photos; questions, objections or deletion requests can be sent to it@vtk.be. No decision with legal or similarly significant effect is made solely by automation."
       },
       {
         "heading": "Who do we share your data with?",
-        "body": "We use only parties needed to provide the service: KU Leuven/Associatie KU Leuven for sign-in and card data; our hosting, database, object-storage and email suppliers; Mollie for payments; VTK's managed Immich service for albums; and, only with browser consent, Sentry for diagnostics. YouTube or Vimeo is contacted only when you start external media. The actual suppliers, locations and retention settings are maintained in the processing register. Where data leaves the EEA, VTK must use an adequacy decision or appropriate safeguards such as standard contractual clauses."
+        "body": "We use only parties needed to provide the service: KU Leuven/Associatie KU Leuven for sign-in and card data; our hosting, database, object-storage and email suppliers; Mollie for payments; Expo for push notifications and app updates, which delivers notifications through Apple or Google; VTK's managed Immich service for albums; and, only with browser consent, Sentry for diagnostics. YouTube or Vimeo is contacted only when you start external media. The actual suppliers, locations and retention settings are maintained in the processing register. Where data leaves the EEA, VTK must use an adequacy decision or appropriate safeguards such as standard contractual clauses."
       },
       {
         "heading": "How long do we keep your data?",

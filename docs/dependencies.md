@@ -12,7 +12,7 @@ Naast Renovate staan er drie workflows:
 | Workflow | Wanneer | Wat |
 | --- | --- | --- |
 | `security-audit.yml` | wekelijks, en op een PR die aan een manifest of lockfile raakt | `npm audit` voor de site en voor de app; faalt op een critical, rapporteert alles vanaf high |
-| `audit-fix.yml` | wekelijks | herresolvet de lockfile bij openstaande kwetsbaarheden, en opent enkel een PR wanneer er daardoor echt minder advisories overblijven |
+| `audit-fix.yml` | wekelijks | herresolvet de lockfile bij openstaande kwetsbaarheden, opent enkel een PR wanneer er daardoor echt minder advisories overblijven, wacht op de PR-CI en merget automatisch bij groen |
 | `renovate-lockfile.yml` | op elke Renovate-PR | herstelt de lockfile wanneer de platform-binaries ontbreken of de lockfile niet in sync is met package.json |
 
 ## Opzetten
@@ -135,10 +135,14 @@ regel; de PR bevat daarna dus meer lockfile-wijzigingen dan de titel belooft.
   kan Renovate daardoor één pakket bumpen terwijl de ander achterblijft, waardoor
   de interne npm-install van de bot faalt. Zulke PR's vereisen dat beide samen
   geüpdatet worden.
-- **`audit-fix.yml` merget bewust niet automatisch.** Omdat `main` geen
+- **`audit-fix.yml` gebruikt niet GitHub's eigen auto-merge, maar wacht zelf op CI.** Omdat `main` geen
   verplichte branch protection checks heeft, zou GitHub auto-merge een PR
-  onmiddellijk mergen zonder te wachten tot de CI-tests gedraaid hebben. De PR
-  wacht op een handmatige merge zodra CI groen is.
+  onmiddellijk mergen zonder te wachten tot de CI-tests gedraaid hebben. De workflow
+  pollt daarom zelf de check-runs op de PR-commit (`Types and lint`, `Unit and
+  integration tests`, `Production build and browser smoke` en `Audit website
+  dependencies`, plus eventuele overige checks) en squash-merget pas zodra alles
+  groen is (met `DEPS_BOT_TOKEN`, zodat de dev-deploy op `main` ook start). Faalt
+  een check, dan blijft de PR open voor nazicht.
 - **`next` staat exact gepind** (in drie apps). `npm audit fix` kan daar niets
   aan doen: de fix valt buiten de gedeclareerde range. Zulke advisories lost
   Renovate op, niet de audit-workflow.

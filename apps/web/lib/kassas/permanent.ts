@@ -12,6 +12,8 @@
  * Beheer (november 2026, zie docs/design-decisions.md).
  */
 
+import { bookPeriodEnd, bookPeriodStart, bookYearPeriods, type BookPeriod } from "@/lib/bookYear";
+
 export const PERMANENT_ENTRY_KINDS = ["HANDED_OUT", "RETURNED", "COUNT"] as const;
 
 export type PermanentEntryKind = (typeof PERMANENT_ENTRY_KINDS)[number];
@@ -154,77 +156,6 @@ function checkpointValueCents(entry: PermanentEntry): number {
 }
 
 // -----------------------------------------------------------------------------
-// Kwartalen
-// -----------------------------------------------------------------------------
-
-/** Een kalenderkwartaal: 1 is januari tot maart. */
-export type Quarter = { year: number; quarter: 1 | 2 | 3 | 4 };
-
-export function quarterOf(date: Date): Quarter {
-  return { year: date.getUTCFullYear(), quarter: (Math.floor(date.getUTCMonth() / 3) + 1) as Quarter["quarter"] };
-}
-
-/** De eerste dag, middernacht UTC. */
-export function quarterStart(q: Quarter): Date {
-  return new Date(Date.UTC(q.year, (q.quarter - 1) * 3, 1));
-}
-
-/** De laatste dag, middernacht UTC. */
-export function quarterEnd(q: Quarter): Date {
-  return new Date(Date.UTC(q.year, q.quarter * 3, 0));
-}
-
-export function sameQuarter(a: Quarter, b: Quarter): boolean {
-  return a.year === b.year && a.quarter === b.quarter;
-}
-
-export function previousQuarter(q: Quarter): Quarter {
-  return q.quarter === 1 ? { year: q.year - 1, quarter: 4 } : { year: q.year, quarter: (q.quarter - 1) as Quarter["quarter"] };
-}
-
-/**
- * Het jaar van het kasboek: juli tot juni, zodat de startkassa van september en
- * het tweede semester in hetzelfde jaar staan. Dat is het werkingsjaar zonder
- * de grens van 15 juli: een kwartaal valt er zo nooit half buiten.
- */
-export function ledgerYearOf(date: Date): number {
-  return date.getUTCMonth() >= 6 ? date.getUTCFullYear() : date.getUTCFullYear() - 1;
-}
-
-/** De vier kwartalen van een kasboekjaar, van juli tot juni. */
-export function ledgerYearQuarters(year: number): Quarter[] {
-  return [
-    { year, quarter: 3 },
-    { year, quarter: 4 },
-    { year: year + 1, quarter: 1 },
-    { year: year + 1, quarter: 2 },
-  ];
-}
-
-const MONTHS_NL = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"];
-const MONTHS_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-
-/** "Oktober tot december 2026". */
-export function quarterLabel(q: Quarter, nl: boolean): string {
-  const months = nl ? MONTHS_NL : MONTHS_EN;
-  const first = months[(q.quarter - 1) * 3];
-  const last = months[q.quarter * 3 - 1];
-  const label = `${first} ${nl ? "tot" : "to"} ${last} ${q.year}`;
-  return label.charAt(0).toUpperCase() + label.slice(1);
-}
-
-/** "Q4 2026". */
-export function quarterShort(q: Quarter): string {
-  return `Q${q.quarter} ${q.year}`;
-}
-
-/** "31 december", voor "tel tegen ...". */
-export function quarterEndLabel(q: Quarter, nl: boolean): string {
-  const end = quarterEnd(q);
-  return `${end.getUTCDate()} ${(nl ? MONTHS_NL : MONTHS_EN)[end.getUTCMonth()]}`;
-}
-
-// -----------------------------------------------------------------------------
 // Winst
 // -----------------------------------------------------------------------------
 
@@ -270,49 +201,57 @@ export function resultsPerCheckpoint(sorted: PermanentEntry[]): Map<string, Peri
   return results;
 }
 
-export type QuarterResult =
+export type BookPeriodResult =
   | ({ state: "done" } & PeriodResult)
-  /** Het kwartaal is voorbij en er is niet in geteld. */
+  /** De periode is voorbij en er is niet in geteld. */
   | { state: "missing" }
-  /** Het kwartaal loopt nog en er is nog niet in geteld. */
+  /**
+   * Niets in de periode, en de kassa was op haar begin leeg: volledig terug bij
+   * Beheer, of nog nooit meegegeven. Er viel niets te tellen (de zomer, juli).
+   */
+  | { state: "idle" }
+  /** De periode loopt nog en er is nog niet in geteld. */
   | { state: "open" }
   | { state: "future" };
 
 /**
- * De winst van een kwartaal: van het laatste ijkpunt voor het kwartaal tot het
- * laatste erin. Is er op het einde van een kwartaal niet geteld, dan schuift
- * die winst door naar het volgende kwartaal waarin wel geteld wordt; zo telt
- * elke euro precies één keer.
+ * De winst van een periode van het boekjaar (Q3 is augustus en september, juli
+ * staat apart; zie `lib/bookYear.ts`): van het laatste ijkpunt voor de periode
+ * tot het laatste erin. Is er op het einde van een periode niet geteld, dan
+ * schuift die winst door naar de volgende periode waarin wel geteld wordt; zo
+ * telt elke euro precies één keer.
  *
  * `today` is de kalenderdag van vandaag in Brussel, als middernacht UTC.
  */
-export function quarterResult(sorted: PermanentEntry[], quarter: Quarter, today: Date): QuarterResult {
-  const start = quarterStart(quarter).getTime();
-  const end = quarterEnd(quarter).getTime();
+export function bookPeriodResult(sorted: PermanentEntry[], period: BookPeriod, today: Date): BookPeriodResult {
+  const start = bookPeriodStart(period).getTime();
+  const end = bookPeriodEnd(period).getTime();
   if (start > today.getTime()) return { state: "future" };
   let opening = -1;
   let closing = -1;
+  let before = -1;
+  let inside = false;
   sorted.forEach((entry, index) => {
-    if (!isCheckpoint(entry)) return;
     const time = entry.date.getTime();
+    if (time < start) before = index;
+    else if (time <= end) inside = true;
+    if (!isCheckpoint(entry)) return;
     if (time < start) opening = index;
     else if (time <= end) closing = index;
   });
-  if (closing < 0) return { state: end < today.getTime() ? "missing" : "open" };
-  return { state: "done", ...periodBetween(sorted, opening, closing) };
+  if (closing >= 0) return { state: "done", ...periodBetween(sorted, opening, closing) };
+  // Leeg op het begin: geen regel ervoor, of de laatste was een volledige teruggave.
+  const emptyAtStart = before < 0 || (sorted[before].kind === "RETURNED" && sorted[before].closesRegister);
+  if (!inside && emptyAtStart) return { state: "idle" };
+  return { state: end < today.getTime() ? "missing" : "open" };
 }
 
-/** De som van de afgerekende kwartalen van een kasboekjaar. */
-export function ledgerYearResultCents(sorted: PermanentEntry[], year: number, today: Date): number {
-  return ledgerYearQuarters(year).reduce((sum, quarter) => {
-    const result = quarterResult(sorted, quarter, today);
+/** De som van de afgerekende periodes van een boekjaar. */
+export function bookYearResultCents(sorted: PermanentEntry[], bookYear: number, today: Date): number {
+  return bookYearPeriods(bookYear).reduce((sum, period) => {
+    const result = bookPeriodResult(sorted, period, today);
     return sum + (result.state === "done" ? result.resultCents : 0);
   }, 0);
-}
-
-/** Het laatste kwartaal dat helemaal voorbij is. */
-export function lastClosedQuarter(today: Date): Quarter {
-  return previousQuarter(quarterOf(today));
 }
 
 // -----------------------------------------------------------------------------

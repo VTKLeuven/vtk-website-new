@@ -169,6 +169,11 @@ export type AppPushRegisterInput = {
   platform: AppPushPlatform;
   /** De versie van de app, puur om later te kunnen zien wie waarop zit. */
   appVersion?: string;
+  /**
+   * De taal van de app, zodat een bericht in die taal vertrekt (sinds december 2026).
+   * Een oudere app stuurt ze niet; dan geldt de taal van de site.
+   */
+  locale?: AppLocale;
 };
 
 /**
@@ -1308,9 +1313,13 @@ export const APP_NOTIFICATION_TOPICS = [
   { topic: "study.nudge", defaultOn: true },
   // Iemand liet iets achter op je eiland (`lib/app-api/studyNotes.ts`).
   { topic: "study.visit", defaultOn: true },
-  // Of die drie ook uit de praesidiumgroep mogen komen: daar zit je vanzelf in, met
-  // zestig man, dus enkel wie het zelf aanzet. Enkel het praesidium krijgt deze te zien.
-  { topic: "study.praesidium", defaultOn: false },
+  // Of pauze, aanmoedigen en porren ook uit de praesidiumgroep mogen komen. Standaard aan
+  // (sinds 12 december 2026; daarvoor uit, en dan kwam er bijna geen por aan), maar uit te
+  // zetten, want daar zit je vanzelf in. Enkel het praesidium krijgt deze te zien. Een bezoek
+  // valt er niet onder: dat volgt enkel `study.visit`, ook uit de praesidiumgroep.
+  { topic: "study.praesidium", defaultOn: true },
+  // Een groepsgenoot wenst je succes voor een examen (`lib/app-api/studyExams.ts`).
+  { topic: "study.luck", defaultOn: true },
   // Een vriend daagt je uit, of speelde jouw uitdaging (`lib/spel/duels.ts`).
   { topic: "spel.duel", defaultOn: true },
 ] as const;
@@ -1539,36 +1548,67 @@ export type AppAbilities = {
  * De gebouwen, met hoeveel minuten je eraan bouwt. De volgorde is die van de app.
  * De naam, de tekening en het weetje staan in de app; een sleutel die een oudere
  * app niet kent, tekent ze als een werf.
+ *
+ * Op 18 december 2026 kwamen er 25 bij en ging alles maal 4/3, met de Universiteitshal
+ * op 8 uur als langste. Een gebouw van daarvoor houdt zijn oude duur
+ * (`STUDY_BUILDINGS_BEFORE_2026_12_18`); een nieuw onthoudt de zijne in `minutes`. Op 20
+ * december 2026 kwam Thomas Morus erbij, het kotcomplex aan de Tervuursevest.
  */
 export const STUDY_BUILDINGS = [
-  { key: "bos", minutes: 10 },
-  { key: "fonske", minutes: 15 },
-  { key: "kot", minutes: 25 },
-  { key: "alma3", minutes: 40 },
-  { key: "cba", minutes: 45 },
-  { key: "kruidtuin", minutes: 50 },
-  { key: "begijnhof", minutes: 60 },
-  { key: "totem", minutes: 60 },
-  { key: "molen", minutes: 75 },
-  { key: "wijk", minutes: 80 },
-  { key: "cw", minutes: 100 },
-  { key: "mtm", minutes: 105 },
-  { key: "bouwkunde", minutes: 110 },
-  { key: "station", minutes: 120 },
-  { key: "quadrivium", minutes: 135 },
-  { key: "landbouw", minutes: 140 },
-  { key: "park", minutes: 150 },
-  { key: "esat", minutes: 165 },
-  { key: "wtk", minutes: 165 },
-  { key: "tti", minutes: 180 },
-  { key: "gevangenis", minutes: 195 },
-  { key: "michiel", minutes: 210 },
-  { key: "ohl", minutes: 225 },
-  { key: "gerechtshof", minutes: 240 },
-  { key: "keizersberg", minutes: 255 },
-  { key: "kbc", minutes: 270 },
-  { key: "pieter", minutes: 300 },
-  { key: "hal", minutes: 360 },
+  { key: "bos", minutes: 15 },
+  { key: "fonske", minutes: 20 },
+  { key: "kot", minutes: 35 },
+  { key: "waaiberg", minutes: 45 },
+  { key: "alma3", minutes: 55 },
+  { key: "cba", minutes: 60 },
+  { key: "kruidtuin", minutes: 65 },
+  { key: "heverlee", minutes: 70 },
+  { key: "rdsplein", minutes: 75 },
+  { key: "begijnhof", minutes: 80 },
+  { key: "totem", minutes: 80 },
+  { key: "martelaren", minutes: 85 },
+  { key: "atletiek", minutes: 90 },
+  { key: "molen", minutes: 100 },
+  { key: "wijk", minutes: 105 },
+  { key: "busstation", minutes: 110 },
+  { key: "cw", minutes: 135 },
+  { key: "mtm", minutes: 140 },
+  { key: "bouwkunde", minutes: 145 },
+  { key: "hal5", minutes: 150 },
+  { key: "thomasmorus", minutes: 150 },
+  { key: "station", minutes: 160 },
+  { key: "agora", minutes: 170 },
+  { key: "quadrivium", minutes: 180 },
+  { key: "landbouw", minutes: 185 },
+  { key: "lemmens", minutes: 190 },
+  { key: "park", minutes: 200 },
+  { key: "sportoase", minutes: 200 },
+  { key: "devaart", minutes: 210 },
+  { key: "fsw", minutes: 210 },
+  { key: "esat", minutes: 220 },
+  { key: "wtk", minutes: 220 },
+  { key: "pauscollege", minutes: 230 },
+  { key: "stadskantoor", minutes: 230 },
+  { key: "tti", minutes: 240 },
+  { key: "devalk", minutes: 250 },
+  { key: "groept", minutes: 250 },
+  { key: "gevangenis", minutes: 260 },
+  { key: "heilighart", minutes: 260 },
+  { key: "chemtech", minutes: 270 },
+  { key: "michiel", minutes: 280 },
+  { key: "ebib", minutes: 290 },
+  { key: "ohl", minutes: 300 },
+  { key: "brabanthal", minutes: 310 },
+  { key: "gerechtshof", minutes: 320 },
+  { key: "erasmushuis", minutes: 330 },
+  { key: "keizersberg", minutes: 340 },
+  { key: "lerkeveld", minutes: 350 },
+  { key: "kbc", minutes: 360 },
+  { key: "bioscience", minutes: 380 },
+  { key: "pieter", minutes: 400 },
+  { key: "maartensdal", minutes: 420 },
+  { key: "abinbev", minutes: 440 },
+  { key: "hal", minutes: 480 },
 ] as const;
 
 export type AppStudyBuildingKey = (typeof STUDY_BUILDINGS)[number]["key"];
@@ -1578,10 +1618,30 @@ export type AppStudyBuildingKey = (typeof STUDY_BUILDINGS)[number]["key"];
  * (`STUDY_LANDMARKS`). De Oude Markt volgde in december 2026, op de plaats van Gasthuisberg. De
  * minuten blijven voor wat er toen gebouwd is, en voor een oudere app die ze nog aanbiedt.
  */
-const FORMER_BUILDINGS: Record<string, number> = { kasteel: 90, bib: 120, imec: 150, stadhuis: 180, oudemarkt: 90 };
+const FORMER_BUILDINGS: Record<string, number> = { kasteel: 120, bib: 160, imec: 200, stadhuis: 240, oudemarkt: 120 };
+
+/**
+ * De minuten van voor 18 december 2026, voor een gebouw dat toen begon: daar staat
+ * `minutes` niet bij, en het mag niet achteraf een ruïne worden omdat het nu langer duurt.
+ */
+export const STUDY_BUILDINGS_BEFORE_2026_12_18: Record<string, number> = {
+  bos: 10, fonske: 15, kot: 25, alma3: 40, cba: 45, kruidtuin: 50, begijnhof: 60, totem: 60,
+  molen: 75, wijk: 80, cw: 100, mtm: 105, bouwkunde: 110, station: 120, quadrivium: 135,
+  landbouw: 140, park: 150, esat: 165, wtk: 165, tti: 180, gevangenis: 195, michiel: 210,
+  ohl: 225, gerechtshof: 240, keizersberg: 255, kbc: 270, pieter: 300, hal: 360,
+  kasteel: 90, bib: 120, imec: 150, stadhuis: 180, oudemarkt: 90,
+};
 
 export function studyBuildingMinutes(key: string): number | null {
   return STUDY_BUILDINGS.find((entry) => entry.key === key)?.minutes ?? FORMER_BUILDINGS[key] ?? null;
+}
+
+/**
+ * De duur van één gebouw zoals het begon: wat het onthield, anders (een gebouw van voor
+ * 18 december 2026) de oude duur, en anders die van nu.
+ */
+export function builtMinutes(build: { building: string; minutes?: number | null }): number | null {
+  return build.minutes ?? STUDY_BUILDINGS_BEFORE_2026_12_18[build.building] ?? studyBuildingMinutes(build.building);
 }
 
 /**
@@ -1649,6 +1709,11 @@ export const STUDY_COIN_DAY_MINUTES = 8 * 60;
 export const STUDY_COIN_NIGHT = { fromHour: 1, toHour: 6 } as const;
 /** Wat een vrije dag kost. Hoogstens één per week. */
 export const STUDY_FREE_DAY_PRICE = 40;
+/**
+ * Wat het kost om een ruïne van je eiland te laten ruimen (december 2026): een werf die
+ * niet af raakte. Je tijd en wat ze opleverde, blijven meetellen.
+ */
+export const STUDY_RUIN_CLEAR_PRICE = 10;
 
 /** Avatars en hun prijs in muntjes. `uil` heeft iedereen. */
 export const STUDY_AVATARS = [
@@ -1700,9 +1765,51 @@ export const STUDY_AVATARS = [
   { key: "wiskunde", shelf: "burgie", price: 90 },
   { key: "werktuigkunde", shelf: "burgie", price: 90 },
   { key: "dna", shelf: "burgie", price: 120 },
+  // Kernenergie en kernfusie (december 2026).
+  { key: "kernenergie", shelf: "burgie", price: 120 },
+  { key: "fusie", shelf: "burgie", price: 150 },
   // Gevraagd door een student (december 2026): iets om lang voor te sparen.
   { key: "heftruck", shelf: "burgie", price: 240 },
+  // Meer dieren (december 2026): een echte wilde eend naast de badeend, als woerd en als vrouwtje.
+  { key: "bij", shelf: "dieren", price: 60 },
+  { key: "schildpad", shelf: "dieren", price: 90 },
+  { key: "woerd", shelf: "dieren", price: 120 },
+  { key: "eendvrouw", shelf: "dieren", price: 120 },
+  { key: "panda", shelf: "dieren", price: 150 },
+  // Meimei, een grijze kat met de pootafdruk op haar buik (15 december 2026), op vraag van een student.
+  { key: "meimei", shelf: "dieren", price: 90 },
 ] as const;
+
+/**
+ * Avatars die je in meer dan één tekening draagt (december 2026). Wie de panda kocht, kiest
+ * welke: de kop, met bamboe of over de rand. Je draagt er een als `avatar: "panda.bamboe"`;
+ * de gewone blijft `panda`. Kopen doe je enkel de gewone (`avatar:panda`), de rest hoort
+ * erbij. Een oudere app kent zo'n sleutel niet als avatar en toont dan gewoon je foto.
+ * Sinds 18 december 2026 ook de eenden: de badeend met een zonnebril, als piraat of als
+ * cowboy, en de wilde eend (woerd en vrouwtje) als heer, piloot of koning.
+ */
+export const STUDY_AVATAR_VARIANTS: Readonly<Record<string, readonly string[]>> = {
+  panda: ["bamboe", "gluurt"],
+  eend: ["zonnebril", "piraat", "cowboy"],
+  woerd: ["heer", "piloot", "koning"],
+  eendvrouw: ["heer", "piloot", "koning"],
+};
+
+/**
+ * De avatar die je moet hebben om `key` te dragen: `panda` voor `panda.bamboe`, de sleutel
+ * zelf voor de rest. Een variant die niet bestaat, geeft `null`.
+ */
+export function studyAvatarBase(key: string): string | null {
+  const dot = key.indexOf(".");
+  if (dot < 0) return key;
+  const base = key.slice(0, dot);
+  return STUDY_AVATAR_VARIANTS[base]?.includes(key.slice(dot + 1)) ? base : null;
+}
+
+/** Elke tekening van een avatar, de gewone eerst: `["panda", "panda.bamboe", "panda.gluurt"]`. */
+export function studyAvatarVariants(base: string): string[] {
+  return [base, ...(STUDY_AVATAR_VARIANTS[base] ?? []).map((variant) => `${base}.${variant}`)];
+}
 
 /** Thema's voor je eiland: andere bomen, grond en kraan. `gewoon` heeft iedereen. In de volgorde van de winkel: de seizoenen na elkaar. */
 export const STUDY_THEMES = [
@@ -1738,164 +1845,221 @@ export type AppStudyThemeKey = (typeof STUDY_THEMES)[number]["key"];
 
 // ── Je figuur: jezelf als blokjesfiguur, in de stijl van de stad ─────────────
 
-/** Wat een kledingstuk kost, per stuk in de volgorde van zijn vak: `[tot en met, prijs]`. */
-const STUDY_LOOK_CLOTHES = [
-  [8, 0],
-  [24, 30],
-  [36, 60],
-  [44, 100],
-  [48, 180],
-  [50, 300],
-] as const;
-/** Wat je om je nek draagt (de VTK-sjaal, een das, een medaille): minder stukken, dus kortere rijen. */
-const STUDY_LOOK_NECK = [
-  [6, 0],
-  [15, 30],
-  [21, 60],
-  [25, 120],
-] as const;
-/** Schmink: strepen in de kleuren van VTK op je wangen, en wat gekker is. */
-const STUDY_LOOK_PAINT = [
-  [6, 0],
-  [15, 20],
-  [21, 50],
-  [25, 100],
-] as const;
-/** Ogen, neus, lippen en oren: de gewone gratis, de vreemde voor een paar bakstenen. */
-const STUDY_LOOK_FACE = [
-  [12, 0],
-  [20, 20],
-  [25, 50],
-] as const;
-
 /**
- * Je figuur: jezelf als blokjesfiguur. Het lichaam (`body`, `height`, `build`,
- * `weight`) kies je vrij. Wat erop komt, zit in vakken, en elk vak heeft een vast
- * aantal stukken met een sleutel `<vak>-<nn>`, vanaf 01 (`tshirt-07`). Hoe een stuk
- * eruitziet, staat in de app (`src/avatar/`); wat er bestaat en wat het kost, staat
- * hier. Een stuk dat erbij komt, komt achteraan in zijn vak, zodat geen sleutel
- * verschuift.
- *
- * `prices` gaat per stuk in de volgorde van het vak: `[tot en met, prijs]`. Prijs 0
- * heeft iedereen. Een huidskleur kost nooit iets. `optional`: het vak mag leeg zijn.
+ * Je figuur: jezelf als blokjesfiguur. Het lichaam en het gezicht kies je vrij en
+ * kosten nooit iets. Wat je draagt, staat hier per deel met zijn prijs: 0 heeft
+ * iedereen, een getal koop je met bakstenen (`look:<deel>.<naam>`, zoals
+ * `look:top.labojas`), en `"praesidium"` is van wie op een post van het praesidium
+ * staat of stond, en is niet te koop. `"kring"` is evenmin te koop: dat kreeg één
+ * persoon van een andere kring (het lint van zijn kring, december 2026); wie, staat
+ * enkel op de site, en de winkel zegt het in `granted`. Hoe een stuk eruitziet, staat in de app
+ * (`src/avatar/`); wat er bestaat en wat het kost, staat hier. Een naam verandert
+ * nooit, want hij staat in bewaarde figuren.
  */
-export const STUDY_LOOK_SLOTS = {
-  skin: { count: 25, optional: false, prices: [[25, 0]] },
-  eyes: { count: 25, optional: false, prices: STUDY_LOOK_FACE },
-  eyeColor: {
-    count: 10,
-    optional: false,
-    prices: [
-      [7, 0],
-      [10, 40],
-    ],
-  },
-  nose: { count: 25, optional: false, prices: STUDY_LOOK_FACE },
-  lips: { count: 25, optional: false, prices: STUDY_LOOK_FACE },
-  ears: { count: 25, optional: false, prices: STUDY_LOOK_FACE },
-  /** Op de huid van je gezicht, nooit over je ogen, neus of lippen. */
-  facepaint: { count: 25, optional: true, prices: STUDY_LOOK_PAINT },
-  /** 01 tot 25 zijn getekend voor een man, 26 tot 50 voor een vrouw; iedereen mag alles dragen. */
+export const STUDY_LOOK_ITEMS = {
   hair: {
-    count: 50,
-    optional: false,
-    prices: [
-      [10, 0],
-      [18, 30],
-      [23, 60],
-      [25, 120],
-      [35, 0],
-      [43, 30],
-      [48, 60],
-      [50, 120],
-    ],
+    kort: 0,
+    buzz: 0,
+    fade: 0,
+    scheiding: 0,
+    midden: 0,
+    kuif: 0,
+    krullen: 0,
+    krullenlang: 0,
+    lang: 0,
+    pony: 0,
+    halflang: 0,
+    golvend: 0,
+    bob: 0,
+    pixie: 0,
+    staart: 0,
+    knot: 0,
+    afro: 0,
+    lokken: 0,
+    vlechten: 0,
+    kaal: 0,
+    matje: 90,
+    hanenkam: 120,
   },
   hairColor: {
-    count: 16,
-    optional: false,
-    prices: [
-      [10, 0],
-      [16, 50],
-    ],
+    zwart: 0,
+    donkerbruin: 0,
+    bruin: 0,
+    lichtbruin: 0,
+    kastanje: 0,
+    ros: 0,
+    rossig: 0,
+    blond: 0,
+    lichtblond: 0,
+    asblond: 0,
+    grijs: 0,
+    wit: 0,
+    vtkgeel: 60,
+    vtkblauw: 60,
+    roze: 60,
+    groen: 60,
+    paars: 60,
   },
-  beard: {
-    count: 15,
-    optional: true,
-    prices: [
-      [5, 0],
-      [12, 30],
-      [15, 60],
-    ],
+  eyes: { bruin: 0, donker: 0, hazel: 0, groen: 0, blauw: 0, grijs: 0 },
+  beard: { stoppels: 0, snor: 0, sik: 0, kort: 0, vol: 0 },
+  glasses: { rond: 0, recht: 0, dik: 0, kattenoog: 0, halverand: 0, schildpad: 0, veiligheid: 40, zon: 60, hartjes: 60, vr: 150 },
+  top: {
+    tshirt_wit: 0,
+    tshirt_navy: 0,
+    tshirt_grijs: 0,
+    tshirt_zwart: 0,
+    hemd_wit: 0,
+    hemd_blauw: 0,
+    blouse: 0,
+    tshirt_vtk: 60,
+    hoodie: 60,
+    hoodie_navy: 60,
+    hoodie_geel: 90,
+    fleece_groen: 90,
+    flanel: 90,
+    ruches: 90,
+    coltrui: 90,
+    hacker: 90,
+    hesje: 90,
+    loopshirt: 90,
+    tapshirt: 90,
+    overall: 120,
+    labojas: 120,
+    kersttrui: 120,
+    blazer: 150,
+    kostuum: 200,
+    pak: 240,
+    praesidiumshirt: "praesidium",
+    praesidiumtrui: "praesidium",
   },
-  tshirt: { count: 50, optional: false, prices: STUDY_LOOK_CLOTHES },
-  sweater: { count: 50, optional: true, prices: STUDY_LOOK_CLOTHES },
-  /** Over je trui of t-shirt, onder je baard en je haar. */
-  neck: { count: 25, optional: true, prices: STUDY_LOOK_NECK },
-  trousers: { count: 50, optional: false, prices: STUDY_LOOK_CLOTHES },
-  shoes: { count: 50, optional: false, prices: STUDY_LOOK_CLOTHES },
-  headwear: { count: 50, optional: true, prices: STUDY_LOOK_CLOTHES },
-  glasses: { count: 50, optional: true, prices: STUDY_LOOK_CLOTHES },
-} as const;
+  bottom: {
+    jeans: 0,
+    lichtejeans: 0,
+    zwart: 0,
+    navy: 0,
+    chino: 0,
+    beige: 0,
+    wijdlicht: 40,
+    wijddonker: 40,
+    wijdbeige: 40,
+    groen: 40,
+    wit: 40,
+    short: 40,
+    rok: 40,
+    jogging: 60,
+  },
+  shoes: { wit: 0, zwart: 0, bruin: 0, groen: 40, rood: 40, geel: 40, canvas: 40, streep: 60, botten: 60 },
+  head: {
+    pet: 60,
+    petachter: 60,
+    muts: 60,
+    zonnebrilop: 40,
+    koptelefoon: 90,
+    kerstmuts: 80,
+    helm: 120,
+    lashelm: 150,
+    studentenpet: 150,
+    haai: 200,
+    afstudeerhoed: 300,
+    kroon: 500,
+  },
+  extras: {
+    koffie: 40,
+    geodriehoek: 40,
+    pakje: 40,
+    plattegrond: 40,
+    oorringen: 40,
+    das: 40,
+    cursus: 60,
+    erlenmeyer: 60,
+    soldeerbout: 60,
+    dnamodel: 60,
+    windmolen: 60,
+    champagne: 60,
+    slinger: 60,
+    rugzak: 60,
+    rekenmachine: 90,
+    laptop: 90,
+    wafer: 90,
+    koker: 90,
+    sjaal: 90,
+    stethoscoop: 90,
+    robotje: 150,
+    panda: 150,
+    lint: "praesidium",
+    // Een easter egg: het lint van een andere kring, voor haar praeses.
+    lint_farmaceutica: "kring",
+    lint_lbk: "kring",
+    lint_industria: "kring",
+  },
+} as const satisfies Record<string, Record<string, AppStudyLookPrice>>;
 
-export type AppStudyLookSlot = keyof typeof STUDY_LOOK_SLOTS;
-/** De vakken, in de volgorde waarin de app ze toont. */
-export const STUDY_LOOK_SLOT_KEYS = Object.keys(STUDY_LOOK_SLOTS) as AppStudyLookSlot[];
+/** Een getal in bakstenen, of een stuk dat niet te koop is (zie `STUDY_LOOK_ITEMS`). */
+export type AppStudyLookPrice = number | "praesidium" | "kring";
 
-export const STUDY_LOOK_BODIES = ["man", "vrouw"] as const;
+export type AppStudyLookPart = keyof typeof STUDY_LOOK_ITEMS;
+export const STUDY_LOOK_PARTS = Object.keys(STUDY_LOOK_ITEMS) as AppStudyLookPart[];
+/**
+ * Wie het ene heeft, heeft ook het andere: dezelfde pet, achterstevoren. Zo betaal je
+ * niet twee keer voor wat je enkel anders opzet.
+ */
+export const STUDY_LOOK_SAME: Partial<Record<string, string>> = { "head.petachter": "head.pet" };
+
+export const STUDY_LOOK_BODIES = ["man", "vrouw", "neutraal"] as const;
 export type AppStudyLookBody = (typeof STUDY_LOOK_BODIES)[number];
-/** Lengte, gespierdheid en gewicht gaan van 0 tot en met dit getal; de helft is het midden. */
-export const STUDY_LOOK_SCALE = 4;
+/** Hoeveel extra's je tegelijk draagt; welke samen kunnen (één per hand), zegt de app. */
+export const STUDY_LOOK_MAX_EXTRAS = 8;
 
 export type AppStudyLook = {
   body: AppStudyLookBody;
-  /** 0 is klein, 4 is groot. */
+  /** 0 is klein, 3 is groot. */
   height: number;
-  /** Hoe gespierd: 0 is tenger, 4 is atletisch. */
+  /** Je postuur: 0 is tenger, 3 is fors. */
   build: number;
-  /** 0 is mager, 4 is zwaar. */
-  weight: number;
-  skin: string;
+  /** 0 is gewoon, 2 is gespierd. */
+  muscles: number;
+  /** Een van de tien huidskleuren, van licht (0) tot donker (9). */
+  skin: number;
+  /** Wenkbrauwen, neus, mond en kaak: 0 tot 2. Sproeten: 0 (geen) tot 2 (veel). */
+  brows: number;
+  nose: number;
+  mouth: number;
+  jaw: number;
+  freckles: number;
   eyes: string;
-  eyeColor: string;
-  nose: string;
-  lips: string;
-  ears: string;
-  facepaint: string | null;
   hair: string;
   hairColor: string;
   beard: string | null;
-  tshirt: string;
-  sweater: string | null;
-  neck: string | null;
-  trousers: string;
-  shoes: string;
-  headwear: string | null;
   glasses: string | null;
+  top: string;
+  bottom: string;
+  shoes: string;
+  head: string | null;
+  extras: string[];
 };
 
 /** Wie nog geen figuur bewaarde, begint hier. Alles erin is gratis. */
 export const STUDY_LOOK_DEFAULT: AppStudyLook = {
   body: "man",
-  height: 2,
-  build: 2,
-  weight: 2,
-  skin: "skin-06",
-  eyes: "eyes-01",
-  eyeColor: "eyeColor-01",
-  nose: "nose-01",
-  lips: "lips-01",
-  ears: "ears-01",
-  facepaint: null,
-  hair: "hair-01",
-  hairColor: "hairColor-01",
+  height: 1,
+  build: 1,
+  muscles: 0,
+  skin: 1,
+  brows: 1,
+  nose: 1,
+  mouth: 1,
+  jaw: 1,
+  freckles: 0,
+  eyes: "bruin",
+  hair: "kort",
+  hairColor: "bruin",
   beard: null,
-  tshirt: "tshirt-01",
-  sweater: null,
-  neck: null,
-  trousers: "trousers-01",
-  shoes: "shoes-01",
-  headwear: null,
   glasses: null,
+  top: "tshirt_wit",
+  bottom: "jeans",
+  shoes: "wit",
+  head: null,
+  extras: [],
 };
 
 /**
@@ -1904,36 +2068,100 @@ export const STUDY_LOOK_DEFAULT: AppStudyLook = {
  */
 export const STUDY_AVATAR_FIGURE = "figuur";
 
-/** `tshirt-07`: het zevende stuk van een vak, vanaf 1. */
-export function studyLookKey(slot: AppStudyLookSlot, index: number): string {
-  return `${slot}-${String(index).padStart(2, "0")}`;
+/**
+ * `avatar` met deze waarde: een van je eigen tekeningen (december 2026). Je hebt er
+ * `STUDY_DRAWING_SLOTS` plaatsen voor. Tekenen en bewaren kan altijd, ook terwijl je
+ * spaart; een ervan als avatar dragen kan pas met het tekenblad, dat je één keer koopt
+ * (`avatar:tekening`, `STUDY_DRAWING_PRICE`). Een oudere app kent hem niet als avatar en
+ * toont dan gewoon je foto.
+ */
+export const STUDY_AVATAR_DRAWN = "tekening";
+/** Zoveel tekeningen bewaar je naast elkaar. */
+export const STUDY_DRAWING_SLOTS = 3;
+export const STUDY_DRAWING_PRICE = 500;
+/** Even groot als de andere avatars: 20 bij 20 pixels. */
+export const STUDY_DRAWING_SIZE = 20;
+/**
+ * De kleuren van het tekenblad, uit de avatars zelf: navy, grijzen, de pastelvlakken
+ * erachter, VTK-geel, de felle kleuren en drie huidtinten. Een tekening is een string van
+ * `STUDY_DRAWING_SIZE`² tekens, rij per rij van boven naar onder, elk teken de plaats van
+ * zijn kleur in deze lijst als cijfer in base 36 (`0` = navy, `a` = VTK-geel).
+ */
+export const STUDY_DRAWING_PALETTE = [
+  "#0E1A36",
+  "#2B3B62",
+  "#4A5468",
+  "#AEB7C6",
+  "#FFFFFF",
+  "#C9D8F5",
+  "#CBEBD3",
+  "#FFE9A8",
+  "#E7DAF6",
+  "#F5CFC9",
+  "#FFD23F",
+  "#F08A2C",
+  "#D5453A",
+  "#46A86B",
+  "#4D8FCB",
+  "#8CC6F0",
+  "#6246A3",
+  "#E58FB0",
+  "#FFD9C2",
+  "#E9C9A0",
+  "#A86B43",
+  "#5C3A21",
+] as const;
+/** Een leeg blad: het lichtblauwe vlak achter de meeste avatars. */
+export const STUDY_DRAWING_EMPTY = "5".repeat(STUDY_DRAWING_SIZE * STUDY_DRAWING_SIZE);
+
+/** Of een tekening kan: precies `STUDY_DRAWING_SIZE`² tekens, elk een kleur van het blad. */
+export function isStudyDrawing(value: unknown): value is string {
+  if (typeof value !== "string" || value.length !== STUDY_DRAWING_SIZE * STUDY_DRAWING_SIZE) return false;
+  for (let index = 0; index < value.length; index += 1) {
+    const color = parseInt(value[index], 36);
+    if (!(color >= 0 && color < STUDY_DRAWING_PALETTE.length) || value[index] !== color.toString(36)) return false;
+  }
+  return true;
 }
 
-/** Het vak en het nummer van een sleutel, of `null` voor iets dat niet bestaat. */
-export function parseStudyLookKey(key: string): { slot: AppStudyLookSlot; index: number } | null {
-  const match = /^([a-zA-Z]+)-(\d{2})$/.exec(key);
-  if (!match || !Object.prototype.hasOwnProperty.call(STUDY_LOOK_SLOTS, match[1])) return null;
-  const slot = match[1] as AppStudyLookSlot;
-  const index = Number(match[2]);
-  return index >= 1 && index <= STUDY_LOOK_SLOTS[slot].count ? { slot, index } : null;
+/** `top.labojas`: het deel en de naam, zoals het in de winkel staat (met `look:` ervoor). */
+export function studyLookKey(part: AppStudyLookPart, name: string): string {
+  return `${part}.${name}`;
 }
 
-/** Wat een stuk kost, of `null` wanneer het niet bestaat. */
-export function studyLookPrice(key: string): number | null {
+/** Het deel en de naam van een sleutel, of `null` voor iets dat niet bestaat. */
+export function parseStudyLookKey(key: string): { part: AppStudyLookPart; name: string } | null {
+  const dot = key.indexOf(".");
+  if (dot < 0) return null;
+  const part = key.slice(0, dot);
+  const name = key.slice(dot + 1);
+  if (!Object.prototype.hasOwnProperty.call(STUDY_LOOK_ITEMS, part)) return null;
+  const items = STUDY_LOOK_ITEMS[part as AppStudyLookPart] as Record<string, AppStudyLookPrice>;
+  return Object.prototype.hasOwnProperty.call(items, name) ? { part: part as AppStudyLookPart, name } : null;
+}
+
+/** Wat een stuk kost, `"praesidium"` of `"kring"` als het niet te koop is, of `null` wanneer het niet bestaat. */
+export function studyLookPrice(key: string): AppStudyLookPrice | null {
   const parsed = parseStudyLookKey(key);
   if (!parsed) return null;
-  for (const [upTo, price] of STUDY_LOOK_SLOTS[parsed.slot].prices) if (parsed.index <= upTo) return price;
-  return null;
+  return (STUDY_LOOK_ITEMS[parsed.part] as Record<string, AppStudyLookPrice>)[parsed.name];
 }
 
-/** Elk stuk dat bestaat, met zijn prijs, vak per vak. */
-export function studyLookItems(): { key: string; slot: AppStudyLookSlot; index: number; price: number }[] {
-  return STUDY_LOOK_SLOT_KEYS.flatMap((slot) =>
-    Array.from({ length: STUDY_LOOK_SLOTS[slot].count }, (_, offset) => {
-      const key = studyLookKey(slot, offset + 1);
-      return { key, slot, index: offset + 1, price: studyLookPrice(key) ?? 0 };
-    }),
-  );
+/** De stukken van een figuur die iets kosten of exclusief zijn, als sleutel (`top.labojas`). */
+export function studyLookPaidKeys(look: AppStudyLook): string[] {
+  const keys = [
+    studyLookKey("hair", look.hair),
+    studyLookKey("hairColor", look.hairColor),
+    studyLookKey("eyes", look.eyes),
+    studyLookKey("top", look.top),
+    studyLookKey("bottom", look.bottom),
+    studyLookKey("shoes", look.shoes),
+    ...(look.beard ? [studyLookKey("beard", look.beard)] : []),
+    ...(look.glasses ? [studyLookKey("glasses", look.glasses)] : []),
+    ...(look.head ? [studyLookKey("head", look.head)] : []),
+    ...look.extras.map((extra) => studyLookKey("extras", extra)),
+  ];
+  return keys.filter((key) => studyLookPrice(key) !== 0);
 }
 
 export type AppStudyMode = "timer" | "stopwatch" | "pomodoro";
@@ -1964,11 +2192,20 @@ export type AppStudyActiveBuild = {
    * Enkel bij een pomodoro. `position` is hoever je nu in de cyclus zit: modulo
    * `focusSeconds + restSeconds`, en vanaf `focusSeconds` is het pauze. De tijd
    * staat dan vanzelf stil en loopt vanzelf weer door.
+   *
+   * Met `manual` (20 december 2026, intake #43) neem je de pauze zelf: er is geen cyclus,
+   * de tijd telt door zoals bij een timer, en `position` is hoelang de lopende ronde al
+   * duurt, ook voorbij `focusSeconds`. Je pauze is de gewone pauzeknop, en hervatten begint
+   * een nieuwe ronde. Ontbreekt bij een oudere server.
    */
-  pomodoro: { focusSeconds: number; restSeconds: number; position: number } | null;
+  pomodoro: { focusSeconds: number; restSeconds: number; position: number; manual?: boolean } | null;
 };
 
-/** Een gebouw dat af is, of een werf die bleef staan. */
+/**
+ * Een gebouw dat af is, of een werf die bleef staan. Een werf maak je nooit meer af
+ * (`completed: false` staat altijd al vast), dus op het eiland is ze een ruïne die je
+ * kan laten ruimen (`STUDY_RUIN_CLEAR_PRICE`). Een geruimde komt hier niet meer in.
+ */
 export type AppStudyBuild = {
   id: string;
   building: string;
@@ -2084,12 +2321,26 @@ export type AppStudyNoteKind = (typeof STUDY_NOTE_KINDS)[number];
 export const STUDY_NOTE_DAYS: Record<AppStudyNoteKind, number> = { bloem: 3, tekening: 7, briefje: 7 };
 /** Een briefje is één regel. */
 export const STUDY_NOTE_MAX_TEXT = 80;
+/**
+ * Een bloem kies je uit zoveel (december 2026). 0 is de bloem van vroeger, zodat wat een
+ * oudere app achterlaat (zonder keuze) dezelfde blijft; de tekeningen en de namen staan in de app.
+ */
+export const STUDY_NOTE_FLOWERS = 16;
 
 export type AppStudyNote = {
   id: string;
   kind: AppStudyNoteKind;
   /** Enkel bij een briefje, en enkel voor wie het schreef en wie het kreeg. */
   text: string | null;
+  /**
+   * Bij een tekening: wat er op het muurtje staat (december 2026), in de vorm van een
+   * getekende avatar (`isStudyDrawing`). Iedereen die op bezoek komt, ziet ze (sinds 13
+   * december 2026; daarvoor enkel wie ze tekende en wie ze kreeg). `null` bij een tekening
+   * van een oudere app; ontbreekt bij een oudere server.
+   */
+  drawing?: string | null;
+  /** Bij een bloem: welke (`STUDY_NOTE_FLOWERS`, 0 is de bloem van vroeger). Ontbreekt bij een oudere server. */
+  flower?: number | null;
   from: { userId: string; name: string; avatar: string | null; avatarUrl: string | null };
   /** Het gebouw waar het bij staat; `null` als dat er niet meer is. De app zet het dan bij het nieuwste. */
   buildId: string | null;
@@ -2120,8 +2371,11 @@ export type AppStudyMemberIsland = {
   leftToday: boolean;
 };
 
-/** `POST /studeren/groepen/:id/leden/:userId/bezoek` met `{ kind, text? }`. */
-export const STUDY_NOTE_ERRORS = ["ALREADY_TODAY", "EMPTY_TEXT", "NOT_FOUND", "SELF"] as const;
+/**
+ * `POST /studeren/groepen/:id/leden/:userId/bezoek` met `{ kind, text?, drawing?, flower? }`.
+ * `BAD_DRAWING`: een tekening die geen 20 bij 20 is, of een leeg blad.
+ */
+export const STUDY_NOTE_ERRORS = ["ALREADY_TODAY", "EMPTY_TEXT", "NOT_FOUND", "SELF", "BAD_DRAWING"] as const;
 export type AppStudyNoteErrorCode = (typeof STUDY_NOTE_ERRORS)[number];
 
 /** `GET /studeren/statistieken?periode=&terug=`: je eigen cijfers, die niemand anders ziet. */
@@ -2135,7 +2389,11 @@ export type AppStudyStats = {
   /** De hele periode ervoor. */
   previousSeconds: number;
   lockedSeconds: number;
-  /** Hoeveel keer je ging zitten, en de langste keer. */
+  /**
+   * Hoeveel keer je ging zitten, en het langste stuk zonder pauze (sinds december 2026;
+   * tot dan de langste keer, pauzes inbegrepen). Een keer van voor de server bewaarde
+   * wanneer een pauze viel, telt nog helemaal, want waar haar pauzes zaten, is niet te weten.
+   */
   sessions: number;
   longestSeconds: number;
   /** Elke dag van de periode, ook de dagen zonder tijd en die nog moeten komen. */
@@ -2193,14 +2451,59 @@ export type AppStudySitting = {
   coins: number;
   /** Seconden met je andere apps op slot. */
   lockedSeconds: number;
+  /** Wat je zelf pauzeerde, in seconden; de pauzes van een pomodoro tellen niet. Ontbreekt bij een oudere server. */
+  pausedSeconds?: number;
+  /** Wanneer die pauzes vielen. Zie `AppStudyPause`. */
+  pauses?: AppStudyPause[] | null;
 };
 
 /**
- * `PATCH /studeren/sessies/:id` met `{ seconds }` kort een afgesloten keer in, `DELETE`
- * gooit ze weg. Langer maken kan niet. De muntjes die de tijd opleverde, gaan mee.
+ * Een pauze die je zelf nam, binnen een keer (december 2026): van het einde van de marge
+ * van een minuut tot je hervatte of stopte, dus samen precies `pausedSeconds`. Een lijst
+ * is `null` voor een keer van voor de server dat bewaarde: dan is enkel de som bekend.
+ * De pauzes van een pomodoro staan er niet in.
  */
-export type AppStudySittingChange = { seconds: number; coinsLost: number; coins: number };
-export const STUDY_SITTING_ERRORS = ["NOT_FOUND", "RUNNING", "TOO_LONG"] as const;
+export type AppStudyPause = { from: string; to: string };
+
+/**
+ * `PATCH /studeren/sessies/:id` met `{ startedAt, endedAt }` geeft een afgesloten keer een
+ * ander begin en einde (13 december 2026), ook vroeger of later dan het was: het is op
+ * vertrouwen. Wat er afgaat, kost de muntjes die het opleverde; **tijd erbij levert nooit
+ * muntjes op** (ze telt als tijd zonder slot) en maakt een werf niet af. `OVERLAP`: dan
+ * loopt ze over een andere keer; `BAD_RANGE`: het einde ligt voor het begin of in de
+ * toekomst; `TOO_LONG`: meer dan acht uur. `DELETE` gooit ze weg.
+ *
+ * Met `{ seconds }` kort een oudere app een keer in van achteraan; langer kan daar niet
+ * (`TOO_LONG`).
+ *
+ * Met `{ building }` kies je na een stopwatch zelf welk gebouw je tijd werd (december
+ * 2026): elk gebouw dat niet langer duurt dan je zat en dat niet dicht is (`NOT_REACHED`).
+ * Een stopwatch krijgt geen muntjes voor het uitzitten, dus de muntjes blijven gelijk.
+ * Bij een timer of pomodoro lag het gebouw vast (`NOT_STOPWATCH`).
+ *
+ * Met `{ overtime }` maak je na een timer of pomodoro van je overuren een tweede gebouw
+ * (december 2026): wat je langer zat dan het gebouw duurde, wordt elk gebouw dat niet langer
+ * duurt (`NOT_REACHED` als het niet past of dicht is). Nog eens kiezen vervangt het, `null`
+ * zet de tijd terug bij het eerste. Het levert geen bakstenen op: die kreeg je al voor de
+ * tijd. `NO_OVERTIME`: een stopwatch (die kiest zelf), of een werf die niet af raakte. Een
+ * keer inkorten of een ander begin en einde geven, zet de overuren terug bij het eerste
+ * gebouw; weggooien neemt ze mee. `building` is dan het gebouw uit je overuren.
+ *
+ * Met `{ subject }` geef je een afgesloten keer achteraf een vak (16 december 2026), of haal
+ * je het weg met een lege tekst. Had een deel van die keer nog geen vak, dan krijgt enkel dat
+ * deel het; had alles er al een, dan wordt het overal dit. Tijd en bakstenen blijven gelijk.
+ */
+export type AppStudySittingChange = { seconds: number; coinsLost: number; coins: number; building?: string };
+export const STUDY_SITTING_ERRORS = [
+  "NOT_FOUND",
+  "RUNNING",
+  "TOO_LONG",
+  "NOT_STOPWATCH",
+  "NOT_REACHED",
+  "OVERLAP",
+  "BAD_RANGE",
+  "NO_OVERTIME",
+] as const;
 export type AppStudySittingErrorCode = (typeof STUDY_SITTING_ERRORS)[number];
 
 /**
@@ -2227,7 +2530,15 @@ export type AppStudyMemberStats = {
   hours: number[];
   /** `name` is null voor tijd zonder vak, of met een verborgen vak. */
   subjects: { name: string | null; seconds: number }[];
-  sittings: { startedAt: string; endedAt: string | null; seconds: number; subject: string | null; locked: boolean }[];
+  sittings: {
+    startedAt: string;
+    endedAt: string | null;
+    seconds: number;
+    subject: string | null;
+    locked: boolean;
+    /** Zie `AppStudyPause`. Ontbreekt bij een oudere server. */
+    pauses?: AppStudyPause[] | null;
+  }[];
   /**
    * De apps die open bleven terwijl de rest op slot stond, zoals het lid ze laatst
    * koos. Op een iPhone enkel hoeveel (`names` leeg); `null`: nooit een slot gezet.
@@ -2249,6 +2560,109 @@ export type AppStudyGroupBoard = {
   /** Enkel in de praesidiumgroep: het gemiddelde per lid van elke post. */
   posts: { slug: string; averageSeconds: number }[];
 };
+
+/**
+ * `GET /studeren/groepen/:id/eiland?periode=dag|week|maand|periode&terug=`: wat de groep in
+ * die periode bouwde, voor het eiland van de groep (december 2026). Tot dan stond daar enkel
+ * wat iemand op dat moment bouwde, en verdween een gebouw zodra het af was. `periode` is het
+ * lopende semester of de lopende blok (`AppStudyOverview.period`), altijd met `terug=0`.
+ */
+export type AppStudyGroupCityPeriod = "dag" | "week" | "maand" | "periode";
+export type AppStudyGroupCity = {
+  period: AppStudyGroupCityPeriod;
+  back: number;
+  from: string;
+  to: string;
+  /** Verder terug dan de groep bestaat, is er niets. */
+  hasOlder: boolean;
+  /** Hoeveel gebouwen er in die periode waren; in `builds` staan er hoogstens `STUDY_GROUP_CITY_MAX`. */
+  total: number;
+  /** Oudste eerst. Zijn het er te veel, dan vallen de oudste weg, nooit een werf van nu. */
+  builds: AppStudyGroupBuild[];
+};
+export type AppStudyGroupBuild = {
+  id: string;
+  userId: string;
+  building: string;
+  /** Netto seconden aan dit gebouw, bij een werf van nu tot nu. */
+  seconds: number;
+  completed: boolean;
+  /** Er wordt nu aan gebouwd: een werf. Niet af en niet `live` is een ruïne. */
+  live: boolean;
+};
+/** Zoveel gebouwen staan er hoogstens op het eiland van een groep. */
+export const STUDY_GROUP_CITY_MAX = 120;
+
+// -----------------------------------------------------------------------------
+// Examens in Samen blokken (december 2026)
+// -----------------------------------------------------------------------------
+
+/**
+ * Je examens komen uit je blokkalender (Kalender › Planning › Blok, op Burgieclan). vtk.be
+ * houdt er een kopie van bij telkens je planning langskomt, zodat je groepen ze zien:
+ * enkel het vak, de dag en het uur, en enkel zolang `shareExams` aan staat (standaard wel).
+ * Een examendag telt als vrije dag: je reeks loopt door zonder dat je hem koopt.
+ */
+
+/** Wie een examen heeft, met wat de app nodig heeft om zijn avatar te tekenen. */
+export type AppStudyPerson = Pick<AppStudyMemberState, "userId" | "name" | "avatarUrl" | "avatar" | "look" | "drawing">;
+
+/** Eén examen. `id` is die van vtk.be; daarmee wens je succes. */
+export type AppStudyExam = {
+  id: string;
+  userId: string;
+  subject: string;
+  /** `yyyy-mm-dd`. */
+  date: string;
+  /** "HH:MM", of null zonder uur. */
+  time: string | null;
+  /** Jij wenste al succes (altijd `false` bij je eigen examen). */
+  wished: boolean;
+  /** Enkel bij je eigen examen: hoeveel mensen je succes wensten. */
+  wishes?: number;
+};
+
+/**
+ * `GET /studeren/groepen/:id/examens`: de examens van de groep van `STUDY_EXAMS_BACK_DAYS`
+ * dagen terug tot `STUDY_EXAMS_AHEAD_DAYS` vooruit, oudste eerst. Wie zijn examens niet
+ * deelt, staat er niet in, jezelf ook niet: je ziet wat de groep ziet (`shareExams`).
+ */
+export type AppStudyGroupExams = {
+  today: string;
+  exams: AppStudyExam[];
+  shareExams: boolean;
+};
+export const STUDY_EXAMS_BACK_DAYS = 14;
+export const STUDY_EXAMS_AHEAD_DAYS = 120;
+
+/** Wie je succes wenste; `message` null is het standaardbericht. */
+export type AppStudyExamWish = { userId: string; name: string; message: string | null; at: string };
+
+/**
+ * `GET /studeren/examens`, voor Home: de examens van je groepsgenoten vandaag en morgen
+ * (wie in twee groepen met je zit, één keer), en je eigen examens van vandaag en morgen
+ * met wie je succes wenste. `PUT /studeren/examens` met `{ share }` zet het delen aan of uit
+ * en geeft dit opnieuw terug.
+ */
+export type AppStudyExamsSoon = {
+  today: string;
+  others: (AppStudyExam & { person: AppStudyPerson; groupName: string })[];
+  mine: (AppStudyExam & { from: AppStudyExamWish[] })[];
+  shareExams: boolean;
+};
+
+/**
+ * `PUT /studeren/examens/kopie` met `{ exams: AppPlanningExam[] }`: de Blokken-tab van
+ * Burgieclan stuurt je eigen examens door, want wie ze enkel daar invult, laat zijn planning
+ * nooit langs vtk.be komen. De app hoeft dit niet: die laadt de planning via vtk.be.
+ */
+/** `POST /studeren/examens/succes`: zonder `message` het standaardbericht, met het klavertje. */
+export type AppStudyExamWishInput = { examId: string; message?: string | null };
+export const STUDY_EXAM_MESSAGE_MAX = 140;
+export const STUDY_EXAM_WISH_ERRORS = ["NOT_FOUND", "OWN_EXAM", "EXAM_OVER", "ALREADY_WISHED"] as const;
+export type AppStudyExamWishErrorCode = (typeof STUDY_EXAM_WISH_ERRORS)[number];
+/** `sent`: of de melding vertrok (niet als de ander ze uitzette of de app niet heeft). */
+export type AppStudyExamWishResult = { sent: boolean };
 
 export const STUDY_ACHIEVEMENTS = ["first", "cba10", "week25", "early5", "streak14", "all", "hours", "visits"] as const;
 export type AppStudyAchievementKey = (typeof STUDY_ACHIEVEMENTS)[number];
@@ -2286,9 +2700,9 @@ export type AppStudyShop = {
   coins: number;
   /**
    * `avatar:<sleutel>`, `theme:<sleutel>` en `building:<sleutel>`, met wat iedereen heeft
-   * erbij, en de gekochte stukken van je figuur (`look:tshirt-12`). Een verdiende avatar
+   * erbij, en de gekochte stukken van je figuur (`look:top.labojas`). Een verdiende avatar
    * staat hier zodra je hem hebt. Een stuk van je figuur dat 0 kost, heeft iedereen en
-   * staat er niet in.
+   * staat er niet in; een stuk voor het praesidium ook niet (zie `praesidium`).
    */
   owned: string[];
   /**
@@ -2301,6 +2715,21 @@ export type AppStudyShop = {
   theme: string;
   /** Je figuur zoals je hem bewaarde; `null` = nog geen. Ontbreekt bij een oudere server, en dan is er geen figuur. */
   look?: AppStudyLook | null;
+  /** Je staat of stond op een post van het praesidium: de stukken met `"praesidium"` zijn van jou. */
+  praesidium?: boolean;
+  /**
+   * De stukken met `"kring"` die van jou zijn, als sleutel (`extras.lint_lbk`). Ontbreekt
+   * bij een oudere server, en voor bijna iedereen is het leeg.
+   */
+  granted?: string[];
+  /**
+   * Je tekeningen (`STUDY_DRAWING_PALETTE`), altijd `STUDY_DRAWING_SLOTS` lang; `null` =
+   * een lege plaats. Bewaren kan altijd; dragen pas wanneer `avatar:tekening` in `owned`
+   * staat. Ontbreekt bij een oudere server.
+   */
+  drawings?: (string | null)[];
+  /** Welke tekening je draagt wanneer `avatar` `tekening` is. */
+  drawingSlot?: number;
 };
 
 /**
@@ -2310,13 +2739,16 @@ export type AppStudyShop = {
  */
 export type AppStudyShopInput =
   | { buy: string | string[] }
-  | { avatar: string | null }
+  | { avatar: string | null; slot?: number }
   | { theme: string }
-  | { look: AppStudyLook };
+  | { look: AppStudyLook }
+  | { drawing: string | null; slot: number };
 
 /**
  * `LOCKED`: een timer of pomodoro op een gebouw dat je nog niet ontgrendelde (`POST /studeren/sessie`).
  * `BAD_LOOK`: een figuur met een waarde die niet kan. `NO_LOOK`: je figuur aandoen zonder er een te hebben.
+ * `BAD_DRAWING` en `NO_DRAWING`: hetzelfde voor je tekening.
+ * `NOT_A_RUIN`: dat gebouw is af, of niet van jou (`DELETE /studeren/ruines/:id`).
  */
 export const STUDY_SHOP_ERRORS = [
   "UNKNOWN_ITEM",
@@ -2327,8 +2759,17 @@ export const STUDY_SHOP_ERRORS = [
   "LOCKED",
   "BAD_LOOK",
   "NO_LOOK",
+  "BAD_DRAWING",
+  "NO_DRAWING",
+  "NOT_A_RUIN",
 ] as const;
 export type AppStudyShopErrorCode = (typeof STUDY_SHOP_ERRORS)[number];
+
+/**
+ * `DELETE /studeren/ruines/:id`: een ruïne ruimen voor `STUDY_RUIN_CLEAR_PRICE`. Twee keer
+ * ruimen kost één keer. `coins` is je saldo daarna.
+ */
+export type AppStudyRuinCleared = { coins: number };
 
 /**
  * `POST /studeren/groepen/:id/bericht`. `pause` gaat naar de groep ("Lotte vraagt
@@ -2336,10 +2777,37 @@ export type AppStudyShopErrorCode = (typeof STUDY_SHOP_ERRORS)[number];
  * dat niet is.
  */
 export type AppStudyNudgeKind = "pause" | "cheer" | "nudge";
-export const STUDY_NUDGE_ERRORS = ["TOO_SOON", "NOT_STUDYING", "IS_STUDYING", "QUIET_HOURS", "NOT_FOUND"] as const;
+export const STUDY_NUDGE_ERRORS = ["TOO_SOON", "NOT_STUDYING", "IS_STUDYING", "QUIET_HOURS", "NOT_FOUND", "ENOUGH_TODAY"] as const;
 export type AppStudyNudgeErrorCode = (typeof STUDY_NUDGE_ERRORS)[number];
-/** `sent` is naar hoeveel mensen; `0` als niemand zulke berichten wil of de app heeft. */
-export type AppStudyNudgeResult = { sent: number };
+/**
+ * `sent` is naar hoeveel mensen; `0` als niemand zulke berichten wil of de app heeft.
+ * `pauseId` enkel bij `pause`: de vraag zelf, om te zien wie eraan komt (`AppStudyBreakRequest`).
+ */
+export type AppStudyNudgeResult = { sent: number; pauseId?: string };
+
+/**
+ * Een vraag om pauze, en wie "Ik kom eraan!" aanduidde (december 2026).
+ *
+ * `GET /studeren/pauzes/:id` voor wie in de groep zit; `POST /studeren/pauzes/:id/kom`
+ * zegt dat je komt, `DELETE` op hetzelfde adres dat je je bedacht. Wie pauze vroeg,
+ * krijgt een melding per persoon die komt, en die van de vraag zelf opent dit.
+ * Aanduiden kan tot `openUntil` (`STUDY_BREAK_OPEN_MINUTES` na de vraag); daarna blijft
+ * de lijst te zien. `coming` staat op tijd, wie eerst kwam eerst.
+ */
+export const STUDY_BREAK_OPEN_MINUTES = 30;
+export type AppStudyBreakReply = { userId: string; name: string; at: string };
+export type AppStudyBreakRequest = {
+  id: string;
+  groupId: string;
+  groupName: string;
+  fromId: string;
+  fromName: string;
+  at: string;
+  openUntil: string;
+  coming: AppStudyBreakReply[];
+};
+export const STUDY_BREAK_ERRORS = ["NOT_FOUND", "PAUSE_OVER", "OWN_PAUSE"] as const;
+export type AppStudyBreakErrorCode = (typeof STUDY_BREAK_ERRORS)[number];
 
 /**
  * De sessie die nu loopt.
@@ -2368,6 +2836,15 @@ export type AppStudySession = {
    * gaat er dan ook af, zodat niemand opgesloten blijft achter een vergeten teller.
    */
   closesAt?: string;
+  /**
+   * De app liet sinds dit moment (het laatste levensteken) niets van zich horen, langer
+   * dan de grens (`closesAt`), terwijl de sessie liep (20 december 2026, intake #44). De
+   * server telt dan tot `closesAt` en wacht op het antwoord op "Vergeten je timer af te
+   * zetten?": `countAway` telt alles tot nu en de teller loopt door; `countAway` met `at`
+   * en daarna stoppen met datzelfde `at` stopt op het gekozen moment, tussen dit moment
+   * en nu. Een levensteken of pauze doet tot dan niets. `null` of afwezig: niets te vragen.
+   */
+  awaySince?: string | null;
   /** Het gebouw. Ontbreekt bij een oudere server. */
   build?: AppStudyActiveBuild | null;
 };
@@ -2379,8 +2856,13 @@ export type AppStudyMemberState = {
   avatarUrl: string | null;
   /** De gekozen avatar in plaats van de profielfoto; `null` of afwezig is de foto. */
   avatar?: string | null;
-  /** De figuur van dit lid, enkel wanneer `avatar` `figuur` is. */
+  /**
+   * De figuur van dit lid, zodra die er een bewaarde, ook wanneer hij als avatar zijn
+   * foto draagt: de groepsfoto toont iedereen die een figuur heeft.
+   */
   look?: AppStudyLook | null;
+  /** Zijn tekening, enkel wanneer hij die als avatar draagt (`avatar: "tekening"`). */
+  drawing?: string | null;
   /** Waar dit lid nu aan bouwt, of `null`. */
   building?: string | null;
   /** Nu echt bezig: de app meldde zich net nog en staat niet op pauze. */
@@ -2403,6 +2885,12 @@ export type AppStudyMemberState = {
   periodSeconds?: number;
   /** Enkel in de praesidiumgroep: de post(en) van dit lid, zoals op /praesidium. */
   post?: string | null;
+  /**
+   * Een easter egg (december 2026), enkel in de praesidiumgroep: de `userId` van wie dit
+   * lid op de groepsfoto de hand geeft. Het bestuur duidt koppels aan in de admin; ze
+   * staan vooraan, naast elkaar. Afwezig: niemand, of een oudere server.
+   */
+  holdsHandWith?: string;
   isYou: boolean;
 };
 
@@ -2461,6 +2949,11 @@ export type AppStudyGroup = {
    * van één. Zie `AppStudyBirds`.
    */
   birds?: AppStudyBirds;
+  /**
+   * De laatste vraag om pauze in deze groep, zolang er nog op te antwoorden valt
+   * (`openUntil`). Ontbreekt bij een oudere server en wanneer er geen loopt.
+   */
+  breakRequest?: AppStudyBreakRequest | null;
 };
 
 /**
@@ -2536,6 +3029,11 @@ export type AppStudyOverview = {
   /** Je vrije dagen vanaf de laatste zeven dagen (`yyyy-mm-dd`). */
   freeDays?: string[];
   /**
+   * Je examendagen vanaf de laatste zeven dagen (december 2026). Ze staan ook in
+   * `freeDays`, want een examendag breekt je reeks niet; hier om ze "examen" te noemen.
+   */
+  examDays?: string[];
+  /**
    * Het grote bouwwerk waar je naartoe studeert, en de stand van alle vier, de lopende
    * sessie meegeteld. `null` = je koos er geen, of wat je koos is af. Ontbreekt bij een
    * oudere server.
@@ -2574,8 +3072,9 @@ export type AppStudyStopResult = {
  * `pause` en `resume` stuurt de app zelf wanneer ze naar de achtergrond gaat en
  * weer terugkomt; `heartbeat` is het levensteken dat zegt dat het scherm nog
  * openstaat. Blijft dat weg, dan telt de sessie tot het laatste teken van leven.
+ * `countAway` is "Nee, ik studeerde door" op een sessie met `awaySince`.
  */
-export type AppStudyAction = "pause" | "resume" | "heartbeat" | "skipBreak";
+export type AppStudyAction = "pause" | "resume" | "heartbeat" | "skipBreak" | "countAway";
 
 export const STUDY_GROUP_ERRORS = [
   "NOT_FOUND",
@@ -2771,6 +3270,8 @@ export type AppPlanningExam = {
   date: string;
   /** "HH:MM", of null wanneer er geen uur ingevuld is. */
   time: string | null;
+  /** Hoe lang het duurt, in minuten; null of afwezig voor drie uur (december 2026). */
+  duration?: number | null;
 };
 
 /** Wat iemand op een dag van de blok wil doen; voorbij en niet afgevinkt = in te halen. */
@@ -2929,7 +3430,8 @@ export type AppFriendTimetable = {
 };
 
 /** Een vak bij een examen of een taak: "course:<id>" of "name:<naam>". */
-export type AppPlanningExamInput = { subject: string; date: string; time: string | null };
+/** `duration` in minuten, null voor drie uur; weggelaten blijft wat er was. */
+export type AppPlanningExamInput = { subject: string; date: string; time: string | null; duration?: number | null };
 /** `subject` null en een lege titel mag niet; een vak zonder titel wordt de naam van het vak. */
 export type AppPlanningTaskInput = { date: string; subject: string | null; title: string };
 
@@ -3392,6 +3894,46 @@ export type AppAlmaDish = {
   /** De klimaatimpact die Alma bij een gerecht zet. */
   climate: "very-low" | "low" | "medium" | "high" | null;
   imageUrl: string | null;
+  /**
+   * Hoe studenten het vonden (december 2026). Enkel bij wat wisselt: de warme
+   * maaltijden en de soep, geen gratis extra. Ontbreekt bij een oudere server.
+   */
+  rating?: AppAlmaRating | null;
+};
+
+/**
+ * De score van een Alma-gerecht, op vijf. Herkend aan de Nederlandse naam
+ * (`key`), want de id van alma.be geldt maar voor één menu op één dag; zo telt
+ * "Spaghetti bolognaise" van vorige week mee, ook voor wie de app in het Engels
+ * heeft.
+ */
+export type AppAlmaRating = {
+  key: string;
+  /** Het gemiddelde, of `null` zolang er minder dan `ALMA_RATING_MIN` scores zijn. */
+  average: number | null;
+  count: number;
+  /** Jouw score, 1 tot 5; `null` zonder score of zonder login. */
+  mine: number | null;
+  /**
+   * Of dit menu te scoren valt. Sinds 18 december 2026 altijd: een score hoort bij
+   * het gerecht en niet bij de dag. Blijft staan voor een oudere app.
+   */
+  open: boolean;
+};
+
+/**
+ * Vanaf zoveel scores toont een gerecht een gemiddelde. Sinds 10 december 2026 één:
+ * met vijf zag niemand dat er gescoord kon worden, want onder vijf stond er niets.
+ */
+export const ALMA_RATING_MIN = 1;
+
+/** `POST /api/app/v1/alma/score`. Score 0 wist je score. */
+export type AppAlmaRatingInput = {
+  restaurant: AppAlmaRestaurant["slug"];
+  /** De dag van het menu, `YYYY-MM-DD`. */
+  date: string;
+  dishId: string;
+  score: number;
 };
 
 export type AppAlmaMenuSection = {
@@ -3477,6 +4019,157 @@ export type AppLibrary = {
 export type AppLibraries = {
   libraries: AppLibrary[];
 };
+
+// -----------------------------------------------------------------------------
+// Bus (De Lijn), bij "Naar huis"
+// -----------------------------------------------------------------------------
+
+/**
+ * Een adres, voor de bus bij "Naar huis" (`GET /api/app/v1/bus/adressen?q=`): je
+ * kot of thuis. De bussen zoekt de server dan bij elke halte binnen wandelafstand.
+ */
+export type AppBusAddress = {
+  /** "Naamsestraat 80, 3000 Leuven". */
+  name: string;
+  lat: number;
+  lon: number;
+};
+
+export type AppBusAddresses = { addresses: AppBusAddress[] };
+
+/**
+ * Eén bus van een halte naar een andere (`GET /api/app/v1/bus/ritten`). De tijden
+ * zijn ISO-instants; `departs` en `arrives` zijn wat De Lijn nu verwacht
+ * (realtime, ongeveer twee uur vooruit), de `Planned` wat in de dienstregeling
+ * staat. Zie `lib/delijn` op de site.
+ */
+export type AppBusRide = {
+  /** Vast per rit en per dag, om een keuze te onthouden. */
+  id: string;
+  /** Het lijnnummer zoals op de bus: "2". */
+  line: string;
+  /** Waar de bus naartoe rijdt: "Leuven Engels Plein". */
+  headsign: string;
+  /** De halte waar je instapt: "Heverlee Kantineplein". */
+  from: string;
+  /** De halte waar je uitstapt: "Leuven Station perron 9". */
+  to: string;
+  departs: string;
+  departsPlanned: string;
+  arrives: string;
+  arrivesPlanned: string;
+  /** Of `departs` van een bus komt die nu rijdt, en niet uit de dienstregeling. */
+  realtime: boolean;
+  cancelled: boolean;
+  /**
+   * Minuten wandelen tussen het adres en de halte aan die kant (`from` als je van
+   * een adres vertrekt, `to` als je naar een adres gaat); 0 zonder adres.
+   */
+  walk: number;
+  /**
+   * De kleuren van de lijn zoals op de bus en aan de halte (lijn 2 geel met zwart,
+   * december 2026). Optioneel voor een oudere server, en `null` wanneer De Lijn
+   * ze niet gaf.
+   */
+  color?: AppBusLineColor | null;
+  /** Waar de halte van `from` en `to` ligt, voor de kaart. Optioneel voor een oudere server. */
+  fromAt?: AppPoint | null;
+  toAt?: AppPoint | null;
+  /**
+   * Om de rit op de kaart te tonen, met al haar haltes (`GET /api/app/v1/bus/rit?ref=`).
+   * Ondoorzichtig; optioneel voor een oudere server.
+   */
+  ref?: string;
+};
+
+/** Een halte van een rit, met wanneer de bus er is. */
+export type AppBusRideStop = {
+  /** `3_307055`. */
+  key: string;
+  name: string;
+  at: AppPoint | null;
+  planned: string;
+  /** Wat De Lijn nu verwacht; zonder realtime gelijk aan `planned`. */
+  expected: string;
+};
+
+/**
+ * Eén rit van de halte waar je instapt tot waar je uitstapt (`GET /api/app/v1/bus/rit`),
+ * december 2026: elke halte ertussen, en de weg van de bus als lijn (`path`: langs de
+ * straat tussen twee haltes, of een rechte lijn waar dat een omweg zou zijn; De Lijn geeft
+ * zelf geen vorm van een rit).
+ */
+export type AppBusRideDetail = {
+  line: string;
+  headsign: string;
+  color: AppBusLineColor | null;
+  realtime: boolean;
+  stops: AppBusRideStop[];
+  path: AppPoint[];
+};
+
+/** Te voet van een plek naar een andere, langs de straat (`GET /api/app/v1/bus/wandeling`). */
+export type AppWalkRoute = {
+  path: AppPoint[];
+  meters: number;
+  /** Naar boven afgerond, met drie minuten marge, zoals `walk` bij een rit. */
+  minutes: number;
+};
+
+export type AppWalkRouteResult = { route: AppWalkRoute | null };
+
+/** Een halte in de buurt (`GET /api/app/v1/bus/haltes`), met de lijnen die er stoppen. */
+export type AppBusStop = {
+  key: string;
+  name: string;
+  at: AppPoint;
+  /** Minuten stappen langs de straat; `null` als dat niet te rekenen was. */
+  walk: number | null;
+  lines: { line: string; color: AppBusLineColor | null }[];
+};
+
+export type AppBusStops = { stops: AppBusStop[]; unavailable: boolean };
+
+/** Een bus die aan een halte vertrekt (`GET /api/app/v1/bus/halte`). */
+export type AppBusDeparture = {
+  line: string;
+  headsign: string;
+  color: AppBusLineColor | null;
+  planned: string;
+  expected: string;
+  realtime: boolean;
+  cancelled: boolean;
+  /** Om de rit vanaf deze halte op de kaart te tonen. */
+  ref: string | null;
+};
+
+export type AppBusDepartures = { departures: AppBusDeparture[]; unavailable: boolean };
+
+/** Een plek op de kaart. */
+export type AppPoint = { lat: number; lon: number };
+
+/** De kleuren van een buslijn, als `#RRGGBB`: het vlak, het nummer en de rand van het vlak. */
+export type AppBusLineColor = { background: string; text: string; border: string };
+
+/**
+ * `unavailable`: De Lijn kon niet gelezen worden, of de site heeft geen sleutel.
+ * Toon dan de treinen zonder bus, en geen "geen bussen".
+ */
+export type AppBusRides = { rides: AppBusRide[]; unavailable: boolean };
+
+// -----------------------------------------------------------------------------
+// Treinen (iRail), bij "Naar huis" en Treinen
+// -----------------------------------------------------------------------------
+
+/**
+ * De treinen van een station naar een ander (`GET /api/app/v1/treinen`), december
+ * 2026. De site vraagt ze aan iRail en houdt ze even bij, zodat honderd telefoons
+ * op een vrijdag om vijf uur maar één keer vragen en een hapering van iRail niet
+ * meteen een lege kaart is. `connection` is wat iRail geeft (`/connections`),
+ * ongewijzigd: de app leest het zoals ze iRail zelf leest. `fetchedAt` zegt
+ * hoe vers het is.
+ */
+export type AppTrainConnections = { connection: unknown[]; fetchedAt: string };
 
 // -----------------------------------------------------------------------------
 // Gebruik: hoe de app gebruikt wordt, voor Admin › Website › App
@@ -3639,14 +4332,25 @@ export type AppQuizSummary = {
   board: AppBoardRow[];
 };
 
-/** Eén minispel in het overzicht: je beste score en de beste van je vrienden deze week. */
+/**
+ * De periode van een ranglijst van de spelletjes: een beurt van de rotatie
+ * (Admin › Website › App › Spelletjes), of zonder rotatie een week, van maandag
+ * tot en met zondag. Beide `yyyy-mm-dd` in Brussel, `until` inbegrepen.
+ */
+export type AppGamePeriod = { from: string; until: string };
+
+/**
+ * Eén minispel in het overzicht: je beste score en de beste van je vrienden in
+ * deze periode. De velden heten nog `week*` van toen de periode altijd een week
+ * was; een oudere app leest ze zo.
+ */
 export type AppGameSummary = {
   game: AppGameKey;
   /** Je beste ooit, of `null`. */
   best: number | null;
-  /** Je beste deze week (vanaf maandag, Brussel). */
+  /** Je beste in deze periode (`AppGamePeriod`). */
   weekBest: number | null;
-  /** De vriend die deze week het best deed, of `null`. */
+  /** De vriend die in deze periode het best deed, of `null`. */
   leader: AppBoardRow | null;
 };
 
@@ -3737,16 +4441,35 @@ export type AppQuizAnswerResult = AppQuizAnswer & { index: number; quiz: AppQuiz
 export type AppGameBoard = {
   game: AppGameKey;
   best: number | null;
+  /** Je beste in deze periode. */
   weekBest: number | null;
-  /** Jij en je vrienden, deze week, beste eerst. */
+  /** Jij en je vrienden, in deze periode, beste eerst. */
   board: AppBoardRow[];
+  /** Sinds december 2026; een oudere server stuurt het niet. */
+  period?: AppGamePeriod;
 };
 
 export type AppGameScoreResult = AppGameBoard & {
   /** Dit is je beste ooit. */
   record: boolean;
-  /** Ook je beste van de week, en dus wat in de ranglijst staat. */
+  /** Ook je beste van de periode, en dus wat in de ranglijst staat. */
   weekRecord: boolean;
+};
+
+/**
+ * `POST /spel/scores/:spel/start`: een nieuwe poging (december 2026). Iedereen
+ * speelt in een periode dezelfde reeks: je eerste poging is voor iedereen dezelfde
+ * puzzel (`seed`), je tweede ook, enzovoort. Zo vergelijkt de ranglijst dezelfde
+ * opgaven. Een poging die je niet afmaakt, is toch op: opnieuw beginnen geeft de
+ * volgende, zodat niemand eerst kan kijken.
+ */
+export type AppGameAttempt = {
+  game: AppGameKey;
+  /** De hoeveelste in deze periode, vanaf 1. */
+  attempt: number;
+  /** Het zaadje van deze poging (0 tot 2^31). */
+  seed: number;
+  period: AppGamePeriod;
 };
 
 export const APP_SPEL_ERRORS = [

@@ -76,7 +76,10 @@ export function SpelLineupForm({
             {
               value: "all",
               label: t("Alles tegelijk", "Everything at once"),
-              description: t("Elk spelletje dat aan staat.", "Every game that is on."),
+              description: t(
+                "Elk spelletje dat aan staat, met een ranglijst per week.",
+                "Every game that is on, with a leaderboard per week.",
+              ),
             },
             {
               value: "rotation",
@@ -120,8 +123,8 @@ export function SpelLineupForm({
             />
             <p className="mt-1 text-xs text-zinc-500">
               {t(
-                "Om middernacht. Met 7 wisselt het op maandag, met 1 elke dag.",
-                "At midnight. With 7 it changes on Monday, with 1 every day.",
+                "Om middernacht, en dan begint ook een nieuwe ranglijst. Met 7 wisselt het op maandag, met 1 elke dag.",
+                "At midnight, and a new leaderboard starts then too. With 7 it changes on Monday, with 1 every day.",
               )}
             </p>
           </div>

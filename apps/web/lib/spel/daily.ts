@@ -9,7 +9,7 @@ import { WEETJES, type Weetje } from "./weetjes";
 /**
  * Wat er vandaag te spelen valt: welk weetje, welke tien vragen, en in welke
  * volgorde de mogelijkheden staan. Het weetje volgt enkel uit de datum en is voor
- * iedereen hetzelfde; de vragen ook uit de vriendengroep. Er hoeft niets bewaard
+ * iedereen hetzelfde, en de vragen ook. Er hoeft niets bewaard
  * te worden om dat zo te houden.
  *
  * Geen `server-only` en geen databank: de tests rekenen hier rechtstreeks mee.
@@ -51,11 +51,19 @@ export function factFor(date: string, bank: Weetje[] = WEETJES): Weetje {
 export const QUIZ_EPOCH = "2026-12-01";
 
 /**
- * De tien vragen van een dag voor een vriendengroep (`quizGroupKey`). Wie elkaars
- * score ziet, kreeg dezelfde vragen; een andere groep krijgt andere.
+ * De reeks van de quiz. Tot 12 december 2026 had elke vriendengroep (wie via
+ * vrienden met elkaar verbonden is) een eigen reeks; sindsdien speelt iedereen
+ * dezelfde tien vragen, zodat een ranglijst overal dezelfde quiz vergelijkt, ook
+ * wie er pas vandaag een vriend bij kreeg.
  */
-export function questionsFor(date: string, groupKey: string, size = QUIZ_SIZE): Vraag[] {
-  return vragenVoor(groupKey, dayNumber(date), dayNumber(QUIZ_EPOCH), size);
+export const QUIZ_SERIES = "iedereen";
+
+/**
+ * De tien vragen van een dag. `series` is er enkel voor de tests: de app krijgt
+ * altijd `QUIZ_SERIES`, voor iedereen dezelfde.
+ */
+export function questionsFor(date: string, series: string = QUIZ_SERIES, size = QUIZ_SIZE): Vraag[] {
+  return vragenVoor(series, dayNumber(date), dayNumber(QUIZ_EPOCH), size);
 }
 
 /**

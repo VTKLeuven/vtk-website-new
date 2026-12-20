@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import { Button } from "@vtk/ui";
+import { acceptsAccountingCode, type AccountingCodeOption } from "@/lib/accounting/codes";
 import type { SaveAction } from "@/lib/saveState";
-import type { CashBookKind } from "@/lib/kassas/cashBook";
+import { cashBookCodeAccepts, type CashBookKind } from "@/lib/kassas/cashBook";
 import { CashBookForm } from "./CashBookForm";
 
 /**
@@ -15,16 +16,27 @@ export function CashBookActions({
   locale,
   action,
   today,
+  codes,
+  lastCodes,
   errorMessages,
 }: {
   locale: "nl" | "en";
   action: SaveAction;
   /** "YYYY-MM-DD": de standaarddatum en de laatste die je kan kiezen. */
   today: string;
+  codes: AccountingCodeOption[];
+  /** Per soort de code van de laatste regel met een code: een storting heeft bijna altijd dezelfde. */
+  lastCodes: Partial<Record<CashBookKind, string>>;
   errorMessages: Record<string, string>;
 }) {
   const nl = locale === "nl";
   const [open, setOpen] = useState<CashBookKind | null>(null);
+  // De vorige code, als ze nog past: een aankoop van voor er kostencodes waren,
+  // staat op een opbrengstcode, en die hoort Beheer niet voorgesteld te krijgen.
+  const suggested = (kind: CashBookKind) => {
+    const code = codes.find((candidate) => candidate.id === lastCodes[kind]);
+    return code && acceptsAccountingCode(cashBookCodeAccepts(kind), code.code) ? code.id : null;
+  };
 
   const buttons: Array<{ kind: CashBookKind; label: string }> = [
     { kind: "WITHDRAWAL", label: nl ? "Afhaling" : "Withdrawal" },
@@ -76,11 +88,19 @@ export function CashBookActions({
             key={open}
             locale={locale}
             action={action}
+            codes={codes}
             maxDate={today}
             errorMessages={errorMessages}
             onCancel={() => setOpen(null)}
             onSaved={() => setOpen(null)}
-            values={{ kind: open, date: today, amount: "", description: "", note: "" }}
+            values={{
+              kind: open,
+              date: today,
+              amount: "",
+              description: "",
+              note: "",
+              accountingCodeId: suggested(open),
+            }}
           />
         </section>
       )}

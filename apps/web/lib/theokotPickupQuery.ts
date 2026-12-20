@@ -13,7 +13,7 @@
  */
 export function normalizeRNumber(raw: string): string | null {
   const compact = raw.replace(/\s+/g, "").toLowerCase();
-  if (/^[ru]\d{7}$/.test(compact)) return compact;
+  if (/^[rsu]\d{7}$/.test(compact)) return compact;
   if (/^\d{7}$/.test(compact)) return `r${compact}`;
   return null;
 }

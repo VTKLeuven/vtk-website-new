@@ -12,7 +12,7 @@
  * gebruiken ze, en de uitleg bij het opladen toont dezelfde lijst.
  */
 import { createHash } from "node:crypto";
-import { brusselsWallClockMinutes } from "@/lib/brussels";
+import { brusselsWallClockMinutes, brusselsYMD } from "@/lib/brussels";
 import { detectDelimiter, parseCsv } from "@/lib/csv";
 
 /**
@@ -63,7 +63,7 @@ export type ParsedIncomeRow = {
 export type IncomeParseError = "EMPTY" | "UNKNOWN_FORMAT" | "BAD_ROW";
 
 /** Welk formaat de parser herkende; staat ook op `IncomeImport.format`. */
-export type IncomeFormat = "payconiq" | "mollie" | "mollie-balance" | "sumup" | "sumup-2026" | "europabank";
+export type IncomeFormat = "payconiq" | "mollie" | "mollie-balance" | "sumup" | "sumup-2026" | "sumup-2026-12" | "europabank";
 
 /**
  * Een uitbetaling zoals de export ze noemt: een overschrijving van de provider
@@ -184,6 +184,24 @@ export function compactTime(raw: string): string | null {
   return `${padded.slice(0, 2)}:${padded.slice(2, 4)}:${padded.slice(4)}`;
 }
 
+/**
+ * Een tijdstip in UTC, zoals de transactielijst van SumUp sinds december 2026
+ * het schrijft ("2026-11-01 13:14:15" is 14:14:15 in Brussel). Staat er toch
+ * een zone achter het uur ("Z", "UTC", "+0100" of "+01:00"), dan telt die: een
+ * offset lezen als UTC zou een uur verschuiven zonder dat iemand het ziet.
+ */
+export function parseUtcDateTime(raw: string): Date | null {
+  const text = raw.trim();
+  const local = parseLocalDateTime(text);
+  if (!local) return null;
+  // Ook na een seconde met decimalen ("14:14:15.000 +0100"): die leest
+  // `parseLocalDateTime` wel, en zonder dit viel de offset stil weg.
+  const zone = /\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?\s*(?:(?:Z|UTC)|([+-])(\d{2}):?(\d{2}))$/i.exec(text);
+  const offsetMinutes = zone?.[1] ? (zone[1] === "-" ? -1 : 1) * (Number(zone[2]) * 60 + Number(zone[3])) : 0;
+  const utc = Date.UTC(local.year, local.month - 1, local.day) + (local.minutes - offsetMinutes) * 60_000 + local.seconds * 1000;
+  return new Date(utc);
+}
+
 function toInstant(local: LocalDateTime): Date {
   const atMinute = brusselsWallClockMinutes({ year: local.year, month: local.month, day: local.day }, local.minutes);
   return new Date(atMinute.getTime() + local.seconds * 1000);
@@ -298,6 +316,7 @@ export function parseIncomeExport(text: string): IncomeParseResult {
   if (recognises(columns, EXPORT_COLUMNS.mollie)) return parseMollie(rows, columns);
   if (recognises(columns, EXPORT_COLUMNS.sumup)) return parseSumUp(rows, columns);
   if (recognises(columns, EXPORT_COLUMNS["sumup-2026"])) return parseSumUp2026(rows, columns);
+  if (recognises(columns, EXPORT_COLUMNS["sumup-2026-12"])) return parseSumUp2026Dec(rows, columns);
   if (recognises(columns, EXPORT_COLUMNS.europabank)) return parseEuropabank(rows, columns);
   return { ok: false, error: "UNKNOWN_FORMAT", closest: closestFormat(columns) };
 }
@@ -584,6 +603,9 @@ function feeRow(payment: ParsedIncomeRow, key: string, feeCents: number): Parsed
 /** Een terugbetaling of terugboeking bij SumUp. */
 const SUMUP_REFUND = /terugbetaling|terugboeking/;
 
+/** Een uitbetaling naar de bank bij SumUp: hetzelfde geld als de verkopen, nog eens. */
+const SUMUP_PAYOUT = /uitbetaling|payout/;
+
 /**
  * De transactie-export van SumUp, één per account. Een verkoop ("Omzet") die
  * lukte, telt voor haar totaalbedrag, zoals in het rekenblad, en de
@@ -674,11 +696,11 @@ function parseSumUp(rows: string[][], columns: Columns): IncomeParseResult {
 }
 
 /**
- * De referentie van een uitbetaling in de transactielijst van SumUp sinds eind
- * 2026, die geen Uitbetalingsnummer meer heeft: het account en de dag. SumUp
- * betaalt een account hoogstens één keer per dag uit, dus dat is uniek. Een
- * bankafschrift kent die referentie niet; `matchBankLines` zoekt zo'n
- * uitbetaling op bedrag en dag.
+ * De referentie van een uitbetaling in de tussenlijst van SumUp (de
+ * voorbeelden van 1 december 2026), die geen Uitbetalingsnummer heeft: het
+ * account en de dag. SumUp betaalt een account hoogstens één keer per dag uit,
+ * dus dat is uniek. Een bankafschrift kent die referentie niet;
+ * `matchBankLines` zoekt zo'n uitbetaling op bedrag en dag.
  */
 export function sumUpDayPayoutReference(account: string, paidOn: string): string {
   return `${account} ${paidOn}`;
@@ -693,11 +715,12 @@ export function sumUpDayPayoutDay(reference: string): string | null {
 }
 
 /**
- * De transactielijst van SumUp sinds eind 2026: één regel per verkoop, met de
- * status van de uitbetaling erop ("Uitbetaald", "Succesvol" zolang ze nog niet
- * uitbetaald is, "Mislukt"). De Transactiecode is de Transactie-ID van de oude
- * opmaak, dus de sleutels zijn dezelfde: een verkoop die al met de oude export
- * binnenkwam, telt niet nog eens. Wat telt, telt zoals in de oude opmaak: het
+ * De tussenlijst van SumUp (de voorbeelden van 1 december 2026, Dopl
+ * WEBSITE-93): één regel per verkoop, met de status van de uitbetaling erop
+ * ("Uitbetaald", "Succesvol" zolang ze nog niet uitbetaald is, "Mislukt"). De
+ * Transactiecode is de Transactie-ID van de oude opmaak, dus de sleutels zijn
+ * dezelfde: een verkoop die al met de oude export binnenkwam, telt niet nog
+ * eens. Wat telt, telt zoals in de oude opmaak: het
  * totaalbedrag, met de kosten als eigen regel.
  *
  * Een terugbetaling zat nog in geen enkel voorbeeld van deze opmaak. Een regel
@@ -768,6 +791,101 @@ function parseSumUp2026(rows: string[][], columns: Columns): IncomeParseResult {
     if (fee) result.push(feeRow(payment, id, fee));
   }
   return { ok: true, format: "sumup-2026", source: "SUMUP", rows: result, skipped, ignored: 0, total: rows.length - 1, payouts: [...payouts.values()] };
+}
+
+/**
+ * De transactielijst van SumUp sinds december 2026 (Dopl WEBSITE-100): één
+ * regel per beweging. Op de voorbeelden van Beheer (november 2026, één
+ * account) is het Kenmerk voor elke verkoop de Transactiecode van de
+ * tussenlijst en de Transactie-ID van de oude lijst, en zijn Bedrag en
+ * Kostenbedrag het totaal en de kosten daarvan. De sleutels zijn dus dezelfde:
+ * een verkoop die al met een andere lijst binnenkwam, telt niet nog eens. Wat
+ * telt, telt zoals daar: het bedrag, met de kosten als eigen regel.
+ *
+ * - De Tijdstempel staat in UTC (dezelfde verkopen staan in de tussenlijst een
+ *   uur later, met +0100 erachter). De maand is die op de Brusselse klok, anders
+ *   viel een verkoop tussen middernacht en 1 uur (2 uur in de zomer) op de
+ *   eerste van een maand in de maand ervoor.
+ * - De Status is die van de betaling: enkel "Gelukt" telt, "Mislukt" niet.
+ * - Een terugbetaling zat nog in geen enkel voorbeeld: elke regel was CREDIT en
+ *   "Betaling". Een regel met Richting DEBIT, een Transactietype als
+ *   "Terugbetaling" of een negatief bedrag wordt er een, negatief, zoals in de
+ *   andere lijsten, met status "Gelukt" of "Terugbetaald...". Een verkoop
+ *   (CREDIT) met een status "Terugbetaald..." telt zoals daar voor haar volle
+ *   bedrag, met de terugbetaling als eigen regel ernaast.
+ * - Enkel de soorten die we kennen, tellen: "Betaling" en de terugbetalingen.
+ *   Een regel "Uitbetaling" (die de oude lijst bij elke verkoop zette) is
+ *   hetzelfde geld nog eens en gaat naar `ignored`, niet naar de
+ *   terugbetalingen, ook al staat ze op DEBIT. Elke andere soort gaat naar
+ *   `skipped`: zo ziet Beheer in de voorvertoning dat er iets nieuws in staat,
+ *   in plaats van dat de site raadt of het een betaling of een terugbetaling is.
+ *
+ * De ID van uitbetaling is het Uitbetalingsnummer van de oude lijst
+ * ("MDA PID1234567"), en ook de mededeling op het afschrift. Ze gaat op de
+ * regels (`payoutReference`), zoals de payoutId van Payconiq; leeg zolang de
+ * verkoop niet uitbetaald is. Een afschrift vindt de uitbetaling zo op haar
+ * nummer (`matchBankLine`), en de dag op de bank is die van de bankregel, of
+ * anders de bankdag na de laatste verkoop, als schatting. Het bestand noemt
+ * geen dag van uitbetaling, dus het geeft geen `ParsedPayout`: een berekende dag
+ * zou in `IncomePayout.paidOn` staan als de dag die SumUp noemde (niet meer
+ * schuin, als schatting), en de echte dag overschrijven die de oude lijst voor
+ * hetzelfde nummer al gaf.
+ */
+function parseSumUp2026Dec(rows: string[][], columns: Columns): IncomeParseResult {
+  const c = indexes(columns, EXPORT_COLUMNS["sumup-2026-12"]);
+  const result: ParsedIncomeRow[] = [];
+  let skipped = 0;
+  let ignored = 0;
+
+  for (let i = 1; i < rows.length; i++) {
+    const row = rows[i];
+    const get = (index: number | undefined) => (index === undefined ? "" : (row[index] ?? ""));
+    const status = get(c.status).trim().toLowerCase();
+    const amount = parseDecimalCents(get(c.amount));
+    // Zonder kolom Transactietype is elke regel een betaling of, op DEBIT, een terugbetaling.
+    const type = c.type === undefined ? "betaling" : get(c.type).trim().toLowerCase();
+    if (SUMUP_PAYOUT.test(type)) {
+      ignored++;
+      continue;
+    }
+    const refundType = SUMUP_REFUND.test(type);
+    const refund = refundType || get(c.direction).trim().toUpperCase() === "DEBIT" || (amount !== null && amount < 0);
+
+    let kind: IncomeKindCode;
+    if ((type === "betaling" || refundType) && (status === "gelukt" || status.startsWith("terugbetaald"))) {
+      kind = refund ? "REFUND" : "PAYMENT";
+    } else {
+      skipped++;
+      continue;
+    }
+
+    const at = parseUtcDateTime(get(c.date));
+    const fee = c.fee === undefined || !get(c.fee).trim() ? 0 : parseDecimalCents(get(c.fee));
+    const id = get(c.id).trim();
+    if (!at || amount === null || fee === null || !id) {
+      return { ok: false, error: "BAD_ROW", detail: `regel ${i + 1}` };
+    }
+
+    const day = brusselsYMD(at);
+    const payment: ParsedIncomeRow = {
+      source: "SUMUP",
+      kind,
+      externalKey: `${kind}:${id}`,
+      providerId: id,
+      occurredAt: at,
+      periodMonth: monthKey(day.year, day.month),
+      amountCents: kind === "REFUND" ? -Math.abs(amount) : amount,
+      refundedCents: 0,
+      description: cleanDescription(get(c.description)),
+      reference: null,
+      bulkId: null,
+      payoutReference: emptyToNull(get(c.payout)),
+      channel: get(c.account).trim() || SUMUP_CHANNEL,
+    };
+    result.push(payment);
+    if (fee) result.push(feeRow(payment, id, fee));
+  }
+  return { ok: true, format: "sumup-2026-12", source: "SUMUP", rows: result, skipped, ignored, total: rows.length - 1, payouts: [] };
 }
 
 /** Resultaten van een Europabank-transactie die geld opleverde: de oude en de nieuwe opmaak. */

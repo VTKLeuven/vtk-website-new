@@ -5,6 +5,7 @@ import {
   orderAccountingCodes,
   parseMainCode,
   parseSubSuffix,
+  reorderMainIds,
   subCode,
   subSuffix,
 } from "@/lib/accounting/codes";
@@ -128,5 +129,27 @@ describe("searching accounting codes", () => {
   it("returns everything for an empty search and nothing for a miss", () => {
     expect(shown("  ")).toHaveLength(3);
     expect(shown("zeilkamp")).toEqual([]);
+  });
+});
+
+describe("reorderMainIds", () => {
+  it("leaves the order unchanged when a main account is dropped onto itself", () => {
+    const ids = ["a", "b", "c", "d"];
+    for (const id of ids) {
+      expect(reorderMainIds(ids, id, id, "before")).toEqual(ids);
+      expect(reorderMainIds(ids, id, id, "after")).toEqual(ids);
+    }
+  });
+
+  it("places the moved account before or after another account", () => {
+    expect(reorderMainIds(["a", "b", "c"], "a", "c", "before")).toEqual(["b", "a", "c"]);
+    expect(reorderMainIds(["a", "b", "c"], "a", "c", "after")).toEqual(["b", "c", "a"]);
+    expect(reorderMainIds(["a", "b", "c"], "c", "a", "before")).toEqual(["c", "a", "b"]);
+    expect(reorderMainIds(["a", "b", "c"], "c", "a", "after")).toEqual(["a", "c", "b"]);
+  });
+
+  it("ignores unknown moving or target ids", () => {
+    expect(reorderMainIds(["a", "b", "c"], "z", "a", "before")).toEqual(["a", "b", "c"]);
+    expect(reorderMainIds(["a", "b", "c"], "a", "z", "after")).toEqual(["a", "b", "c"]);
   });
 });

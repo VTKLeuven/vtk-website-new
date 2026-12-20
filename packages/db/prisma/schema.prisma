@@ -835,6 +835,7 @@ model User {
   planningFriendLessons   PlanningFriendLesson[]      @relation("PlanningFriendLessonUser")
   spelQuizAttempts        SpelQuizAttempt[]           @relation("SpelQuizAttemptUser")
   spelScores              SpelScore[]                 @relation("SpelScoreUser")
+  spelAttempts            SpelAttempt[]               @relation("SpelAttemptUser")
   spelDuelsSent           SpelDuel[]                  @relation("SpelDuelChallenger")
   spelDuelsReceived       SpelDuel[]                  @relation("SpelDuelOpponent")
   /// De weergave die iemand koos op een beheerscherm met meer dan één weergave.
@@ -856,8 +857,15 @@ model User {
   studyVisitorFinds       StudyVisitorFind[]          @relation("StudyVisitorFindUser")
   studyNudgesSent         StudyNudge[]                @relation("StudyNudgeFrom")
   studyNudgesReceived     StudyNudge[]                @relation("StudyNudgeTo")
+  studyPauseReplies       StudyPauseReply[]
+  studyCouple             StudyCouple?                @relation("StudyCoupleUser")
+  studyCouplePartners     StudyCouple[]               @relation("StudyCouplePartner")
+  studyKringSash          StudyKringSash?             @relation("StudyKringSashUser")
+  almaRatings             AlmaRating[]
   studyNotesSent          StudyNote[]                 @relation("StudyNoteFrom")
   studyNotesReceived      StudyNote[]                 @relation("StudyNoteTo")
+  studyExams              StudyExam[]                 @relation("StudyExamUser")
+  studyExamWishesSent     StudyExamWish[]             @relation("StudyExamWishFrom")
   planningFriendLink      PlanningFriendLink?         @relation("PlanningFriendLinkUser")
 
   fakbarEvenings        FakbarEvening[]        @relation("FakbarHoofdtapper")
@@ -907,6 +915,7 @@ model User {
   calendarFeedTokens CalendarFeedToken[]
 
   createdTicketEvents      TicketEvent[]           @relation("TicketEventCreatedBy")
+  approvedTicketEventCodes TicketEvent[]           @relation("TicketEventCodeApprovedBy")
   ticketEventGrants        TicketEventUserGrant[]  @relation("TicketEventGrantUser")
   ticketEventGrantsGiven   TicketEventUserGrant[]  @relation("TicketEventGrantGrantedBy")
   ticketGroupGrantsGiven   TicketEventGroupGrant[] @relation("TicketEventGroupGrantGrantedBy")
@@ -2634,7 +2643,9 @@ model AccountingCode {
 
   parent                AccountingCode?        @relation("AccountingCodeChildren", fields: [parentId], references: [id], onDelete: Cascade)
   children              AccountingCode[]       @relation("AccountingCodeChildren")
-  ticketEvents          TicketEvent[]
+  ticketEvents          TicketEvent[]          @relation("TicketEventAccountingCode")
+  /// De ticketverkopen waarvoor Beheer deze code goedkeurde (WEBSITE-96).
+  approvedTicketEvents  TicketEvent[]          @relation("TicketEventCodeApproved")
   eventTemplates        TicketEventTemplate[]
   incomeNameRules       IncomeNameRule[]
   /// De kanalen die deze code als standaardcode hebben, vanaf een dag.
@@ -2643,6 +2654,8 @@ model AccountingCode {
   incomeChannelLendings IncomeChannelLending[]
   /// De kassa's die deze code kregen, voor de online inkomsten.
   cashRegisters         CashRegister[]
+  /// De regels van het kasboek van Beheer met deze code (CODERING).
+  cashBookEntries       CashBookEntry[]
 
   @@index([parentId])
 }
@@ -2652,80 +2665,90 @@ model AccountingCode {
 // -----------------------------------------------------------------------------
 
 model TicketEvent {
-  id                    String            @id @default(cuid())
+  id                         String            @id @default(cuid())
   // Het kalenderevent waar deze verkoop bij hoort. Niet uniek: één event kan
   // meerdere ticketpagina's hebben (de volledige 12u naast de losse cantussen,
   // een eerstejaarsuur vooraf, de waves van Galabal).
-  calendarEventId       String?
+  calendarEventId            String?
   // De tickets staan op de eventpagina (`/kalender/<slug>`) in plaats van op een
   // eigen pagina. `/tickets/<slug>` toont dan diezelfde eventpagina met deze
   // verkoop gekozen, zodat elke soort zijn eigen deelbare adres houdt. Enkel
   // van betekenis met een `calendarEventId`. Bestaande koppelingen staan uit: er
   // verandert niets tot iemand het aanzet. Zie docs/design-decisions.md.
-  onEventPage           Boolean           @default(false)
+  onEventPage                Boolean           @default(false)
   // De naam van deze verkoop op de eventpagina, als tab naast de andere
   // ("Volledige 12u", "Wave 1"). De titel komt van het kalenderevent en is dus
   // voor elke verkoop dezelfde; dit is wat ze uit elkaar houdt.
-  labelNl               String?
-  labelEn               String?
+  labelNl                    String?
+  labelEn                    String?
   // Deze verkoop volgt de uren van het kalenderevent niet: een eerstejaarsuur
   // dat een uur vroeger begint, of een wave. Titel, beschrijving en locatie
   // blijven overgenomen; enkel `startsAt` en `endsAt` zijn van hier.
-  ownTimes              Boolean           @default(false)
-  ownerGroupId          String
+  ownTimes                   Boolean           @default(false)
+  ownerGroupId               String
   // De boekhoudcode waaronder deze verkoop geboekt wordt. Geldt voor elke
   // bestelling vanaf nu: een bestelling kopieert de code bij het aanmaken
   // (`TicketOrder.accountingCode`), dus een wijziging hier verschuift niets
   // van wat al verkocht is. Leeg bij events van voor de boekhoudcodes, of
   // wanneer de code verwijderd werd; publiceren vraagt er dan een.
-  accountingCodeId      String?
-  slug                  String            @unique
-  titleNl               String
-  titleEn               String?
-  descriptionNl         String?
-  descriptionEn         String?
+  accountingCodeId           String?
+  // Beheer keurt de code van elke verkoop goed in /admin/inkomsten/ticketverkopen
+  // (Dopl WEBSITE-96). Goedgekeurd is: deze code is de huidige
+  // `accountingCodeId`. Kiest de post later een andere, of verdwijnt de code
+  // uit het register, dan staat de verkoop vanzelf weer bij "Na te kijken",
+  // zonder dat een pad dat de code wijzigt hier iets moet terugzetten. Wat al
+  // bestond bij de invoering, is niet goedgekeurd (keuze van Beheer). Zie
+  // docs/inkomsten.md, "Ticketverkopen".
+  accountingCodeApprovedId   String?
+  accountingCodeApprovedAt   DateTime?         @db.Timestamptz(3)
+  accountingCodeApprovedById String?
+  slug                       String            @unique
+  titleNl                    String
+  titleEn                    String?
+  descriptionNl              String?
+  descriptionEn              String?
   // `location` blijft de vrije naam die bezoekers zien ("Theokot"). Het adres
   // is optioneel en dient om coördinaten op te zoeken; enkel wanneer die
   // gevonden zijn, krijgt een walletticket een geofence en komt het vanzelf op
   // het vergrendelscherm bij aankomst.
-  location              String?
-  locationAddress       String?
-  locationLatitude      Float?
-  locationLongitude     Float?
-  startsAt              DateTime          @db.Timestamptz(3)
-  endsAt                DateTime          @db.Timestamptz(3)
-  timeZone              String            @default("Europe/Brussels")
-  salesStartAt          DateTime?         @db.Timestamptz(3)
-  salesEndAt            DateTime?         @db.Timestamptz(3)
+  location                   String?
+  locationAddress            String?
+  locationLatitude           Float?
+  locationLongitude          Float?
+  startsAt                   DateTime          @db.Timestamptz(3)
+  endsAt                     DateTime          @db.Timestamptz(3)
+  timeZone                   String            @default("Europe/Brussels")
+  salesStartAt               DateTime?         @db.Timestamptz(3)
+  salesEndAt                 DateTime?         @db.Timestamptz(3)
   // Wanneer het pushbericht "de ticketverkoop is gestart" voor dit event
   // vertrok, naar wie een ster zette bij het gekoppelde evenement
   // (lib/app-api/notifications.ts). De markering is de claim: enkel wie ze zet,
   // verstuurt. Blijft NULL zolang er niets verstuurd is.
-  salesStartPushedAt    DateTime?         @db.Timestamptz(3)
+  salesStartPushedAt         DateTime?         @db.Timestamptz(3)
   // Voorverkoop: hoeveel minuten voor `salesStartAt` de voorverkoopgroep al mag
   // kopen. `null` of 0 is geen voorverkoop. Bewust een duur en geen tweede
   // datum: verschuift de verkoopstart, dan schuift de voorverkoop mee, en twee
   // datums die uit de pas lopen leveren een event op dat voor niemand klopt.
   // Zonder `salesStartAt` bestaat er geen voorverkoop: de verkoop staat dan al
   // voor iedereen open.
-  presaleLeadMinutes    Int?
+  presaleLeadMinutes         Int?
   // Wie er in de voorverkoop mag: standaard elke praesidiumpost, met optioneel
   // extra groepen (`presaleGroups`) erbij, bv. de werkgroep die het organiseert.
-  presalePraesidium     Boolean           @default(true)
+  presalePraesidium          Boolean           @default(true)
   // En standaard ook de vaste medewerkers: wie dit werkingsjaar minstens
   // `PRESALE_SHIFT_THRESHOLD` shiften deed (zie lib/ticketing/presale.ts). Die
   // staan even vaak achter de toog als een praesidiumlid, maar zitten in geen
   // enkele post en vielen dus buiten elke voorverkoop.
-  presaleHelpers        Boolean           @default(true)
+  presaleHelpers             Boolean           @default(true)
   // En de ereleden (`User.honoraryMember`): die hebben bij de kring van oudsher
   // voorrang, zoals bij een praesidiumpost. Standaard aan, net als de twee
   // hierboven; uit te zetten per event.
-  presaleHonorary       Boolean           @default(true)
+  presaleHonorary            Boolean           @default(true)
   // Geheime sleutel voor de private voorverkooplink: wie ze heeft, koopt al
   // tijdens de voorverkoop, zonder post en zonder shiften. Bedoeld om te delen
   // met een groep die de site niet kent (de band, de sponsors, de ouders van).
   // `null` = geen link; regenereren maakt de oude meteen waardeloos.
-  presaleToken          String?           @unique
+  presaleToken               String?           @unique
   // Een privéverkoop: het event staat nergens op de site (niet op /tickets, niet
   // in de kalender, het nieuws of de app) en `/tickets/<slug>` geeft een 404,
   // behalve voor wie de privélink met `privateToken` volgde. Voor een verkoop
@@ -2733,64 +2756,66 @@ model TicketEvent {
   // Het token blijft staan wanneer het event terug openbaar wordt, zodat het
   // opnieuw privé zetten dezelfde, al gedeelde link teruggeeft; enkel
   // "Vernieuwen" maakt een nieuwe. Zie lib/ticketing/privateLink.ts.
-  isPrivate             Boolean           @default(false)
-  privateToken          String?           @unique
-  status                TicketEventStatus @default(DRAFT)
-  currency              String            @default("EUR")
+  isPrivate                  Boolean           @default(false)
+  privateToken               String?           @unique
+  status                     TicketEventStatus @default(DRAFT)
+  currency                   String            @default("EUR")
   // Maximum aantal tickets per ingelogd account voor dit event, over alle
   // bestellingen heen. Voor een uitgelogde koper geldt dit getal per bestelling
   // (tenzij `requireLogin` of `oneTicketPerOrder` het verder inperkt).
-  maxTicketsPerAccount  Int               @default(8)
+  maxTicketsPerAccount       Int               @default(8)
   // Voor drukke ticketdrops: elke bestelling bevat hoogstens één ticket, zodat
   // iedereen bij de drop evenveel kans krijgt. Wie nog ruimte heeft binnen
   // `maxTicketsPerAccount`, kan daarna gewoon een volgende bestelling plaatsen.
-  oneTicketPerOrder     Boolean           @default(false)
+  oneTicketPerOrder          Boolean           @default(false)
   // Blokkeert uitgelogd bestellen voor dit event, ook bij publieke tickettypes,
   // zodat `maxTicketsPerAccount` voor elke koper afgedwongen wordt.
-  requireLogin          Boolean           @default(false)
+  requireLogin               Boolean           @default(false)
   // Een erelid koopt voor dit event hoogstens één ticket in totaal: over alle
   // tickettypes en al zijn bestellingen heen, aan welke prijs ook. Zonder dit
   // vinkje geldt enkel de grens op de ereledenprijs (`TicketType.honoraryPriceCents`)
   // en koopt een erelid daarnaast tickets voor vrienden aan de gewone prijs.
   // Zie docs/design-decisions.md, "Ereleden: één ticket in totaal".
-  honoraryOneTicket     Boolean           @default(false)
+  honoraryOneTicket          Boolean           @default(false)
   // Aanmelden met de studentenkaart aan de deur (cantus). Staat dit aan, dan
   // koppelt de kassa het r-nummer van de ingelogde koper aan zijn ticket en kan
   // de scanner een gescande kaart tot een ticket herleiden.
-  cardCheckIn           Boolean           @default(false)
+  cardCheckIn                Boolean           @default(false)
   // Staat de scanlijst open voor elke praesidiumpost, en voor de leden van de
   // eigenaarsgroep wanneer die een werkgroep is? Uit zetten voor een event met
   // een gevoelige gastenlijst; dan telt enkel wie een expliciete grant heeft.
   // Wie kan scannen, ziet namelijk de namen van alle deelnemers: het
   // offline-manifest draagt die lijst mee naar het toestel.
-  openScanning          Boolean           @default(true)
-  contactEmail          String?
-  termsUrl              String?
-  termsVersion          String?
-  confirmationMessageNl String?
-  confirmationMessageEn String?
-  settings              Json              @default("{}")
+  openScanning               Boolean           @default(true)
+  contactEmail               String?
+  termsUrl                   String?
+  termsVersion               String?
+  confirmationMessageNl      String?
+  confirmationMessageEn      String?
+  settings                   Json              @default("{}")
   // De banner in de shop, op /tickets, in het nieuws en in de bevestigingsmail.
   // Een eigen foto (`imageKey`, met zijn uitsnede zoals bij CalendarEvent), of
   // de standaardbanner van een kalenderthema (`imageCategoryId`); hoogstens één
   // van de twee staat ingevuld. Leeg valt terug op de foto van het gekoppelde
   // kalenderevent, zodat een ticketevent zonder koppeling ook een banner kan
   // dragen. Zie lib/ticketing/poster.ts en docs/design-decisions.md.
-  imageKey              String?
-  imageFocusX           Float             @default(0.5)
-  imageFocusY           Float             @default(0.5)
-  imageCategoryId       String?
-  createdById           String?
-  publishedAt           DateTime?         @db.Timestamptz(3)
-  archivedAt            DateTime?         @db.Timestamptz(3)
-  createdAt             DateTime          @default(now()) @db.Timestamptz(3)
-  updatedAt             DateTime          @updatedAt @db.Timestamptz(3)
+  imageKey                   String?
+  imageFocusX                Float             @default(0.5)
+  imageFocusY                Float             @default(0.5)
+  imageCategoryId            String?
+  createdById                String?
+  publishedAt                DateTime?         @db.Timestamptz(3)
+  archivedAt                 DateTime?         @db.Timestamptz(3)
+  createdAt                  DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt                  DateTime          @updatedAt @db.Timestamptz(3)
 
-  calendarEvent  CalendarEvent?    @relation(fields: [calendarEventId], references: [id], onDelete: SetNull)
-  imageCategory  CalendarCategory? @relation(fields: [imageCategoryId], references: [id], onDelete: SetNull)
-  ownerGroup     Group             @relation("TicketEventOwnerGroup", fields: [ownerGroupId], references: [id], onDelete: Restrict)
-  createdBy      User?             @relation("TicketEventCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  accountingCode AccountingCode?   @relation(fields: [accountingCodeId], references: [id], onDelete: SetNull)
+  calendarEvent            CalendarEvent?    @relation(fields: [calendarEventId], references: [id], onDelete: SetNull)
+  imageCategory            CalendarCategory? @relation(fields: [imageCategoryId], references: [id], onDelete: SetNull)
+  ownerGroup               Group             @relation("TicketEventOwnerGroup", fields: [ownerGroupId], references: [id], onDelete: Restrict)
+  createdBy                User?             @relation("TicketEventCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  accountingCode           AccountingCode?   @relation("TicketEventAccountingCode", fields: [accountingCodeId], references: [id], onDelete: SetNull)
+  accountingCodeApproved   AccountingCode?   @relation("TicketEventCodeApproved", fields: [accountingCodeApprovedId], references: [id], onDelete: SetNull)
+  accountingCodeApprovedBy User?             @relation("TicketEventCodeApprovedBy", fields: [accountingCodeApprovedById], references: [id], onDelete: SetNull)
 
   inventoryPools TicketInventoryPool[]
   ticketTypes    TicketType[]
@@ -4453,6 +4478,27 @@ model ShortLink {
   createdBy   User?     @relation("ShortLinkCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
+}
+
+/// Een bezoek aan `vtk.be/app` (december 2026), om te zien langs waar mensen de app
+/// vinden: een verkorte link (`via` = de slug, zoals `app-d` voor Discord) of het adres
+/// zelf (`via` null, de QR-code op de affiches). De verkorte link zet `?via=` op zijn
+/// doel, zie `app/api/go/[slug]/route.ts`.
+///
+/// Bewust zonder IP, user-agent of iets van een account: enkel het soort toestel en de
+/// app waarin de link openging. Een linkvoorbeeld van Discord of WhatsApp telt niet.
+model AppPageVisit {
+  id        String   @id @default(cuid())
+  via       String?
+  /// `ios`, `android` of `other` (een computer, of een iPad die zich als Mac voordoet).
+  platform  String
+  /// De app waarin de link openging, zoals `instagram`; null voor een gewone browser.
+  inApp     String?
+  /// Meteen doorgestuurd naar de App Store of Google Play, in plaats van de pagina te zien.
+  toStore   Boolean  @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([createdAt])
 }
 
 // -----------------------------------------------------------------------------
@@ -8953,6 +8999,10 @@ model AppPushDevice {
   /// Versie van de app die dit token registreerde; enkel om te kunnen zien wie
   /// waarop zit wanneer er iets misgaat.
   appVersion String?
+  /// De taal van de app op dit toestel, zodat een bericht in die taal vertrekt. Leeg
+  /// bij een app van voor december 2026 (die stuurde ze niet mee); dan geldt de
+  /// taal van de site (`User.locale`).
+  locale     Locale?
 
   createdAt  DateTime @default(now()) @db.Timestamptz(3)
   /// Wordt bijgewerkt bij elke registratie, dus feitelijk bij elke start van de
@@ -9093,9 +9143,12 @@ model SpelQuizAttempt {
   @@index([date])
 }
 
-/// De beste score van een lid in een minispel, per week (`week` is de maandag,
-/// "YYYY-MM-DD", Brussel). Het beste ooit is de beste van alle weken. Elke
-/// gespeelde ronde bewaren hoeft niet: enkel wat in een ranglijst kan staan.
+/// De beste score van een lid in een minispel, per periode van de ranglijst
+/// (`week` is haar eerste dag, "YYYY-MM-DD", Brussel). Tot december 2026 was dat
+/// altijd de maandag; sindsdien volgt het de rotatie van de spelletjes, en zonder
+/// rotatie is het nog altijd de maandag (`boardPeriod` in `lib/spel/lineup.ts`).
+/// Het beste ooit is de beste van alle periodes. Elke gespeelde ronde bewaren hoeft
+/// niet: enkel wat in een ranglijst kan staan.
 model SpelScore {
   id         String   @id @default(cuid())
   userId     String
@@ -9108,6 +9161,22 @@ model SpelScore {
 
   @@unique([userId, game, week])
   @@index([game, week])
+}
+
+/// Hoeveel pogingen een lid in een minispel begon in een periode van de ranglijst
+/// (`period` is haar eerste dag, zoals `week` in `SpelScore`). De n-de poging is
+/// voor iedereen dezelfde puzzel; de teller zegt welke n de volgende is.
+model SpelAttempt {
+  id        String   @id @default(cuid())
+  userId    String
+  game      String
+  period    String
+  count     Int      @default(0)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  user User @relation("SpelAttemptUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, game, period])
 }
 
 /// Een uitdaging tussen twee vrienden: dezelfde opgaven (`seed`), wie het best
@@ -9530,6 +9599,10 @@ model StudySession {
   pausedAt      DateTime? @db.Timestamptz(3)
   /// De som van de pauzes die al voorbij zijn, in seconden.
   pausedSeconds Int       @default(0)
+  /// Wanneer elke voorbije pauze viel (december 2026), als `[van, tot]` in
+  /// milliseconden: vanaf het einde van de marge, zodat de som `pausedSeconds` is.
+  /// `NULL` bij een rij van daarvoor: toen bewaarden we enkel de som.
+  pauses        Json?
   lastSeenAt    DateTime  @db.Timestamptz(3)
   /// Netto seconden. Pas ingevuld bij het afsluiten.
   seconds       Int?
@@ -9554,6 +9627,10 @@ model StudySession {
   /// Pauzes die het lid oversloeg, in seconden: de cyclus schuift daarmee op, de
   /// gewerkte tijd niet.
   cycleSkip    Int     @default(0)
+  /// Pomodoro waar je zelf pauze neemt (20 december 2026, intake #43): na een werkblok
+  /// telt de tijd door tot je op pauze drukt, zoals een timer. `cycleOffset` is dan waar
+  /// de lopende ronde begon (negatief), en hervatten begint een nieuwe ronde.
+  manualBreaks Boolean @default(false)
   /// Het grote bouwwerk waar deze sessie voor telt (sleutel uit `STUDY_LANDMARKS`).
   landmark     String?
 
@@ -9629,6 +9706,9 @@ model StudyProfile {
   /// uitgestapt. Een nieuw werkingsjaar is een nieuw praesidium, en dan zit je er
   /// weer in.
   praesidiumLeftYear Int?
+  /// Of je groepen in Samen blokken je examens zien (december 2026). Standaard wel; uit
+  /// te zetten in de app onder Kalender › Planning › Blok. Enkel het vak, de dag en het uur.
+  shareExams         Boolean   @default(true)
   /// Het weekdoel in minuten; null = geen.
   weeklyGoalMinutes  Int?
   /// Het saldo aan muntjes. Geen VTK-bonnetjes: je verdient ze met studeren (en een
@@ -9638,12 +9718,18 @@ model StudyProfile {
   /// `StudyFreeDay` staat.
   coins              Int       @default(0)
   /// De avatar in plaats van de profielfoto in een groep; null = de profielfoto,
-  /// `figuur` = de figuur hieronder.
+  /// `figuur` = de figuur hieronder, `tekening` = een tekening hieronder.
   avatar             String?
   /// Je figuur (`AppStudyLook` in het app-contract): het lichaam en een stuk per vak.
   /// null = nog geen. Wat erin iets kost, staat ook in `StudyItem` (`look:<sleutel>`);
   /// `lib/app-api/studyCity.ts` leest hem en vult wat niet meer bestaat aan.
   look               Json?
+  /// Je eigen tekeningen als avatar (december 2026), een per plaats: 400 tekens, elk
+  /// een kleur uit `STUDY_DRAWING_PALETTE` in het app-contract, of "" voor een lege
+  /// plaats. Het tekenblad zelf staat in `StudyItem` (`avatar:tekening`).
+  drawings           String[]  @default([])
+  /// Welke van die tekeningen je draagt wanneer `avatar` `tekening` is.
+  drawingSlot        Int       @default(0)
   /// Het thema van het eiland; null = het gewone.
   theme              String?
   /// Het grote bouwwerk waar dit lid naartoe studeert; null = geen.
@@ -9674,15 +9760,27 @@ model StudyBuild {
   building String
   /// `timer`, `stopwatch` of `pomodoro`.
   mode     String
+  /// Hoeveel minuten dit gebouw duurde toen het begon. Leeg voor een gebouw van voor
+  /// 18 december 2026: dat houdt de oude duur (`builtMinutes` in het contract).
+  minutes  Int?
 
-  startedAt DateTime  @db.Timestamptz(3)
-  endedAt   DateTime? @db.Timestamptz(3)
-  seconds   Int?
-  /// Niet afgewerkt blijft als werf op het eiland staan.
-  completed Boolean   @default(false)
-  coins     Int       @default(0)
+  startedAt    DateTime    @db.Timestamptz(3)
+  endedAt      DateTime?   @db.Timestamptz(3)
+  seconds      Int?
+  /// Niet afgewerkt kan je het nooit meer afmaken: op het eiland staat het als ruïne.
+  completed    Boolean     @default(false)
+  coins        Int         @default(0)
+  /// Een ruïne die het lid voor `STUDY_RUIN_CLEAR_PRICE` bakstenen liet ruimen: weg van
+  /// het eiland, maar de tijd, de muntjes en de cijfers blijven.
+  clearedAt    DateTime?   @db.Timestamptz(3)
   /// Hoogstens drie taken: `[{ text, done }]`.
-  tasks     Json      @default("[]")
+  tasks        Json        @default("[]")
+  /// Een gebouw uit de overuren van een timer of pomodoro (december 2026): de tijd na het
+  /// einde werd een tweede gebouw. Het heeft geen eigen sessies; die blijven bij het gebouw
+  /// waar dit naar wijst, en dat houdt enkel zijn eigen duur als `seconds`.
+  overtimeOfId String?     @unique
+  overtimeOf   StudyBuild? @relation("StudyBuildOvertime", fields: [overtimeOfId], references: [id], onDelete: Cascade)
+  overtime     StudyBuild? @relation("StudyBuildOvertime")
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 
@@ -9723,6 +9821,49 @@ model StudyFreeDay {
 
   @@unique([userId, date])
   @@unique([userId, week])
+}
+
+/// Een examen van een lid, zoals het in zijn blokkalender op Burgieclan staat (december 2026).
+///
+/// Een kopie: Burgieclan is de bron. vtk.be zet ze hier telkens de planning van dit lid
+/// langs vtk.be komt (`runPlanning` in `lib/burgieclan/planning.ts`, ook bij het openen
+/// van Home), zodat zijn groepen in Samen blokken ze zien zonder per lid een aanvraag naar
+/// Burgieclan, en zodat een examendag zijn reeks niet breekt (`freeDaysOf`).
+model StudyExam {
+  id           String   @id @default(cuid())
+  userId       String
+  /// De id van het examen bij Burgieclan; blijft gelijk wanneer het examen verschuift.
+  externalId   String
+  subjectLabel String
+  /// `yyyy-mm-dd`, de dag van het examen.
+  date         String
+  /// "HH:MM", of null zonder uur.
+  time         String?
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+
+  user   User            @relation("StudyExamUser", fields: [userId], references: [id], onDelete: Cascade)
+  wishes StudyExamWish[]
+
+  @@unique([userId, externalId])
+  @@index([date])
+}
+
+/// "Wens succes" op een examen van een groepsgenoot: één keer per examen per persoon, met
+/// of zonder eigen berichtje (`lib/app-api/studyExams.ts`).
+model StudyExamWish {
+  id        String   @id @default(cuid())
+  examId    String
+  fromId    String
+  /// Null: het standaardbericht. Anders wat de afzender zelf schreef, hoogstens 140 tekens.
+  message   String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  exam StudyExam @relation(fields: [examId], references: [id], onDelete: Cascade)
+  from User      @relation("StudyExamWishFrom", fields: [fromId], references: [id], onDelete: Cascade)
+
+  @@unique([examId, fromId])
+  @@index([fromId])
 }
 
 /// Een behaalde prestatie. Ze blijft behaald, ook wanneer je later je doel verlegt.
@@ -9768,17 +9909,81 @@ model StudyNudge {
   slot      String   @unique
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 
-  from User  @relation("StudyNudgeFrom", fields: [fromId], references: [id], onDelete: Cascade)
-  to   User? @relation("StudyNudgeTo", fields: [toId], references: [id], onDelete: Cascade)
+  from    User              @relation("StudyNudgeFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  to      User?             @relation("StudyNudgeTo", fields: [toId], references: [id], onDelete: Cascade)
+  replies StudyPauseReply[]
 
   @@index([fromId])
   @@index([toId, kind, createdAt])
+  @@index([groupId, kind, createdAt])
+}
+
+/// "Ik kom eraan!" op een vraag om pauze (december 2026): wie meegaat, één rij per persoon.
+/// Wie zich bedenkt, verwijdert zijn rij.
+model StudyPauseReply {
+  id        String   @id @default(cuid())
+  /// De `StudyNudge` met `kind: "pause"`.
+  nudgeId   String
+  userId    String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  nudge StudyNudge @relation(fields: [nudgeId], references: [id], onDelete: Cascade)
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([nudgeId, userId])
+  @@index([userId])
+}
+
+/// Een easter egg (december 2026): twee mensen die op de groepsfoto van de
+/// praesidiumgroep in Blokken hand in hand staan. Het bestuur duidt ze aan onder Admin ›
+/// Website › App › Easter eggs, zodat er geen namen in de code staan. Een rij per persoon:
+/// een koppel is twee rijen die naar elkaar wijzen, dus iemand staat in hoogstens één.
+model StudyCouple {
+  userId    String   @id
+  partnerId String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  user    User @relation("StudyCoupleUser", fields: [userId], references: [id], onDelete: Cascade)
+  partner User @relation("StudyCouplePartner", fields: [partnerId], references: [id], onDelete: Cascade)
+
+  @@index([partnerId])
+}
+
+/// Het lint van een andere kring voor iemands figuur (december 2026): een stuk met
+/// `"kring"` als prijs in `STUDY_LOOK_ITEMS` van het app-contract, zoals
+/// `extras.lint_lbk`. Het bestuur geeft het onder Admin › Website › App › Easter eggs aan
+/// de praeses van die kring; tot dan stond dat op naam in de code.
+model StudyKringSash {
+  userId    String   @id
+  key       String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  user User @relation("StudyKringSashUser", fields: [userId], references: [id], onDelete: Cascade)
 }
 
 /// Iets dat een groepsgenoot op je eiland achterliet (december 2026): een bloem, een
 /// tekening op een muur of een briefje aan de deur. Eén per dag van dezelfde persoon
 /// (`@@unique` op het paar en de dag); het verdwijnt vanzelf op `expiresAt`, of eerder
 /// wanneer wie het kreeg het weghaalt (`removedAt`).
+/// Hoe een student een Alma-gerecht vond, op vijf (december 2026, de app). Herkend aan de
+/// Nederlandse naam zonder schrijfwijze (`almaDishKey` in `apps/web/lib/alma/ratings.ts`), want
+/// de id van alma.be geldt maar voor één menu. Eén score per student per gerecht; opnieuw scoren
+/// vervangt ze, 0 wist ze.
+model AlmaRating {
+  id        String   @id @default(cuid())
+  userId    String
+  dishKey   String
+  /// 1 tot 5.
+  score     Int
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dishKey])
+  @@index([dishKey])
+}
+
 model StudyNote {
   id        String    @id @default(cuid())
   fromId    String
@@ -9789,6 +9994,10 @@ model StudyNote {
   kind      String
   /// Enkel bij een briefje, hoogstens `STUDY_NOTE_MAX_TEXT` tekens.
   text      String?
+  /// Enkel bij een tekening: 20 bij 20 pixels, zoals een getekende avatar (`isStudyDrawing`).
+  drawing   String?
+  /// Enkel bij een bloem: welke van de `STUDY_NOTE_FLOWERS` (0 is de bloem van vroeger).
+  flower    Int?
   /// Het gebouw waar het bij staat: het nieuwste van wie het kreeg, op het moment zelf.
   buildId   String?
   /// `yyyy-mm-dd` in Brusselse tijd, voor de grens van één per dag.
@@ -10231,20 +10440,53 @@ enum CashBookKind {
   RECEIPT
 }
 
+/// Het laatste stuknummer (STUK) dat het kasboek per boekjaar (augustus tot
+/// juli, `lib/bookYear.ts`) uitgaf. Een teller die enkel stijgt, in dezelfde
+/// transactie als de regel die het nummer krijgt
+/// (`lib/kassas/cashBookEntries.ts`): een regel verwijderen geeft haar nummer
+/// niet terug, want dat nummer kan al op een kwartaal bij de boekhouders staan.
+/// Zie docs/design-decisions.md, "Kassa's in het kasboek".
+model CashBookPieceCounter {
+  bookYear  Int @id
+  lastPiece Int
+}
+
 /// Eén regel in het kasboek van Beheer: een storting, een afhaling, een
 /// aankoop met cash of een ontvangst van cash (`/admin/kassas/kasboek`). Zie docs/design-decisions.md,
-/// "Het kasboek van Beheer".
+/// "Het kasboek van Beheer". Wat de kassa's opbrachten, staat hier niet: dat
+/// leest het kasboek telkens uit de tellingen zelf (`lib/kassas/cashBookServer.ts`).
 model CashBookEntry {
   id          String       @id @default(cuid())
   kind        CashBookKind
   /// De dag van de beweging.
   date        DateTime     @db.Date
-  /// Afgeleid uit `date` met de 15-juli-grens, opgeslagen zoals bij `Expense`.
-  workingYear Int
+  /// Het boekjaar van Beheer, afgeleid uit `date`: augustus tot en met juli
+  /// (`bookYearOf` in `lib/bookYear.ts`), niet het werkingsjaar van 15 juli.
+  /// Tot december 2026 was dit `workingYear`; zie de migratie
+  /// `20261209220000_cash_book_book_year`.
+  bookYear    Int
   /// Altijd positief; de richting zit in `kind`.
   amountCents Int
   description String
   note        String?
+
+  /// Het stuknummer (STUK in het kasboek van Beheer): het volgnummer van de
+  /// regel in haar boekjaar, toegekend bij het opslaan en daarna vast. Enkel
+  /// een regel met een upload (`invoiceKey`) heeft er een; NULL = geen factuur
+  /// of bewijs, zoals een afhaling of storting (`pieceNumberStep` in
+  /// `lib/kassas/cashBook.ts`). Een regel die later ingegeven wordt met een
+  /// vroegere datum, krijgt het volgende nummer; er schuift niets op, want het
+  /// nummer staat ook op het papier. Het volgende nummer komt uit
+  /// `CashBookPieceCounter`, niet uit het hoogste nummer dat er nog staat: een
+  /// verwijderde regel geeft haar nummer niet terug. Verandert de regel van
+  /// boekjaar, dan krijgt ze het volgende nummer van dat jaar. De bestaande
+  /// regels kregen het hunne in de migraties van december 2026, per boekjaar
+  /// op datum, de laatste keer in `20261209230000_cash_book_piece_upload_only`.
+  pieceNumber      Int?
+  /// De boekhoudcode (CODERING in het kasboek). NULL = nog geen: een regel van
+  /// voor december 2026, of Beheer koos er (nog) geen. `SetNull`: een
+  /// verwijderde code laat de regel staan.
+  accountingCodeId String?
 
   /// De factuur, verplicht bij een aankoop; bij een ontvangst het bewijs, ook
   /// verplicht. Onder `bonnetjes/` en enkel te lezen via de afgeschermde
@@ -10258,10 +10500,13 @@ model CashBookEntry {
   createdAt   DateTime @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime @updatedAt @db.Timestamptz(3)
 
-  createdBy User? @relation("CashBookEntryCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdBy      User?           @relation("CashBookEntryCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  accountingCode AccountingCode? @relation(fields: [accountingCodeId], references: [id], onDelete: SetNull)
 
-  @@index([workingYear, date])
+  @@unique([bookYear, pieceNumber])
+  @@index([bookYear, date])
   @@index([createdById])
+  @@index([accountingCodeId])
 }
 
 // -----------------------------------------------------------------------------
@@ -10343,22 +10588,37 @@ model IncomeImport {
 /// een kanaal aan zodra een export het noemt; Beheer vult de rest in. Niets
 /// hiervan staat in de code.
 model IncomeChannel {
-  id           String                     @id @default(cuid())
-  source       IncomeSource
+  id                  String                     @id @default(cuid())
+  source              IncomeSource
   /// Zoals in de export: `shop_name` bij Payconiq, "Mollie" bij Mollie, het
   /// account bij SumUp, het terminalnummer bij Europabank.
-  identifier   String
+  identifier          String
   /// Een eigen naam, voor het overzicht. NULL = de naam uit de export.
-  label        String?
+  label               String?
   /// Het toestel van de kassa's dat dit kanaal is: het Bancontact-bakje of de
   /// Payconiq-rekening, met de naam zoals in de instellingen van de kassa's en
   /// op `CashRegisterPayment.terminal`. NULL = niet gekoppeld. Beheer vult het
   /// in; meerdere kanalen kunnen één toestel zijn (de twee terminals van Cudi).
-  cashMethod   CashRegisterPaymentMethod?
-  cashTerminal String?
-  createdAt    DateTime                   @default(now()) @db.Timestamptz(3)
-  updatedAt    DateTime                   @updatedAt @db.Timestamptz(3)
+  cashMethod          CashRegisterPaymentMethod?
+  cashTerminal        String?
+  /// SumUp: het kanaal waarmee SumUp dit kanaal in één overschrijving
+  /// uitbetaalt (twee accounts van één verkooppunt, Dopl WEBSITE-103). Beheer
+  /// zet het in Instellingen; de koppeling op bedrag en dag telt zulke kanalen
+  /// per dag samen. Rekening, code en toestel blijven per kanaal. NULL = een
+  /// eigen uitbetaling, en zo staat elk kanaal van voor deze kolom.
+  payoutWithId        String?
+  /// Payconiq: het sluitingsuur van dit kanaal, in minuten na 00:00 UTC. Een
+  /// uitbetaling bundelt alles van één rekening met hetzelfde sluitingsuur, van
+  /// dat uur tot hetzelfde uur de dag erna. NULL = de standaard van Payconiq
+  /// (00:00 UTC, elke sticker). Beheer vult het in voor een webshop. Enkel om
+  /// een regel van Payconiq op het afschrift te koppelen zonder payoutId; zie
+  /// docs/inkomsten.md, "Bankafschriften".
+  payoutCutoffMinutes Int?
+  createdAt           DateTime                   @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime                   @updatedAt @db.Timestamptz(3)
 
+  payoutWith   IncomeChannel?         @relation("IncomeChannelPayoutWith", fields: [payoutWithId], references: [id], onDelete: SetNull)
+  paidOutWith  IncomeChannel[]        @relation("IncomeChannelPayoutWith")
   accounts     IncomeChannelAccount[]
   codes        IncomeChannelCode[]
   lendings     IncomeChannelLending[]
@@ -10490,9 +10750,18 @@ model IncomeTransaction {
 
   @@unique([source, externalKey])
   @@index([periodMonth])
+  @@index([periodMonth, occurredAt(sort: Desc)])
+  @@index([occurredAt(sort: Desc), id])
+  @@index([payoutReference])
+  @@index([source, payoutReference])
+  @@index([source, providerId])
+  @@index([accountingCode])
   @@index([importId])
   @@index([channelId])
+  @@index([channelId, occurredAt])
+  @@index([channelId, periodMonth])
   @@index([rule])
+  @@index([rule, excluded, kind])
   @@index([ticketPaymentId])
   @@index([membershipPaymentId])
   @@index([uitleenPaymentId])
@@ -10572,6 +10841,15 @@ model IncomeBankLine {
   amountCents Int
   provider    IncomeSource
   reference   String?
+  /// Payconiq: de dag vooraan in de mededeling ("20260917-PA..."), de dag van
+  /// Payconiq waarvan dit de uitbetaling is. Daarop koppelt een regel zonder
+  /// payoutId in de export. NULL bij andere providers, en bij een regel die
+  /// opgeladen werd voor die dag bewaard werd (dan geldt de verwachte bankdag);
+  /// hetzelfde afschrift opnieuw opladen vult hem in.
+  payoutDay   DateTime?    @db.Date
+  /// Payconiq: de Bulk ID in de mededeling, "NONE" wanneer de betalingen er
+  /// geen hadden. NULL als de mededeling ze niet noemt (zie payoutDay).
+  bulkId      String?
   externalKey String
   createdAt   DateTime     @default(now()) @db.Timestamptz(3)
 
@@ -10579,6 +10857,7 @@ model IncomeBankLine {
 
   @@unique([statementId, externalKey])
   @@index([account, bookedOn])
+  @@index([bookedOn])
   @@index([reference])
 }
 
@@ -10603,6 +10882,8 @@ model IncomePayout {
 
   @@id([source, reference])
   @@index([importId])
+  @@index([paidOn])
+  @@index([reference])
 }
 
 /// Wat het balansrapport van Mollie over één betaling zegt: haar ID, maand en

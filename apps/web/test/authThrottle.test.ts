@@ -47,7 +47,7 @@ vi.mock("@vtk/auth/server", () => ({
   setOwnPassword: vi.fn(),
 }));
 
-const { AUTH_LIMITS, SlidingWindow, authLimiters, clientIpFromHeaders } = await import(
+const { AUTH_LIMITS, SlidingWindow, authLimiters, clientIpFromHeaders, registerPerIpMax } = await import(
   "@/lib/authThrottle"
 );
 const { loginAction } = await import("@/app/actions/auth");
@@ -94,6 +94,28 @@ describe("SlidingWindow", () => {
     window.take("a", 0);
     for (let at = 100; at < 1000; at += 100) expect(window.take("a", at)).toBe(false);
     expect(window.take("a", 1000)).toBe(true);
+  });
+});
+
+describe("registerPerIpMax", () => {
+  it("is 1000 from 19 to 30 September on the Brussels clock, 100 otherwise", () => {
+    // 18 september 23:59 in Brussel (UTC+2) is nog 100, 19 september 00:00 al 1000.
+    expect(registerPerIpMax(new Date("2026-09-18T21:59:00Z"))).toBe(100);
+    expect(registerPerIpMax(new Date("2026-09-18T22:00:00Z"))).toBe(1000);
+    expect(registerPerIpMax(new Date("2026-09-30T21:59:00Z"))).toBe(1000);
+    expect(registerPerIpMax(new Date("2026-09-30T22:00:00Z"))).toBe(100);
+    expect(registerPerIpMax(new Date("2026-12-09T12:00:00Z"))).toBe(100);
+  });
+
+  it("drives the sliding window", () => {
+    const window = new SlidingWindow({ max: registerPerIpMax, windowMs: 60 * 60 * 1000 });
+    const december = Date.parse("2026-12-09T12:00:00Z");
+    for (let i = 0; i < 100; i += 1) expect(window.take("ip", december + i)).toBe(true);
+    expect(window.take("ip", december + 100)).toBe(false);
+
+    const september = Date.parse("2026-09-22T12:00:00Z");
+    for (let i = 0; i < 1000; i += 1) expect(window.take("aula", september + i)).toBe(true);
+    expect(window.take("aula", september + 1000)).toBe(false);
   });
 });
 

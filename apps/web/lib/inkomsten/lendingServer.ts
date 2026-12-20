@@ -200,7 +200,7 @@ export async function saveChannelLending(input: LendingInput, userId: string | n
   const [channel, code, existing] = await Promise.all([
     prisma.incomeChannel.findUnique({ where: { id: input.channelId }, select: { id: true, identifier: true, label: true } }),
     prisma.accountingCode.findUnique({ where: { id: input.accountingCodeId }, select: { id: true, code: true, name: true } }),
-    input.id ? prisma.incomeChannelLending.findUnique({ where: { id: input.id }, select: { id: true } }) : null,
+    input.id ? prisma.incomeChannelLending.findUnique({ where: { id: input.id }, select: { id: true, channelId: true } }) : null,
   ]);
   if (!channel || (input.id && !existing)) return { ok: false, error: "NOT_FOUND" };
   if (!code) return { ok: false, error: "CODE_NOT_FOUND" };
@@ -228,7 +228,8 @@ export async function saveChannelLending(input: LendingInput, userId: string | n
   const saved = input.id
     ? await prisma.incomeChannelLending.update({ where: { id: input.id }, data, select: { id: true } })
     : await prisma.incomeChannelLending.create({ data: { ...data, createdById: userId }, select: { id: true } });
-  await rematchOpenTransactions();
+  const affectedChannelIds = existing && existing.channelId !== channel.id ? [existing.channelId, channel.id] : [channel.id];
+  for (const channelId of affectedChannelIds) await rematchOpenTransactions({ channelId });
 
   const [count, manualKept] = await Promise.all([
     prisma.incomeTransaction.count({ where: { channelLendingId: saved.id } }),
@@ -293,14 +294,14 @@ export type LendingDeleteOutcome =
 export async function deleteChannelLending(id: string): Promise<LendingDeleteOutcome> {
   const lending = await prisma.incomeChannelLending.findUnique({
     where: { id },
-    select: { fromDay: true, toDay: true, channel: { select: { identifier: true, label: true } } },
+    select: { channelId: true, fromDay: true, toDay: true, channel: { select: { identifier: true, label: true } } },
   });
   if (!lending) return { ok: false, error: "NOT_FOUND" };
   const linked = await prisma.incomeTransaction.findMany({ where: { channelLendingId: id }, select: { periodMonth: true } });
   const isLocked = lockedMonthTest(await listClosedPeriods());
   if (linked.some((row) => isLocked(row.periodMonth ? dateToMonth(row.periodMonth) : null))) return { ok: false, error: "LOCKED" };
   await prisma.incomeChannelLending.delete({ where: { id } });
-  await rematchOpenTransactions();
+  await rematchOpenTransactions({ channelId: lending.channelId });
   return {
     ok: true,
     channel: lending.channel.label || lending.channel.identifier,

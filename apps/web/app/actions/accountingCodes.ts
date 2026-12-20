@@ -8,11 +8,14 @@ import { logAudit } from "@/lib/audit";
 import { saveError, saveOk, type SaveState } from "@/lib/saveState";
 import { rematchOpenTransactions } from "@/lib/inkomsten/server";
 import {
+  chooseCodeSheet,
   planAccountingCodeImport,
-  parseAccountingCodesCsv,
   type CodeImportPlan,
+  type CodeSheetOption,
 } from "@/lib/accounting/import";
+import { readCodeSheets } from "@/lib/accounting/importFile";
 import {
+  accountingCodeKind,
   accountingCodeLabel,
   MAX_ACCOUNTING_NAME,
   parseMainCode,
@@ -30,17 +33,24 @@ export type AccountingCodeErrorCode =
   | "CODE_EXISTS"
   | "NOT_FOUND"
   | "STALE_LIST"
+  | "KIND_CHANGE"
   | "NO_FILE"
   | "FILE_TOO_LARGE"
   | "EMPTY"
   | "COLUMNS"
+  | "UNREADABLE"
+  | "SHEET_TOO_LARGE"
   | "FILE_ERRORS";
 
 function revalidate(): void {
-  revalidatePath("/admin/boekhoudcodes");
-  // De keuzelijsten die de codes tonen.
-  revalidatePath("/admin/tickets", "layout");
-  revalidatePath("/admin/leden");
+  for (const prefix of ["", "/en"]) {
+    revalidatePath(`${prefix}/admin/boekhoudcodes`);
+    // De keuzelijsten die de codes tonen.
+    revalidatePath(`${prefix}/admin/tickets`, "layout");
+    revalidatePath(`${prefix}/admin/leden`);
+    revalidatePath(`${prefix}/admin/kassas`, "layout");
+    revalidatePath(`${prefix}/admin/inkomsten`, "layout");
+  }
 }
 
 /**
@@ -53,7 +63,6 @@ function revalidate(): void {
  */
 async function rematchIncome(): Promise<void> {
   await rematchOpenTransactions();
-  revalidatePath("/admin/inkomsten", "layout");
 }
 
 function nameValue(formData: FormData): string {
@@ -73,6 +82,10 @@ type Tx = Prisma.TransactionClient;
  * code" is een gok: de penning kan de lijst intussen anders gesleept hebben.
  * Daarom vóór de eerste code die groter is, en niet achteraan; een nieuwe
  * 700105 belandt zo naast 700101 en niet onder 760000.
+ *
+ * Enkel tussen codes van dezelfde soort (opbrengst, kost, overig): het scherm
+ * toont elke soort apart, en een nieuwe 610050 hoort na 610010, niet vóór de
+ * eerste opbrengst omdat "700000" groter is.
  */
 async function placeByCode(tx: Tx, id: string, code: string, parentId: string | null): Promise<void> {
   const siblings = await tx.accountingCode.findMany({
@@ -80,9 +93,16 @@ async function placeByCode(tx: Tx, id: string, code: string, parentId: string | 
     orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
     select: { id: true, code: true },
   });
-  const at = siblings.findIndex((sibling) => sibling.code.localeCompare(code) > 0);
+  const kind = accountingCodeKind(code);
+  const sameKind = siblings.filter((sibling) => accountingCodeKind(sibling.code) === kind);
+  const larger = sameKind.find((sibling) => sibling.code.localeCompare(code) > 0);
   const ids = siblings.map((sibling) => sibling.id);
-  ids.splice(at === -1 ? ids.length : at, 0, id);
+  const at = larger
+    ? ids.indexOf(larger.id)
+    : sameKind.length > 0
+      ? ids.indexOf(sameKind[sameKind.length - 1].id) + 1
+      : ids.length;
+  ids.splice(at, 0, id);
   await renumber(tx, ids);
 }
 
@@ -211,6 +231,13 @@ export async function updateAccountingCodeAction(
     code = main;
   }
   const moved = parentId !== current.parentId;
+  // Een opbrengst wordt nooit een kost of omgekeerd: elke ticketverkoop, kassa
+  // en regel in het kasboek die haar of een van haar subcodes koos, zou stil
+  // van soort veranderen. Ook niet door een subcode onder een hoofdrekening
+  // van de andere soort te zetten. Zie docs/design-decisions.md.
+  if (accountingCodeKind(code) !== accountingCodeKind(current.code)) {
+    return saveError("KIND_CHANGE" satisfies AccountingCodeErrorCode);
+  }
 
   try {
     await prisma.$transaction(async (tx) => {
@@ -288,6 +315,10 @@ export async function reorderAccountingCodesAction(input: {
   if (siblings + arriving.length !== ids.length) {
     return saveError("STALE_LIST" satisfies AccountingCodeErrorCode);
   }
+  // Een subcode verhuist enkel naar een hoofdrekening van haar eigen soort.
+  if (parent && arriving.some((row) => accountingCodeKind(row.code) !== accountingCodeKind(parent.code))) {
+    return saveError("KIND_CHANGE" satisfies AccountingCodeErrorCode);
+  }
 
   try {
     await prisma.$transaction(async (tx) => {
@@ -352,24 +383,44 @@ export async function deleteAccountingCodeAction(formData: FormData): Promise<Sa
 }
 
 // -----------------------------------------------------------------------------
-// Opladen als CSV
+// Opladen als CSV of rekenblad
 // -----------------------------------------------------------------------------
 
 const MAX_CODES_FILE_BYTES = 1024 * 1024;
 
 export type AccountingCodesPreviewState =
   | { status: "idle" }
-  | { status: "preview"; plan: CodeImportPlan; fileName: string }
+  | {
+      status: "preview";
+      plan: CodeImportPlan;
+      fileName: string;
+      /** Het gelezen tabblad van een rekenblad; null bij een CSV. */
+      sheet: string | null;
+      /** Elk tabblad met codes, wanneer er meer dan één is: dan valt er te kiezen. */
+      sheets: CodeSheetOption[];
+    }
   | { status: "error"; code: AccountingCodeErrorCode };
 
-async function readCodesPlan(formData: FormData): Promise<{ plan: CodeImportPlan; fileName: string } | { error: AccountingCodeErrorCode }> {
+type CodesPlan = { plan: CodeImportPlan; fileName: string; sheet: string | null; sheets: CodeSheetOption[] };
+
+async function readCodesPlan(formData: FormData): Promise<CodesPlan | { error: AccountingCodeErrorCode }> {
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) return { error: "NO_FILE" };
   if (file.size > MAX_CODES_FILE_BYTES) return { error: "FILE_TOO_LARGE" };
-  const parsed = parseAccountingCodesCsv(await file.text());
-  if (!parsed.ok) return { error: parsed.error };
+  const read = readCodeSheets(Buffer.from(await file.arrayBuffer()), file.name);
+  if (!read.ok) return { error: read.error };
+  const wanted = String(formData.get("sheet") ?? "").trim() || null;
+  const chosen = chooseCodeSheet(read.sheets, wanted);
+  if (!chosen.ok) return { error: chosen.error };
   const existing = await prisma.accountingCode.findMany({ select: { id: true, code: true, name: true, parentId: true } });
-  return { plan: planAccountingCodeImport(parsed, existing), fileName: file.name };
+  // Een CSV heeft één tabel, en die heet zoals het bestand: geen tabblad om te noemen.
+  const workbook = read.sheets.length > 1 || read.sheets[0]?.name !== file.name;
+  return {
+    plan: planAccountingCodeImport(chosen.file, existing),
+    fileName: file.name,
+    sheet: workbook ? chosen.sheet : null,
+    sheets: chosen.options.length > 1 ? chosen.options : [],
+  };
 }
 
 /** Lees het bestand en zeg wat opladen zou doen, zonder iets te bewaren. */
@@ -390,10 +441,11 @@ export async function importAccountingCodesAction(_prev: SaveState, formData: Fo
   await requirePermission("accounting.manage");
   const result = await readCodesPlan(formData);
   if ("error" in result) return saveError(result.error);
-  const { plan, fileName } = result;
+  const { plan, fileName, sheet } = result;
   if (plan.errors.length > 0) {
     const first = plan.errors[0];
-    return saveError("FILE_ERRORS", `Niets opgeladen: regel ${first.line}: ${first.message}${plan.errors.length > 1 ? ` (en nog ${plan.errors.length - 1})` : ""}.`);
+    const at = first.cell ? `cel ${first.cell}` : `regel ${first.line}`;
+    return saveError("FILE_ERRORS", `Niets opgeladen: ${at}: ${first.message}${plan.errors.length > 1 ? ` (en nog ${plan.errors.length - 1})` : ""}.`);
   }
 
   await prisma.$transaction(async (tx) => {
@@ -431,7 +483,7 @@ export async function importAccountingCodesAction(_prev: SaveState, formData: Fo
   await logAudit({
     action: "import",
     entity: "accountingCode",
-    target: fileName,
+    target: sheet ? `${fileName} (${sheet})` : fileName,
     summary: `${plan.create.length} nieuw, ${plan.rename.length} hernoemd, ${plan.unchanged} ongewijzigd`,
   });
   if (plan.create.length + plan.rename.length > 0) await rematchIncome();

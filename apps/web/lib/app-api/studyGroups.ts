@@ -5,7 +5,7 @@ import { pick } from "@vtk/i18n";
 
 import { absoluteMediaUrl } from "@/lib/app-api/media";
 import {
-  STUDY_AVATAR_FIGURE,
+  STUDY_AVATAR_DRAWN,
   appLocaleFrom,
   currentLandmarkKey,
   stopwatchBuilding,
@@ -20,7 +20,9 @@ import {
 } from "@/lib/app-api/contract";
 import {
   STUDY_MAX_SECONDS,
+  STUDY_SESSION_BUILD_INCLUDE,
   activeBuild,
+  awaitsAnswer,
   closeAbandonedSessions,
   closesAt,
   countsOnBoard,
@@ -30,6 +32,7 @@ import {
   landmarkStates,
   netSeconds,
   pomodoroPosition,
+  secondsWithin,
   streakFrom,
   studyLockRequiredFrom,
   totalsPerDay,
@@ -38,7 +41,9 @@ import {
 } from "@/lib/app-api/study";
 import { birdsOf, birdsSince } from "@/lib/app-api/studyBirds";
 import { lockedBuildingsFor, lockedBuildingsOf } from "@/lib/app-api/studyLocks";
-import { readStudyLook } from "@/lib/app-api/studyCity";
+import { openPausesOf } from "@/lib/app-api/studyPauses";
+import { readStudyLook, wornStudyDrawing } from "@/lib/app-api/studyCity";
+import { partnersAmong } from "@/lib/app-api/studyEasterEggs";
 import { brusselsWallClockMinutes, brusselsYMD, shiftYMD, ymdKey, type YMD } from "@/lib/brussels";
 import { currentWorkingYear, formatWorkingYear, workingYearStart } from "@/lib/workingYear";
 
@@ -335,6 +340,44 @@ async function praesidiumGroupFor(
   };
 }
 
+/**
+ * De groepen van dit lid met hun leden, de praesidiumgroep inbegrepen (als laatste), en
+ * daar per lid zijn posten. Voor wat over alle groepen heen gaat, zoals de examens op Home.
+ */
+export async function memberGroupsOf(
+  userId: string,
+  locale: AppLocale,
+): Promise<{ id: string; name: string; kind: "friends" | "praesidium"; members: string[]; postsOf: Map<string, PraesidiumPostRow[]> }[]> {
+  const [rows, praesidium] = await Promise.all([
+    prisma.studyGroupMember.findMany({
+      where: { userId },
+      orderBy: { joinedAt: "asc" },
+      select: { group: { select: { id: true, name: true, members: { select: { userId: true } } } } },
+    }),
+    praesidiumGroupFor(userId, locale),
+  ]);
+  const groups = rows.map(({ group }) => ({
+    id: group.id,
+    name: group.name,
+    kind: "friends" as const,
+    members: group.members.map((member) => member.userId),
+    postsOf: new Map<string, PraesidiumPostRow[]>(),
+  }));
+  if (praesidium.row) {
+    return [
+      ...groups,
+      {
+        id: praesidium.row.id,
+        name: praesidium.row.name,
+        kind: "praesidium" as const,
+        members: praesidium.row.members.map((member) => member.userId),
+        postsOf: praesidium.postsOf,
+      },
+    ];
+  }
+  return groups;
+}
+
 /** Of dit lid nu in de praesidiumgroep zit. */
 export async function inPraesidiumGroup(userId: string): Promise<boolean> {
   return (await praesidiumGroupFor(userId, "nl")).state === "member";
@@ -452,8 +495,9 @@ export async function studyOverview(
   const since = new Date(dayStart(now).getTime() - HISTORY_DAYS * 24 * 60 * 60 * 1000);
   const [mine, memberships, profile, freeDays, landmarks, lockedBuildings] = await Promise.all([
     prisma.studySession.findMany({
-      where: { userId, OR: [{ startedAt: { gte: since } }, { endedAt: null }] },
+      where: { userId, OR: [{ startedAt: { gte: since } }, { endedAt: null }, { endedAt: { gt: since } }] },
       orderBy: { startedAt: "desc" },
+      include: STUDY_SESSION_BUILD_INCLUDE,
     }),
     prisma.studyGroupMember.findMany({
       where: { userId },
@@ -476,6 +520,14 @@ export async function studyOverview(
     landmarkStates(userId, now),
     lockedBuildingsOf(userId),
   ]);
+  // Je examendagen staan al in `freeDays` (`freeDaysOf`); hier apart, om ze "examen" te noemen.
+  const examDays = [
+    ...new Set(
+      (await prisma.studyExam.findMany({ where: { userId }, select: { date: true }, orderBy: { date: "asc" } })).map(
+        (exam) => exam.date,
+      ),
+    ),
+  ];
 
   const dailyGoalMinutes = profile?.dailyGoalMinutes ?? 240;
   const open = mine.find((session) => session.endedAt === null) ?? null;
@@ -496,6 +548,7 @@ export async function studyOverview(
         maxSeconds: STUDY_MAX_SECONDS,
         locked: open.locked,
         closesAt: closesAt(open, now).toISOString(),
+        awaySince: awaitsAnswer(open, now) ? open.lastSeenAt.toISOString() : null,
         build: await activeBuild(open, now),
       }
     : null;
@@ -538,17 +591,22 @@ export async function studyOverview(
     look: readStudyLook(profile?.look),
     weeklyGoalMinutes: profile?.weeklyGoalMinutes ?? null,
     freeDays: [...freeDays].filter((date) => date >= week[0].date).sort(),
+    examDays: examDays.filter((date) => date >= week[0].date),
     landmark: landmarks.find((landmark) => landmark.key === currentLandmarkKey(profile?.landmark) && !landmark.completed)?.key ?? null,
     landmarks,
     lockedBuildings,
   };
 }
 
+/**
+ * Wat er sinds `from` gestudeerd werd. Een sessie die ervoor begon, telt met het stuk erna
+ * (15 december 2026): wie om 23:50 begon, stond anders tot zijn volgende pauze op nul.
+ */
 function sumFrom(sessions: StudySessionRow[], from: Date, now: Date): number {
-  return sessions
-    .filter((session) => session.startedAt >= from)
-    .reduce((total, session) => total + netSeconds(session, now), 0);
+  return sessions.reduce((total, session) => total + secondsWithin(session, from, FAR_FUTURE, now), 0);
 }
+
+const FAR_FUTURE = new Date(8.64e15);
 
 /** De vakken die dit lid eerder intikte, meest recent eerst. */
 function recentSubjects(sessions: StudySessionRow[]): string[] {
@@ -593,7 +651,7 @@ async function groupStates(
 
   // Eén vraag voor alle groepen samen. Per groep vragen zou betekenen dat wie in
   // vijf groepen zit vijf keer dezelfde rijen ophaalt.
-  const [people, sessions, profiles, goals, lockedOf] = await Promise.all([
+  const [people, sessions, profiles, goals, lockedOf, partnerOf] = await Promise.all([
     prisma.user.findMany({
       where: { id: { in: everyone } },
       select: { id: true, name: true, avatarKey: true },
@@ -601,15 +659,16 @@ async function groupStates(
     prisma.studySession.findMany({
       where: {
         userId: { in: everyone },
-        OR: [{ startedAt: { gte: since } }, { endedAt: null }],
+        // Ook wat voor `since` begon en erna doorliep: dat stuk telt mee.
+        OR: [{ startedAt: { gte: since } }, { endedAt: null }, { endedAt: { gt: since } }],
       },
       orderBy: { startedAt: "desc" },
       include: { build: { select: { id: true, building: true, mode: true } } },
     }),
-    // De figuur in dezelfde vraag; in het antwoord staat hij enkel bij wie hem draagt.
+    // De figuur in dezelfde vraag: wie er een heeft, staat op de groepsfoto, ook met zijn foto als avatar.
     prisma.studyProfile.findMany({
-      where: { userId: { in: everyone }, avatar: { not: null } },
-      select: { userId: true, avatar: true, look: true },
+      where: { userId: { in: everyone } },
+      select: { userId: true, avatar: true, look: true, drawings: true, drawingSlot: true },
     }),
     // Voor de zwaluw: wie zijn eigen dagdoel als eerste haalde. Zonder profiel geldt de standaard.
     prisma.studyProfile.findMany({
@@ -617,7 +676,11 @@ async function groupStates(
       select: { userId: true, dailyGoalMinutes: true },
     }),
     lockedBuildingsFor(everyone),
+    // Koppels uit de admin, voor de groepsfoto van het praesidium.
+    groups.some((group) => group.kind === "praesidium") ? partnersAmong(everyone) : Promise.resolve(new Map<string, string>()),
   ]);
+  // Een lopende vraag om pauze per groep, met wie eraan komt.
+  const pauses = await openPausesOf(groups, now);
   const profileOf = new Map(profiles.map((profile) => [profile.userId, profile]));
   const goalOf = new Map(everyone.map((id) => [id, 240 * 60]));
   for (const row of goals) goalOf.set(row.userId, row.dailyGoalMinutes * 60);
@@ -631,6 +694,7 @@ async function groupStates(
   const personById = new Map(people.map((person) => [person.id, person]));
 
   return groups.map((group) => {
+    const inGroup = new Set(group.members.map((member) => member.userId));
     // De haan en de uil: wie meetelt in de ranglijst, telt ook hier.
     const birds =
       group.members.length > 1
@@ -659,7 +723,8 @@ async function groupStates(
       const live = open ? isLive(open, now) : false;
       // De pauze van een pomodoro is ook pauze; die volgt uit de klok.
       const position = open ? pomodoroPosition(open, now) : null;
-      const resting = Boolean(open?.pausedAt) || (position !== null && position >= (open?.focusSeconds ?? 0));
+      const resting =
+        Boolean(open?.pausedAt) || (position !== null && !open?.manualBreaks && position >= (open?.focusSeconds ?? 0));
       // Wie nu zit, zie je altijd; in de totalen telt enkel wat mag meetellen.
       const counted = theirs.filter((session) => countsOnBoard(session, lockFrom));
 
@@ -668,7 +733,8 @@ async function groupStates(
         name: person?.name ?? "Onbekend",
         avatarUrl: absoluteMediaUrl(request, person?.avatarKey ?? null),
         avatar: profile?.avatar ?? null,
-        ...(profile?.avatar === STUDY_AVATAR_FIGURE ? { look: readStudyLook(profile.look) } : {}),
+        ...(profile?.look ? { look: readStudyLook(profile.look) } : {}),
+        ...(profile?.avatar === STUDY_AVATAR_DRAWN ? { drawing: wornStudyDrawing(profile) } : {}),
         building: live ? buildingOf(open, theirs, now, (lockedOf.get(memberId) ?? []).map((entry) => entry.key)) : null,
         studying: live && !resting,
         paused: live && resting,
@@ -686,6 +752,10 @@ async function groupStates(
             ? (postsOf.get(memberId) ?? []).map((post) => post.name).join(" · ") || null
             : undefined,
         isYou: memberId === userId,
+        // Een easter egg: op de groepsfoto van het praesidium hand in hand met deze persoon.
+        ...(group.kind === "praesidium" && inGroup.has(partnerOf.get(memberId) ?? "")
+          ? { holdsHandWith: partnerOf.get(memberId)! }
+          : {}),
       };
     });
 
@@ -712,6 +782,7 @@ async function groupStates(
       members,
       ...(group.kind === "praesidium" ? { posts: postCompetition(members, postsOf) } : {}),
       ...(birds ? { birds } : {}),
+      breakRequest: pauses.get(group.id) ?? null,
     };
   });
 }
@@ -733,15 +804,18 @@ export async function groupMemberIds(
   userId: string,
   groupId: string,
   locale: AppLocale,
-): Promise<{ kind: "friends" | "praesidium"; members: string[] }> {
+): Promise<{ kind: "friends" | "praesidium"; name: string; members: string[] }> {
   if (isPraesidiumGroupId(groupId)) {
     const { row } = await praesidiumGroupFor(userId, locale);
     if (row?.id !== groupId) throw new StudyGroupError("NOT_FOUND");
-    return { kind: "praesidium", members: row.members.map((member) => member.userId) };
+    return { kind: "praesidium", name: row.name, members: row.members.map((member) => member.userId) };
   }
-  const members = await prisma.studyGroupMember.findMany({ where: { groupId }, select: { userId: true } });
-  if (!members.some((member) => member.userId === userId)) throw new StudyGroupError("NOT_FOUND");
-  return { kind: "friends", members: members.map((member) => member.userId) };
+  const group = await prisma.studyGroup.findUnique({
+    where: { id: groupId },
+    select: { name: true, members: { select: { userId: true } } },
+  });
+  if (!group?.members.some((member) => member.userId === userId)) throw new StudyGroupError("NOT_FOUND");
+  return { kind: "friends", name: group.name, members: group.members.map((member) => member.userId) };
 }
 
 /** Een groep waar dit lid in zit, met sinds wanneer ze bestaat, voor de stand van toen. */

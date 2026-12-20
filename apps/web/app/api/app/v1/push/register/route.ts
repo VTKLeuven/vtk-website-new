@@ -24,6 +24,8 @@ export async function POST(request: Request) {
     const session = await requireSession();
     const input = appPushRegisterSchema.parse(await readAppJson(request));
 
+    // Een oudere app stuurt geen taal; dan blijft wat er stond, en anders geldt die van de site.
+    const locale = input.locale === "en" ? "EN" : input.locale === "nl" ? "NL" : undefined;
     await prisma.appPushDevice.upsert({
       where: { token: input.token },
       create: {
@@ -31,11 +33,13 @@ export async function POST(request: Request) {
         token: input.token,
         platform: input.platform,
         appVersion: input.appVersion ?? null,
+        locale: locale ?? null,
       },
       update: {
         userId: session.user.id,
         platform: input.platform,
         appVersion: input.appVersion ?? null,
+        ...(locale ? { locale } : {}),
         lastSeenAt: new Date(),
       },
     });

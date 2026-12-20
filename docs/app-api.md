@@ -455,6 +455,39 @@ week (voor "morgen 08:30" op zondag) een uur. De open/dicht-regel is die van
 de Alma's (`almaStatus`). Lukt het niet, dan krijgt elke bib `unavailable` en
 toont de app de gewone kaart naar KURT.
 
+### `GET /api/app/v1/bus/adressen` en `GET /api/app/v1/bus/ritten`
+
+De bus naar en van het station bij "Naar huis" (december 2026). Zonder login.
+`adressen?q=` zoekt een adres bij Geopunt (de geolocatiedienst van de Vlaamse
+overheid, zonder sleutel; `lib/delijn/addresses.ts`) en geeft het met zijn
+coördinaten. `ritten?van=&naar=&stappen=&datum=` geeft de bussen van een adres naar
+een station of omgekeerd; een kant is `adres:<lat>,<lon>` (elke halte binnen
+`stappen` minuten wandelen, standaard 10, hoogstens 20; een verre halte telt enkel met een lijn die geen dichtere heeft) of `station:<lat>,<lon>`.
+Elke rit draagt in `walk` hoelang je tussen het adres en zijn halte stapt; per rit
+kiest de server de halte die het best uitkomt. Tot 9 december 2026 koos je een
+halte; rond een kot liggen er vaak zes, dus nu is het een adres. De bron van de
+bussen is de open data van De Lijn (één sleutel in `DELIJN_API_KEY`); zonder
+sleutel geeft `ritten` `unavailable` en toont de app enkel de treinen. Hoe een rit
+gevonden wordt en wat hoelang in de cache zit, staat bovenaan `lib/delijn/index.ts`.
+Welke bus bij welke trein hoort, beslist de app: dat is een voorkeur van de
+gebruiker (de overstaptijd) en geen regel van de site.
+
+Sinds december 2026 draagt elke rit ook de kleuren van de lijn (`color`: vlak,
+nummer en rand, uit `lijnkleuren` en `kleuren` van De Lijn, een dag in de cache)
+en waar zijn twee haltes liggen (`fromAt`, `toAt`), voor het speldje naar de kaart
+in de app. Allebei optioneel voor een oudere server.
+
+### `GET /api/app/v1/treinen`
+
+De treinen van een station naar een ander, voor Naar huis en Treinen (december
+2026). Zonder login. `van` en `naar` zijn id's van iRail (`BE.NMBS.008833001`),
+met `datum` (`DDMMYY`), `tijd` (`HHMM`), `op=aankomst` en `aantal` (hoogstens 12)
+erbij als je plant. `connection` is het antwoord van iRail, ongewijzigd; de app
+leest het zoals ze iRail zelf leest. Een vraag voor nu blijft dertig seconden in
+de cache, een met een uur een minuut. Antwoordt iRail niet, dan geeft de site het
+laatste goede antwoord op die vraag (tot een half uur oud, `fetchedAt` zegt
+hoe oud); is er geen, dan 502 en vraagt de app het iRail zelf. Zie `lib/irail.ts`.
+
 ## Pushberichten versturen
 
 `lib/app-api/push.ts`, over Expo's push-dienst en niet rechtstreeks over APNs en
@@ -600,7 +633,7 @@ te zien hoever je staat, en mag `null`.
 
 Het rekenwerk staat in `lib/app-api/study.ts` (`settleBuilds`), `studyRewards.ts` en
 `studyCity.ts`; de lijst gebouwen, avatars, thema's, de stukken van je figuur
-(`STUDY_LOOK_SLOTS`) en hun prijzen staat in het contract, zodat de app en de server
+(`STUDY_LOOK_ITEMS`) en hun prijzen staat in het contract, zodat de app en de server
 hetzelfde tonen en rekenen.
 
 - `GET /studeren/stad?periode=dag|week|maand|jaar&terug=0`: de gebouwen, de tijd en de
@@ -608,23 +641,37 @@ hetzelfde tonen en rekenen.
 - `GET /studeren/verzameling`: welke gebouwen je afwerkte en hoever je staat met de
   prestaties. Wat gehaald is, wordt hier meteen bewaard en nooit teruggenomen.
 - `GET /studeren/winkel`, en `POST` met één van:
-  - `{ buy }`: een sleutel (`avatar:raket`, `look:tshirt-12`) of een lijst daarvan.
+  - `{ buy }`: een sleutel (`avatar:raket`, `look:top.labojas`) of een lijst daarvan.
     Een lijst koopt alles of niets, voor de som; wat gratis is of wat je al hebt,
     slaat ze over.
   - `{ avatar }`: `null` = je profielfoto, `figuur` = je figuur (pas wanneer er een
-    bewaard is, anders `NO_LOOK`).
+    bewaard is, anders `NO_LOOK`), `tekening` met `slot` = een van je tekeningen (het
+    tekenblad gekocht en op die plaats een tekening, anders `NOT_OWNED` of `NO_DRAWING`).
+    Een andere tekening van een avatar (`panda.bamboe`, `STUDY_AVATAR_VARIANTS`) mag wie
+    de gewone heeft (`avatar:panda`); een variant die niet bestaat, geeft `NOT_OWNED`.
   - `{ theme }`.
   - `{ look }`: je figuur bewaren (`AppStudyLook`). Elk stuk erin dat iets kost, moet
-    van jou zijn (`NOT_OWNED`); een stuk dat niet bestaat of in het verkeerde vak
-    staat, geeft `BAD_LOOK`. Een vak dat leeg mag en ontbreekt (een app van voor dat
-    vak, zoals `facepaint` en `neck`), is leeg.
+    van jou zijn (`NOT_OWNED`); een stuk dat niet bestaat of in het verkeerde deel
+    staat, geeft `BAD_LOOK`. Een stuk met prijs `"praesidium"` (het lint, de trui en
+    het shirt) is niet te koop en van wie op een post staat of stond (`praesidium` in
+    de winkel); de pet achterstevoren is dezelfde pet (`STUDY_LOOK_SAME`).
+  - `{ drawing, slot }`: een tekening bewaren op plaats `slot` (0 tot
+    `STUDY_DRAWING_SLOTS`, drie), of met `drawing: null` die plaats leegmaken; wie de
+    tekening wist die hij draagt, krijgt zijn foto terug. Een tekening is 20 bij 20 pixels als 400 tekens, elk de plaats
+    van zijn kleur in `STUDY_DRAWING_PALETTE` in base 36 (`isStudyDrawing`, anders
+    `BAD_DRAWING`). Bewaren kan altijd, ook zonder tekenblad, zodat je al tekent terwijl
+    je spaart; dragen kan pas na `{ buy: "avatar:tekening" }` (`STUDY_DRAWING_PRICE`,
+    500). De winkel geeft ze terug als `drawings` (altijd drie, `null` voor een lege) met
+    `drawingSlot`, en een groepslid dat er een draagt heeft die als `drawing`.
 
   `owned` bevat de gekochte stukken van je figuur, maar niet de gratis: prijs 0 heeft
   iedereen. Een bewaarde figuur met een stuk dat intussen niet meer bestaat, komt
-  terug met het stuk van `STUDY_LOOK_DEFAULT` op die plaats, en een vak dat er toen
-  nog niet was, komt terug zoals in `STUDY_LOOK_DEFAULT` (leeg). Je figuur staat ook in
-  het overzicht (`look`), en bij een groepslid enkel wanneer hij hem draagt.
-  Foutcodes: `UNKNOWN_ITEM`, `NOT_ENOUGH_COINS`, `NOT_OWNED`, `BAD_LOOK`, `NO_LOOK`.
+  terug met het stuk van `STUDY_LOOK_DEFAULT` op die plaats; een extra die niet meer
+  bestaat, valt weg. Je figuur staat ook in het overzicht (`look`), en bij elk groepslid
+  dat er een bewaarde, ook wanneer hij zijn foto draagt: de groepsfoto in de app toont
+  iedereen met een figuur.
+  Foutcodes: `UNKNOWN_ITEM`, `NOT_ENOUGH_COINS`, `NOT_OWNED`, `BAD_LOOK`, `NO_LOOK`,
+  `BAD_DRAWING`, `NO_DRAWING`.
 - `POST /studeren/vrije-dag` met `{ date }`, van gisteren tot veertien dagen vooruit.
   Foutcodes: `DAY_NOT_ALLOWED`, `ONE_PER_WEEK`, `NOT_ENOUGH_COINS`.
 - `PUT /studeren/taken` met `{ buildId, tasks }`: hoogstens drie, de hele lijst.
@@ -808,7 +855,7 @@ server bewaart enkel scores en beslist wat telt.
 
 Alles voor de sectie op Home en het scherm Spelen (`AppSpel`): het weetje, de
 quiz van vandaag (`null` zonder login), per spel je beste score en de vriend die
-deze week het best deed, je uitdagingen van de laatste week, en hoeveel vrienden
+in deze periode van de ranglijst het best deed (zie onder), je uitdagingen van de laatste week, en hoeveel vrienden
 je hebt. Zonder login enkel het weetje en `lineup`.
 
 `lineup` zegt welke spelletjes de app vandaag toont, en wanneer dat wisselt. Dat
@@ -822,6 +869,11 @@ anders verliest wie om middernacht aan het spelen is zijn score.
 
 ### `GET`/`POST /api/app/v1/spel/quiz` en `POST /spel/quiz/antwoord`
 
+Sinds 12 december 2026 speelt iedereen dezelfde tien vragen (`QUIZ_SERIES` in
+`lib/spel/daily.ts`); tot dan had elke vriendengroep een eigen reeks. De volgorde
+van de mogelijkheden hangt enkel af van de dag en de vraag, dus ook die is voor
+iedereen gelijk.
+
 `GET` zegt hoe je ervoor staat; `POST` start de quiz en geeft pas dan de vragen,
 zonder antwoord. Per vraag `POST /antwoord` met `{ date, index, choice }`
 (`choice: -1` wanneer de 20 seconden op zijn); het antwoord zegt of het juist was,
@@ -829,13 +881,29 @@ welke mogelijkheid juist was en waarom. Een uur na het starten sluit de quiz en
 tellen open vragen als fout (`QUIZ_CLOSED`). De ranglijst sorteert op aantal
 juist, dan op hoelang je erover deed.
 
-### `POST /api/app/v1/spel/scores` en `GET /spel/scores/[spel]`
+### `POST /api/app/v1/spel/scores`, `GET /spel/scores/[spel]` en `POST /spel/scores/[spel]/start`
 
 Een score van een spel uit `APP_GAMES`. Het contract zegt per spel of meer of
 minder beter is en binnen welke grenzen een score valt; daarbuiten antwoordt de
-server `SCORE_OUT_OF_RANGE`. Je beste ooit en je beste van de week (vanaf
-maandag, Brussel) worden bewaard; de ranglijst is die van de week, met je
-vrienden.
+server `SCORE_OUT_OF_RANGE`. Je beste ooit en je beste van de periode worden
+bewaard; de ranglijst is die van de periode, met je vrienden.
+
+**De periode volgt de rotatie** (december 2026, `boardPeriod` in
+`lib/spel/lineup.ts`): een beurt van de spelletjes, zoals ingesteld onder Admin ›
+Website › App › Spelletjes, en zonder rotatie een week van maandag tot en met
+zondag. Ze staat als `period` (`from`, `until`) in het bord. In de databank heet
+ze nog `week` (`SpelScore`); verandert de admin de lengte van een beurt, dan begint
+een nieuwe periode.
+
+**Iedereen speelt dezelfde reeks.** `POST /start` geeft de volgende poging:
+`attempt` (de hoeveelste in deze periode) en `seed`, dat enkel uit het spel, de
+periode en dat nummer volgt (`attemptSeed`). Je eerste poging is dus voor iedereen
+dezelfde puzzel, je tweede ook, enzovoort. De teller (`SpelAttempt`) gaat bij het
+starten op en niet bij de score: wie stopt en opnieuw begint, krijgt de volgende
+puzzel en niet nog eens dezelfde. Een score van een uitdaging telt niet voor de
+ranglijst: dat is de puzzel van je vriend, niet de volgende in je reeks. Een
+oudere app die `/start` niet kent, speelt nog met een eigen zaadje; zijn scores
+tellen nog tot hij bijgewerkt is.
 
 ### `POST /api/app/v1/spel/duels` en `POST /spel/duels/[id]`
 

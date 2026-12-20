@@ -89,11 +89,20 @@ export type WorkbookPayout = {
   fees: number;
   reserve: number;
   total: number;
+  /** Het deel van `total` in een maand vóór of na de periode (`PayoutGroup`). */
+  before: number;
+  after: number;
   /** Wat de provider zegt dat hij overschreef (Mollie); null als de export het niet zegt. */
   providerAmount: number | null;
   /** De dag en het bedrag op een opgeladen bankafschrift; null zonder. */
   bankOn: Date | null;
   bankAmount: number | null;
+  /**
+   * Stortte de provider deze uitbetaling samen met andere in één overschrijving
+   * (SumUp-kanalen die samen uitbetaald worden), dan die andere en het bedrag
+   * van de hele overschrijving; `bankAmount` is dan enkel het deel van deze.
+   */
+  bankTogether?: { references: string[]; lineCents: number } | null;
   checked: string;
 };
 
@@ -165,7 +174,9 @@ export function wallClock(date: Date): Date {
   return new Date(Date.UTC(day.year, day.month - 1, day.day, Math.floor(minutes / 60), minutes % 60, date.getUTCSeconds()));
 }
 
-function euro(cents: number, style: CellObject = {}): CellObject {
+type CellStyle = Omit<CellObject, "value" | "type">;
+
+function euro(cents: number, style: CellStyle = {}): CellObject {
   return { value: cents / 100, type: Number, format: SHEET_STYLE.euro, ...style };
 }
 
@@ -270,10 +281,10 @@ export function quarterSheet(model: WorkbookModel, options: { formulas: boolean 
     sums.set(key, (sums.get(key) ?? 0) + tx.amountCents);
   }
 
-  const head: CellObject = { backgroundColor: SHEET_STYLE.headFill, textColor: SHEET_STYLE.headText };
-  const headBold: CellObject = { ...head, fontWeight: "bold" };
-  const totalHead: CellObject = { backgroundColor: SHEET_STYLE.totalHeadFill, textColor: SHEET_STYLE.totalHeadText };
-  const row: CellObject = { backgroundColor: SHEET_STYLE.rowFill };
+  const head: CellStyle = { backgroundColor: SHEET_STYLE.headFill, textColor: SHEET_STYLE.headText };
+  const headBold: CellStyle = { ...head, fontWeight: "bold" };
+  const totalHead: CellStyle = { backgroundColor: SHEET_STYLE.totalHeadFill, textColor: SHEET_STYLE.totalHeadText };
+  const row: CellStyle = { backgroundColor: SHEET_STYLE.rowFill };
   const firstSource = QUARTER_FIRST_SOURCE;
   const lastSource = firstSource + columns.length - 1;
   const firstAccount = lastSource + 1;
@@ -282,7 +293,7 @@ export function quarterSheet(model: WorkbookModel, options: { formulas: boolean 
   const sourceRange = (r: number) => `$${columnLetter(firstSource)}${r}:$${columnLetter(lastSource)}${r}`;
   /** De rekening per bronkolom staat in rij 3: daar zoekt het totaalblok op. */
   const accountHeaderRange = `$${columnLetter(firstSource)}$3:$${columnLetter(lastSource)}$3`;
-  const accountBorders = (index: number, extra: CellObject = {}): CellObject => ({
+  const accountBorders = (index: number, extra: CellStyle = {}): CellStyle => ({
     ...(index === 0 ? { leftBorderStyle: "thin", leftBorderColor: "#000000" } : {}),
     ...(index === accounts.length - 1 ? { rightBorderStyle: "thin", rightBorderColor: "#000000" } : {}),
     ...extra,
@@ -316,7 +327,10 @@ export function quarterSheet(model: WorkbookModel, options: { formulas: boolean 
     { value: "", ...head },
     { value: "", ...head },
     ...columns.map((column) => ({ value: SOURCE_NAMES[column.source], ...head })),
-    ...accounts.map((account, index) => accountBorders(index, { value: account, ...totalHead, rowSpan: 2, bottomBorderStyle: "thin" })),
+    ...accounts.map((account, index) => ({
+      value: account,
+      ...accountBorders(index, { ...totalHead, rowSpan: 2, bottomBorderStyle: "thin" }),
+    })),
   ]);
   // Rij 3: de koppen van de rijen, en per bronkolom haar rekening.
   data.push([
@@ -515,7 +529,7 @@ export function sourceSheet(model: WorkbookModel, source: IncomeSourceCode, quar
   const kinds = range("K");
   const counts = range("L");
 
-  const formula = (value: string, style: CellObject = {}): CellObject => ({ type: "Formula", value, format: SHEET_STYLE.euro, ...style });
+  const formula = (value: string, style: CellStyle = {}): CellObject => ({ type: "Formula", value, format: SHEET_STYLE.euro, ...style });
   const summary: Array<[string, CellObject]> = [];
   const kindTotals: Record<IncomeKindCode, [string, string]> = {
     PAYMENT: ["Betalingen", "Payments"],
@@ -644,8 +658,8 @@ export function payoutsSheet(model: WorkbookModel): SheetSpec {
   const data: SheetData = [
     headerRow(
       nl
-        ? ["Bron", "Uitbetaling", "Overgeschreven op", "Eerste regel", "Laatste regel", "Betalingen", "Terugbetalingen", "Kosten", "Reserve", "Totaal", "Volgens de provider", "Op de bank op", "Bedrag op de bank", "Afgevinkt"]
-        : ["Source", "Payout", "Transferred on", "First row", "Last row", "Payments", "Refunds", "Fees", "Reserve", "Total", "According to the provider", "On the bank on", "Amount on the bank", "Checked"],
+        ? ["Bron", "Uitbetaling", "Overgeschreven op", "Eerste regel", "Laatste regel", "Betalingen", "Terugbetalingen", "Kosten", "Reserve", "Totaal", "Waarvan vóór de periode", "Waarvan na de periode", "Volgens de provider", "Op de bank op", "Bedrag op de bank", "Samen overgeschreven met", "Hele overschrijving", "Afgevinkt"]
+        : ["Source", "Payout", "Transferred on", "First row", "Last row", "Payments", "Refunds", "Fees", "Reserve", "Total", "Of which before the period", "Of which after the period", "According to the provider", "On the bank on", "Amount on the bank", "Transferred together with", "Whole transfer", "Checked"],
     ),
   ];
   for (const payout of model.payouts) {
@@ -660,16 +674,21 @@ export function payoutsSheet(model: WorkbookModel): SheetSpec {
       euro(payout.fees),
       euro(payout.reserve),
       euro(payout.total, { fontWeight: "bold" }),
+      payout.before ? euro(payout.before) : "",
+      payout.after ? euro(payout.after) : "",
       payout.providerAmount === null ? "" : euro(payout.providerAmount),
       payout.bankOn ? { value: payout.bankOn, type: Date, format: DATE } : "",
       payout.bankAmount === null ? "" : euro(payout.bankAmount),
+      // Op het afschrift staat de hele overschrijving, niet het deel hierboven.
+      payout.bankTogether ? payout.bankTogether.references.join(", ") : "",
+      payout.bankTogether ? euro(payout.bankTogether.lineCents) : "",
       payout.checked,
     ]);
   }
   return {
     sheet: nl ? "Per uitbetaling" : "Per payout",
     data,
-    columns: [12, 20, 16, 14, 14, 13, 15, 12, 12, 13, 18, 14, 16, 36].map((width) => ({ width })),
+    columns: [12, 20, 16, 14, 14, 13, 15, 12, 12, 13, 15, 15, 18, 14, 16, 28, 16, 36].map((width) => ({ width })),
     stickyRowsCount: 1,
   };
 }

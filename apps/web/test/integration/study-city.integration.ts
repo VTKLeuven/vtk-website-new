@@ -8,16 +8,17 @@ vi.mock('@/lib/app-api/push', () => ({
 }));
 
 const { sendPushToUsers } = await import('@/lib/app-api/push');
-const { chooseLandmark, landmarkGain, landmarkStates, setStudyTasks, settleBuilds, startStudySession, stopStudySession, updateStudySession } = await import('@/lib/app-api/study');
-const { StudyShopError, buyFreeDay, buyStudyItem, newAchievements, saveStudyLook, studyCity, studyShop, wearStudyAvatar } =
+const { actionMoment, chooseLandmark, landmarkGain, landmarkStates, setStudyTasks, settleBuilds, startStudySession, stopStudySession, updateStudySession } = await import('@/lib/app-api/study');
+const { StudyShopError, buyFreeDay, buyStudyItem, clearStudyRuin, newAchievements, saveStudyLook, studyCity, studyShop, wearStudyAvatar } =
   await import('@/lib/app-api/studyCity');
 const { PRAESIDIUM_GROUP_PREFIX, createStudyGroup, inPraesidiumGroup, joinStudyGroup, studyOverview } = await import('@/lib/app-api/studyGroups');
 const { findVisitor, visitorsOn } = await import('@/lib/app-api/studyVisitors');
 const { studyGroupBoard, studyMemberStats, studyStats } = await import('@/lib/app-api/studyStats');
-const { deleteStudySitting, shortenStudySitting } = await import('@/lib/app-api/studySittings');
-const { setNotificationPreference } = await import('@/lib/app-api/notificationPrefs');
+const { deleteStudySitting, editStudySitting, setSittingSubject, shortenStudySitting } = await import('@/lib/app-api/studySittings');
+const { notificationPreferences, setNotificationPreference } = await import('@/lib/app-api/notificationPrefs');
 const { currentWorkingYear } = await import('@/lib/workingYear');
-const { sendStudyNudge } = await import('@/lib/app-api/studyNudges');
+const { StudyPauseError, replyToPause, sendStudyNudge, studyPause } = await import('@/lib/app-api/studyNudges');
+const { leaveStudyNote } = await import('@/lib/app-api/studyNotes');
 const { addFriend, createFriendLink, friendInvite, friendLink } = await import('@/lib/burgieclan/friends');
 
 /**
@@ -64,14 +65,14 @@ describe('samen blokken als pixelstad', () => {
     const [lotte] = people;
     await startStudySession(
       lotte,
-      { subject: 'Analyse', locked: true, mode: 'timer', building: 'cba', tasks: [{ text: 'Reeks 4', done: false }] },
+      { subject: 'Analyse', locked: true, mode: 'timer', building: 'waaiberg', tasks: [{ text: 'Reeks 4', done: false }] },
       START,
     );
     await updateStudySession(lotte, { action: 'heartbeat', locked: true }, after(30));
     await updateStudySession(lotte, { action: 'heartbeat', locked: false, lockLostAt: after(30).toISOString() }, after(31));
 
     const overview = await studyOverview(request, lotte, after(40));
-    expect(overview.session?.build).toMatchObject({ building: 'cba', seconds: 40 * 60, targetSeconds: 45 * 60 });
+    expect(overview.session?.build).toMatchObject({ building: 'waaiberg', seconds: 40 * 60, targetSeconds: 45 * 60 });
     const buildId = overview.session!.build!.id;
     await setStudyTasks(lotte, buildId, [{ text: 'Reeks 4', done: true }]);
 
@@ -87,7 +88,52 @@ describe('samen blokken als pixelstad', () => {
 
     const city = await studyCity(lotte, 'dag', 0, after(60));
     expect(city).toMatchObject({ seconds: 50 * 60, hasOlder: false, subjects: [{ name: 'Analyse', seconds: 50 * 60 }] });
-    expect(city.builds).toMatchObject([{ building: 'cba', completed: true, subject: 'Analyse', coins: 7 }]);
+    expect(city.builds).toMatchObject([{ building: 'waaiberg', completed: true, subject: 'Analyse', coins: 7 }]);
+  });
+
+  it('laat je van vak wisselen zonder dat het gebouw stopt', async () => {
+    const [, daan] = people;
+    await startStudySession(daan, { subject: 'Analyse', mode: 'timer', building: 'waaiberg' }, START);
+    // In de eerste minuut is het nog een verbetering van je keuze, geen wissel.
+    await updateStudySession(daan, { action: 'heartbeat', subject: 'Algebra' }, new Date(START.getTime() + 30_000));
+    await updateStudySession(daan, { action: 'heartbeat', subject: 'Mechanica' }, after(30));
+    const overview = await studyOverview(request, daan, after(40));
+    expect(overview.session).toMatchObject({ subject: 'Mechanica' });
+    expect(overview.session?.build).toMatchObject({ building: 'waaiberg', seconds: 40 * 60 });
+    const buildId = overview.session!.build!.id;
+
+    await stopStudySession(daan, after(50));
+    const rows = await prisma.studySession.findMany({ where: { buildId }, orderBy: { startedAt: 'asc' } });
+    expect(rows.map((row) => [row.subject, row.endedReason])).toEqual([
+      ['Algebra', 'subject'],
+      ['Mechanica', 'user'],
+    ]);
+    const city = await studyCity(daan, 'dag', 0, after(60));
+    expect(city.subjects).toEqual([
+      { name: 'Algebra', seconds: 30 * 60 },
+      { name: 'Mechanica', seconds: 20 * 60 },
+    ]);
+    expect(city.builds).toMatchObject([{ building: 'waaiberg', completed: true }]);
+  });
+
+  it('geeft een keer achteraf een vak, zonder een gekozen vak te overschrijven', async () => {
+    const [lotte, daan] = people;
+    await startStudySession(lotte, { mode: 'stopwatch' }, START);
+    const forgot = (await stopStudySession(lotte, after(40)))!.settled!.id;
+    await setSittingSubject(lotte, forgot, ' Fysica ');
+    expect((await prisma.studySession.findMany({ where: { buildId: forgot } })).map((row) => row.subject)).toEqual(['Fysica']);
+    await expect(setSittingSubject(daan, forgot, 'Algebra')).rejects.toThrow('NOT_FOUND');
+
+    // Gewisseld van vak: enkel wat nog geen vak had, krijgt het.
+    await startStudySession(lotte, { mode: 'timer', building: 'cba' }, after(60));
+    await updateStudySession(lotte, { action: 'heartbeat', subject: 'Mechanica' }, after(80));
+    const mixed = (await stopStudySession(lotte, after(100)))!.settled!.id;
+    await setSittingSubject(lotte, mixed, 'Analyse');
+    const rows = await prisma.studySession.findMany({ where: { buildId: mixed }, orderBy: { startedAt: 'asc' } });
+    expect(rows.map((row) => row.subject)).toEqual(['Analyse', 'Mechanica']);
+    // Had alles al een vak, dan is het een verbetering voor de hele keer.
+    await setSittingSubject(lotte, mixed, 'Algebra');
+    expect((await prisma.studySession.findMany({ where: { buildId: mixed } })).map((row) => row.subject)).toEqual(['Algebra', 'Algebra']);
   });
 
   it('schrijft muntjes maar één keer bij, ook wanneer twee aanvragen tegelijk afsluiten', async () => {
@@ -100,6 +146,23 @@ describe('samen blokken als pixelstad', () => {
     const settled = await Promise.all([1, 2, 3, 4].map(() => settleBuilds(lotte, after(26))));
     expect(settled.flat()).toHaveLength(1);
     expect((await studyShop(lotte)).coins).toBe(5);
+  });
+
+  it('telt een pauze en een stop zonder netwerk vanaf wanneer ze echt gebeurden', async () => {
+    const [lotte] = people;
+    await startStudySession(lotte, { mode: 'timer', building: 'hal' }, START);
+    await updateStudySession(lotte, { action: 'heartbeat' }, after(10));
+    // Zonder netwerk gepauzeerd op 20 en hervat op 30, gestopt op 50; pas op 90 weer bereik.
+    const at = async (minutes: number) => actionMoment(lotte, after(minutes).toISOString(), after(90));
+    await updateStudySession(lotte, { action: 'pause' }, await at(20));
+    await updateStudySession(lotte, { action: 'resume' }, await at(30));
+    const stopped = await stopStudySession(lotte, await at(50));
+    // 50 minuten min een pauze van 10, waarvan de eerste minuut marge is.
+    expect(stopped?.seconds).toBe(41 * 60);
+    // Een moment voor het laatste levensteken telt niet.
+    await startStudySession(lotte, { mode: 'timer', building: 'hal' }, after(100));
+    await updateStudySession(lotte, { action: 'heartbeat' }, after(120));
+    expect(await actionMoment(lotte, after(105).toISOString(), after(130))).toEqual(after(120));
   });
 
   it('laat een werf staan, en bewaart niets van een paar minuten', async () => {
@@ -184,7 +247,7 @@ describe('samen blokken als pixelstad', () => {
   it('werkt ook voor een oudere app die geen gebouw kiest', async () => {
     const [lotte] = people;
     await startStudySession(lotte, { subject: 'Chemie' }, START);
-    expect((await stopStudySession(lotte, after(62)))?.settled?.reward.total).toBe(0);
+    expect((await stopStudySession(lotte, after(82)))?.settled?.reward.total).toBe(0);
     const { builds } = await studyCity(lotte, 'dag', 0, after(70));
     expect(['begijnhof', 'totem']).toContain(builds[0].building);
   });
@@ -205,6 +268,13 @@ describe('samen blokken als pixelstad', () => {
     await buyStudyItem(lotte, bought);
     expect((await studyShop(lotte)).coins).toBe(40);
 
+    // Een andere tekening van de panda mag pas wie de panda heeft, en een verzonnen variant nooit.
+    await expect(wearStudyAvatar(lotte, 'panda.bamboe')).rejects.toThrow(new StudyShopError('NOT_OWNED'));
+    await prisma.studyItem.create({ data: { userId: lotte, item: 'avatar:panda', price: 0 } });
+    await wearStudyAvatar(lotte, 'panda.bamboe');
+    expect((await studyShop(lotte)).avatar).toBe('panda.bamboe');
+    await expect(wearStudyAvatar(lotte, 'panda.draak')).rejects.toThrow(new StudyShopError('NOT_OWNED'));
+
     await wearStudyAvatar(lotte, 'uil');
     const overview = await studyOverview(request, people[1], START);
     expect(overview.groups.find((g) => g.id === groupId)!.members.find((m) => m.userId === lotte)?.avatar).toBe('uil');
@@ -212,29 +282,36 @@ describe('samen blokken als pixelstad', () => {
 
   it('koopt een lijst helemaal of niet, en zet de gratis stukken van je figuur niet in owned', async () => {
     const [lotte] = people;
-    await prisma.studyProfile.create({ data: { userId: lotte, coins: 100 } });
+    await prisma.studyProfile.create({ data: { userId: lotte, coins: 160 } });
 
-    // 30 en 100 is meer dan 100: er komt niets bij en er gaat niets af.
-    await expect(buyStudyItem(lotte, ['look:tshirt-12', 'look:shoes-40'])).rejects.toThrow(new StudyShopError('NOT_ENOUGH_COINS'));
-    await expect(buyStudyItem(lotte, ['look:tshirt-12', 'look:bestaat-01'])).rejects.toThrow(new StudyShopError('UNKNOWN_ITEM'));
+    // 40 en 150 is meer dan 160: er komt niets bij en er gaat niets af.
+    await expect(buyStudyItem(lotte, ['look:extras.koffie', 'look:extras.robotje'])).rejects.toThrow(
+      new StudyShopError('NOT_ENOUGH_COINS')
+    );
+    await expect(buyStudyItem(lotte, ['look:extras.koffie', 'look:top.bestaat'])).rejects.toThrow(
+      new StudyShopError('UNKNOWN_ITEM')
+    );
+    // Het lint is niet te koop.
+    await expect(buyStudyItem(lotte, 'look:extras.lint')).rejects.toThrow(new StudyShopError('UNKNOWN_ITEM'));
     expect(await prisma.studyItem.count({ where: { userId: lotte } })).toBe(0);
-    expect((await studyShop(lotte)).coins).toBe(100);
+    expect((await studyShop(lotte)).coins).toBe(160);
 
     // Wat gratis is, kost niets en staat niet in owned; twee keer hetzelfde is één keer.
-    await buyStudyItem(lotte, ['look:tshirt-12', 'look:tshirt-01', 'look:tshirt-12']);
+    await buyStudyItem(lotte, ['look:extras.koffie', 'look:top.tshirt_wit', 'look:extras.koffie']);
     const shop = await studyShop(lotte);
-    expect(shop.coins).toBe(70);
-    expect(shop.owned.filter((item) => item.startsWith('look:'))).toEqual(['look:tshirt-12']);
+    expect(shop.coins).toBe(120);
+    expect(shop.owned.filter((item) => item.startsWith('look:'))).toEqual(['look:extras.koffie']);
     expect(shop.owned).toEqual(expect.arrayContaining(['avatar:uil', 'theme:gewoon']));
+    expect(shop.praesidium).toBe(false);
 
     // Wat je al hebt, slaat een lijst over: enkel de bril wordt betaald.
-    await buyStudyItem(lotte, ['look:tshirt-12', 'look:glasses-09']);
-    expect((await studyShop(lotte)).coins).toBe(40);
+    await buyStudyItem(lotte, ['look:extras.koffie', 'look:glasses.veiligheid']);
+    expect((await studyShop(lotte)).coins).toBe(80);
 
     // Dezelfde lijst twee keer tegelijk: één keer gekocht en één keer betaald, en geen fout.
     const twice = await Promise.allSettled([
-      buyStudyItem(lotte, ['look:nose-13', 'look:lips-13']),
-      buyStudyItem(lotte, ['look:lips-13', 'look:nose-13']),
+      buyStudyItem(lotte, ['look:shoes.geel', 'look:shoes.rood']),
+      buyStudyItem(lotte, ['look:shoes.rood', 'look:shoes.geel']),
     ]);
     expect(twice.map((result) => result.status)).toEqual(['fulfilled', 'fulfilled']);
     expect((await studyShop(lotte)).coins).toBe(0);
@@ -244,55 +321,85 @@ describe('samen blokken als pixelstad', () => {
   it('bewaart je figuur enkel met wat van jou is, en doet hem pas aan wanneer er een is', async () => {
     const [lotte, daan] = people;
     const lotteIn = async (viewer: string) =>
-      (await studyOverview(request, viewer, START)).groups.find((g) => g.id === groupId)!.members.find((m) => m.userId === lotte)!;
+      (await studyOverview(request, viewer, START)).groups
+        .find((g) => g.id === groupId)!
+        .members.find((m) => m.userId === lotte)!;
 
     await expect(wearStudyAvatar(lotte, 'figuur')).rejects.toThrow(new StudyShopError('NO_LOOK'));
     await prisma.studyProfile.create({ data: { userId: lotte, coins: 100 } });
     await expect(wearStudyAvatar(lotte, 'figuur')).rejects.toThrow(new StudyShopError('NO_LOOK'));
     expect((await studyShop(lotte)).look).toBeNull();
     expect((await studyOverview(request, lotte, START)).look).toBeNull();
+    expect(await lotteIn(daan)).not.toHaveProperty('look');
 
-    // Het haar en de bril zijn gratis, het T-shirt en de sjaal niet.
+    // Het haar en de bril zijn gratis, het T-shirt en de koffie niet.
     const look = {
       ...STUDY_LOOK_DEFAULT,
       body: 'vrouw' as const,
-      hair: 'hair-30',
-      tshirt: 'tshirt-12',
-      neck: 'neck-07',
-      glasses: 'glasses-02',
+      hair: 'pony',
+      top: 'tshirt_vtk',
+      extras: ['koffie'],
+      glasses: 'rond',
     };
     await expect(saveStudyLook(lotte, look)).rejects.toThrow(new StudyShopError('NOT_OWNED'));
-    await expect(saveStudyLook(lotte, { ...look, tshirt: 'shoes-01' })).rejects.toThrow(new StudyShopError('BAD_LOOK'));
-    await buyStudyItem(lotte, 'look:tshirt-12');
+    await expect(saveStudyLook(lotte, { ...look, top: 'jeans' })).rejects.toThrow(new StudyShopError('BAD_LOOK'));
+    await buyStudyItem(lotte, 'look:top.tshirt_vtk');
     // Eén van de twee is niet genoeg.
     await expect(saveStudyLook(lotte, look)).rejects.toThrow(new StudyShopError('NOT_OWNED'));
-    await buyStudyItem(lotte, ['look:neck-07']);
+    await buyStudyItem(lotte, ['look:extras.koffie']);
     await saveStudyLook(lotte, look);
     expect((await studyShop(lotte)).look).toEqual(look);
+    // Het lint is enkel voor wie op een post staat of stond.
+    await expect(saveStudyLook(lotte, { ...look, extras: ['koffie', 'lint'] })).rejects.toThrow(
+      new StudyShopError('NOT_OWNED')
+    );
 
-    // Zolang ze hem niet draagt, ziet enkel zij hem.
+    // Ook zonder hem te dragen staat ze op de groepsfoto: de anderen zien haar figuur.
     expect((await studyOverview(request, lotte, START)).look).toEqual(look);
-    expect(await lotteIn(daan)).not.toHaveProperty('look');
+    expect(await lotteIn(daan)).toMatchObject({ avatar: null, look });
 
     await wearStudyAvatar(lotte, 'figuur');
     expect((await studyShop(lotte)).avatar).toBe('figuur');
     expect(await lotteIn(daan)).toMatchObject({ avatar: 'figuur', look });
 
-    // Een vak dat kleiner werd, of een schaal die korter werd: dat stuk wordt het gewone.
-    await prisma.studyProfile.update({ where: { userId: lotte }, data: { look: { ...look, tshirt: 'tshirt-99', height: 12 } } });
-    const repaired = { ...look, tshirt: STUDY_LOOK_DEFAULT.tshirt, height: STUDY_LOOK_DEFAULT.height };
+    // Een stuk dat er niet meer is, of een schaal die korter werd: dat wordt het gewone.
+    await prisma.studyProfile.update({
+      where: { userId: lotte },
+      data: { look: { ...look, top: 'bestaat', height: 12 } },
+    });
+    const repaired = { ...look, top: STUDY_LOOK_DEFAULT.top, height: STUDY_LOOK_DEFAULT.height };
     expect((await studyShop(lotte)).look).toEqual(repaired);
     expect((await lotteIn(daan)).look).toEqual(repaired);
 
     await wearStudyAvatar(lotte, null);
-    expect(await lotteIn(daan)).toMatchObject({ avatar: null });
-    expect(await lotteIn(daan)).not.toHaveProperty('look');
+    expect(await lotteIn(daan)).toMatchObject({ avatar: null, look: repaired });
+  });
 
-    // Een figuur van voor de schmink en de nek: die vakken zijn leeg, en je kan hem nog aandoen.
-    const older = Object.fromEntries(Object.entries(look).filter(([field]) => field !== 'facepaint' && field !== 'neck'));
-    await prisma.studyProfile.update({ where: { userId: lotte }, data: { look: older } });
-    await wearStudyAvatar(lotte, 'figuur');
-    expect(await lotteIn(daan)).toMatchObject({ avatar: 'figuur', look: { ...look, facepaint: null, neck: null } });
+  it('ruimt een ruïne voor tien bakstenen, één keer, en enkel een werf die niet af is', async () => {
+    const [lotte, daan] = people;
+    await startStudySession(lotte, { mode: 'timer', building: 'hal' }, START);
+    await stopStudySession(lotte, after(40));
+    await startStudySession(lotte, { mode: 'timer', building: 'kot' }, after(45));
+    await stopStudySession(lotte, after(80));
+    const [ruin, done] = (await studyCity(lotte, 'dag', 0, after(90))).builds;
+    expect([ruin.completed, done.completed]).toEqual([false, true]);
+    const purse = (coins: number) =>
+      prisma.studyProfile.upsert({ where: { userId: lotte }, update: { coins }, create: { userId: lotte, coins } });
+
+    await purse(9);
+    await expect(clearStudyRuin(lotte, ruin.id, after(91))).rejects.toThrow(new StudyShopError('NOT_ENOUGH_COINS'));
+    expect((await studyCity(lotte, 'dag', 0, after(91))).builds).toHaveLength(2);
+
+    await purse(25);
+    await expect(clearStudyRuin(lotte, done.id, after(92))).rejects.toThrow(new StudyShopError('NOT_A_RUIN'));
+    await expect(clearStudyRuin(daan, ruin.id, after(92))).rejects.toThrow(new StudyShopError('NOT_A_RUIN'));
+    expect(await clearStudyRuin(lotte, ruin.id, after(93))).toEqual({ coins: 15 });
+    expect(await clearStudyRuin(lotte, ruin.id, after(94))).toEqual({ coins: 15 });
+
+    const city = await studyCity(lotte, 'dag', 0, after(95));
+    expect(city.builds.map((build) => build.id)).toEqual([done.id]);
+    // De tijd van de ruïne blijft meetellen.
+    expect(city.seconds).toBe(75 * 60);
   });
 
   it('verkoopt hoogstens één vrije dag per week', async () => {
@@ -308,6 +415,12 @@ describe('samen blokken als pixelstad', () => {
     expect((await studyOverview(request, lotte, START)).freeDays).toEqual(['2026-12-04', '2026-12-08']);
   });
 
+  /** Het laatste bericht, in een taal: een bericht kan per taal verschillen. */
+  const lastPush = (locale: 'nl' | 'en' = 'nl') => {
+    const content = vi.mocked(sendPushToUsers).mock.lastCall?.[1];
+    return typeof content === 'function' ? content(locale) : content;
+  };
+
   it('begrenst de berichten, en weigert wie niet in de groep zit', async () => {
     const [lotte, daan, noor] = people;
     const send = (from: string, input: Parameters<typeof sendStudyNudge>[2], at: Date) =>
@@ -315,19 +428,54 @@ describe('samen blokken als pixelstad', () => {
 
     await expect(send(noor, { kind: 'nudge', userId: lotte }, START)).rejects.toThrow('NOT_FOUND');
     await expect(send(lotte, { kind: 'cheer', userId: noor }, START)).rejects.toThrow('NOT_FOUND');
-    await expect(send(lotte, { kind: 'pause' }, START)).rejects.toThrow('NOT_STUDYING');
+    // Pauze vragen kan ook wie zelf niet bezig is (16 december 2026).
+    await send(daan, { kind: 'pause' }, after(-60));
+    expect(vi.mocked(sendPushToUsers).mock.lastCall?.[0]).toEqual([lotte]);
     await expect(send(lotte, { kind: 'nudge', userId: daan }, new Date('2026-12-03T22:30:00Z'))).rejects.toThrow('QUIET_HOURS');
 
     await send(lotte, { kind: 'nudge', userId: daan }, START);
-    expect(sendPushToUsers).toHaveBeenCalledWith([daan], expect.objectContaining({ title: 'Zou jij niet moeten studeren? 🤨' }));
+    expect(vi.mocked(sendPushToUsers).mock.lastCall?.[0]).toEqual([daan]);
+    expect(lastPush()).toMatchObject({ title: 'Zou jij niet moeten studeren? 🤨' });
     await expect(send(lotte, { kind: 'nudge', userId: daan }, after(60))).rejects.toThrow('TOO_SOON');
 
     await startStudySession(lotte, {}, START);
     await expect(send(daan, { kind: 'nudge', userId: lotte }, after(1))).rejects.toThrow('IS_STUDYING');
     await send(daan, { kind: 'cheer', userId: lotte }, after(1));
-    await send(lotte, { kind: 'pause' }, after(1));
-    expect(sendPushToUsers).toHaveBeenLastCalledWith([daan], expect.objectContaining({ title: 'Lotte vraagt om pauze te nemen' }));
+    const { pauseId } = await send(lotte, { kind: 'pause' }, after(1));
+    expect(vi.mocked(sendPushToUsers).mock.lastCall?.[0]).toEqual([daan]);
+    expect(lastPush()).toMatchObject({ title: 'Lotte vraagt om pauze te nemen', path: `/studies/pauze/${pauseId}` });
+    expect(lastPush('en')).toMatchObject({ title: 'Lotte asks for a break' });
     await expect(send(lotte, { kind: 'pause' }, after(2))).rejects.toThrow('TOO_SOON');
+  });
+
+  it('laat weten wie er naar de pauze komt, en zegt het aan wie ze vroeg', async () => {
+    const [lotte, daan, noor] = people;
+    await startStudySession(lotte, {}, START);
+    const { pauseId } = await sendStudyNudge(lotte, groupId, { kind: 'pause' }, 'nl', after(31));
+    expect(pauseId).toBeTruthy();
+    const id = pauseId!;
+
+    await expect(replyToPause(lotte, id, true, 'nl', after(32))).rejects.toThrow(new StudyPauseError('OWN_PAUSE'));
+    await expect(replyToPause(noor, id, true, 'nl', after(32))).rejects.toThrow(new StudyPauseError('NOT_FOUND'));
+    await expect(studyPause(noor, id, 'nl')).rejects.toThrow(new StudyPauseError('NOT_FOUND'));
+
+    vi.mocked(sendPushToUsers).mockClear();
+    const pause = await replyToPause(daan, id, true, 'nl', after(32));
+    expect(pause).toMatchObject({ fromId: lotte, fromName: 'Lotte', groupName: `Kot ${tag}`, coming: [{ userId: daan, name: 'Daan' }] });
+    expect(vi.mocked(sendPushToUsers).mock.lastCall?.[0]).toEqual([lotte]);
+    expect(lastPush()).toMatchObject({ title: 'Daan komt eraan', path: `/studies/pauze/${id}` });
+
+    // Een tweede tik zegt het niet nog eens.
+    await replyToPause(daan, id, true, 'nl', after(33));
+    expect(sendPushToUsers).toHaveBeenCalledTimes(1);
+
+    const group = (await studyOverview(request, lotte, after(34))).groups.find((item) => item.id === groupId);
+    expect(group?.breakRequest).toMatchObject({ id, coming: [{ userId: daan }] });
+    expect((await studyOverview(request, lotte, after(62))).groups.find((item) => item.id === groupId)?.breakRequest).toBeNull();
+
+    expect((await replyToPause(daan, id, false, 'nl', after(35))).coming).toEqual([]);
+    await expect(replyToPause(daan, id, true, 'nl', after(61))).rejects.toThrow(new StudyPauseError('PAUSE_OVER'));
+    expect((await studyPause(daan, id, 'nl')).coming).toEqual([]);
   });
 
   it('betaalt een easter egg een keer per dag, en de eerste keer het meest', async () => {
@@ -406,6 +554,43 @@ describe('samen blokken als pixelstad', () => {
     await expect(deleteStudySitting(lotte, buildId, after(211))).rejects.toThrow('NOT_FOUND');
   });
 
+  it('bewaart wanneer een pauze viel, en past begin en einde aan zonder bakstenen voor tijd erbij', async () => {
+    const [lotte] = people;
+    await startStudySession(lotte, { locked: true, mode: 'timer', building: 'kot' }, START);
+    await updateStudySession(lotte, { action: 'pause' }, after(30));
+    await updateStudySession(lotte, { action: 'resume' }, after(50));
+    await updateStudySession(lotte, { action: 'heartbeat' }, after(170));
+    const stopped = await stopStudySession(lotte, after(180));
+    const buildId = stopped!.settled!.id;
+    const row = await prisma.studySession.findFirstOrThrow({ where: { buildId } });
+    // De marge van een minuut met slot is nul: de pauze loopt van 30 tot 50.
+    expect(row.pauses).toEqual([[after(30).getTime(), after(50).getTime()]]);
+    const stats = await studyStats(lotte, 'dag', 0, after(200));
+    expect(stats.longestSeconds).toBe(130 * 60);
+    expect(stats.sittings?.[0]).toMatchObject({ pausedSeconds: 20 * 60, pauses: [{ from: after(30).toISOString(), to: after(50).toISOString() }] });
+
+    const before = (await studyShop(lotte)).coins;
+    await expect(editStudySitting(lotte, buildId, { startedAt: after(10), endedAt: after(5) }, after(200))).rejects.toThrow('BAD_RANGE');
+    await expect(editStudySitting(lotte, buildId, { startedAt: START, endedAt: after(300) }, after(200))).rejects.toThrow('BAD_RANGE');
+
+    // Een half uur vroeger begonnen: tijd erbij, geen bakstenen erbij.
+    const longer = await editStudySitting(lotte, buildId, { startedAt: after(-30), endedAt: after(180) }, after(200));
+    expect(longer).toMatchObject({ seconds: 190 * 60, coinsLost: 0, coins: before });
+    const extra = await prisma.studySession.findFirstOrThrow({ where: { buildId, endedReason: 'edit' } });
+    expect(extra).toMatchObject({ locked: false, startedAt: after(-30), endedAt: START, seconds: 30 * 60 });
+
+    // Korter dan het was: de pauze valt mee weg en de bakstenen van die tijd ook.
+    const shorter = await editStudySitting(lotte, buildId, { startedAt: START, endedAt: after(40) }, after(200));
+    expect(shorter.seconds).toBe(30 * 60);
+    expect(shorter.coinsLost).toBeGreaterThan(0);
+    expect(await prisma.studySession.count({ where: { buildId } })).toBe(1);
+    expect((await prisma.studySession.findFirstOrThrow({ where: { buildId } })).pauses).toEqual([[after(30).getTime(), after(40).getTime()]]);
+
+    await startStudySession(lotte, { locked: true, mode: 'timer', building: 'kot' }, after(60));
+    await stopStudySession(lotte, after(70));
+    await expect(editStudySitting(lotte, buildId, { startedAt: START, endedAt: after(65) }, after(200))).rejects.toThrow('OVERLAP');
+  });
+
   it('toont de cijfers van een groepsgenoot, zonder verborgen vak, met de toegelaten apps', async () => {
     const [lotte, daan, noor] = people;
     await startStudySession(daan, { subject: 'Geheim', subjectHidden: true, locked: true, allowedApps: ['Spotify'], allowedAppCount: 1 }, START);
@@ -423,7 +608,7 @@ describe('samen blokken als pixelstad', () => {
     await expect(studyMemberStats(lotte, groupId, noor, 'dag', 0, 'nl', after(60))).rejects.toThrow('NOT_FOUND');
   });
 
-  it('stuurt uit de praesidiumgroep niets, tenzij je het aanzet', async () => {
+  it('stuurt uit de praesidiumgroep niets als je het uitzet; een bezoek wel', async () => {
     const [lotte, daan, noor] = people;
     const year = currentWorkingYear();
     const post = await prisma.group.create({
@@ -436,8 +621,20 @@ describe('samen blokken als pixelstad', () => {
       expect(await inPraesidiumGroup(daan)).toBe(false);
       const send = () => sendStudyNudge(lotte, `${PRAESIDIUM_GROUP_PREFIX}${year}`, { kind: 'nudge', userId: noor }, 'nl', START);
 
+      // Standaard aan; wie het uitzet, krijgt niets.
+      expect((await notificationPreferences(noor)).find((entry) => entry.topic === 'study.praesidium')?.enabled).toBe(true);
+      await setNotificationPreference(noor, 'study.praesidium', false);
       expect(await send()).toEqual({ sent: 0 });
       expect(sendPushToUsers).not.toHaveBeenCalled();
+
+      // Een bezoek wel: dat volgt enkel `study.visit`, ook uit de praesidiumgroep.
+      await leaveStudyNote(lotte, `${PRAESIDIUM_GROUP_PREFIX}${year}`, noor, { kind: 'bloem', flower: 3 }, 'nl', START);
+      expect(sendPushToUsers).toHaveBeenCalledWith([noor], expect.any(Function));
+      const message = vi.mocked(sendPushToUsers).mock.calls[0][1] as (locale: 'nl' | 'en') => { title: string };
+      expect(message('en').title).toBe('Lotte came by');
+      expect(message('nl').title).toBe('Lotte was op bezoek');
+      vi.mocked(sendPushToUsers).mockClear();
+
       // Het telde ook niet mee voor de grens van één per dag.
       await setNotificationPreference(noor, 'study.praesidium', true);
       expect(await send()).toEqual({ sent: 1 });

@@ -3,9 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 /**
  * Spelen: het weetje en de quiz van de dag.
  *
- * Wat hier vastligt: dat er genoeg is voor twee jaar zonder herhaling (weetjes
- * voor iedereen, vragen per vriendengroep), dat elke vraag vier verschillende
- * mogelijkheden heeft, en dat de server de juiste terugvindt na het schudden.
+ * Wat hier vastligt: dat er genoeg weetjes zijn voor twee jaar zonder herhaling,
+ * dat de quiz elke dag half handgeschreven is en de rest eerlijk over de
+ * categorieën verdeelt, dat elke vraag vier verschillende mogelijkheden heeft, en
+ * dat de server de juiste terugvindt na het schudden.
  */
 
 vi.mock("@vtk/db", () => ({ prisma: {} }));
@@ -18,11 +19,13 @@ import {
   optionOrder,
   questionsFor,
   QUIZ_EPOCH,
+  QUIZ_SERIES,
+  QUIZ_SIZE,
   spelDate,
   spelWeek,
 } from "@/lib/spel/daily";
 import { QUIZVRAGEN } from "@/lib/spel/quizvragen";
-import { CATEGORIEEN, dagReeks, poolSize, vraagById, type Vraag } from "@/lib/spel/vragen";
+import { CATEGORIEEN, dagReeks, GEGENEREERD, handPerDag, poolSize, UIT_DE_QUIZ, vraagById, type Vraag } from "@/lib/spel/vragen";
 import { WEETJES } from "@/lib/spel/weetjes";
 
 const TWO_YEARS = 730;
@@ -55,8 +58,13 @@ describe("weetjes", () => {
 });
 
 describe("quizvragen", () => {
-  it("heeft er genoeg voor twee jaar aan tien per dag", () => {
-    expect(poolSize()).toBeGreaterThanOrEqual(TWO_YEARS * 10);
+  it("heeft duizend handgeschreven vragen, genoeg voor tweehonderd dagen aan vijf per dag", () => {
+    expect(QUIZVRAGEN.length).toBeGreaterThanOrEqual(1000);
+    expect(poolSize()).toBeGreaterThan(QUIZVRAGEN.length);
+  });
+
+  it("heeft genoeg categorieën om er elke dag verschillende te kiezen", () => {
+    expect(GEGENEREERD.length).toBeGreaterThanOrEqual(QUIZ_SIZE - handPerDag(QUIZ_SIZE));
   });
 
   it("heeft overal vier verschillende, niet-lege mogelijkheden", () => {
@@ -80,21 +88,54 @@ describe("quizvragen", () => {
     expect(problems).toEqual([]);
   }, 30_000);
 
-  it.each(["groep-a", "groep-b", "u_12", "cm0x9k2", "z"])("geeft groep %s twee jaar lang geen vraag twee keer, en elke dag tien soorten", (group) => {
-    const seen = new Set<string>();
-    let day = 0;
-    for (const picked of dagReeks(group, dayNumber(QUIZ_EPOCH))) {
-      if (day === TWO_YEARS) break;
-      expect(picked).toHaveLength(10);
-      const kinds = new Set(picked.map((vraag) => (vraag.id.startsWith("g:") ? vraag.id.split(":")[1] : "hand")));
-      expect(kinds.size).toBe(10);
-      for (const vraag of picked) {
-        expect(seen.has(vraag.id), `${vraag.id} op dag ${day}`).toBe(false);
-        seen.add(vraag.id);
+  it.each(["groep-a", "groep-b", "u_12", "cm0x9k2", "z"])(
+    "geeft reeks %s twee jaar lang elke dag de helft met de hand, de rest uit verschillende categorieën, en niets dubbel voor zijn bank op is",
+    (group) => {
+      const hand = handPerDag(QUIZ_SIZE);
+      const handDays = Math.floor(QUIZVRAGEN.length / hand);
+      const kindOf = (vraag: Vraag) => (vraag.id.startsWith("g:") ? vraag.id.split(":")[1] : "hand");
+      const sizeOf = new Map(GEGENEREERD.map((categorie) => [categorie.key, categorie.size]));
+      const seen = new Map<string, Set<string>>();
+      const times = new Map<string, number>();
+      let day = 0;
+      for (const picked of dagReeks(group, dayNumber(QUIZ_EPOCH))) {
+        if (day === TWO_YEARS) break;
+        expect(picked).toHaveLength(QUIZ_SIZE);
+        expect(new Set(picked.map((vraag) => vraag.id)).size).toBe(QUIZ_SIZE);
+        const kinds = picked.map(kindOf);
+        expect(kinds.filter((kind) => kind === "hand")).toHaveLength(hand);
+        const generated = kinds.filter((kind) => kind !== "hand");
+        expect(new Set(generated).size).toBe(QUIZ_SIZE - hand);
+        if (day % handDays === 0) seen.set("hand", new Set());
+        for (const vraag of picked) {
+          const kind = kindOf(vraag);
+          expect(UIT_DE_QUIZ.has(kind), `${vraag.id} komt uit de quiz`).toBe(false);
+          times.set(kind, (times.get(kind) ?? 0) + 1);
+          let round = seen.get(kind) ?? new Set<string>();
+          if (kind !== "hand" && round.size === sizeOf.get(kind)) round = new Set();
+          expect(round.has(vraag.id), `${vraag.id} op dag ${day}`).toBe(false);
+          round.add(vraag.id);
+          seen.set(kind, round);
+        }
+        day += 1;
       }
-      day += 1;
-    }
-  }, 30_000);
+      // Elke gegenereerde categorie even veel kans, hoe groot ze ook is.
+      const expected = (TWO_YEARS * (QUIZ_SIZE - hand)) / GEGENEREERD.length;
+      for (const categorie of GEGENEREERD) {
+        const count = times.get(categorie.key) ?? 0;
+        expect(count, categorie.key).toBeGreaterThan(expected * 0.6);
+        expect(count, categorie.key).toBeLessThan(expected * 1.4);
+      }
+    },
+    30_000,
+  );
+
+  it("zet de handgeschreven vragen niet altijd vooraan", () => {
+    const firsts = new Set<boolean>();
+    const reeks = dagReeks("iedereen", dayNumber(QUIZ_EPOCH));
+    for (let day = 0; day < 20; day += 1) firsts.add((reeks.next().value as Vraag[])[0].id.startsWith("g:"));
+    expect(firsts.size).toBe(2);
+  });
 
   it("geeft via de datum dezelfde vragen als de doorlopende reeks", () => {
     const reeks = dagReeks("groep-a", dayNumber(QUIZ_EPOCH));
@@ -104,11 +145,17 @@ describe("quizvragen", () => {
     }
   });
 
-  it("geeft dezelfde groep dezelfde vragen en een andere groep andere", () => {
+  it("geeft dezelfde reeks dezelfde vragen en een andere reeks andere", () => {
     const date = "2027-03-14";
     const a = questionsFor(date, "groep-a").map((vraag) => vraag.id);
     expect(questionsFor(date, "groep-a").map((vraag) => vraag.id)).toEqual(a);
     expect(questionsFor(date, "groep-b").map((vraag) => vraag.id)).not.toEqual(a);
+  });
+
+  it("geeft zonder reeks iedereen dezelfde vragen", () => {
+    const date = "2027-03-14";
+    expect(questionsFor(date).map((vraag) => vraag.id)).toEqual(questionsFor(date, QUIZ_SERIES).map((vraag) => vraag.id));
+    expect(questionsFor(date)).toHaveLength(QUIZ_SIZE);
   });
 
   it("vindt de juiste mogelijkheid terug na het schudden", () => {
@@ -119,6 +166,9 @@ describe("quizvragen", () => {
 
   it("heeft unieke id's in de handgeschreven bank", () => {
     expect(new Set(QUIZVRAGEN.map((vraag) => vraag.id)).size).toBe(QUIZVRAGEN.length);
+    const dubbel = (texts: string[]) => texts.filter((text, index) => texts.indexOf(text) !== index);
+    expect(dubbel(QUIZVRAGEN.map((vraag) => vraag.nl[0]))).toEqual([]);
+    expect(dubbel(QUIZVRAGEN.map((vraag) => vraag.en[0]))).toEqual([]);
   });
 });
 

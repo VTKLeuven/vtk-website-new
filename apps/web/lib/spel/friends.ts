@@ -61,46 +61,6 @@ function praesidiumFriendId(userId: string, otherId: string): string {
   return `praesidium-${createHash("sha256").update(pair).digest("base64url").slice(0, 22)}`;
 }
 
-/** Zo groot mag een vriendengroep worden voor we stoppen met zoeken. */
-const MAX_GROUP = 2_000;
-
-/**
- * De vriendengroep van een lid voor de quiz: iedereen die via vrienden met hem
- * verbonden is. Wie elkaars score ziet, moet dezelfde vragen krijgen, en met
- * vriendschappen per paar (A met B, B met C) is dat enkel waar voor de hele
- * keten. Het praesidium is daarin één geheel: raakt de keten één lid, dan zit
- * het hele praesidium erin. De sleutel is de kleinste account-id in de groep: die
- * blijft dezelfde zolang de groep dezelfde is, en gaat nooit naar buiten.
- */
-export async function quizGroupKey(userId: string): Promise<string> {
-  const praesidium = new Set((await praesidiumGroupMembers()).map((member) => member.id));
-  let praesidiumIn = false;
-  const seen = new Set([userId]);
-  let frontier = [userId];
-  while (frontier.length > 0 && seen.size < MAX_GROUP) {
-    const next: string[] = [];
-    const add = (id: string) => {
-      if (seen.has(id)) return;
-      seen.add(id);
-      next.push(id);
-    };
-    if (!praesidiumIn && frontier.some((id) => praesidium.has(id))) {
-      praesidiumIn = true;
-      praesidium.forEach(add);
-    }
-    const rows = await prisma.planningFriendship.findMany({
-      where: { OR: [{ userAId: { in: frontier } }, { userBId: { in: frontier } }] },
-      select: { userAId: true, userBId: true },
-    });
-    for (const row of rows) {
-      add(row.userAId);
-      add(row.userBId);
-    }
-    frontier = next;
-  }
-  return [...seen].sort()[0];
-}
-
 /** De voornaam, voor in een ranglijst en een pushbericht. */
 export function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] || name;

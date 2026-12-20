@@ -697,8 +697,8 @@
   "privacy": {
     "kicker": "VTK · KU Leuven",
     "title": "Privacyverklaring",
-    "lead": "Deze verklaring legt uit welke persoonsgegevens VTK verwerkt op de publieke website, in het ledenportaal, bij tickets en reservaties, in de logistieke tools en bij optionele gezichtsherkenning.",
-    "updated": "Laatst bijgewerkt op 2 september 2026.",
+    "lead": "Deze verklaring legt uit welke persoonsgegevens VTK verwerkt op de publieke website, in de VTK-app, in het ledenportaal, bij tickets en reservaties, in de logistieke tools en bij optionele gezichtsherkenning.",
+    "updated": "Laatst bijgewerkt op 3 december 2026.",
     "sections": [
       {
         "heading": "Wie is verantwoordelijk?",
@@ -706,7 +706,7 @@
       },
       {
         "heading": "Welke gegevens verwerken we?",
-        "body": "Afhankelijk van de functies die je gebruikt verwerken we:\n• account- en lidmaatschapsgegevens: naam, KU Leuven-mail, taal, r-nummer, rollen en sessiegegevens\n• profielgegevens: kot- en thuisadres, geboortedatum, persoonlijke mail, mailvoorkeuren, optionele standaard-IBAN, studieprofiel en profielfoto\n• bestellingen en activiteiten: ticketkoper en deelnemers, antwoorden, betalingen en terugbetalingen, broodjes, shiften, materiaal- en camionettereservaties en bijbehorende nota's\n• toegangs- en beveiligingsgegevens: kaartnummer/naam, deurgebeurtenissen, IP-adres, browser en technische logs\n• fotoalbums: een selfie en biometrische gezichtstemplate, maar alleen als je daarvoor uitdrukkelijk toestemming geeft"
+        "body": "Afhankelijk van de functies die je gebruikt verwerken we:\n• account- en lidmaatschapsgegevens: naam, KU Leuven-mail, taal, r-nummer, rollen en sessiegegevens\n• profielgegevens: kot- en thuisadres, geboortedatum, persoonlijke mail, mailvoorkeuren, optionele standaard-IBAN, studieprofiel en profielfoto\n• bestellingen en activiteiten: ticketkoper en deelnemers, antwoorden, betalingen en terugbetalingen, broodjes, shiften, materiaal- en camionettereservaties en bijbehorende nota's\n• toegangs- en beveiligingsgegevens: kaartnummer/naam, deurgebeurtenissen, IP-adres, browser en technische logs\n• fotoalbums: een selfie en biometrische gezichtstemplate, maar alleen als je daarvoor uitdrukkelijk toestemming geeft\n• de VTK-app: je studietijd, je gebouwen en doelen, je studiegroepen, je vrienden, je quiz- en spelscores, eigen items in je planning, je meldingsvoorkeuren, een pushtoken en het toestel waarop je de app gebruikt"
       },
       {
         "heading": "Doelen en rechtsgronden",
@@ -717,12 +717,16 @@
         "body": "Als je je aanmeldt met je KU Leuven account, deelt de aanmelddienst van de Associatie KU Leuven je naam en je geverifieerde e-mailadres met VTK. We gebruiken dat e-mailadres om je te koppelen aan je bestaande VTK-account. VTK ontvangt je wachtwoord niet."
       },
       {
+        "heading": "De VTK-app",
+        "body": "De app gebruikt dezelfde account als de website. Daarnaast bewaart VTK:\n• het toestel: een willekeurige installatie-id die de app zelf maakt, het type toestel, de versie van het besturingssysteem en van de app, je taal, en hoe vaak welke schermen gebruikt worden, voor statistieken over de app; en een pushtoken als je meldingen toestaat\n• samen blokken: wanneer en hoelang je studeert, het vak dat je zelf intikt, je gebouwen, taken, doelen, bakstenen en wat je daarmee kocht. Bakstenen zijn geen geld en niet te koop\n• studiegroepen: in welke groep je zit. Wie in dezelfde groep zit, ziet je naam en avatar of profielfoto, of je nu studeert, aan welk gebouw en welk vak (tenzij je het vak verbergt) en je studietijd. Er is geen ranglijst voor heel VTK. Berichten tussen groepsgenoten (aanmoedigen, porren, samen pauze) zijn vaste berichten zonder vrije tekst en zijn begrensd\n• vrienden: met wie je vrienden bent, via een QR-code (vijf minuten geldig) of een link (veertien dagen geldig). Vrienden zien elkaars lessenrooster, dat VTK bij Burgieclan ophaalt en niet zelf bewaart\n• Spelen: je antwoorden op de quiz van de dag, je beste score per spel per week en je uitdagingen. Vrienden zien je scores\nSommige dingen verlaten je toestel nooit. Zet je je andere apps op slot tijdens het studeren, dan gebruikt de app op iOS Schermtijd (Family Controls) en op Android gebruikstoegang: welke apps je kiest en welke app open staat, blijft op je toestel; VTK weet enkel of het slot aan stond. Je locatie dient enkel om op je toestel een wandelroute naar een lokaal te tekenen. De camera scant codes, de app zet enkel een afspraak in je agenda of een foto in je fotobibliotheek wanneer je daarom vraagt, en de widget en het vergrendelscherm krijgen hun gegevens op het toestel.\nJe kan op elk moment een groep verlaten of een vriend verwijderen. Gegevens van de app blijven zolang je account bestaat; verwijder je je account, dan gaan ze mee weg, en blijven de statistieken over het gebruik van de app enkel zonder koppeling aan jou bestaan."
+      },
+      {
         "heading": "Gezichtsherkenning in fotoalbums",
         "body": "Deze optionele functie is standaard uitgeschakeld. Als VTK ze na een gegevensbeschermingseffectbeoordeling inschakelt, moet je vóór elke zoekopdracht uitdrukkelijk toestemmen. De geüploade selfie en daarvan gemaakte tijdelijke template worden na de zoekopdracht verwijderd en een opruimtaak verwijdert achterblijvers uiterlijk na één uur. De albumindex kan gezichtstemplates van afgebeelde personen bevatten; vragen, bezwaar of een verzoek om verwijdering kan je sturen naar it@vtk.be. Er wordt geen beslissing met rechtsgevolg uitsluitend automatisch genomen."
       },
       {
         "heading": "Met wie delen we je gegevens?",
-        "body": "We gebruiken alleen partijen die nodig zijn om de dienst te leveren: KU Leuven/Associatie KU Leuven voor aanmelding en kaartgegevens; onze hosting-, database-, objectopslag- en mailleveranciers; Mollie voor betalingen; de door VTK beheerde Immich-dienst voor albums; en, alleen met browsertoestemming, Sentry voor diagnostiek. YouTube of Vimeo wordt pas gecontacteerd als je externe media start. De concrete leveranciers, locaties en bewaartermijnen worden in het verwerkingsregister bijgehouden. Waar gegevens buiten de EER gaan, moet VTK een adequaatheidsbesluit of passende waarborgen zoals standaardcontractbepalingen gebruiken."
+        "body": "We gebruiken alleen partijen die nodig zijn om de dienst te leveren: KU Leuven/Associatie KU Leuven voor aanmelding en kaartgegevens; onze hosting-, database-, objectopslag- en mailleveranciers; Mollie voor betalingen; Expo voor pushmeldingen en updates van de app, die meldingen via Apple of Google aflevert; de door VTK beheerde Immich-dienst voor albums; en, alleen met browsertoestemming, Sentry voor diagnostiek. YouTube of Vimeo wordt pas gecontacteerd als je externe media start. De concrete leveranciers, locaties en bewaartermijnen worden in het verwerkingsregister bijgehouden. Waar gegevens buiten de EER gaan, moet VTK een adequaatheidsbesluit of passende waarborgen zoals standaardcontractbepalingen gebruiken."
       },
       {
         "heading": "Hoelang bewaren we je gegevens?",

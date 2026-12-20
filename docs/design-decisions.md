@@ -934,9 +934,14 @@ grocomeet en het bureau hetzelfde.
   reservatiepagina en op `/account`. Er wordt niets stil geschrapt en niets stil
   vervangen door een ander broodje.
 - Blijft Theokot die dag helemaal weg (geen verkoopdag aangemaakt), dan blijft de
-  reservatie staan en zegt het beheerscherm dat er geen verkoopdag is. Er draait
-  bewust geen wachter op "de dag nadert en er is nog steeds niets": dat zou een tweede
-  scheduler vragen voor iets wat het beheer sowieso op zijn scherm ziet.
+  reservatie staan en zegt het beheerscherm dat er geen verkoopdag is. Dagen zonder
+  verkoopdag maar mét actieve vergaderingsbroodjes of -drankjes verschijnen wel
+  gewoon in de dagkiezer van de turflijst (`/admin/theokot/turflijst`, met de
+  melding dat er geen gewone verkoop is) en als rij in hun week op
+  `/admin/theokot`, zodat ook gewone Theokotters (zonder `grocomeet.manage`) ze
+  zien en kunnen afdrukken. Er draait bewust geen wachter op "de dag nadert en er
+  is nog steeds niets": dat zou een tweede scheduler vragen voor iets wat het
+  beheer sowieso op zijn scherm ziet.
 
 ### Een groco die zelf bij Theokot bestelt
 
@@ -9765,6 +9770,15 @@ eerste dagen van december 2026), houdt die in het klein.
 gestudeerd. Onder de vijf minuten bewaren we geen gebouw; de tijd telt wel. Loopt de
 timer af en ben je nog bezig, dan telt de tijd gewoon verder.
 
+**Een werf die stilvalt, wordt een ruïne die je kan ruimen** (december 2026). Een gebouw
+dat niet af raakte (vroeger gestopt, of drie uur niets van de app gehoord,
+`STUDY_AWAY_SECONDS`), maak je nooit meer af. Op het eiland bleef het een steiger die
+eeuwig in de steigers stond; nu is het een ruïne. Voor `STUDY_RUIN_CLEAR_PRICE` (tien)
+bakstenen ruim je ze (`DELETE /api/app/v1/studeren/ruines/:id`, `clearedAt` op
+`StudyBuild`). De rij blijft: je tijd, je muntjes, je statistieken en je prestaties
+veranderen niet, enkel het eiland (ook dat op bezoek). Laten staan kost niets; het is
+enkel lelijk, en dat mag een reden zijn om je timer uit te zitten.
+
 **Muntjes zijn geen bonnetjes en niet te koop.** Je krijgt er één per vijf minuten met
 je andere apps op slot, en een extraatje wie zijn timer uitzit of zijn dagdoel haalt
 op een reeks. Je koopt er avatars, thema's, stukken voor je figuur en een vrije dag
@@ -9782,11 +9796,33 @@ mensen stoppen.
 **Je avatar vervangt je profielfoto enkel in een blokgroep.** Nergens anders op de
 site of in de app.
 
-**Jezelf als figuur maken kost niets** (december 2026, `STUDY_LOOK_SLOTS`). In elk vak
-is er genoeg dat gratis is; enkel wat opvalt, kost bakstenen. Wat je kocht, blijft van
+**Jezelf als figuur maken kost niets** (december 2026, `STUDY_LOOK_ITEMS`). Lichaam en
+gezicht zijn altijd gratis, en in elk deel is er genoeg dat gratis is; enkel wat opvalt,
+kost bakstenen. Het lint, de praesidiumtrui en het praesidiumshirt zijn niet te koop:
+die zijn van wie op een post staat of stond, ook na zijn jaar, zoals een echt lint.
+De stukken hebben een naam en geen nummer (`top.labojas`), zodat een stuk erbij
+nooit een ander verschuift. Wat je kocht, blijft van
 jou, ook wanneer je het niet draagt. Een lijst kopen is alles of niets, zodat niemand
 de helft betaalt van een figuur die hij daarna niet kan bewaren. De server beslist wat
 er bestaat, wat het kost en wat je mag dragen; de site zelf toont nergens een figuur.
+
+**Je eigen avatar dragen kost 500 bakstenen, één keer** (december 2026,
+`STUDY_DRAWING_PRICE`). Tekenen en bewaren is gratis, zodat je al tekent terwijl je
+spaart; pas om ze in de plaats van je foto te zetten, koop je het tekenblad. Je hebt
+drie plaatsen, zodat je kan wisselen zonder een tekening kwijt te zijn. Het blad is even groot als de andere avatars, 20 bij 20, en de
+kleuren zijn een vaste lijst uit die avatars (`STUDY_DRAWING_PALETTE`), zodat een
+tekening naast de rest past. De server bewaart enkel kleurnummers en geen beeld: er
+valt niets anders in te stoppen dan pixels. Wat iemand tekent, zien enkel zijn
+groepsgenoten, net als zijn foto.
+
+**Pauzeren, hervatten en stoppen lukken in de app ook zonder netwerk** (december 2026,
+uit de feedback: wie zijn apps op slot zette en in een bib zonder bereik zat, kreeg ze niet
+meer los). De app doet het meteen op het toestel en stuurt het later door met het moment
+waarop het gebeurde en het gebouw (`at` en `build` op `/studeren/sessie`). De server legt
+dat moment tussen het laatste levensteken en nu (`actionMoment`): zonder bericht telt een
+sessie gewoon door, dus zo'n moment levert nooit meer op dan niets doen. Begon je intussen
+op een ander toestel aan een ander gebouw, dan laat een oude stap dat staan
+(`actionApplies`). Beginnen vraagt netwerk, want daar maakt de server het gebouw.
 
 **Berichten tussen groepsgenoten zijn begrensd** (`lib/app-api/studyNudges.ts`). Wie
 bezig is, kan de groep vragen om pauze te nemen, één keer per halfuur. In de
@@ -9794,7 +9830,12 @@ praesidiumgroep gaat dat enkel naar wie nu zelf bezig is. Iemand aanmoedigen, of
 of hij niet moet studeren, kan één keer per dag per persoon. Dat tweede komt hoogstens
 drie keer per dag aan, en enkel tussen 9 en 21 uur. Elk soort kan je uitzetten onder
 Meldingen. Uit de praesidiumgroep komen ze standaard niet aan (`study.praesidium`): daar
-zit je vanzelf in, dus wie ze wil, zet ze zelf aan. Ze halen de drempel van "Wanneer de app een pushbericht stuurt" niet; ze
+zit je vanzelf in, dus wie ze wil, zet ze zelf aan. Een bezoek (een bloem, tekening of
+briefje op je eiland) valt daar sinds 11 december 2026 niet meer onder: dat is één
+persoon die bewust bij jou langskwam, hoogstens één keer per dag, en wie de rest van het
+praesidium stil wou, wou dat meestal wel weten. Het volgt enkel "Iemand was op bezoek"
+(`study.visit`), en de melding vertrekt in de taal van de app van wie ze krijgt (de app
+meldt die bij het aanmelden van haar pushtoken; een oudere app krijgt die van de site). Ze halen de drempel van "Wanneer de app een pushbericht stuurt" niet; ze
 mogen omdat een vriend ze stuurt en niet VTK.
 
 **Een groep toont ook vorige weken en maanden, maar niet van voor ze bestond.** Wie in een
@@ -9808,6 +9849,45 @@ keer dat je iemand aantikt, krijg je vijf muntjes, daarna één, en hoogstens é
 dag. Dat is de enige manier om muntjes te krijgen zonder te studeren, dus het blijft klein:
 een avatar kost er zestig of meer. Bij een bestaande persoon staat enkel een controleerbaar
 feit. Wil iemand er niet in, haal dan de sleutel uit de lijst.
+
+**Ook het beheer ziet enkel totalen** (december 2026, Admin › Website › App › Blokken).
+Hoeveel leden tegelijk studeren, hoeveel uur, welke gebouwen, hoeveel berichten: ja. Wie
+hoeveel studeerde of wie bovenaan staat: nergens, ook niet voor het bestuur. Anders bestaat
+de VTK-brede ranglijst toch, alleen zonder dat de leden het weten. Een vak verschijnt pas
+wanneer minstens drie leden het zo noemden en nooit wanneer het verborgen was, zodat een
+eigen vak (of "sollicitatie bij ...") niet naar één persoon wijst. De uitzondering die al
+bestond, blijft: onder Wie heeft de app staat per persoon het totaal aan studie-uren.
+
+**Het eiland van een groep** (14 december 2026) toont wat de groep bouwde in de dag, week,
+maand of blok die in de ranglijst open staat (`GET /studeren/groepen/:id/eiland`,
+`studyGroupCity` in `studyStats.ts`): elk gebouw dat af raakte, elke ruïne die niet geruimd
+is, en in de lopende periode de werven van wie nu bezig is. Tot dan stond er enkel wat iemand
+op dat moment bouwde, en verdween een gebouw zodra het af was, zodat leden dachten dat hun werk
+niet bewaard werd. Een open werf zonder levensteken staat er niet, want of ze af raakt, weet
+niemand tot dat lid terugkomt. Hoogstens `STUDY_GROUP_CITY_MAX` (120) gebouwen, de nieuwste, en
+een werf van nu altijd. Dezelfde grens als de ranglijst: niets van voor de groep bestond.
+
+**Overuren als gebouw** (14 december 2026, op vraag van een gebruiker): na een timer of
+pomodoro loopt de tijd door, maar wat je langer zat, werd nergens iets. Nu kies je na het
+stoppen een tweede gebouw uit alles wat niet langer duurt dan je overuren (`{ overtime }` op
+`PATCH /studeren/sessies/:id`, `chooseOvertimeBuilding` in `studySittings.ts`). Het is een
+eigen `StudyBuild` met `overtimeOfId` naar het eerste, zonder eigen sessies en zonder
+bakstenen: die kwamen al voor de tijd. Het eerste houdt zijn eigen duur. Een keer inkorten of
+een ander begin en einde geven, zet de overuren terug bij het eerste (anders telde die tijd
+twee keer als gebouw); weggooien neemt ze mee (`ON DELETE CASCADE`).
+
+**Examens in je groep** (14 december 2026, op vraag van een lid: "zodat mensen weten
+wanneer je examens hebt en je succes kunnen wensen"). Je examens vul je in je blokkalender
+in (Planning › Blok), en die staat op Burgieclan. Om ze aan een groep van vijftien of het
+praesidium van tachtig te tonen, zou vtk.be per lid Burgieclan moeten vragen, en die
+aanvraag synchroniseert soms eerst het lessenrooster. Daarom houdt vtk.be een kopie bij
+(`StudyExam`), telkens iemands planning langs vtk.be komt (`mirrorExams` in `runPlanning`;
+Home laadt die al voor je lessen). Wat je enkel op de site van Burgieclan wijzigt, komt mee
+bij je volgende planning. Je groepen zien standaard het vak, de dag en het uur
+(`shareExams`, uit te zetten); je taken niet. Succes wensen kan één keer per examen per
+persoon tot het begint, met het standaardbericht of een eigen berichtje (140 tekens), en
+de melding volgt `study.luck`. Een examendag telt als vrije dag voor je reeks
+(`freeDaysOf`), zonder te kopen: wie die dag niet studeert, faalt niet.
 
 **Wat er bewust niet in zit:** een VTK-brede ranglijst, betalen voor muntjes, en een
 straf voor wie stopt.
@@ -10201,10 +10281,14 @@ precies één keer, en de som van de kwartalen is wat de kassa in totaal opbrach
 Een telling tussendoor verandert de som niet: ze toont enkel per telling de winst
 sinds de vorige.
 
-**Kwartaal = kalenderkwartaal, het jaar loopt van juli tot juni.** Januari tot
-maart enzovoort, de kwartalen van de boekhouding. Het kasboekjaar loopt van juli
-tot juni en niet vanaf 15 juli zoals het werkingsjaar, zodat geen kwartaal half
-in twee jaren valt.
+**De periodes van het boekjaar, van augustus tot juli (december 2026).** Eerst
+waren het kalenderkwartalen in een jaar van juli tot juni. Sinds december 2026
+volgt de pagina het boekjaar van Beheer: Q3 is augustus en september, Q4, Q1 en
+Q2 zijn de gewone kwartalen, en juli is elk jaar een eigen periode, met een
+eigen winst (zie "Het boekjaar van Beheer"). Gebeurde er in een periode niets en
+was de kassa op haar begin volledig terug bij Beheer (de zomer), dan staat ze
+als "niets te tellen" en niet als een ontbrekende telling: anders kleurde elke
+augustus de winst van juli als vergeten.
 
 **Bonnen tellen voor de post, niet voor Beheer (november 2026).** Een telling
 en een afgifte kunnen shifters-, elixir- en Guidobonnen en bonnen voor een
@@ -10271,14 +10355,16 @@ wie de kassa's beheert.
   vierde, de ontvangst (zie onder). Het bedrag staat altijd
   positief; de richting zit in de soort. Per werkingsjaar, zoals de rekeningen,
   met de totalen per soort en het netto (afhalingen min stortingen en
-  aankopen).
+  aankopen). Sinds december 2026 per boekjaar, van augustus tot juli (zie "Het
+  boekjaar van Beheer").
 - **Een aankoop heeft altijd een factuur.** De server weigert een aankoop
   zonder, ook bij aanpassen. De factuur volgt de weg van een bonnetje:
   `bonnetjes/`, foto's hercodeerd zonder EXIF, en enkel te lezen via een
   afgeschermde route.
-- **Geen kassastand.** Het kasboek toont wat er in en uit ging, geen saldo: het
-  wisselgeld dat met de kassa's meegaat en terugkomt, staat er niet in, dus een
-  saldo zou verkeerd zijn zonder dat iemand het ziet.
+- **Geen kassastand, tot december 2026.** Het kasboek toonde wat er in en uit
+  ging, geen saldo: wat de kassa's opbrachten, stond er niet in, dus een saldo
+  zou verkeerd zijn zonder dat iemand het ziet. Sinds de kassa's erin staan,
+  toont het wel een saldo; zie "Kassa's in het kasboek" hieronder.
 - **Een aankoop is geen rekening.** Ze staat los van de rekeningen en gaat niet
   mee op het blad naar de boekhouder; zo koos Beheer het. De factuur zit bij de
   regel.
@@ -10290,6 +10376,264 @@ wie de kassa's beheert.
   leeggoedautomaat, een ontvangstbewijs): zonder kan niemand later nagaan waar
   het cash vandaan kwam. Het bewijs gebruikt dezelfde kolommen en dezelfde
   afgeschermde route als de factuur van een aankoop; enkel het woord verschilt.
+
+## Kassa's in het kasboek (december 2026)
+
+Beheer vroeg drie dingen (Dopl WEBSITE-98): wat terugkomt van een uitgeleende
+kassa hoort in het kasboek, de vaste kassa's ook, bij elke telling, en het
+kasboek moet als Excel per maand naar de boekhouders kunnen. Het voorbeeld was
+het rekenblad "Kasboek 25-26" dat de penning tot dan zelf bijhield.
+
+- **Afgeleid, niet bewaard.** Een kassa of een telling van een vaste kassa is
+  geen `CashBookEntry`: het kasboek leest ze uit de telling (`registerLine` en
+  `permanentLines` in `lib/kassas/cashBook.ts`, geladen in
+  `lib/kassas/cashBookServer.ts`). Wie een telling verbetert, verbetert het
+  kasboek mee, en niets staat er twee keer in. Een klik op zo'n regel opent de
+  kassa of de telling; in het kasboek zelf valt er niets aan te passen.
+- **Enkel cash.** Een kassa zet haar eindkassa min haar startkassa in het
+  kasboek. Bancontact, Payconiq, tickets en bonnen zijn geen cash: die staan in
+  de online inkomsten of nergens. Een verlies is een uitgave, en een kassa
+  zonder verschil zet niets in het kasboek.
+- **Op de dag van de activiteit, zodra ze geteld is.** Zo stond het in het
+  rekenblad, met dezelfde omschrijving: "Inkomsten", de post en de activiteit,
+  en bij een vaste kassa "Inkomsten" en de post, sinds de vorige telling. Een
+  kassa die nog niet geteld is, staat er niet in: een lege kassa en een niet
+  getelde kassa zijn niet hetzelfde.
+- **Een vaste kassa bij elke telling, ook als het geld bij de post blijft.** Per
+  telling, en bij het teruggeven van de volledige kassa, de winst sinds de
+  vorige: dezelfde winst als op de pagina van de vaste kassa
+  (`resultsPerCheckpoint`). Dat Beheer het geld pas later ophaalt (uit de
+  fakkluis bijvoorbeeld), verandert daar niets aan: vanaf de telling is het
+  cash van VTK dat geteld is. Meegeven en teruggeven zijn zelf geen regel; dat
+  geld verhuist enkel.
+- **Het saldo (Totaal Kas) is al het cash van VTK**: de kluis, wat in de vaste
+  kassa's zit en wisselgeld dat uitgeleend is. Daarom is meegegeven wisselgeld
+  geen uitgave, en daarom kan het kasboek nu wel een saldo tonen.
+- **Een startdag en een beginsaldo**, in Kassa's › Instellingen
+  (`cashBook.config`; apart van `cashRegisters.config`, omdat dat formulier zijn
+  hele waarde in één keer schrijft). Wat ervoor ligt, ook een kassa, telt niet
+  mee en gaat niet mee in de Excel: tot die dag hield Beheer het rekenblad bij,
+  en het saldo daaruit is het beginsaldo. Zonder startdag telt alles, vanaf
+  € 0. Voor een vaste kassa hoort in het beginsaldo wat er volgens haar
+  tellingen in zit (de laatste telling voor de startdag, plus wat sindsdien
+  meeging en min wat terugkwam), niet wat er die ochtend echt in zit: de eerste
+  telling na de startdag zet de winst sinds die laatste telling zelf in het
+  kasboek. De instellingen tonen dat bedrag per vaste kassa
+  (`permanentBookValueAt`).
+- **CODERING.** Een aankoop en een ontvangst krijgen altijd een boekhoudcode:
+  zonder weigert het opslaan met een rode melding (`MISSING_CODE`). Een
+  afhaling en een storting krijgen er geen, en het formulier vraagt er ook
+  geen: dat geld verhuist enkel tussen de bank en de kas (Dopl WEBSITE-102,
+  december 2026; `needsAccountingCode`). Wordt een aankoop een storting, dan
+  valt haar code weg. Regels van voor december 2026 hebben er geen, en het
+  formulier stelt de laatste code van een aankoop of ontvangst voor. Een kassa
+  krijgt haar code bij het aanvaarden of op haar
+  pagina, nu ook een kassa zonder toestellen; heeft ze toestellen, dan is het
+  dezelfde code als in de online inkomsten. Regel 4 daar leest enkel de
+  betalingen, dus een code op een kassa met enkel cash verandert er niets. Elke
+  vaste kassa krijgt één code, in de instellingen. Sinds de kostencodes erbij
+  kwamen, krijgt een aankoop een kostencode en een ontvangst een van beide; zie
+  "Opbrengsten en kosten in de boekhoudcodes".
+- **STUK** is een vast nummer per boekjaar (augustus tot juli, zoals het
+  rekenblad) voor elke eigen regel met een upload: een aankoop met haar factuur,
+  een ontvangst met haar bewijs (bv. het ticket van het leeggoed). Een afhaling
+  of storting heeft geen papier en dus geen nummer. Zo vroeg Beheer het in
+  december 2026 (Dopl WEBSITE-101): het STUK is het nummer dat op het papier
+  komt, zodat de boekhouder het stuk terugvindt; de eerste versie nummerde ook
+  de afhalingen en stortingen, zoals het rekenblad, en dat liet gaten in de
+  reeks op papier. Het volgende nummer komt bij het opslaan. Het schuift nooit op: wat al naar de boekhouders ging, houdt zijn
+  nummer, ook als er later een regel met een vroegere datum bijkomt. Het komt
+  uit een teller per boekjaar die nooit daalt (`CashBookPieceCounter`, in
+  dezelfde transactie als de regel), niet uit het hoogste nummer dat er nog
+  staat: wie de laatste regel verwijdert, krijgt haar nummer niet terug, want
+  dat kan al op een kwartaal bij de boekhouders staan. Een regel die naar een
+  ander boekjaar verhuist, krijgt daar een nieuw nummer, en haar oude komt ook
+  niet terug. Kassa's hebben geen stuk, zoals in het rekenblad.
+- **Een upload komt of blijft enkel bij het aanpassen van de soort**
+  (`pieceNumberStep`). Wordt een storting een aankoop, dan moet de factuur erbij
+  en krijgt de regel op dat moment het volgende nummer van haar boekjaar, dus
+  niet in de volgorde van de datum (zoals een regel die van boekjaar verhuist).
+  Wordt een aankoop een storting, dan houdt ze haar upload en haar nummer: een
+  nummer kan al op het papier of bij de boekhouders staan, en verdwijnt dus
+  nooit. Een upload weghalen kan niet; vervangen wel, en dan blijft het nummer.
+  Zo gekozen in december 2026.
+- **De download heet naar het STUK**: "Stuk 012 - 2026-11-03 - Leeggoed
+  Colruyt.pdf" (`invoiceFileName`), niet naar de naam van wat opgeladen werd.
+  Met nullen tot drie cijfers, zodat een map in de volgorde van het STUK staat;
+  de extensie volgt het bewaarde bestand, want een foto wordt bij de upload een
+  JPEG. Zo gekozen in december 2026 (Dopl WEBSITE-101).
+- **Twee keer hernummerd, voor er iets naar de boekhouders ging.** De eerste
+  versie telde per werkingsjaar (15 juli), zodat het STUK midden in het tabblad
+  Juli opnieuw bij 1 begon. De migratie `20261209220000_cash_book_book_year`
+  nummerde de bestaande regels daarom per boekjaar opnieuw, op datum. Daarna
+  nam `20261209230000_cash_book_piece_upload_only` de nummers van de regels
+  zonder upload weg en nummerde de rest opnieuw, zonder gaten. Dat mocht enkel
+  omdat er nog geen nummer bij de boekhouders of op een papier lag (navraag bij
+  Beheer, 9 december 2026; productie draaide toen enkel de eerste migratie). Een
+  volgende wijziging laat de bestaande nummers staan. Een eerste stuknummer dat
+  bij Instellingen gezet was, moet na die migraties opnieuw gezet worden.
+- **Een eerste stuknummer, voor een start midden in het jaar.** Begint het
+  kasboek van de site midden in een boekjaar, dan gaf het oude rekenblad
+  dat jaar al nummers uit aan de boekhouders. In de instellingen staat daarom
+  naast de startdag een optioneel eerste stuknummer voor het boekjaar van
+  de startdag (gevraagd en gekozen in december 2026). Het is een eenmalige
+  opdracht aan de teller, geen instelling: het wordt niet bewaard en het veld
+  is na het opslaan leeg. Bleef het staan, dan zette een latere startdag in
+  een ander boekjaar dat jaar ongemerkt op hetzelfde nummer, en omdat de
+  teller nooit daalt, kan dat niet meer terug. Het zet de teller enkel hoger:
+  een nummer dat al uitgegeven is, weigert het opslaan met een rode melding,
+  en een regel die al een nummer heeft, houdt het. De startdag zelf ligt nooit
+  in de toekomst, zoals een regel.
+- **De Excel volgt "Kasboek 25-26"** (`lib/kassas/cashBookWorkbook.ts`): een
+  tabblad per maand, dezelfde kolommen op dezelfde plaats, Arial 11pt (het
+  oude rekenblad had aanhalingstekens rond `"Times New Roman"`, waardoor Excel,
+  Sheets en Numbers terugvielen op Arial), dezelfde randen, en Totaal Kas en het
+  blok onderaan als formules. De randen en opmaak kwamen er in december 2026 bij
+  (Dopl WEBSITE-101: zonder leek het minder af): dunne zwarte lijnen rond de kop
+  (zonder tussenlijnen in de samengevoegde omschrijving), tussen de kolommen van
+  elke regel en onder de laatste, een dubbele onderlijn onder het totaal van
+  Inkomsten en Uitgaven, een kader rond de bedragen onderaan en voorwaardelijke
+  opmaak (groen `#B7E1CD` / rood `#E06666`) op het controlevak naast het saldo.
+  Onder de laatste regel staan tien lege regels
+  met de formule van Totaal Kas al ingevuld, zodat een regel die Beheer of de
+  boekhouder in Excel bijzet, meerekent. Het voorgaand saldo van een maand
+  verwijst naar het saldo van het tabblad ervoor, en naast het saldo staat de
+  controle uit het rekenblad (WAAR zolang het saldo gelijk is aan Totaal Kas op
+  de laatste regel). Die controle rondt beide af op de cent: het saldo is een
+  SUM en Totaal Kas telt regel per regel op, en met kommagetallen verschillen
+  die een paar bits, wat zonder afronding ONWAAR gaf bij een kloppend kasboek. Te downloaden per periode van het boekjaar
+  (Q3, Q4, Q1, Q2 en Juli), want zo gaat ze naar de boekhouders, en voor een
+  heel jaar.
+- **Het scherm, STUK en de Excel delen één jaar, het boekjaar van augustus tot
+  juli** (zie "Het boekjaar van Beheer"), zoals het rekenblad ("Augustus" tot
+  "Juli"), ook voor de maanden die nog komen, en het heet zoals het rekenblad
+  ("Kasboek 26-27"). Een regel van 18 juli staat op het scherm, in het STUK en
+  op het tabblad Juli in hetzelfde jaar; er begint niets opnieuw op 15 juli.
+- **"Kasboek" bij een kassa komt vanzelf** (Dopl WEBSITE-102, december 2026).
+  Beheer zet een kassa met de hand tot "Doorgegeven". Is ze dan geteld en heeft
+  ze een boekhoudcode, dan staat ze correct in het kasboek, en dan toont ze
+  "Kasboek", in het groen van het rekenblad en met het woord erbij
+  (`shownCashRegisterStatus`). Niets daarvan wordt bewaard: de status volgt de
+  kassa, dus wie de code weghaalt, ziet ze terug op "Doorgegeven", en de tab
+  "Kasboek" op het overzicht telt wat zo getoond wordt. Met de hand kies je
+  "Kasboek" niet meer (de keuzelijst zegt "vanzelf" en wat er nog ontbreekt);
+  enkel een kassa van voor de startdag van het kasboek houdt wat Beheer zette,
+  want die staat in het oude rekenblad en niet in het kasboek van de site. Een
+  kassa zonder verschil in cash zet geen regel in het kasboek, maar er valt ook
+  niets te boeken: geteld en met een code toont ook zij "Kasboek".
+- **Geen soort Kasverschil.** Wat Beheer in de kluis telt en wat het kasboek
+  zegt, kan verschillen. Het rekenblad had er geen regel voor, en de site ook
+  niet: zo'n verschil is meestal een telling die verkeerd ingegeven is, en die
+  verbeteren verbetert het kasboek mee. Wat dan nog overblijft, zet Beheer met
+  de hand recht. Vragen de boekhouders er een eigen regel en code voor, dan
+  komt er een vijfde soort bij, zonder factuur of bewijs.
+
+## Een filter op het kasboek (december 2026)
+
+Beheer vroeg om het kasboek te kunnen filteren op een boekhoudcode of een post,
+over een periode naar keuze, om voor een audit te zien hoeveel cash er voor een
+post binnenkwam (Dopl WEBSITE-107). Het kasboek heeft daarvoor een filterrij
+onder de jaartabs (`lib/kassas/cashBookFilter.ts`), met alles in de URL
+(`?code=`, `?post=`, `?van=`, `?tot=`): een gefilterd kasboek is een link.
+
+- **Een hoofdrekening neemt haar subcodes mee.** Wie 700110 kiest, ziet ook de
+  regels op een subcode eronder; een subcode is enkel zichzelf. In het
+  rekeningstelsel van de kring is een hoofdrekening meestal een post en een
+  subcode een activiteit ervan.
+- **Een post is exact voor de kassa's en zegt niets over een eigen regel.** Een
+  kassa weet welke post haar aanvroeg (of Jaarwerking), een vaste kassa hoort bij
+  haar post. Een afhaling, storting, aankoop of ontvangst van Beheer heeft enkel
+  een code, en een code hangt in de database niet aan een post. Gokken langs de
+  code (de codes van de kassa's van die post) zou een aankoop op een gedeelde
+  code bij de verkeerde post zetten, zonder dat iemand het ziet. Een filter op
+  een post laat de eigen regels daarom weg, en zegt dat ook. Daaronder staan de
+  codes van wat er wel staat (of de gekozen code), elk als link en met hoeveel
+  aankopen en hoeveel ontvangsten er in de periode op die code en haar
+  subcodes staan: daarop filteren toont ze. Een eerste versie telde alle
+  aankopen en ontvangsten in de periode, ook die op de code van een andere
+  post, en zei dus iets wat voor deze post niet klopte. Een afhaling of storting
+  heeft geen code en telt niet mee.
+- **Een aankoop vind je langs haar kostencode, niet langs de post.** De codes
+  van een kassa zijn opbrengsten (klasse 7) en een aankoop krijgt een
+  kostencode (klasse 6, zie "Opbrengsten en kosten in de boekhoudcodes"). Een
+  kostencode hangt aan geen post en aan geen kassa, dus de codes van wat er
+  onder een post staat, wijzen hoogstens naar ontvangsten en naar een aankoop
+  van voor die splitsing. Het scherm telt aankopen en ontvangsten daarom apart,
+  en zegt bij een filter op een post dat je een aankoop ziet door haar
+  kostencode te kiezen, zonder post. Een post koppelen aan haar kostencodes is
+  bewust niet gebouwd: het rekeningstelsel legt dat verband niet, en de site
+  zou het moeten gokken.
+- **Bewust niet gebouwd: een post op een eigen regel.** Dat is een veld meer
+  bij elke aankoop, het herhaalt meestal de code, en de regels van daarvoor
+  hebben er geen; vraagt Beheer het toch, dan past `matchesPost` er zonder meer
+  bij.
+- **Met een code of een post is er geen saldo.** Totaal Kas telt elke regel; op
+  een lijst waar regels uit weggelaten zijn, zegt het niets. Het scherm toont
+  dan de inkomsten, de uitgaven en het verschil, elk met wat ze samenstelt
+  (kassa's, ontvangsten, aankopen), en de kolom Saldo valt weg. Een kassa met
+  verlies is een uitgave, zoals in de Excel. Een periode alleen laat niets weg:
+  daar blijft het saldo, met het saldo bij het begin van de periode.
+- **De periode mag over boekjaren heen lopen.** Zonder datums is ze het
+  boekjaar van de jaartab; de datumvelden staan op dat jaar ingevuld, en een
+  leeg gemaakt veld krijgt het begin of het einde ervan terug. Kies je met de
+  datums precies 1 augustus tot 31 juli, dan is dat gewoon dat boekjaar.
+- **Een selectie begint ten vroegste op de startdag van het kasboek.** Wat
+  daarvoor gebeurde, staat in het rekenblad van Beheer en niet op de site.
+  Begint de periode vroeger, dan telt het scherm vanaf de startdag en zegt het
+  dat; de Excel noemt de ingekorte periode bovenaan en zegt eronder waarom. Een
+  periode die helemaal voor de startdag valt, geeft geen lege Excel van €0,00
+  maar een 404 (`BEFORE_START`), zoals de Excel per maand al deed.
+- **Een code of post die niet (meer) bestaat, filtert niet stil niets.** Het
+  scherm zegt in rood dat er niet op gefilterd is (een oude link naar een
+  verwijderde code), en de export weigert met een 400 (`UNKNOWN_CODE`,
+  `UNKNOWN_POST`) in plaats van het hele kasboek als selectie te geven.
+- **Geen filter "zonder code".** Een kassa zonder code staat al op het
+  overzicht van de kassa's (status Doorgegeven), en een aankoop of ontvangst
+  kan sinds december 2026 niet meer zonder code bewaard worden. Het zou ook een
+  keuze in de gedeelde codekiezer vragen; komt de vraag toch, dan hoort ze daar.
+- **Een selectie is geen stuk voor de boekhouders.** De Excel per periode van
+  het boekjaar (met Totaal Kas, het saldo en de controle) staat enkel bij een
+  heel boekjaar zonder filter. Al de rest downloadt als "Excel van deze
+  selectie" (`cashBookSelectionWorkbook`): één tabblad met dezelfde kolommen en
+  opmaak, zonder Totaal Kas, met bovenaan de filter en onderaan het totaal van
+  de inkomsten en uitgaven en het netto. Bij een post staat er onder de tabel
+  dat de eigen regels van Beheer er niet in staan.
+- **De posten in de keuzelijst** zijn de posten die ooit een kassa aanvroegen of
+  een vaste kassa hebben, met Jaarwerking erbij zoals op het overzicht van de
+  kassa's. Een post zonder kassa gaf altijd een lege lijst. In het Engels heet
+  Jaarwerking "Yearly event (jaarwerking)", zodat wie het overzicht van de
+  kassa's kent, het herkent.
+
+## Het boekjaar van Beheer (december 2026)
+
+De geldkant van de site rekent in het boekjaar van Beheer, niet in het
+werkingsjaar: van 1 augustus tot 31 juli, in vijf periodes. Q3 is augustus en
+september, Q4 oktober tot december, Q1 januari tot maart, Q2 april tot juni, en
+juli staat elk jaar apart. Heel juli hoort bij het boekjaar dat de augustus
+ervoor begon. Zo werkt Beheer: "Kasboek 25-26" heeft regels van 13 en 18 juli
+2026 op zijn tabblad Juli, en de boekhouders krijgen "het derde kwartaal van
+2026" als augustus en september (zie docs/inkomsten.md). Beheer bevestigde in
+december 2026 dat zijn boekjaar zo loopt voor heel zijn boekhouding, in
+"Oriëntatie Online Inkomsten" en in het Kasboek (Dopl WEBSITE-98). Daarom telt
+ook het STUK per boekjaar: het blijft in hetzelfde jaar als het tabblad van het
+Kasboek en splitst niet halverwege juli.
+
+- **Eén helper**, `lib/bookYear.ts` (`bookYearOf`, `bookYearPeriods`,
+  `bookPeriodOf`), met de randen getest in `test/bookYear.test.ts`: 31 juli en
+  1 augustus, en 14 en 15 juli, die in hetzelfde boekjaar liggen.
+- **Wie het volgt:** het kasboek (de jaartabs, de Excel per periode en per
+  jaar, het STUK en het eerste stuknummer), de vaste kassa's (de winst per
+  periode, ook voor juli) en de snelkeuze op /admin/inkomsten (de lopende
+  periode en de vier ervoor). **Wie niet:** al de rest. Rechten en posten
+  blijven op het werkingsjaar van 15 juli, en ook de rekeningen en de
+  aanvragen van een kassa: die vielen buiten deze vraag.
+- **De namen zijn die van Beheer**: "Q3 2026" voor augustus en september 2026,
+  "Juli 2027" voor juli 2027, en "26-27" voor het boekjaar dat in augustus 2026
+  begint, op de knoppen en in de bestandsnamen.
+- **Een periode op /admin/inkomsten blijft een reeks maanden.** Enkel de knoppen
+  volgen het boekjaar; een afgesloten periode, een export en wat opgeladen is,
+  veranderen niet, en een andere reeks (een kalenderkwartaal met juli erin)
+  kiest Beheer met de velden.
 
 ## Admin-navigatie: domeinen, losse modules en vastgepinde tabs
 
@@ -13519,6 +13863,108 @@ en bestanden: `docs/ticketing.md`, "Boekhoudcodes".
   het dashboard van de provider. De kenmerken die Bancontact en de bank vóór onze
   tekst zetten (`txufk...`, `01a0f...`, `PQ ...`) zijn niet weg te krijgen.
 
+## Boekhoudcode van een ticketverkoop nakijken
+
+De post kiest de code wanneer ze de ticketlink maakt (zie hierboven), en een
+fout zag de penning pas wanneer de betalingen in de online inkomsten onder de
+verkeerde code stonden. Sinds december 2026 (Dopl WEBSITE-96, op vraag van
+Beheer) staat elke ticketverkoop met haar code in /admin/inkomsten, tabblad
+Ticketverkopen, en keurt Beheer ze goed of kiest een betere. Het is een
+controle, geen voorwaarde: een verkoop die niet goedgekeurd is, verkoopt
+gewoon. Techniek: `docs/inkomsten.md`, "Ticketverkopen".
+
+- **Wat al bestond, is niet goedgekeurd.** Bij de invoering koos Beheer ervoor
+  de hele historiek met een code na te kijken, niet enkel wat nog loopt. Daarom
+  kan een hele pagina in één keer goedgekeurd worden.
+- **Ook concepten.** Een verkoop staat er vanaf het aanmaken, voor ze
+  gepubliceerd is: zo verbetert Beheer de code liefst voor er één bestelling
+  onder de verkeerde staat. Een concept dat de post laat liggen, blijft er tot
+  Beheer het goedkeurt of de post het verwijdert.
+- **Een andere code van de post is opnieuw na te kijken.** De goedkeuring hoort
+  bij de code die Beheer zag. Kiest de post later een andere, dan staat de
+  verkoop terug in de lijst, met de code die eerder goedgekeurd was. Een code
+  die Beheer zelf kiest, is meteen goedgekeurd.
+- **Wat verkocht is, verandert niet mee**, zoals hierboven: een andere code
+  geldt voor bestellingen vanaf nu. Het scherm zegt hoeveel bestellingen de
+  oude code houden en linkt naar hun betalingen in Transacties, waar Beheer ze
+  met de hand verbetert als dat moet. Wat daar nog onder een oude code staat,
+  blijft in het oranje tot Beheer het verbetert; met de hand een code kiezen,
+  ook de oude, telt als beslist, en een afgesloten periode valt erbuiten. Enkel
+  online betaalde bestellingen tellen: een gratis ticket of een ticket met de
+  hand ging niet langs Mollie of Bancontact.
+- **Een eigen tabblad, geen deel van Na te kijken.** Na te kijken gaat over
+  transacties zonder code; hier gaat het om een code die al gekozen is, en de
+  actie is goedkeuren, niet toewijzen.
+
+## Opbrengsten en kosten in de boekhoudcodes (december 2026)
+
+Beheer vroeg om ook de kostencodes (die met een 6) in `/admin/boekhoudcodes` te
+zetten (Dopl WEBSITE-106), met het rekenblad "Voorstel Analytisch boekhouden"
+erbij. Tot dan stonden er enkel opbrengsten, en elke keuzelijst op de site
+(ticketverkoop, lidgeld, kassa's, online inkomsten, kasboek) kreeg de hele
+lijst. Zonder meer de kosten erbij zetten, liet een ticketverkoop op een
+kostencode boeken.
+
+- **Het eerste cijfer beslist, geen veld.** Klasse 7 is een opbrengst, klasse 6
+  een kost, zoals in het minimumrekeningstelsel dat elke vzw volgt
+  (`accountingCodeKind` in `lib/accounting/codes.ts`). Een veld "soort" kan
+  afwijken van het nummer, moet bij elke code ingevuld worden en heeft een
+  kolom nodig in de oplading; het nummer zegt het al. Een subcode begint met
+  haar hoofdrekening en is dus altijd van dezelfde soort.
+- **Andere klassen staan in elke keuzelijst.** Een balansrekening (een
+  waarborg op 488000, iets op 499000) is geen opbrengst en geen kost. Beheer
+  koos ze overal aan te bieden: wie zo'n code aanmaakt, weet waarvoor, en een
+  code die al gebruikt werd, blijft zo overal werken. Ze staan onder een eigen
+  kop "Overige", enkel wanneer er zijn.
+- **Welke keuzelijst wat aanbiedt** (`accepts` op `AccountingCodePicker`,
+  verplicht, zodat een nieuwe keuzelijst de vraag niet kan overslaan):
+  opbrengsten voor een ticketverkoop en haar sjabloon, het lidgeld, een kassa
+  (aanvaarden en haar pagina), de code per vaste kassa, de standaardcode van
+  een kanaal, een uitlening, een overschrijving, de ticketverkopen bij
+  Inkomsten en het toewijzen bij Na te kijken en Transacties. Alles in de online
+  inkomsten is een inkomst. Kosten voor de kostencode van de online inkomsten
+  en voor een aankoop in het kasboek. Beide voor een ontvangst in het kasboek:
+  statiegeld voor leeggoed gaat vaak terug op de kostencode van de drank, ander
+  geld dat binnenkomt op een opbrengst (zo gekozen in december 2026). Een
+  afhaling of storting heeft geen code.
+- **Een code van de verkeerde soort die er al stond, blijft zichtbaar.** Een
+  aankoop in het kasboek van voor de kostencodes staat op een opbrengstcode. De
+  keuzelijst krijgt daarom alle codes en toont enkel wat past, maar houdt de
+  gekozen code met een rode melding eronder ("700100 is een opbrengstcode. Kies
+  een kostencode."). Viel ze weg, dan verdween ze stil bij het volgende opslaan.
+  Elk formulier weigert zo'n code bij het opslaan, ook een die er al stond
+  (`REVENUE_CODE_REQUIRED` of `COST_CODE_REQUIRED`): een rode melding in de
+  keuzelijst en daarna een groene "opgeslagen" spraken elkaar tegen. Wie een
+  oude aankoop in het kasboek aanpast, zet de code dus meteen recht; zo gaat
+  ze naar de boekhouders. De server kijkt het na met `readAccountingCodeField`
+  of `accountingCodesFit` (`lib/accounting/server.ts`), niet enkel de
+  keuzelijst. Het formulier van het kasboek stelt de vorige code van een
+  aankoop enkel voor als ze nog past.
+- **De online inkomsten herkennen geen kostencode in een betaling.** Een
+  "600100" vooraan in een mededeling wordt nooit de code van die inkomst
+  (`incomeCodes` in `lib/inkomsten/server.ts`). Voor de naam en de plaats op het
+  blad naar de boekhouder blijven alle codes gekend, ook de kostencode.
+- **Het beheer toont elke soort onder een eigen kop**, in één tabel zodat de
+  kolommen op één lijn blijven: Opbrengsten, Kosten, Overige. Een code verandert
+  nooit van soort (`KIND_CHANGE`, ook op de server): niet door haar nummer van
+  7 naar 6 te zetten, en niet door een subcode onder een hoofdrekening van de
+  andere soort te slepen of te kiezen. Haar subcodes, en elke ticketverkoop,
+  kassa en regel in het kasboek die een ervan koos, zouden anders stil mee van
+  soort veranderen. Wie een code van de verkeerde soort aanmaakte, voegt de
+  juiste toe als nieuwe code. Een nieuwe
+  code komt tussen de codes van haar soort op de plaats van haar nummer. Bij een
+  kostencode staat wat haar gebruikt: de regels in het kasboek en de kosten van
+  de online inkomsten, en de bevestiging bij verwijderen noemt ze.
+- **Het rekenblad van Beheer gaat erin zoals het is.** Geen CSV met kolomnamen
+  meer nodig: de oplading leest ook een xlsx, en zonder kolomnamen het
+  rekeningstelsel zoals Beheer het bijhoudt, met de opbrengsten en de kosten als
+  twee tabellen naast elkaar (zie `docs/inkomsten.md`, "De boekhoudcodes
+  opladen"). De codes zelf staan niet in de code, een fixture of een seed: Beheer
+  laadt ze op. Heeft het rekenblad meer tabbladen met codes, dan leest de site er
+  één, standaard dat met de meeste codes, en kiest Beheer een ander in de
+  voorvertoning. Samenvoegen zou van twee lijsten één maken die niemand zo
+  opschreef; het voorstel had er twee, waarvan één zonder de meeste subcodes.
+
 ## Afgelopen ticketevents staan standaard niet in de lijst
 
 `/admin/tickets` toont standaard enkel wat nog moet komen of nu loopt. Na een
@@ -14976,9 +15422,13 @@ had.
   gaat dan mee weg, zodat de kassacontrole die betaling niet meer meetelt;
   "Terug naar de regels" legt ze opnieuw. Een onthouden tekst die zelf fout
   is, past Beheer aan in Instellingen, niet rij per rij.
-- **Periodes zijn een reeks maanden, het boekjaar ligt niet vast.** Het
-  rekenblad had augustus en september als derde kwartaal en juli apart; de site
-  biedt de kalenderkwartalen als snelkeuze, en elke andere reeks kiest Beheer.
+- **Periodes zijn een reeks maanden; de snelkeuze volgt het boekjaar.** Het
+  rekenblad had augustus en september als derde kwartaal en juli apart. Eerst
+  bood de site de kalenderkwartalen als snelkeuze; sinds december 2026 zijn de
+  knoppen de periodes van het boekjaar van Beheer ("Q3 2026" is augustus en
+  september, "Juli 2026" een eigen knop; zie "Het boekjaar van Beheer"). Elke
+  andere reeks kiest Beheer nog zelf, en wat al afgesloten of opgeladen is,
+  blijft zoals het was: enkel de knoppen veranderden.
 - **Afgesloten is afgesloten**, zoals bij de rekeningen: een import voegt er
   niets aan toe, toewijzen kan er niet meer, en een export met transacties erin
   kan niet weg. Heropenen kan, met een bevestiging die zegt dat de boekhouder dan
@@ -15039,6 +15489,16 @@ had.
   staat er in een eigen kolom bij. "Overal" lezen we als het kwartaalblad en het
   overzicht op het scherm; waar je één transactie ziet of een code kiest, blijft
   de eigen naam van de code, want daar herken je er de subcode aan.
+- **Het scherm telt per hoofdrekening, de bestanden per code.** Beheer vroeg in
+  december 2026 om op het overzicht alle codes van dezelfde hoofdrekening samen
+  te nemen, "bv. alle activiteiten opbrengsten": wie snel wil zien wat er
+  binnenkwam, telde anders zelf twintig rijen met dezelfde Post op. De subcodes
+  staan er dichtgeklapt onder, want wie een bedrag wil nakijken, zoekt het nog
+  altijd per code. Het blad voor de boekhouder en het controlebestand groeperen
+  niet: de boekhouder boekt op hoofdrekening én analytische code, en de
+  formules van het controlebestand tellen per regel van het blad. Het scherm
+  telt dezelfde regels op (`quarterLineKey`), dus een groep is altijd exact de
+  som van haar regels in het blad.
 - **De boekhouder krijgt het kwartaalblad, met zijn kleuren.** Hij wil het zoals
   de Excel: kolommen per bron en per rekening, het totaalblok per rekening, de
   kleuren en de euronotatie van het tabblad "4e Kwartaal". Dezelfde redenering
@@ -15182,16 +15642,102 @@ had.
   een regel van SumUp die op de referentie niets vindt, koppelt aan de
   uitbetaling van een account en dag wanneer het bedrag exact de som van haar
   regels is, ze op die dag of de bankdag erna staat, de rekening klopt, en er
-  aan beide kanten precies één kandidaat is. Dat is de enige uitzondering op
-  "nooit op dag en bedrag", en ze geldt enkel voor SumUp: dat betaalt een
-  account hoogstens één keer per dag uit en zegt die dag in de export. Bij
-  Payconiq blijft het verboden, want wanneer een dag sluit, hangt daar af van
-  de soort winkel. Twee gelijke bedragen laten beide ongekoppeld: liever een
-  regel bij "Na te kijken" dan een stil verkeerde koppeling.
+  aan beide kanten precies één kandidaat is. Dat was de eerste uitzondering op
+  "nooit op dag en bedrag": SumUp betaalt een account hoogstens één keer per
+  dag uit en zegt die dag in de export. Bij Payconiq was het toen nog
+  verboden, omdat wanneer een dag sluit, afhangt van de soort winkel; zie het
+  punt hieronder voor hoe dat opgelost is. Twee gelijke bedragen laten beide
+  ongekoppeld: liever een regel bij "Na te kijken" dan een stil verkeerde
+  koppeling.
+- **Een Payconiq-uitbetaling zonder payoutId rekent de site zelf uit, per
+  rekening en sluitingsuur (december 2026).** Payconiq geeft de export met
+  payoutId enkel voor recente betalingen, dus de regels van Payconiq op de
+  afschriften van augustus en september 2026 bleven allemaal "zonder
+  uitbetaling" (Dopl WEBSITE-105, Matthijs van Beheer). Payconiq bundelt alle
+  verkopen met dezelfde rekening en hetzelfde sluitingsuur, en betaalt elke dag
+  apart uit. Nagekeken op die afschriften: elke sticker sluit om 00:00 UTC, het
+  ticketsysteem om 10:00 UTC, en wat op één rekening en één uur samenkomt, is
+  één regel (drie stickers samen 768,70 op 18 september). Zo vond de site 26 van
+  de 26 regels. Gekozen:
+  - **Het sluitingsuur is een instelling per kanaal, leeg is de standaard van
+    Payconiq (00:00 UTC).** Uit een transactie of een kanaal valt het niet af
+    te leiden: de export zegt niet welke shop een webshop is. Welk kanaal een
+    webshop is, is kringdata en staat dus niet in de code; het standaarduur is
+    kennis over Payconiq, zoals de sluitingsdagen van TARGET2, en dekt elke
+    sticker zonder dat Beheer er iets voor moet invullen. Een eerste idee was
+    een verplicht uur per kanaal; dat zou Beheer bij elke nieuwe sticker
+    "00:00" laten tikken.
+  - **In UTC, niet in Brusselse tijd.** De stickers sloten in de zomer om 02:00
+    in Brussel en het ticketsysteem om 12:00: in UTC zijn dat ronde uren (00:00
+    en 10:00), in Brusselse tijd zou een sticker in de winter een ander uur
+    krijgen. Payconiq zelf noemt "00:00 CET", wat op de afschriften niet klopt.
+    Of het uur van een webshop in de winter in UTC blijft, kon nog niet
+    nagekeken worden (zie "Vallen" in `docs/inkomsten.md`).
+  - **De regels van WEBSITE-93 blijven**: exact het bedrag, precies één
+    kandidaat aan beide kanten, en een payoutId gaat altijd voor. Een kanaal
+    zonder rekening telt niet mee.
+  - **Koppelen op de dag in de mededeling, niet op de bankdag.** Eerst koppelde
+    de site op de bankdag na de dag van Payconiq, zonder iets nieuws te
+    bewaren. Een review wees op wat dat mist: een overschrijving die een dag
+    later komt, drie gelijke bedragen van een weekend op één maandag, en een
+    sluitingsuur zo laat dat het in Brussel al de dag erna is. De mededeling
+    noemt de dag van Payconiq zelf (op alle 26 regels exact de berekende), dus
+    die bewaart de site nu bij de regel, met de Bulk ID. Wat al opgeladen was,
+    heeft die dag niet en koppelt nog op de bankdag; opnieuw opladen vult hem
+    in. Liever dat dan de mededeling zelf bewaren: daar mag geen tekst van een
+    lid in terechtkomen, en bij een provider zegt enkel die dag iets.
+  - **Een dag met een payoutId rekent de site niet uit**, ook niet het deel
+    zonder: Payconiq betaalt een dag in één keer, dus dat deel hoort bij de
+    uitbetaling met payoutId. Een berekende deelsom zou als eigen uitbetaling
+    blijven staan.
+  - **De reden per regel, niet voor heel de site.** Eerst zei een regel enkel
+    "kijk de rekening en het sluitingsuur na" zolang geen enkele export een
+    payoutId had. Precies in de toestand van Beheer (oude exports zonder,
+    nieuwe met) zou dan elke oude regel "staat de export er al?" zeggen. Nu
+    kijkt de site per regel of ze die dag verkopen zonder payoutId heeft.
+  - **Een verkoop van Payconiq telt in de afstemming op de rekening van haar dag
+    van Payconiq**, niet van haar verkoopdag: op de dag dat een kanaal van
+    rekening wisselt, stond een verkoop na middernacht anders op de nieuwe
+    rekening en haar uitbetaling op de oude, met twee tegengestelde verschillen.
+- **Twee SumUp-accounts die SumUp samen stort, blijven twee kanalen
+  (december 2026).** Theokot bedient zijn kaartlezers sinds eind 2026 ook
+  vanaf een pc en heeft daardoor een tweede SumUp-account, maar SumUp stort
+  beide in één overschrijving, en die vond geen uitbetaling meer (Dopl
+  WEBSITE-103). Beheer vroeg om te kunnen zeggen dat het "eigenlijk hetzelfde
+  kanaal is". We voegen de kanalen niet samen: rekening, standaardcode en
+  kassatoestel blijven per account, en een samengevoegd kanaal zou bij een
+  volgende export toch weer als twee verschijnen. Beheer zet in Instellingen
+  bij het ene account "Samen uitbetaald met" het andere, en enkel de koppeling
+  met het afschrift telt hun uitbetalingen per dag op, met dezelfde strenge
+  regels als voor één account. Een uitdrukkelijke keuze van Beheer, geen
+  automatisch proberen van sommen: twee accounts die toevallig samen een
+  bedrag maken, zouden anders stil aan een verkeerde regel hangen. Geen
+  begindag: een account zonder verkopen telt niet mee, en betaalt SumUp ze
+  weer apart, dan zet Beheer het terug op "Geen".
+- **Een SumUp-uitbetaling raadt niet welke verkopen zonder nummer op haar
+  bankregel staan (december 2026, Dopl WEBSITE-104).** Beheer zag bij de
+  eerste uitbetaling van augustus "€ 77,15 verschil" met de bank, terwijl de
+  afstemming per rekening eronder net die € 77,15 als "verkocht ervoor, op de
+  bank in de periode" telde: de verkopen van 31 juli, zonder
+  uitbetalingsnummer. SumUp zet dat nummer pas na de uitbetaling op een
+  verkoop, en de export van juli was van daarvoor. Een eerste versie telde
+  zulke verkopen bij de uitbetaling op de dag waarop de afstemming ze
+  verwacht, en maakte de uitbetaling zo in orde. De review vond dat dat ook
+  een verkoop van een andere uitbetaling kon meetellen en een echt verschil
+  wegpoetsen. Gekozen: de uitbetaling blijft een verschil tot de gegevens
+  kloppen, en zegt eronder hoeveel hetzelfde account in de week ervoor zonder
+  nummer heeft, met de oplossing: een nieuwere export, die het nummer
+  aanvult. De voorvertoning van het opladen zegt al wanneer een export
+  SumUp-verkopen brengt die nog niet uitbetaald waren, en wanneer een
+  afgesloten periode het nummer tegenhoudt. Wat van een uitbetaling in een
+  andere maand dan de periode telt, staat er apart onder, zodat ook dat
+  optelt.
 - **De oude en de nieuwe lijst van SumUp mogen door elkaar.** Ze delen hun
   ID's, dus een verkoop telt één keer, en wat al met de oude lijst binnenkwam,
   houdt zijn uitbetalingsnummer. Zo moet Beheer niets opnieuw opladen, en
   blijft de overgangsperiode waarin SumUp beide lijsten gaf, gewoon bruikbaar.
+  Een week later kwam er een derde lijst (Dopl WEBSITE-100), met het
+  uitbetalingsnummer terug; ook die deelt de ID's, en mag door de andere twee.
 
 ## Theokot: shiftenoverzicht
 
@@ -16074,3 +16620,70 @@ De techniek staat in `docs/provincie-uitleendienst.md`.
   depotlijnen; een lid laat een opmerking achter of annuleert en vraagt opnieuw
   aan. Het team past per lijn het aantal en de beslissing aan en verzet de
   datums apart.
+
+## Geen grens op reservaties per IP
+
+Een bestelling die nog op betaling wacht, houdt haar tickets 31 minuten vast. Om
+te vermijden dat iemand zo een hele verkoop leeg reserveert, gold er een grens
+van drie open reservaties per event, per e-mailadres én per IP-adres. Die
+laatste is in december 2026 weggehaald (`createTicketCheckout` in
+`lib/ticketing/orders.ts`).
+
+- **Waarom.** Sinds vtk.be achter Cloudflare staat, zag de site het adres van
+  een Cloudflare-server in Brussel in plaats van dat van de koper. Heel België
+  deelde zo een handvol adressen, en bij de verkoop van Existenz kreeg ongeveer
+  80% van de kopers "Er staan al meerdere reservaties open". Ook met het juiste
+  adres zitten een aula, een kot of eduroam achter één IP.
+- **De afweging.** We zijn een studentenvereniging: dat iemand tickets
+  reserveert om ze niet te betalen, is tot nu toe niet gebeurd. Gebeurt het
+  toch, dan lossen we het dan op, en niet vooraf ten koste van wie wel koopt.
+- **Wat blijft.** Drie open reservaties per e-mailadres per event, en de
+  grenzen per account (`maxTicketsPerAccount`, gratis tickets, erelid).
+
+## `www.vtk.be` en gastcookies bij ticketverkoop
+
+De ticketverkoop van Existenz (december 2026) werd gedeeld als `www.vtk.be/...`.
+`www.vtk.be` werd rechtstreeks geproxied naar Next.js (achter Cloudflare),
+terwijl `VTK_MAIN_URL` op `https://vtk.be` staat. Voor niet-ingelogde kopers
+ging Bancontact daardoor in twee stappen mis:
+
+1. `POST /api/tickets/checkout` op `www.vtk.be` zette de gastcookie
+   (`vtk_ticket_order_<hash>`) zonder `Domain` — dus enkel voor `www.vtk.be` —
+   en stuurde de browser vervolgens naar `https://vtk.be/tickets/bestelling/<id>/bancontact`.
+2. Op `vtk.be` ontbrak die gastcookie, zodat `getOrderForViewer` 404 gaf nog
+   voor de koper een Bancontact-QR zag. Ingelogde kopers merkten dit niet, omdat
+   de sessiecookie wel op `.vtk.be` staat (`BETTER_AUTH_COOKIE_DOMAIN`).
+
+Sinds december 2026 dichten drie lagen dit samen:
+
+- **`proxy.ts`** stuurt `GET`/`HEAD`-verzoeken op `www.<canonieke host>` met
+  308 door naar het kale domein (`lib/canonicalHost.ts`), zodat kopers meteen op
+  `vtk.be` landen.
+- **`orderAccessCookieOptions`** (`lib/ticketing/access.ts`) gebruikt
+  `BETTER_AUTH_COOKIE_DOMAIN` wanneer die bij de host van het verzoek past, net
+  als de sessiecookie, zodat een lopende bestelling of Mollie-retour nooit op
+  een hostverschil sneuvelt.
+- **Browser-checkout-URL's** (`browserCheckoutUrl`) naar onze eigen site komen
+  als relatief pad terug naar de browser, terwijl de VTK-app de volledige URL
+  blijft krijgen.
+
+## Grenzen op inloggen en registreren
+
+De drempels in `apps/web/lib/authThrottle.ts` staan sinds december 2026 ruim per
+IP-adres. Achter Cloudflare zag de site het adres van een Cloudflare-server in
+plaats van dat van de bezoeker, en ook met het juiste adres delen eduroam, een
+aula of een kot één IP. Wat een aanval echt tegenhoudt, is de grens per account
+of per mailadres, en die blijft streng.
+
+- **Per IP:** 1000 mislukte logins per kwartier en 1000 herstel- of
+  bevestigingsmails per uur.
+- **Per account en per mailadres:** 10 mislukte logins per kwartier op één
+  account, 10 mails per uur naar één adres.
+- **Registreren: 100 per uur per IP, en 1000 van 19 tot en met 30 september**
+  (`registerPerIpMax`). Dan beginnen de nieuwe studenten aan de KU Leuven, en
+  komen er op een paar uur honderden registraties binnen. De rest van het jaar
+  blijft het lager, omdat elke registratie een bevestigingsmail naar een vrij
+  gekozen adres stuurt, met de ingetikte naam erin: met een ruime grens kan een
+  script het formulier gebruiken om spam te versturen vanaf vtk.be, en dan
+  belanden ook de tickets en bevestigingen in spamfilters.
+

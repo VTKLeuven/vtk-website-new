@@ -118,8 +118,8 @@ en vergelijkt met de laatste geslaagde run op main.
   "Deploy to dev (elise)" draait `... switch` pas wanneer "Types and lint",
   "Unit and integration tests" en de productiebuild groen zijn. Tot dan blijven
   de oude containers draaien. Prod roept het script zonder fase aan en doet
-  alles in één keer. Hernoem je een van die checks, pas dan ook de controle in
-  `deploy-prod.yml` aan: die zoekt ze op naam.
+  alles in één keer. Hernoem je een van die checks, pas dan ook de controles in
+  `deploy-prod.yml` en `audit-fix.yml` aan: die zoeken ze op naam.
 - **De Docker-build typecheckt niet** (`VTK_SKIP_BUILD_TYPECHECK=1`, gelezen in
   elke `next.config.ts`): dat doet "Types and lint" al, en zonder die check
   schakelt geen deploy om. Lokaal en in de CI-build blijft de typecheck aan.

@@ -43,6 +43,14 @@ import { SaveForm } from "@/components/ui/SaveForm";
 import { kassaImportAmounts } from "@/lib/inkomsten/server";
 import { listAccountingCodes } from "@/lib/accounting/server";
 import {
+  bookedIsAutomatic,
+  cashBookStart,
+  countsFrom,
+  registerLine,
+  shownCashRegisterStatus,
+} from "@/lib/kassas/cashBook";
+import { getCashBookConfig } from "@/lib/kassas/cashBookServer";
+import {
   acceptCashRegisterAction,
   carryOverCashRegisterAction,
   deleteCashRegisterAction,
@@ -98,6 +106,38 @@ export default async function KassaDetail({ params }: { params: Promise<{ locale
   const manage = access.canManage;
   const editable = canEditRequest(access, register);
   const requested = register.status === "REQUESTED";
+  // "Kasboek" zet de site zelf, vanaf de startdag van het kasboek: doorgegeven,
+  // geteld en met een code (`shownCashRegisterStatus`).
+  const cashBook = cashBookStart(await getCashBookConfig());
+  const shownStatus = shownCashRegisterStatus(
+    {
+      status: register.status,
+      date: register.date,
+      counted: register.endCounts !== null,
+      hasCode: register.accountingCodeId !== null,
+    },
+    cashBook.date,
+  );
+  // Wat er nog ontbreekt voor "Kasboek", zodat Beheer niet hoeft te raden
+  // waarom een doorgegeven kassa niet groen wordt.
+  const bookedAutomatic = bookedIsAutomatic(register, cashBook.date);
+  const missingForBook = [
+    register.endCounts === null ? (nl ? "ze telt" : "count it") : null,
+    register.accountingCodeId === null ? (nl ? "een boekhoudcode kiest" : "choose an accounting code") : null,
+  ].filter(Boolean);
+  const bookedHint = !bookedAutomatic
+    ? null
+    : shownStatus === "BOOKED"
+      ? nl
+        ? "Kasboek komt vanzelf: de kassa is doorgegeven, geteld en heeft een boekhoudcode."
+        : "Cash book comes by itself: the register is passed on, counted and has an accounting code."
+      : shownStatus === "PASSED_ON"
+        ? nl
+          ? `Kasboek komt vanzelf zodra je ${missingForBook.join(" en ")}.`
+          : `Cash book comes by itself once you ${missingForBook.join(" and ")}.`
+        : nl
+          ? "Kasboek komt vanzelf, na doorgegeven, zodra de kassa geteld is en een boekhoudcode heeft."
+          : "Cash book comes by itself, after passed on, once the register is counted and has an accounting code.";
   // Beheer ziet het resultaat in de telling; de post enkel hier, en pas vanaf
   // "doorgegeven".
   const sharedResult =
@@ -105,15 +145,22 @@ export default async function KassaDetail({ params }: { params: Promise<{ locale
       ? resultFor(register, await ticketIncomeByEvent(register.ticketEvents.map((link) => link.ticketEventId)))
       : null;
   const config = await getCashRegisterConfig();
+  // De regel die deze kassa in het kasboek zet (enkel geteld, vanaf de startdag):
+  // het verwijderen zegt dat ze meegaat.
+  const bookLine = manage ? registerLine({ ...register, accountingCode: null }, nl) : null;
+  const inCashBook = bookLine ? countsFrom(bookLine, cashBook) : false;
   // De kassacontrole: wat de online inkomsten per toestel zagen. Enkel bij het
   // tellen, en enkel voor wie de online inkomsten mag zien.
   const seesIncome = access.canCheckIncome;
   const importAmounts = !requested && seesIncome ? await kassaImportAmounts(register) : [];
-  // De code voor de online inkomsten kiest Beheer, enkel voor een kassa met toestellen.
+  // De code kiest Beheer: voor de online inkomsten van een kassa met toestellen,
+  // en voor het cash in het kasboek van elke kassa.
   const hasDevices = register.wantsBancontact || register.wantsPayconiq || register.payments.length > 0;
-  const codes = manage && hasDevices ? await listAccountingCodes() : [];
+  // Bij het aanvaarden kiest Beheer ze in het formulier, daarna in een eigen blok.
+  const choosesCode = manage && !requested;
+  const codes = manage ? await listAccountingCodes() : [];
   const suggestion =
-    manage && hasDevices && !register.accountingCodeId
+    manage && !register.accountingCodeId
       ? await codeSuggestion(register.ticketEvents.map((link) => link.ticketEventId), locale)
       : null;
   const linkedIncome =
@@ -269,10 +316,10 @@ export default async function KassaDetail({ params }: { params: Promise<{ locale
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="text-lg font-semibold">{register.activity}</h2>
           <span
-            data-status={STATUS_SLUGS[register.status]}
+            data-status={STATUS_SLUGS[shownStatus]}
             className="vtk-kassa-status inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold"
           >
-            {statusLabel(register.status, nl)}
+            {statusLabel(shownStatus, nl)}
           </span>
         </div>
         <p className="text-sm text-vtk-muted">
@@ -323,12 +370,14 @@ export default async function KassaDetail({ params }: { params: Promise<{ locale
         </section>
       )}
 
-      {manage && register.status !== "REQUESTED" && (
+      {manage && shownStatus !== "REQUESTED" && (
         <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-vtk-blue/12 bg-white px-5 py-4">
           <span className="text-sm font-semibold text-vtk-ink">Status</span>
           <StatusSelect
             id={register.id}
-            status={register.status}
+            status={shownStatus}
+            bookedAutomatic={bookedAutomatic}
+            readyForBook={missingForBook.length === 0}
             action={setCashRegisterStatusAction}
             locale={locale}
             label={`Status: ${register.activity}`}
@@ -336,18 +385,28 @@ export default async function KassaDetail({ params }: { params: Promise<{ locale
           />
           <span className="text-xs text-vtk-muted">
             {nl ? "Kiezen is opslaan." : "Choosing saves it."}
+            {bookedHint ? ` ${bookedHint}` : ""}
           </span>
         </section>
       )}
 
-      {manage && !requested && hasDevices && (
+      {choosesCode && (
         // Na te kijken linkt hierheen voor een kassa die nog geen code heeft.
-        <section id="online-inkomsten" className="scroll-mt-24 rounded-2xl border border-vtk-blue/12 bg-white p-5">
-          <h2 className="text-base font-semibold text-vtk-ink">{nl ? "Online inkomsten" : "Online income"}</h2>
+        <section
+          id={hasDevices ? "online-inkomsten" : "boekhoudcode"}
+          className="scroll-mt-24 rounded-2xl border border-vtk-blue/12 bg-white p-5"
+        >
+          <h2 className="text-base font-semibold text-vtk-ink">
+            {hasDevices ? (nl ? "Online inkomsten en kasboek" : "Online income and cash book") : nl ? "Boekhoudcode" : "Accounting code"}
+          </h2>
           <p className="mt-1 mb-3 max-w-2xl text-sm text-vtk-muted">
-            {nl
-              ? "Wat er tijdens deze kassa op haar bakjes en rekeningen binnenkwam, krijgt deze code in de online inkomsten. Op een gedeeld toestel loopt de kassa tot de volgende kassa met dat toestel; op een toestel van een post enkel tijdens haar uren."
-              : "What came in on its terminals and accounts during this register gets this code in the online income. On a shared device the register runs until the next register with that device; on a post's device only during its hours."}
+            {hasDevices
+              ? nl
+                ? "Wat er tijdens deze kassa op haar bakjes en rekeningen binnenkwam, krijgt deze code in de online inkomsten. Op een gedeeld toestel loopt de kassa tot de volgende kassa met dat toestel; op een toestel van een post enkel tijdens haar uren. Het cash komt met dezelfde code in het kasboek."
+                : "What came in on its terminals and accounts during this register gets this code in the online income. On a shared device the register runs until the next register with that device; on a post's device only during its hours. The cash goes into the cash book with the same code."
+              : nl
+                ? "Het cash van deze kassa komt met deze code in het kasboek, zodra ze geteld is."
+                : "This register's cash goes into the cash book with this code once it is counted."}
           </p>
           <CodeForm
             locale={locale}
@@ -572,8 +631,16 @@ export default async function KassaDetail({ params }: { params: Promise<{ locale
             description={
               manage
                 ? nl
-                  ? `De kassa van ${register.postLabel} voor ${register.activity} op ${longDate} verdwijnt, met de telling, de Bancontact- en Payconiq-bedragen en de koppeling met de ticketverkoop. De ticketverkoop zelf blijft bestaan, net als het adminlogboek.`
-                  : `The ${register.postLabel} register for ${register.activity} on ${longDate} disappears, with its count, the Bancontact and Payconiq amounts and the link to the ticket sale. The ticket sale itself stays, as does the admin log.`
+                  ? `De kassa van ${register.postLabel} voor ${register.activity} op ${longDate} verdwijnt, met de telling, de Bancontact- en Payconiq-bedragen en de koppeling met de ticketverkoop.${
+                      bookLine && inCashBook
+                        ? ` Ook haar regel in het kasboek (${formatEuro(Math.abs(bookLine.cents), locale)} ${bookLine.cents > 0 ? "inkomsten" : "uitgaven"}) verdwijnt, en het saldo van elke latere regel daar wordt ${formatEuro(Math.abs(bookLine.cents), locale)} ${bookLine.cents > 0 ? "lager" : "hoger"}, ook in een maand die al naar de boekhouders ging.`
+                        : ""
+                    } De ticketverkoop zelf blijft bestaan, net als het adminlogboek${bookLine && inCashBook ? " en de eigen regels van het kasboek" : ""}.`
+                  : `The ${register.postLabel} register for ${register.activity} on ${longDate} disappears, with its count, the Bancontact and Payconiq amounts and the link to the ticket sale.${
+                      bookLine && inCashBook
+                        ? ` Its line in the cash book (${formatEuro(Math.abs(bookLine.cents), locale)} ${bookLine.cents > 0 ? "income" : "expense"}) goes too, and the balance of every later line there becomes ${formatEuro(Math.abs(bookLine.cents), locale)} ${bookLine.cents > 0 ? "lower" : "higher"}, also in a month already sent to the accountants.`
+                        : ""
+                    } The ticket sale itself stays, as does the admin log${bookLine && inCashBook ? " and the cash book's own lines" : ""}.`
                 : nl
                   ? `Je aanvraag voor ${register.activity} op ${longDate} verdwijnt; Beheer ziet ze niet meer. Heb je toch een kassa nodig, dan vraag je opnieuw aan.`
                   : `Your request for ${register.activity} on ${longDate} disappears; Administration no longer sees it. If you do need a register after all, request one again.`
