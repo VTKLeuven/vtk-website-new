@@ -1010,6 +1010,35 @@ Twee taken uit dezelfde regel draaien niet tegelijk.
 
 ## Wat er gebouwd is, en waar het afweek van het plan
 
+### Review van 20 december 2026
+
+Drie reviewers lazen alles sinds het werkplan (85 commits). Gevonden en
+rechtgezet, elk met een test die zonder de fix faalt:
+
+- Een Collect&Go-bestelling van een geannuleerde of afgewezen aanvraag gaat naar
+  de nieuwe aanvraag met hetzelfde nummer (`cbda4287`).
+- Een afwijzing terugdraaien controleert de voorraad van het flesserke (M3),
+  want een open aanvraag houdt haar flessen vast (`2a01eaed`).
+- Een bewerking door het lid houdt wat het team toekende en afwees; het
+  formulier toont wat het lid vroeg (`3ebb61cb`).
+- Een levering die het team inplant, geeft weer een merkteken "gewijzigd"; enkel
+  "Alles klaargezet" niet (`e09f5bd5`).
+- Bij het goedkeuren van flesserke gaat wie eerst aanvroeg voor; na een
+  correctie naar beneden kon anders geen enkele open aanvraag nog door
+  (`48420d35`).
+- Het weekoverzicht zegt geen "0 nodig" meer zonder goedgekeurde aanvraag.
+- Provincie: een rem op de live vraag (per lid, per server, één tegelijk), niet
+  voor externen zolang dat dicht is, enkel voor gekoppelde artikels; een halve
+  categorie markeert niets als verdwenen.
+- De scanner weigert een vervaldatum die niet bestaat (31 februari).
+- Een nota bij je beschikbaarheid overleeft het herschilderen (M14).
+- M25: enkel de eigen post, de aanvrager of het team kiest een lid als
+  bijrijder, en het nummer van een gekozen lid zien enkel het team en de
+  chauffeur.
+- M21: een melding in de bundel gaat niet opnieuw naar wie ze al kreeg.
+- M17: de lopende week telt niet mee bij gewild naast gereden.
+
+
 (Vul aan per taak bij het afronden.)
 
 - **M2, camera op een iPhone (D9).** `scanner.tsx` kiest per start een lezer
