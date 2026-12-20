@@ -10,6 +10,7 @@ import {
   provincieItemToCatalogEntry,
 } from '@/lib/depot-entry';
 import type { CatalogEntry, CatalogEntryCategory } from '@/lib/catalog-entry';
+import type { TemplateDepotArticle } from '@/lib/request-template';
 import type { LogistiekLocale } from '@/lib/i18n-shared';
 import { buildProvincieContent } from '@/lib/provincie/content';
 import { storedImageKeys } from '@/lib/provincie/server';
@@ -49,6 +50,28 @@ export async function depotEntry(
   if (!row) return null;
   const content = buildProvincieContent(row, await storedImageKeys([row]), locale);
   return { entry: provincieItemToCatalogEntry(row, content), categoryName: depotCategoryKey(row).name };
+}
+
+/**
+ * De artikels die een sjabloon noemt, om de lijnen na te kijken voor ze erin
+ * gaan (`checkTemplateDepotLines`): naam, maximum per aanvraag en of ze
+ * verdwenen zijn. Een id die geen artikel is, staat er niet in. Geen prijzen.
+ */
+export async function templateDepotArticles(
+  ids: string[],
+  client: Pick<typeof prisma, 'provincieItem'> = prisma
+): Promise<Map<string, TemplateDepotArticle>> {
+  if (ids.length === 0) return new Map();
+  const rows = await client.provincieItem.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, name: true, maxPerCustomer: true, missingSince: true },
+  });
+  return new Map(
+    rows.map((row) => [
+      row.id,
+      { id: row.id, name: row.name, maxPerCustomer: row.maxPerCustomer, missing: row.missingSince !== null },
+    ])
+  );
 }
 
 /**

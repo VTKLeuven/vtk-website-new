@@ -164,6 +164,8 @@ const EN_PATTERNS: Array<[RegExp, (...groups: string[]) => string]> = [
   [/^(.+) rijdt deze rit\.$/, (name) => `${name} drives this trip.`],
   [/^Kies tussen (\d+) en (\d+) plaatsen\.$/, (min, max) => `Choose between ${min} and ${max} places.`],
   [/^Kies tussen (\d+) en (\d+) bonnetjes\.$/, (min, max) => `Choose between ${min} and ${max} vouchers.`],
+  [/^"(.+)" staat niet meer in de catalogus van de provincie\. Haal het uit je aanvraag en bewaar het sjabloon opnieuw\.$/, (name) =>
+    `"${name}" is no longer in the province catalogue. Remove it from your request and save the template again.`],
   [/^"(.+)" is intussen besteld bij de provincie en ligt vast\. Herlaad de pagina en pas de rest opnieuw aan\.$/, (name) =>
     `"${name}" has been ordered from the province in the meantime and is fixed. Reload the page and make your other changes again.`],
 ];

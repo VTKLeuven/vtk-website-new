@@ -493,18 +493,24 @@ export async function adminReservation(id: string) {
 }
 
 /**
- * Sjablonen voor het aanvraagformulier: naam plus de aantallen per item.
+ * Sjablonen voor het aanvraagformulier: naam plus de aantallen per item uit de
+ * loods en per artikel uit het depot van de provincie (D15).
  *
- * Enkel actieve items: een sjabloon dat een item uit de catalogus voorstelt zou
- * een aanvraag opleveren die de server meteen weigert. De lijn blijft wel staan,
- * zodat het sjabloon weer compleet is als het item terugkomt.
+ * Enkel actieve items uit de loods: een sjabloon dat een item uit de catalogus
+ * voorstelt zou een aanvraag opleveren die de server meteen weigert. De lijn
+ * blijft wel staan, zodat het sjabloon weer compleet is als het item terugkomt.
+ *
+ * Een artikel uit het depot dat verdween (`missingSince`), komt wel mee, met
+ * `missing`: het formulier slaat het over en zegt welk en waarom, in plaats
+ * van het stil te laten vallen. Enkel de naam, geen prijzen (D14).
  */
 export type RequestTemplate = {
   id: string;
   name: string;
   description: string | null;
   groupName: string | null;
-  lines: Array<{ itemId: string; quantity: number }>;
+  lines: Array<{ itemId: string; name: string; quantity: number }>;
+  depotLines: Array<{ provincieItemId: string; name: string; quantity: number; missing: boolean }>;
 };
 
 export async function requestTemplates(): Promise<RequestTemplate[]> {
@@ -518,7 +524,16 @@ export async function requestTemplates(): Promise<RequestTemplate[]> {
       group: { select: { nameNl: true } },
       lines: {
         where: { item: { active: true } },
-        select: { itemId: true, quantity: true },
+        orderBy: { item: { name: 'asc' } },
+        select: { itemId: true, quantity: true, item: { select: { name: true } } },
+      },
+      depotLines: {
+        orderBy: { provincieItem: { name: 'asc' } },
+        select: {
+          provincieItemId: true,
+          quantity: true,
+          provincieItem: { select: { name: true, missingSince: true } },
+        },
       },
     },
   });
@@ -527,11 +542,20 @@ export async function requestTemplates(): Promise<RequestTemplate[]> {
     name: template.name,
     description: template.description,
     groupName: template.group?.nameNl ?? null,
-    lines: template.lines,
+    lines: template.lines.map((line) => ({ itemId: line.itemId, name: line.item.name, quantity: line.quantity })),
+    depotLines: template.depotLines.map((line) => ({
+      provincieItemId: line.provincieItemId,
+      name: line.provincieItem.name,
+      quantity: line.quantity,
+      missing: line.provincieItem.missingSince !== null,
+    })),
   }));
 }
 
-/** Alle sjablonen met hun itemnamen, voor het beheerscherm. */
+/**
+ * Alle sjablonen met hun itemnamen, voor het beheerscherm. De depotlijnen met
+ * de naam, het maximum en of het artikel verdween; nooit de prijzen (D14).
+ */
 export async function adminRequestTemplates() {
   return prisma.uitleenRequestTemplate.findMany({
     orderBy: [{ sortIndex: 'asc' }, { name: 'asc' }],
@@ -546,6 +570,15 @@ export async function adminRequestTemplates() {
           itemId: true,
           quantity: true,
           item: { select: { name: true, active: true } },
+        },
+      },
+      depotLines: {
+        orderBy: { provincieItem: { name: 'asc' } },
+        select: {
+          id: true,
+          provincieItemId: true,
+          quantity: true,
+          provincieItem: { select: { name: true, rentMagicId: true, maxPerCustomer: true, missingSince: true } },
         },
       },
     },
