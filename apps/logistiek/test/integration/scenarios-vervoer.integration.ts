@@ -59,7 +59,10 @@ vi.mock('@/lib/session', async (importOriginal) => {
 });
 
 const { saveTripsWantedAction } = await import('@/app/actions/ritten-per-week');
-const { addTripHelperAction, setAvailabilityNoteAction } = await import('@/app/actions/uitleen');
+const { addTripHelperAction, setAvailabilityDayAction, setAvailabilityNoteAction } = await import(
+  '@/app/actions/uitleen'
+);
+const { availabilityDayBounds } = await import('@/lib/availability-day');
 const {
   availabilityNoteForWeek,
   availabilityNotesInRange,
@@ -187,6 +190,7 @@ afterAll(async () => {
   await prisma.uitleenTransportHelper.deleteMany({ where: { transportBookingId: { in: bookingIds } } });
   await prisma.uitleenTransportBooking.deleteMany({ where: { id: { in: bookingIds } } });
   await prisma.uitleenDriverAvailabilityNote.deleteMany({ where: { userId: { in: users } } });
+  await prisma.uitleenDriverAvailability.deleteMany({ where: { userId: { in: users } } });
   await prisma.uitleenDriver.deleteMany({ where: { userId: { in: users } } });
   await prisma.uitleenVehicle.deleteMany({ where: { id: ids.kar } });
   await prisma.groupMembership.deleteMany({ where: { groupId: { in: [ids.feest, ids.cultuur] } } });
@@ -292,6 +296,55 @@ describe('M17 + M20: hoeveel ritten een chauffeur wil', () => {
     await saveTripsWantedAction(SAVE_IDLE, form({ week, perWeek: '', thisWeekMode: 'usual' }));
     const driver = await prisma.uitleenDriver.findUniqueOrThrow({ where: { userId: ids.karchauffeur } });
     expect(driver.tripsPerWeekWanted).toBeNull();
+  });
+});
+
+describe('M14: een dag opnieuw intekenen wist de nota bij een venster niet', () => {
+  const HOUR = 60 * 60 * 1000;
+  const friday = new Date(monday.getTime() + 4 * DAY);
+  const saturday = new Date(monday.getTime() + 5 * DAY);
+  const fridayDay = availabilityDayBounds(friday);
+  const saturdayDay = availabilityDayBounds(saturday);
+  const note = 'enkel met de auto';
+
+  it('vrijdag 18:00 tot zaterdag 08:00 met een nota, en zaterdagochtend opnieuw getekend', async () => {
+    // Vrijdag 18:00 is 13 uur na het begin van de vrijdagdag (05:00), zaterdag
+    // 08:00 drie uur na het begin van de zaterdagdag.
+    await prisma.uitleenDriverAvailability.create({
+      data: {
+        userId: ids.karchauffeur,
+        startAt: new Date(fridayDay.dayStart.getTime() + 13 * HOUR),
+        endAt: new Date(saturdayDay.dayStart.getTime() + 3 * HOUR),
+        kind: 'JA',
+        note,
+      },
+    });
+
+    as('karchauffeur');
+    // 05:00-06:00 weg, 06:00-08:00 blijft staan.
+    const result = await setAvailabilityDayAction({
+      day: toDateInputValue(saturday),
+      hours: [1, 2].map((hour) => ({ hour, kind: 'JA' as const })),
+    });
+    expect(result).toMatchObject({ ok: true });
+
+    const rows = await prisma.uitleenDriverAvailability.findMany({
+      where: { userId: ids.karchauffeur },
+      orderBy: { startAt: 'asc' },
+      select: { startAt: true, endAt: true, note: true },
+    });
+    expect(rows).toEqual([
+      {
+        startAt: new Date(fridayDay.dayStart.getTime() + 13 * HOUR),
+        endAt: saturdayDay.dayStart,
+        note,
+      },
+      {
+        startAt: new Date(saturdayDay.dayStart.getTime() + HOUR),
+        endAt: new Date(saturdayDay.dayStart.getTime() + 3 * HOUR),
+        note,
+      },
+    ]);
   });
 });
 

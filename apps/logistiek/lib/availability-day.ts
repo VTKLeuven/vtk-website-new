@@ -179,6 +179,38 @@ export function clipOutsideDay(range: Range, dayStart: Date, dayEnd: Date): Rang
   return subtractRange(range, dayStart, dayEnd);
 }
 
+/**
+ * Eén dag opnieuw intekenen: wat er nu op die dag aangeduid staat, plus wat er
+ * van de oude vensters buiten de dag lag (`setAvailabilityDayAction`).
+ *
+ * **De nota's reizen mee.** Het raster kent geen nota's en stuurt enkel uren
+ * terug, terwijl een venster er wel een kan hebben ("enkel met de auto"). Zonder
+ * dit wiste elke veeg over een dag de nota van elk venster dat die dag raakte,
+ * ook van het stuk op de dag ernaast. Het stuk buiten de dag houdt zijn nota
+ * via `clipOutsideDay`; een aangeduid stuk binnen de dag krijgt de nota van het
+ * eerste oude venster dat het overlapt. Over de soort heen: wie een uur van
+ * "ja" naar "liever niet" zet, heeft nog altijd enkel een auto.
+ */
+export function repaintDay(
+  touching: readonly Range[],
+  hours: readonly HourCell[],
+  dayStart: Date,
+  dayEnd: Date
+): Range[] {
+  const keep = touching.flatMap((range) => clipOutsideDay(range, dayStart, dayEnd));
+  const noted = touching
+    .filter((range) => range.note)
+    .sort((a, b) => a.startAt.getTime() - b.startAt.getTime());
+  const painted = hoursToRanges(hours, dayStart).map((range) => {
+    const source = noted.find(
+      (old) =>
+        old.startAt.getTime() < range.endAt.getTime() && old.endAt.getTime() > range.startAt.getTime()
+    );
+    return source ? { ...range, note: source.note } : range;
+  });
+  return mergeRanges([...keep, ...painted]);
+}
+
 /** Eén aangeduid uurvakje: het hoeveelste uur van de dag, en welke soort. */
 export type HourCell = { hour: number; kind: AvailabilityKind };
 

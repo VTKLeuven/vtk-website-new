@@ -53,10 +53,8 @@ import { linkOrdersToReservation } from '@/lib/collectgo-link';
 import {
   availabilityDayBounds,
   availabilityWeekBounds,
-  clipOutsideDay,
-  hoursToRanges,
   isAvailabilityKind,
-  mergeRanges,
+  repaintDay,
   replaceRange,
   shiftWeeks,
   subtractRange,
@@ -1658,7 +1656,7 @@ async function setAvailabilityDayActionImpl(input: {
   await runSerializable(async (tx) => {
     const touching = await tx.uitleenDriverAvailability.findMany({
       where: { userId: session.user.id, startAt: { lt: dayEnd }, endAt: { gt: dayStart } },
-      select: { id: true, startAt: true, endAt: true, kind: true },
+      select: { id: true, startAt: true, endAt: true, kind: true, note: true },
     });
 
     if (touching.length > 0) {
@@ -1668,9 +1666,8 @@ async function setAvailabilityDayActionImpl(input: {
     }
 
     // Wat er buiten deze dag lag, komt terug; wat erbinnen lag, wordt vervangen
-    // door wat er nu aangeduid staat.
-    const keep = touching.flatMap((row) => clipOutsideDay(row, dayStart, dayEnd));
-    const ranges = mergeRanges([...keep, ...hoursToRanges(hours, dayStart)]);
+    // door wat er nu aangeduid staat. Met de nota's erbij: zie `repaintDay`.
+    const ranges = repaintDay(touching, hours, dayStart, dayEnd);
 
     if (ranges.length > 0) {
       await tx.uitleenDriverAvailability.createMany({
@@ -1679,6 +1676,7 @@ async function setAvailabilityDayActionImpl(input: {
           startAt: range.startAt,
           endAt: range.endAt,
           kind: range.kind,
+          note: range.note ?? null,
         })),
       });
     }

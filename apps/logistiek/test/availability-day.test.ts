@@ -9,6 +9,7 @@ import {
   hoursToRanges,
   mergeRanges,
   rangeToHours,
+  repaintDay,
   replaceRange,
   shiftWeeks,
   subtractRange,
@@ -324,6 +325,62 @@ describe('mergeRanges met nota', () => {
     ]);
     expect(out).toHaveLength(1);
     expect(out[0].note).toBe('enkel met de auto');
+  });
+});
+
+describe('repaintDay: een dag opnieuw intekenen houdt de nota', () => {
+  // Vrijdag 4 en zaterdag 5 december 2026, in de winter (UTC+1). Een intekendag
+  // loopt van 05:00 tot 05:00, dus zaterdag begint om 04:00Z.
+  const saturday = availabilityDayBounds(new Date('2026-12-05T00:00Z'));
+  const friday = availabilityDayBounds(new Date('2026-12-04T00:00Z'));
+  const note = 'enkel met de auto';
+  // Vrijdag 18:00 tot zaterdag 08:00 Belgische tijd.
+  const window = { ...ja('2026-12-04T17:00Z', '2026-12-05T07:00Z'), note };
+
+  it('het stuk op vrijdag en het stuk op zaterdag houden allebei de nota', () => {
+    // Zaterdag opnieuw: 05:00-06:00 weg, 06:00-08:00 blijft, 15:00-16:00 erbij.
+    const out = repaintDay(
+      [window],
+      [1, 2, 10].map((hour) => ({ hour, kind: 'JA' as const })),
+      saturday.dayStart,
+      saturday.dayEnd
+    );
+    expect(out.map((range) => [range.startAt.toISOString(), range.endAt.toISOString(), range.note ?? null])).toEqual([
+      ['2026-12-04T17:00:00.000Z', '2026-12-05T04:00:00.000Z', note],
+      ['2026-12-05T05:00:00.000Z', '2026-12-05T07:00:00.000Z', note],
+      // Een nieuw uur dat geen oud venster raakt, krijgt geen nota.
+      ['2026-12-05T14:00:00.000Z', '2026-12-05T15:00:00.000Z', null],
+    ]);
+  });
+
+  it('dezelfde uren opnieuw opslaan geeft hetzelfde venster met dezelfde nota', () => {
+    // Vrijdag 18:00 tot zaterdag 02:00 ligt volledig op de vrijdagdag; het
+    // raster stuurt de vakjes 13 tot en met 20 terug en daar hoort de nota bij.
+    const night = { ...ja('2026-12-04T17:00Z', '2026-12-05T01:00Z'), note };
+    const out = repaintDay(
+      [night],
+      [13, 14, 15, 16, 17, 18, 19, 20].map((hour) => ({ hour, kind: 'JA' as const })),
+      friday.dayStart,
+      friday.dayEnd
+    );
+    expect(out).toEqual([night]);
+  });
+
+  it('een uur van soort veranderen houdt de nota ook', () => {
+    const night = { ...ja('2026-12-04T17:00Z', '2026-12-04T19:00Z'), note };
+    const out = repaintDay(
+      [night],
+      [
+        { hour: 13, kind: 'JA' as const },
+        { hour: 14, kind: 'LIEVER_NIET' as const },
+      ],
+      friday.dayStart,
+      friday.dayEnd
+    );
+    expect(out.map((range) => [range.kind, range.note])).toEqual([
+      ['JA', note],
+      ['LIEVER_NIET', note],
+    ]);
   });
 });
 
