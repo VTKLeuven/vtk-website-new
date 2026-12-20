@@ -885,6 +885,11 @@ model User {
   uitleenPickedUp          UitleenReservation[]            @relation("UitleenPickedUpBy")
   uitleenReturned          UitleenReservation[]            @relation("UitleenReturnedBy")
   uitleenLinesPrepared     UitleenReservationLine[]        @relation("UitleenLinePreparedBy")
+  uitleenLinesTaken        UitleenReservationLine[]        @relation("UitleenLineTakenBy")
+  uitleenDepotPrepared     UitleenDepotLine[]              @relation("UitleenDepotLinePreparedBy")
+  uitleenDepotTaken        UitleenDepotLine[]              @relation("UitleenDepotLineTakenBy")
+  uitleenFlesserkePrepared UitleenFlesserkeLine[]          @relation("UitleenFlesserkeLinePreparedBy")
+  uitleenFlesserkeTaken    UitleenFlesserkeLine[]          @relation("UitleenFlesserkeLineTakenBy")
   uitleenTemplates         UitleenRequestTemplate[]        @relation("UitleenTemplateCreatedBy")
   ticketTemplates          TicketEventTemplate[]           @relation("TicketTemplateCreatedBy")
   uitleenEvents            UitleenEvent[]                  @relation("UitleenEventCreatedBy")
@@ -6020,11 +6025,20 @@ model UitleenReservationLine {
   preparedAt   DateTime?
   preparedById String?
 
+  // Meegegeven (Logikot, M28): de lijn ging mee met wie ze kwam halen. Per lijn
+  // aangetikt op de telefoon, naast Klaar. `NULL` bij elke lijn van voor deze
+  // kolom: niet aangetikt. Een aanvraag die al afgehaald is, toont alles als
+  // mee, afgeleid uit `UitleenReservation.pickedUpAt` (`lib/logikot.ts`), niet
+  // opgeslagen.
+  takenAt   DateTime?
+  takenById String?
+
   reservation UitleenReservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
   // Items worden soft-deleted (active=false), nooit hard verwijderd zolang er
   // reservaties aan hangen.
   item        UitleenItem        @relation(fields: [itemId], references: [id], onDelete: Restrict)
   preparedBy  User?              @relation("UitleenLinePreparedBy", fields: [preparedById], references: [id], onDelete: SetNull)
+  takenBy     User?              @relation("UitleenLineTakenBy", fields: [takenById], references: [id], onDelete: SetNull)
 
   @@index([reservationId])
   @@index([itemId])
@@ -6767,8 +6781,17 @@ model UitleenFlesserkeLine {
   quantity         Int
   returnedQuantity Int? // ingevuld bij terugbrengen; verbruik = quantity - returnedQuantity
 
+  /// Klaar en Mee in Logikot (M28), zoals bij een materiaallijn. `NULL` bij elke
+  /// lijn van voor deze kolommen: niet aangetikt.
+  preparedAt   DateTime? @db.Timestamptz(3)
+  preparedById String?
+  takenAt      DateTime? @db.Timestamptz(3)
+  takenById    String?
+
   reservation UitleenReservation   @relation(fields: [reservationId], references: [id], onDelete: Cascade)
   item        UitleenFlesserkeItem @relation(fields: [flesserkeItemId], references: [id], onDelete: Restrict)
+  preparedBy  User?                @relation("UitleenFlesserkeLinePreparedBy", fields: [preparedById], references: [id], onDelete: SetNull)
+  takenBy     User?                @relation("UitleenFlesserkeLineTakenBy", fields: [takenById], references: [id], onDelete: SetNull)
 
   @@index([reservationId])
   @@index([flesserkeItemId])
@@ -7058,6 +7081,14 @@ model UitleenDepotLine {
   orderedAt   DateTime? @db.Timestamptz(3)
   orderedById String?
 
+  /// Klaar en Mee in Logikot (M28), zoals bij een materiaallijn: Klaar is "staat
+  /// opgehaald bij de provincie klaar in de loods". `NULL` bij elke lijn van voor
+  /// deze kolommen: niet aangetikt.
+  preparedAt   DateTime? @db.Timestamptz(3)
+  preparedById String?
+  takenAt      DateTime? @db.Timestamptz(3)
+  takenById    String?
+
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
@@ -7066,6 +7097,8 @@ model UitleenDepotLine {
   // dat zo zolang er een aanvraag aan hangt.
   provincieItem ProvincieItem      @relation(fields: [provincieItemId], references: [id], onDelete: Restrict)
   orderedBy     User?              @relation("UitleenDepotLineOrderedBy", fields: [orderedById], references: [id], onDelete: SetNull)
+  preparedBy    User?              @relation("UitleenDepotLinePreparedBy", fields: [preparedById], references: [id], onDelete: SetNull)
+  takenBy       User?              @relation("UitleenDepotLineTakenBy", fields: [takenById], references: [id], onDelete: SetNull)
 
   @@index([reservationId])
   @@index([provincieItemId])
