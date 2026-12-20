@@ -97,6 +97,13 @@ export const STORAGE_FEATURES: readonly StorageFeatureDefinition[] = [
     description: 'Photos and downloadable documents for loanable materials.',
   },
   {
+    id: 'provincie',
+    prefix: 'provincie/',
+    label: 'Province depot photos',
+    description:
+      'Copies of the photos in the catalogue of the provincial depot, fetched and cleaned up by the nightly province sync.',
+  },
+  {
     id: 'feedback',
     prefix: 'feedback/',
     label: 'Website feedback screenshots',
