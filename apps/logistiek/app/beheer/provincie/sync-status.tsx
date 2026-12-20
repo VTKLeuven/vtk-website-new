@@ -1,6 +1,16 @@
 import { syncProvincieNowAction } from '@/app/actions/provincie';
 import { ConfirmActionButton } from '@/components/ui/confirm-action-button';
 import type { ProvincieSyncState } from '@/lib/provincie/schedule';
+import type { ImageSyncProgress } from '@/lib/provincie/image-sync';
+
+/** Wat er van de foto's in onze bucket staat (`provincieImageStats`). */
+export type ImageStats = {
+  referenced: number;
+  stored: number;
+  pending: number;
+  unreferenced: number;
+  itemsWithoutCopy: number;
+};
 
 const DATE_TIME = new Intl.DateTimeFormat('nl-BE', {
   timeZone: 'Europe/Brussels',
@@ -25,6 +35,8 @@ export function SyncStatus({
   nextAt,
   present,
   linked,
+  images,
+  progress,
 }: {
   state: ProvincieSyncState;
   running: boolean;
@@ -32,7 +44,11 @@ export function SyncStatus({
   nextAt: Date | null;
   present: number;
   linked: number;
+  images: ImageStats;
+  /** Hoe ver de foto's van de lopende ronde staan, of `null`. */
+  progress: ImageSyncProgress | null;
 }) {
+  const last = state.images;
   const success = when(state.lastSuccessAt);
   const attempt = when(state.lastAttemptAt);
   const failed = state.ok === false;
@@ -50,7 +66,9 @@ export function SyncStatus({
         </div>
         {running ? (
           <p className="text-sm font-medium text-vtk-ink" role="status">
-            Bezig met bijwerken. Ververs de pagina over een minuut.
+            {progress
+              ? `Bezig met de foto's: ${progress.done} van ${progress.total}. Ververs de pagina straks.`
+              : 'Bezig met bijwerken. Ververs de pagina over een minuut.'}
           </p>
         ) : canRun ? (
           <div className="flex flex-col items-start gap-1.5 sm:items-end">
@@ -62,7 +80,10 @@ export function SyncStatus({
               confirm={false}
               variant="secondary"
             />
-            <p className="text-xs text-vtk-muted">Duurt ongeveer een halve minuut.</p>
+            <p className="text-xs text-vtk-muted">
+              Duurt een halve minuut tot een minuut. Nieuwe foto&apos;s komen er dan met een handvol bij, de rest
+              &apos;s nachts.
+            </p>
           </div>
         ) : null}
       </div>
@@ -85,6 +106,41 @@ export function SyncStatus({
         <dd className="text-vtk-ink">
           {present} artikels, waarvan {linked} gekoppeld aan een item van ons
         </dd>
+        <dt className="text-vtk-muted">Foto&apos;s</dt>
+        <dd className="text-vtk-ink">
+          {images.referenced === 0 ? (
+            'Nog geen. De volgende ronde leest welke foto\'s de artikels hebben.'
+          ) : (
+            <>
+              {images.stored} van {images.referenced} in onze opslag
+              {images.pending > 0 ? `, ${images.pending} volgen bij de volgende ronde` : ''}
+              {images.itemsWithoutCopy > 0
+                ? ` (${images.itemsWithoutCopy} artikels tonen tot dan de foto bij de provincie)`
+                : ''}
+              {images.unreferenced > 0
+                ? `. ${images.unreferenced} niet meer gebruikt; die gaan na een week weg.`
+                : ''}
+            </>
+          )}
+        </dd>
+        {last && success ? (
+          <>
+            <dt className="text-vtk-muted">Laatste ronde foto&apos;s</dt>
+            <dd className={last.stopped || last.error ? 'text-vtk-danger' : 'text-vtk-body'}>
+              {last.error
+                ? `Mislukt: ${last.error}. De catalogus is wel bijgewerkt.`
+                : [
+                    `${last.downloaded} nieuw opgehaald`,
+                    last.removed > 0 ? `${last.removed} weggehaald` : null,
+                    last.failed > 0 ? `${last.failed} overgeslagen (geen foto of niet gevonden)` : null,
+                    last.healed > 0 ? `${last.healed} niet meer in de opslag, opnieuw gevraagd` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(', ')}
+              {last.stopped ? `. Gestopt: ${last.stopped}` : ''}
+            </dd>
+          </>
+        ) : null}
         {!running && !canRun && nextAt ? (
           <>
             <dt className="text-vtk-muted">Opnieuw bijwerken</dt>

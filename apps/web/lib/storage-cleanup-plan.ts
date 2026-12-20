@@ -12,6 +12,10 @@
  * Bewust niet: `bonnetjes/` (de boekhouding heeft een bewaarplicht), `forms/`,
  * `avatars/`, `publications/`, `uitleen/`, `ticket-design/` en
  * `theokot/contracten/`. Die hebben een eigenaar-rij en hun eigen opruiming.
+ * Ook niet `provincie/`: de foto's van de provinciale uitleendienst, die de
+ * sync van de uitleendienst zelf ophaalt en opruimt (`ProvincieImage`,
+ * apps/logistiek/lib/provincie/image-sync.ts), met een week marge voor de
+ * andere omgeving op dezelfde bucket.
  * Een map die hier niet staat, raakt de opruiming nooit aan.
  */
 export const CLEANUP_PREFIXES = ["images", "pdfs", "files", "logos", "tiles", "badges", "uploads"] as const;

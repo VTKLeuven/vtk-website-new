@@ -16550,11 +16550,26 @@ De techniek staat in `docs/provincie-uitleendienst.md`.
   wachtwoord in de code, een env-var of een instelling, en de site meldt zich
   nergens aan. Een bestelling invullen (deel B) is niet gebouwd en wacht op de
   netwerkopname.
-- **Foto's linken we, we kopiëren ze niet.** `ProvincieItem.imageUrl` wijst naar
-  RentMagic, en de CSP laat dat ene domein toe voor afbeeldingen. In de bucket
-  komt niets: het zijn hun foto's, ze veranderen met hun catalogus, en een kopie
-  zou bij hen niet meer weggaan wanneer zij ze weghalen. De foto staat in het
-  beheer en in het tabblad "Bij de provincie", telkens zonder referrer.
+- **Hun foto's, beschrijving, eigenschappen en handleidingen komen mee, elke
+  sync** (Maxime op 20 december 2026). Sinds het depot in /materiaal staat
+  (D15) moet een artikel van de provincie eruitzien als een item van ons: meer
+  dan één foto, een beschrijving, eigenschappen en downloads. Eerst linkten we
+  enkel hun eerste foto, omdat een kopie bij ons niet zou weggaan wanneer zij
+  ze weghalen; dat lost de sync nu zelf op.
+  - De foto's staan als kopie in onze bucket (`provincie/`) en laden via onze
+    eigen mediaroute: geen lid laadt nog iets van RentMagic, behalve de eerste
+    foto van een artikel waarvan nog geen enkele kopie is.
+  - Elke foto wordt één keer opgehaald, rustig, na de catalogus. Wat geen
+    aanwezig artikel een week lang nog noemt, gaat weg. Die week is er voor de
+    andere omgeving op dezelfde bucket (dev en productie lezen allebei).
+  - Handleidingen kopiëren we niet: een link naar hun eigen bestand, in een
+    nieuw tabblad. Een pdf van hen bij ons bewaren levert niets op wat een link
+    niet doet, en zou verouderen.
+  - De beschrijving wordt platte tekst, nooit HTML: ook hun opmaak (kleur,
+    vet, een link naar hun gaffatape) valt weg. Wat een lid leest, is wat er
+    staat, in de stijl van de rest van de site.
+  - De knop "Nu bijwerken" haalt hoogstens een handvol foto's op en wacht nooit
+    langer dan een minuut; de rest komt 's nachts.
 - **Wat verdwijnt, wordt gemarkeerd en niet gewist.** Een artikel dat een
   volledige ronde niet meer terugbrengt, krijgt `missingSince` en blijft staan,
   met zijn koppelingen. Komt het terug, dan valt de markering weg. Een ronde die

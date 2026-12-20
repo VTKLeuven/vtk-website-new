@@ -44,6 +44,34 @@ export type ProvincieSyncState = {
   suspicious?: boolean;
   requests?: number;
   durationMs?: number;
+  /** De foto's van die ronde (`image-sync.ts`); ontbreekt voor een ronde van vóór de foto's. */
+  images?: ProvincieImageSyncState;
+};
+
+/** Wat een ronde met de foto's deed. */
+export type ProvincieImageSyncState = {
+  /** Verschillende foto's die de aanwezige artikels noemen. */
+  referenced: number;
+  /** Daarvan met een kopie in de bucket, na de ronde. */
+  stored: number;
+  /** Nieuw opgehaald in deze ronde. */
+  downloaded: number;
+  /** Stonden er al en bleven staan. */
+  kept: number;
+  /** Uit de bucket gehaald: een week door geen enkel artikel meer genoemd. */
+  removed: number;
+  /** Overgeslagen: geen afbeelding, te groot, niet te lezen of niet gevonden. */
+  failed: number;
+  /** Nog zonder kopie na de ronde; volgen bij de volgende. */
+  pending: number;
+  /** Kopieën die niet meer in de bucket stonden en dus opnieuw opgehaald worden. */
+  healed: number;
+  /** Aanvragen bij de provincie voor foto's. */
+  requests: number;
+  /** Waarom de ronde vroeger stopte met ophalen (een storing bij hen, de bucket), of `null`. */
+  stopped: string | null;
+  /** De stap met de foto's liep vast op iets onverwachts; de catalogus is wel bijgewerkt. */
+  error?: string;
 };
 
 function time(value: string | undefined): number | null {
@@ -112,5 +140,25 @@ export function readSyncState(value: unknown): ProvincieSyncState {
     suspicious: typeof row.suspicious === 'boolean' ? row.suspicious : undefined,
     requests: num('requests'),
     durationMs: num('durationMs'),
+    images: readImageState(row.images),
+  };
+}
+
+function readImageState(value: unknown): ProvincieImageSyncState | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+  const row = value as Record<string, unknown>;
+  const num = (key: string) => (typeof row[key] === 'number' && Number.isFinite(row[key]) ? (row[key] as number) : 0);
+  return {
+    referenced: num('referenced'),
+    stored: num('stored'),
+    downloaded: num('downloaded'),
+    kept: num('kept'),
+    removed: num('removed'),
+    failed: num('failed'),
+    pending: num('pending'),
+    healed: num('healed'),
+    requests: num('requests'),
+    stopped: typeof row.stopped === 'string' ? row.stopped : null,
+    ...(typeof row.error === 'string' ? { error: row.error } : {}),
   };
 }

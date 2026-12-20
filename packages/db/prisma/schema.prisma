@@ -6912,10 +6912,26 @@ model ProvincieItem {
   /// `NULL` = geen maximum (RentMagic zegt dan 0).
   maxPerCustomer     Int?
   maxReservationDays Int?
-  /// Absolute URL van de eerste foto bij RentMagic; enkel een link.
+  /// Absolute URL van de eerste foto bij RentMagic. Enkel nog de terugval
+  /// zolang er van die foto geen kopie in de bucket staat (`ProvincieImage`).
   imageUrl           String?
   /// Het artikel op uitleendienst.vlaamsbrabant.be.
   itemUrl            String
+
+  /// `LongDescription` als platte tekst: geen HTML, `<br>` een nieuwe regel,
+  /// een `<li>` een regel "- ...". `NULL` = geen beschrijving, of nog niet
+  /// gelezen sinds de migratie.
+  description  String?
+  /// `Images`, in de volgorde van de shop: absolute URL's bij RentMagic. Een
+  /// set noemt ook de foto's van haar onderdelen, dus dezelfde URL staat bij
+  /// meer dan één artikel. De kopie zoek je op in `ProvincieImage.source`.
+  imageSources String[] @default([])
+  /// `Properties`: `[{ group, name, value }]` in de volgorde van de shop;
+  /// `value` is tekst, een getal of een boolean. Zie lib/provincie/parse.ts.
+  properties   Json     @default("[]")
+  /// `ItemAttachments`: `[{ id, label, fileName, sizeBytes, url }]`, een link
+  /// naar het bestand bij RentMagic zelf; we kopiëren geen handleidingen.
+  attachments  Json     @default("[]")
 
   firstSeenAt  DateTime  @default(now()) @db.Timestamptz(3)
   lastSeenAt   DateTime  @db.Timestamptz(3)
@@ -6950,6 +6966,32 @@ model ProvincieItemMatch {
 
   @@unique([provincieItemId, uitleenItemId])
   @@index([uitleenItemId])
+}
+
+/// Een foto van de provincie, gekopieerd naar onze bucket (onder `provincie/`).
+///
+/// Per bron en niet per artikel: een set toont de foto's van haar onderdelen,
+/// dus één foto hoort bij meer dan één artikel en wordt één keer opgehaald.
+/// Welke artikels ze tonen, staat in `ProvincieItem.imageSources`. De sync
+/// haalt op wat ontbreekt en ruimt op wat geen aanwezig artikel nog noemt; de
+/// opruiming van de bucket op vtk.be (`CLEANUP_PREFIXES`) laat `provincie/`
+/// met rust. Zie docs/provincie-uitleendienst.md.
+model ProvincieImage {
+  id                String    @id @default(cuid())
+  /// De absolute URL bij RentMagic (`.../api/v2/shop/items/011001/image/i62986`).
+  source            String    @unique
+  /// De volledige key in de bucket, afgeleid uit de bron en dus voor elke
+  /// omgeving dezelfde (`provincie/items/011001/i62986.jpg`).
+  key               String    @unique
+  sizeBytes         Int
+  width             Int?
+  height            Int?
+  /// Gezet wanneer geen aanwezig artikel de foto nog noemt; na een week gaat
+  /// ze uit de bucket. Wordt ze weer genoemd, dan valt dit terug op `NULL`.
+  unreferencedSince DateTime? @db.Timestamptz(3)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
 }
 
 /// Een artikel uit het depot van de provincie in een aanvraag (D14).

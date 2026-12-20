@@ -32,6 +32,10 @@ function item(id: string, name = `Artikel ${id}`): ParsedProvincieItem {
     maxReservationDays: null,
     imageUrl: null,
     itemUrl: `https://uitleendienst.vlaamsbrabant.be/product/details/${prefix}${id}`,
+    description: null,
+    imageSources: [],
+    properties: [],
+    attachments: [],
   };
 }
 

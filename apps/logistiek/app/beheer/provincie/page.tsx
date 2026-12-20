@@ -1,6 +1,6 @@
 import { requireManage } from '@/lib/session';
-import { matchableItems, provincieCatalogue } from '@/lib/provincie/server';
-import { provincieSyncRunning, readProvincieSyncState } from '@/lib/provincie/sync';
+import { matchableItems, provincieCatalogue, provincieImageStats } from '@/lib/provincie/server';
+import { provincieSyncProgress, readProvincieSyncState } from '@/lib/provincie/sync';
 import { mayRunNow, nextAllowedAt } from '@/lib/provincie/schedule';
 import { sortWarehouses } from '@/lib/provincie/parse';
 import { ProvincieCatalogue } from './provincie-catalogue';
@@ -15,11 +15,12 @@ export const metadata = { title: 'Provincie' };
  */
 export default async function BeheerProvinciePage() {
   await requireManage();
-  const [rows, items, state, running] = await Promise.all([
+  const [rows, items, state, sync, images] = await Promise.all([
     provincieCatalogue(),
     matchableItems(),
     readProvincieSyncState(),
-    provincieSyncRunning(),
+    provincieSyncProgress(),
+    provincieImageStats(),
   ]);
   const now = new Date();
   const warehouses = sortWarehouses(rows.flatMap((row) => row.warehouses));
@@ -31,7 +32,9 @@ export default async function BeheerProvinciePage() {
     <div className="grid gap-8">
       <SyncStatus
         state={state}
-        running={running}
+        running={sync.running}
+        progress={sync.images}
+        images={images}
         canRun={mayRunNow(state, now, 'knop')}
         nextAt={nextAllowedAt(state, 'knop')}
         present={rows.filter((row) => row.missingSince === null).length}

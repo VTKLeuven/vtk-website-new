@@ -47,11 +47,18 @@ Velden van een artikel die in `ProvincieItem` komen:
 | `PeriodPrices[]` | `periodPrices` | `[{ period, label, cents }]`, `PriceNettIncVAT` (inclusief btw). |
 | `MaxPerCustomer` | `maxPerCustomer` | 0 = geen maximum, bij ons `NULL`. |
 | `MaxReservationDays` | `maxReservationDays` | Meestal leeg in de lijst; `/stock` zegt 90. |
-| `Images[0]` | `imageUrl` | Een pad, absoluut gemaakt op het domein van RentMagic. |
+| `Images[0]` | `imageUrl` | Een pad, absoluut gemaakt op het domein van RentMagic. Enkel nog de terugval zolang er geen kopie is. |
 | (afgeleid) | `itemUrl` | `https://uitleendienst.vlaamsbrabant.be/product/details/<slug of ID>` |
+| `Images` | `imageSources` | Alle foto's, absolute URL's in hun volgorde, zonder dubbels (hoogstens 24). De kopie staat in `ProvincieImage`, zie "Foto's in onze bucket". |
+| `LongDescription` | `description` | HTML naar platte tekst (`lib/provincie/html.ts`): `<br>` een nieuwe regel, `<p>` een witregel, `<li>` een regel `- ...` (twee spaties dieper per geneste lijst), entiteiten gedecodeerd, opmaak, links en de inhoud van `script`/`style` weg. Zoals `UitleenItem.description`: tekst, geen Markdown en nooit HTML. |
+| `Properties` | `properties` | JSON `[{ group, name, value }]` op volgorde van `Ranking` (zonder ranking achteraan). `value` blijft tekst, getal of boolean; pas het scherm maakt er "Ja"/"Yes" of "2,5"/"2.5" van. Een set geeft één eigenschap zonder naam met een HTML-tabel; elke rij wordt een `group` (het onderdeel), elke kolom een eigenschap. |
+| `ItemAttachments` | `attachments` | JSON `[{ id, label, fileName, sizeBytes, url }]` op volgorde van `Ranking`. `url` is `AttachmentUri` (al gecodeerd) op het domein van RentMagic; enkel http(s) daar, al de rest valt weg. We kopiëren geen pdf's: de link opent hun bestand in een nieuw tabblad. |
 
-Niet bewaard: `LongDescription` (HTML), `Properties`, `ItemAttachments`
-(handleidingen), `EANCode`, `Stock` (zie hieronder) en de btw-velden.
+Niet bewaard: `EANCode`, `Stock` (zie hieronder), `CustomFields`, `Conditions`
+en de btw-velden.
+
+Bestaande artikels kregen bij de migratie `20261220160000_uitleen_provincie_inhoud`
+een lege beschrijving en lege lijsten; de eerste sync daarna vult ze.
 
 ## Wat de site doet
 
@@ -62,7 +69,14 @@ Niet bewaard: `LongDescription` (HTML), `Properties`, `ItemAttachments`
   `parse.ts` zet de JSON om (puur, getest in `test/provincie.test.ts` op kleine
   fixtures in `test/fixtures/provincie/`). `sync.ts` schrijft weg en houdt het
   slot en de status bij. Op 20 december 2026: 322 artikels in 14
-  hoofdcategorieën, 16 aanvragen, 29 seconden.
+  hoofdcategorieën, 16 aanvragen, 29 seconden, zonder de foto's.
+- **Wat dat bij de provincie vraagt**: de catalogus blijft een zestiental
+  aanvragen per ronde. De foto's komen erbij: de eerste nacht één aanvraag per
+  foto die we nog niet hebben, naar schatting een duizendtal (een foto was bij
+  het bouwen 500 px en 40 kB, samen een veertigtal MB, uit hun CDN-cache), na
+  elkaar met anderhalve seconde ertussen, dus ongeveer een halfuur. Daarna
+  enkel wat er nieuw bijkomt, meestal niets. De knop vraagt hoogstens 30 foto's
+  per keer, en een keer per uur.
 - **Wanneer**: de maintenance-route (`app/api/uitleen/maintenance/route.ts`,
   elke minuut aangeroepen door `logistiek-worker`) start de sync na haar
   antwoord met `after()`. `schedule.ts` beslist: enkel tussen 2 en 6 uur
@@ -74,11 +88,60 @@ Niet bewaard: `LongDescription` (HTML), `Properties`, `ItemAttachments`
 - **Eén tegelijk**: een lease in `Setting` (`logistiek.provincieSync.lock`), net
   als `withConnectionLock` voor Collect&Go op vtk.be, en geen advisory lock
   (Prisma neemt per query een andere verbinding uit de pool). Ze vervalt na 15
-  minuten.
+  minuten; elke foto verlengt ze.
 - **Status**: `Setting` `logistiek.provincieSync` (tijdstip van de laatste
-  poging en de laatste geslaagde, aantallen, fout). `/beheer/provincie` toont
-  ze. Geen geheim en geen URL; ze staat niet in de MCP-allowlist en hoort er ook
+  poging en de laatste geslaagde, aantallen, fout, en onder `images` wat de
+  ronde met de foto's deed: nieuw, gehouden, weggehaald, overgeslagen, nog te
+  doen, en waarom ze vroeger stopte). `/beheer/provincie` toont ze, samen met
+  hoeveel van de foto's al in onze bucket staan (`provincieImageStats`). Een
+  fout bij de foto's maakt de ronde niet mislukt: de catalogus staat erin. Geen geheim en geen URL; ze staat niet in de MCP-allowlist en hoort er ook
   niet in.
+- **Foto's in onze bucket** (`images.ts`, `image-sync.ts`, `image-file.ts`):
+  na de catalogus, in hetzelfde slot en met dezelfde client, dus met dezelfde
+  anderhalve seconde voor elke foto en dezelfde `User-Agent`.
+  - Per bron, niet per artikel: een set noemt haar eigen foto en die van haar
+    onderdelen, onder het ID van het onderdeel (`SET LS ACCU-1` toont
+    `/api/v2/shop/items/011020/image/i62925`). `ProvincieImage` heeft één rij
+    per bron met de volledige key; `ProvincieItem.imageSources` zegt welke
+    artikels ze tonen, in welke volgorde.
+  - De key volgt uit de bron (`imageKeyFor`):
+    `provincie/items/<artikel>/<foto>.jpg` en
+    `provincie/compositions/<set>/<foto>.jpg`. Een ID met andere tekens dan
+    letters, cijfers, `-` en `_` ("SET LS ACCU-1") wordt opgeschoond en krijgt
+    acht tekens van een hash van het origineel (`SET-LS-ACCU-1-1a2b3c4d`); een
+    pad dat we niet herkennen, wordt `provincie/andere/<hash>.jpg`.
+  - Enkel wat nog geen rij heeft, wordt opgehaald: eerst de eerste foto van
+    elk artikel, dan de tweede, enzovoort, zodat elke kaart haar foto heeft
+    ook als een ronde niet alles haalt. Enkel een `image/*` (geen svg), hoogstens
+    10 MB, en sharp moet het kunnen lezen; het wordt een JPEG van hoogstens
+    1200 px op een witte achtergrond (zoals een upload van ons). Wat niet lukt,
+    telt als overgeslagen en wordt de volgende ronde opnieuw geprobeerd.
+  - Geen verbinding, een time-out, een 429 of een 5xx: de ronde vraagt geen
+    enkele foto meer tot de volgende ronde. Een 404 of een HTML-pagina is enkel
+    die foto.
+  - Plafond per ronde (`IMAGE_LIMITS`): de nacht hoogstens 1500 foto's en 50
+    minuten; de knop hoogstens 30 foto's en stopt met beginnen na 45 seconden,
+    de catalogus meegeteld, want de knop wacht op het antwoord. Wat overblijft,
+    volgt de volgende ronde, zonder iets opnieuw op te halen.
+  - Elke foto verlengt het slot (15 minuten) en schrijft de voortgang erin;
+    `/beheer/provincie` toont "Bezig met de foto's: 120 van 900".
+  - Opruimen: een foto die geen aanwezig artikel (zonder `missingSince`) nog
+    noemt, krijgt `unreferencedSince`; een week later gaat ze uit de bucket en
+    uit de tabel. Een artikel dat verdwijnt, verliest zo na een week zijn
+    foto's; een foto die weer genoemd wordt, verliest de markering.
+  - Nakijken: elke ronde lijst de sync `provincie/` in de bucket (bij ons, niet
+    bij de provincie). Een rij waarvan het object weg is, valt weg, en de bron
+    wordt opnieuw opgehaald. Een object zonder rij laat ze staan.
+  - `provincie/` staat bewust niet in `CLEANUP_PREFIXES` van vtk.be: deze sync
+    ruimt zelf op. De nachtelijke back-up spiegelt de hele bucket
+    (`scripts/site-backup.sh`), dus ook deze map.
+  - Weergave: `provincieContentFor(ids, locale)` in `server.ts` geeft per
+    artikel een `ProvincieItemContent` (`content.ts`): `photoKeys` (keys in de
+    bucket, zoals `UitleenItemPhoto.key`, voor `mediaUrl`/`thumbUrl`),
+    `fallbackImageUrl` (enkel zolang er geen enkele kopie is),
+    `description` en `descriptionBlocks`, `propertyGroups` en `downloads`.
+    `provincieCoversFor(ids)` geeft enkel de foto's, voor een lijst van kaarten;
+    `provincieAlternativesFor` geeft het tabblad "Bij de provincie" `content` mee.
 - **Opslaan**: upsert op `rentMagicId`. Wat terugkomt, krijgt `lastSeenAt` en
   verliest `missingSince`; wat een volledige ronde niet terugbracht, krijgt
   `missingSince`. Niets wordt gewist, zodat `ProvincieItemMatch` blijft staan.
@@ -92,7 +155,8 @@ Niet bewaard: `LongDescription` (HTML), `Properties`, `ItemAttachments`
   links die de server rendert, met dezelfde pillen als "Mijn" (`PageShell`,
   prop `tabs`), zodat de URL te delen is; zonder koppeling geen tabbalk, en
   `?tab=provincie` toont dan gewoon ons item. Het tweede tabblad toont per
-  artikel de naam, merk en model, hun foto (zonder referrer), de balies, een
+  artikel de naam, merk en model, de foto (de kopie in onze bucket, of hun foto
+  zonder referrer zolang die er niet is), de balies, een
   link naar hun pagina, de knop "Aanvragen via het depot" (naar
   `/depot?artikel=<rentMagicId>`, niet voor een externe) en "Beschikbaar van
   ... tot ...?": dat vraagt `/stock` live aan de provincie via
@@ -174,8 +238,45 @@ Niet bewaard: `LongDescription` (HTML), `Properties`, `ItemAttachments`
   (`Yi(item, preferSlug)` in hun bundel). Beide vormen openen het artikel. Een
   ID met een spatie ("SET LS ACCU-1") staat URL-gecodeerd in de link.
 - **Een foto is een pad** (`/api/v2/shop/items/201001/image/i63388`), relatief
-  aan RentMagic. Een absolute URL naar een ander domein nemen we niet over: de
-  CSP (`lib/csp.ts`) laat voor afbeeldingen enkel RentMagic toe.
+  aan RentMagic. Een absolute URL naar een ander domein nemen we niet over: we
+  halen enkel daar op, en de CSP (`lib/csp.ts`) laat voor de terugval enkel
+  RentMagic toe.
+- **Een foto hoort niet bij één artikel.** Een set noemt ook de foto's van haar
+  onderdelen, onder het ID van dat onderdeel, en twee sets met hetzelfde
+  onderdeel noemen dezelfde URL. Werk per bron: haal ze één keer op en haal
+  ze pas weg wanneer geen enkel aanwezig artikel ze nog noemt.
+- **Het type in de header liegt.** Hun CDN (Cloudflare Polish, `vary: accept`)
+  gaf een JPEG van 500 bij 500 px met `content-type: image/png`. Een
+  `image/*`-header is enkel de eerste zeef; sharp beslist wat het is.
+- **Een set-ID heeft spaties** ("SET LS ACCU-1") en staat zo in het pad van
+  haar foto. `new URL()` codeert ze als `%20`; die gecodeerde URL is de bron.
+  In de key komt nooit een spatie, `%` of `.`: zie `imageKeyFor`.
+- **Een deploy breekt een lange ronde af.** De foto's lopen in `after()` van de
+  maintenance-route; bij het stoppen wacht Next op die callback, maar Docker
+  niet lang. Er gaat niets verloren: wat al in de bucket staat, heeft zijn rij,
+  het slot vervalt na 15 minuten, en omdat de status pas op het einde
+  geschreven wordt, start de nacht daarna (of de volgende) een nieuwe ronde
+  die enkel ophaalt wat nog ontbreekt.
+- **Een omleiding is een storing.** Elke aanvraag gaat met `redirect: 'error'`:
+  we praten enkel met RentMagic. Een foto die ergens anders heen stuurt, stopt
+  dus de ronde, en de volgende ronde probeert het opnieuw.
+- **De eigenschappen van een set zijn een HTML-tabel** in één eigenschap zonder
+  naam, met "Nee" als tekst. Die wordt een boolean, zodat het Engels "No" toont.
+- **`FileName` heeft niet altijd een extensie** ("Bose S1 Pro + Handleiding",
+  terwijl `FullFileName` op `.pdf` eindigt), en `Ranking` is soms `null`.
+- **De bucket is gedeeld tussen dev en productie, en beide lopen deze sync**
+  met een eigen database. De regel die dat veilig houdt:
+  - de key volgt uit de bron, dus beide schrijven dezelfde foto op dezelfde
+    plaats, en een put is idempotent;
+  - een omgeving haalt enkel weg wat in haar eigen tabel staat, nooit wat ze
+    toevallig in de bucket vindt;
+  - ze haalt een foto pas weg na een week zonder vermelding: tegen dan heeft de
+    andere omgeving (die dezelfde catalogus leest) ze ook al losgelaten;
+  - en verdween een kopie toch onder een omgeving uit (de andere was sneller,
+    of een terugzetting van de database noemt een oude key), dan ziet de
+    volgende ronde dat in de lijst van `provincie/` en haalt ze opnieuw op.
+  Het ergste geval is dus een kapotte foto tot de volgende nacht, en enkel bij
+  een foto die de provincie zelf al weghaalde of net terugzette.
 - **`MaxPerCustomer: 0` betekent "geen maximum"**, niet "nul".
 - **Een halve ronde schrijft niets weg.** `fetchCatalogue` gooit bij de eerste
   aanvraag die faalt; anders zou de sync de rest als verdwenen markeren. Een
@@ -193,8 +294,15 @@ Niet bewaard: `LongDescription` (HTML), `Properties`, `ItemAttachments`
    `logistiek.provincieSync` in `Setting` om het toch te doen, en doe dat niet
    vaker dan nodig.
 3. Koppel een artikel aan een item en open `/materiaal/<id>?tab=provincie` van
-   dat item. Hun foto laadt dan rechtstreeks van RentMagic.
+   dat item. Een foto die er nog niet als kopie staat, laadt rechtstreeks van
+   RentMagic.
+4. De knop haalt hoogstens 30 foto's per keer op (in MinIO, zie `make up`); de
+   rest volgt pas bij een volgende ronde. Laat lokaal geen volledige ronde met
+   alle foto's lopen: dat is het werk van de nacht op de server.
 
-De tests raken de API nooit: `test/provincie.test.ts` gebruikt fixtures en een
-nagebootste `fetch`, en `test/integration/provincie.integration.ts` schrijft
-met een eigen voorvoegsel in de database.
+De tests raken de API nooit: `test/provincie.test.ts` en
+`test/provincie-inhoud.test.ts` gebruiken fixtures (`items-content.json` is een
+ingekorte kopie van drie echte artikels) en een nagebootste `fetch`, en
+`test/integration/provincie.integration.ts` en `provincie-fotos.integration.ts`
+schrijven met een eigen voorvoegsel in de database; de tweede met een bucket
+in het geheugen en een echte PNG die sharp omzet.
