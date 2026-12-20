@@ -528,7 +528,7 @@ export default async function BeheerAanvraagDetailPage({
             orderNumber={reservation.collectGoOrderNumber}
             orders={collectGoOrders}
             locale="nl"
-            manageLinks
+            team={{ reservationId: reservation.id, eventId: reservation.eventId, pickupDate: reservation.pickupDate }}
           />
 
           {reservation.memberNote ? (

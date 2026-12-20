@@ -14,6 +14,11 @@ import { latestCollectGoOrders, normalizeCollectGoOrderNumber, orderNumberKey } 
  *
  * Hier gebeurt niets bij Collect&Go of Xtra: dit leest enkel wat de poller al
  * uit de mailbox haalde (`CollectEnGoOrder`).
+ *
+ * Een verkeerde koppeling (tikfout, het nummer van een andere post) maakt het
+ * team ongedaan met `unlinkCollectGoOrderAction` (D12). Dat haalt ook het nummer
+ * uit de aanvraag, zodat geen van beide functies hieronder ze opnieuw koppelt;
+ * er is dus geen aparte "niet meer koppelen"-markering nodig.
  */
 
 type Db = Prisma.TransactionClient | typeof prisma;
@@ -139,6 +144,8 @@ export type ReservationCollectGoOrder = {
   reservationNumber: string;
   status: 'NEW' | 'IMPORTED' | 'IGNORED';
   pickupFrom: Date | null;
+  /** Het evenement waar de bestelling bij hangt; het beheer zet een ander evenement in het oog (D12). */
+  event: { id: string; name: string } | null;
   lines: Array<{
     id: string;
     category: string | null;
@@ -165,6 +172,7 @@ export async function collectGoOrdersForReservation(reservationId: string): Prom
       reservationNumber: true,
       status: true,
       pickupFrom: true,
+      event: { select: { id: true, name: true } },
       lines: {
         orderBy: { sortIndex: 'asc' },
         select: { id: true, category: true, productName: true, quantity: true, quantityText: true, unit: true },

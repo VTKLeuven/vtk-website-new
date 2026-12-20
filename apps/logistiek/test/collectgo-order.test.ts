@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  collectGoLinkWarnings,
+  collectGoPickupGapDays,
   collectGoQuantityLabel,
   latestCollectGoOrders,
   normalizeCollectGoOrderNumber,
@@ -79,5 +81,51 @@ describe('collectGoQuantityLabel', () => {
     expect(collectGoQuantityLabel({ quantity: 3, quantityText: null, unit: 'PIECE' })).toBe('3×');
     expect(collectGoQuantityLabel({ quantity: 1, quantityText: '1,2 kg', unit: 'WEIGHT' })).toBe('1,2 kg');
     expect(collectGoQuantityLabel({ quantity: 2, quantityText: null, unit: 'WEIGHT' })).toBe('2×');
+  });
+});
+
+describe('collectGoPickupGapDays', () => {
+  const pickupDate = new Date('2026-12-10T00:00:00Z');
+
+  it('telt kalenderdagen op de Brusselse klok, niet uren', () => {
+    expect(collectGoPickupGapDays(new Date('2026-12-10T17:00:00Z'), pickupDate)).toBe(0);
+    // 23:30 in Brussel op de 9de is in UTC nog de 9de, 00:30 op de 11de in Brussel is in UTC de 10de.
+    expect(collectGoPickupGapDays(new Date('2026-12-09T22:30:00Z'), pickupDate)).toBe(-1);
+    expect(collectGoPickupGapDays(new Date('2026-12-10T23:30:00Z'), pickupDate)).toBe(1);
+    expect(collectGoPickupGapDays(new Date('2026-12-14T08:00:00Z'), pickupDate)).toBe(4);
+    expect(collectGoPickupGapDays(new Date('2026-12-03T08:00:00Z'), pickupDate)).toBe(-7);
+  });
+
+  it('klopt ook over de overgang naar zomertijd', () => {
+    expect(collectGoPickupGapDays(new Date('2027-03-28T22:30:00Z'), new Date('2027-03-29T00:00:00Z'))).toBe(0);
+  });
+});
+
+describe('collectGoLinkWarnings', () => {
+  const reservation = { eventId: 'feest', pickupDate: new Date('2026-12-10T00:00:00Z') };
+
+  it('zegt niets bij een bestelling die past', () => {
+    expect(collectGoLinkWarnings({ event: { id: 'feest', name: 'Feest' }, pickupFrom: new Date('2026-12-09T15:00:00Z') }, reservation)).toEqual([]);
+    expect(collectGoLinkWarnings({ event: null, pickupFrom: null }, reservation)).toEqual([]);
+  });
+
+  it('drie dagen ervan is nog goed, vier niet', () => {
+    expect(collectGoLinkWarnings({ event: null, pickupFrom: new Date('2026-12-13T10:00:00Z') }, reservation)).toEqual([]);
+    expect(collectGoLinkWarnings({ event: null, pickupFrom: new Date('2026-12-07T10:00:00Z') }, reservation)).toEqual([]);
+    expect(collectGoLinkWarnings({ event: null, pickupFrom: new Date('2026-12-14T10:00:00Z') }, reservation)).toEqual([
+      { kind: 'PICKUP_FAR', days: 4 },
+    ]);
+    expect(collectGoLinkWarnings({ event: null, pickupFrom: new Date('2026-12-06T10:00:00Z') }, reservation)).toEqual([
+      { kind: 'PICKUP_FAR', days: -4 },
+    ]);
+  });
+
+  it('meldt een ander evenement met zijn naam, ook als de aanvraag er geen heeft', () => {
+    expect(collectGoLinkWarnings({ event: { id: 'cantus', name: 'Cantus' }, pickupFrom: null }, reservation)).toEqual([
+      { kind: 'OTHER_EVENT', eventName: 'Cantus' },
+    ]);
+    expect(
+      collectGoLinkWarnings({ event: { id: 'cantus', name: 'Cantus' }, pickupFrom: null }, { ...reservation, eventId: null })
+    ).toEqual([{ kind: 'OTHER_EVENT', eventName: 'Cantus' }]);
   });
 });

@@ -11,6 +11,9 @@ import { readMailSource } from '@/lib/collectengo/eml';
 import { storeParsedOrder } from '@/lib/collectengo/store';
 import { pollCollectEnGoMailbox } from '@/lib/collectengo/imap';
 import { syncFlesserkeItemTotals } from '@/lib/uitleen-server';
+import { sameOrderNumber } from '@/lib/collectgo-order';
+import { writeAudit } from '@/lib/audit';
+import { runSerializable } from '@/lib/tx';
 import type { ActionResult } from './uitleen';
 
 function revalidateCollectEnGo(orderId?: string) {
@@ -251,4 +254,83 @@ export async function deleteCollectEnGoOrderAction(orderId: string): Promise<Act
   await prisma.collectEnGoOrder.delete({ where: { id: orderId } });
   revalidateCollectEnGo();
   return { ok: true, message: 'Bestelling verwijderd.' };
+}
+
+/**
+ * Een bestelling losmaken van een aanvraag waar ze vanzelf aan koppelde (D12).
+ *
+ * Het koppelen gebeurt op het nummer dat het lid opgaf (`lib/collectgo-link.ts`);
+ * een tikfout of het nummer van een andere post trekt zo andermans boodschappen
+ * op deze aanvraag. Het team maakt dat hier ongedaan.
+ *
+ * Opdat dezelfde koppeling niet bij het volgende opslaan of de volgende mail
+ * terugkomt, gaat ook het ordernummer uit de aanvraag: beide koppelmomenten
+ * zoeken op dat nummer, en zonder nummer is er niets om op te koppelen. Zo
+ * hoeft er geen kolom bij, en ziet het lid dat het nummer weg is. Tikt het lid
+ * het (juiste) nummer opnieuw in, dan koppelt het weer; dat is dan een keuze.
+ *
+ * Alle mails met dat nummer op deze aanvraag gaan samen los: het scherm toont
+ * er één per nummer (`latestCollectGoOrders`), en een oudere versie die bleef
+ * hangen, kwam anders bij het volgende opslaan zonder nummer alsnog los.
+ *
+ * Gaf de koppeling de bestelling het evenement van de aanvraag mee, dan valt
+ * dat evenement ook weg; een ander evenement (door het team gekozen) blijft.
+ */
+export async function unlinkCollectGoOrderAction(reservationId: string, orderId: string): Promise<ActionResult> {
+  const session = await requireManage();
+
+  const outcome = await runSerializable(async (tx) => {
+    const reservation = await tx.uitleenReservation.findUnique({
+      where: { id: reservationId },
+      select: { id: true, eventId: true, collectGoOrderNumber: true },
+    });
+    if (!reservation) return 'NOT_FOUND' as const;
+    const order = await tx.collectEnGoOrder.findFirst({
+      where: { id: orderId, reservationId },
+      select: { reservationNumber: true },
+    });
+    if (!order) return 'NOT_LINKED' as const;
+
+    const linked = await tx.collectEnGoOrder.findMany({
+      where: { reservationId },
+      select: { id: true, reservationNumber: true, eventId: true },
+    });
+    const same = linked.filter(
+      (other) => other.id === orderId || sameOrderNumber(other.reservationNumber, order.reservationNumber)
+    );
+    for (const other of same) {
+      await tx.collectEnGoOrder.update({
+        where: { id: other.id },
+        data: {
+          reservationId: null,
+          ...(reservation.eventId && other.eventId === reservation.eventId ? { eventId: null } : {}),
+        },
+      });
+    }
+
+    const clearNumber = sameOrderNumber(reservation.collectGoOrderNumber, order.reservationNumber);
+    if (clearNumber) {
+      await tx.uitleenReservation.update({ where: { id: reservationId }, data: { collectGoOrderNumber: null } });
+    }
+    await writeAudit(tx, { reservationId }, {
+      kind: 'EDITED',
+      note: clearNumber
+        ? `Collect&Go-bestelling ${order.reservationNumber} ontkoppeld; het ordernummer is uit de aanvraag gehaald`
+        : `Collect&Go-bestelling ${order.reservationNumber} ontkoppeld`,
+      actorId: session.user.id,
+    });
+    return 'OK' as const;
+  });
+  if (outcome === 'NOT_FOUND') return { ok: false, error: 'Aanvraag niet gevonden.' };
+  if (outcome === 'NOT_LINKED') {
+    return { ok: false, error: 'Deze bestelling hangt niet (meer) aan deze aanvraag. Herlaad de pagina.' };
+  }
+
+  revalidatePath(`/beheer/aanvragen/${reservationId}`);
+  revalidatePath('/beheer/aanvragen');
+  revalidatePath(`/reservaties/${reservationId}`);
+  revalidatePath('/reservaties');
+  revalidatePath('/beheer/evenementen');
+  revalidateCollectEnGo(orderId);
+  return { ok: true, message: 'Bestelling ontkoppeld.' };
 }

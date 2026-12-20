@@ -591,6 +591,15 @@ bestelling en leverde dubbele items op.
    `importCollectEnGoOrderAction` maakt in één transactie per lijn een
    `UitleenFlesserkeBatch` (met `syncFlesserkeItemTotals`), onthoudt de keuze en
    zet de bestelling op `IMPORTED`. Een tweede poging geeft `ALREADY_IMPORTED`.
+5. **Aan een aanvraag** (M10, `lib/collectgo-link.ts`): een bestelling koppelt
+   vanzelf aan de aanvraag met hetzelfde ordernummer, bij het opslaan van de
+   aanvraag of bij de mail, wat het laatst komt. Het beheer van de aanvraag zegt
+   waar de koppeling vandaan komt en zet een ander evenement of een afhaaldag
+   die meer dan drie dagen afligt in het oog (`collectGoLinkWarnings`, D12).
+   "Ontkoppelen" (`unlinkCollectGoOrderAction`) maakt de bestelling los en haalt
+   ook het nummer uit de aanvraag: beide koppelmomenten zoeken op dat nummer,
+   dus zonder nummer komt dezelfde koppeling niet terug, en er hoeft geen kolom
+   bij. Een evenement dat de koppeling meegaf, valt mee weg.
 
 ## Lokaal testen
 

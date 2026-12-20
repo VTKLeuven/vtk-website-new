@@ -78,3 +78,54 @@ export function collectGoQuantityLabel(line: {
 }): string {
   return line.unit === 'WEIGHT' && line.quantityText ? line.quantityText : `${line.quantity}×`;
 }
+
+/**
+ * Hoeveel dagen het afhaalmoment bij Collect&Go mag afliggen van de afhaaldag
+ * van de aanvraag voor het beheer er een vraagteken bij zet (D12).
+ */
+export const COLLECTGO_PICKUP_GAP_DAYS = 3;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const BRUSSELS_DAY = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Brussels',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+/**
+ * Kalenderdagen van de afhaaldag van de aanvraag (`@db.Date`, UTC-middernacht)
+ * tot het afhaalmoment bij Collect&Go (op de Brusselse klok). Positief wanneer
+ * Collect&Go later valt.
+ */
+export function collectGoPickupGapDays(pickupFrom: Date, pickupDate: Date): number {
+  const collectGoDay = Date.parse(`${BRUSSELS_DAY.format(pickupFrom)}T00:00:00Z`);
+  const requestDay = Date.UTC(pickupDate.getUTCFullYear(), pickupDate.getUTCMonth(), pickupDate.getUTCDate());
+  return Math.round((collectGoDay - requestDay) / DAY_MS);
+}
+
+export type CollectGoLinkWarning =
+  /** De bestelling hangt aan een ander evenement dan de aanvraag. */
+  | { kind: 'OTHER_EVENT'; eventName: string }
+  /** Afhalen bij Collect&Go valt meer dan drie dagen van de afhaaldag van de aanvraag. */
+  | { kind: 'PICKUP_FAR'; days: number };
+
+/**
+ * Wat erop wijst dat een bestelling bij de verkeerde aanvraag hangt (D12): een
+ * ordernummer met een tikfout, of het nummer van een andere post. Het koppelen
+ * zelf gebeurt enkel op het nummer; dit zegt het team waar het moet kijken.
+ */
+export function collectGoLinkWarnings(
+  order: { event: { id: string; name: string } | null; pickupFrom: Date | null },
+  reservation: { eventId: string | null; pickupDate: Date }
+): CollectGoLinkWarning[] {
+  const warnings: CollectGoLinkWarning[] = [];
+  if (order.event && order.event.id !== reservation.eventId) {
+    warnings.push({ kind: 'OTHER_EVENT', eventName: order.event.name });
+  }
+  if (order.pickupFrom) {
+    const days = collectGoPickupGapDays(order.pickupFrom, reservation.pickupDate);
+    if (Math.abs(days) > COLLECTGO_PICKUP_GAP_DAYS) warnings.push({ kind: 'PICKUP_FAR', days });
+  }
+  return warnings;
+}
