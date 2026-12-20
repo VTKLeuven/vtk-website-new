@@ -34,7 +34,11 @@ export async function addScannedStockAction(_prev: SaveState, formData: FormData
     if (!expiryRaw) return saveError('DATE_REQUIRED');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(expiryRaw)) return saveError('DATE_INVALID');
     expiryDate = new Date(`${expiryRaw}T00:00:00.000Z`);
-    if (Number.isNaN(expiryDate.getTime())) return saveError('DATE_INVALID');
+    // `Date` rolt 31 februari door naar 3 maart: enkel een datum die heen en
+    // terug dezelfde blijft, bestaat.
+    if (Number.isNaN(expiryDate.getTime()) || expiryDate.toISOString().slice(0, 10) !== expiryRaw) {
+      return saveError('DATE_INVALID');
+    }
   }
 
   const chosenItemId = String(formData.get('itemId') ?? '').trim();
