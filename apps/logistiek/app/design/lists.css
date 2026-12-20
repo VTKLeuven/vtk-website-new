@@ -125,6 +125,8 @@
 }
 
 .logistics-stock-row {
+  /* Ankert de verborgen labels hieronder op de rij en niet op de pagina. */
+  position: relative;
   min-height: 54px;
   padding: 10px 0;
   border-bottom: 1px solid var(--line);
@@ -151,7 +153,21 @@
   gap: 8px;
 }
 
+/* Op een brede kaart zegt de kolomkop wat elk getal is, maar die kop is
+   `aria-hidden`: per rij las een screenreader dan "– 1 stuk 16 0 16" zonder te
+   zeggen wat wat is (U10). Het label per waarde blijft daarom voor een
+   screenreader staan en verdwijnt enkel uit beeld; op een smalle kaart, zonder
+   kolomkop, komt het in beeld. Het label naast de naam zegt niets. */
 .logistics-mobile-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.logistics-stock-name .logistics-mobile-label {
   display: none;
 }
 
@@ -191,6 +207,12 @@
   }
 
   .logistics-mobile-label {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
     display: block;
     margin-bottom: 3px;
     color: var(--muted);
