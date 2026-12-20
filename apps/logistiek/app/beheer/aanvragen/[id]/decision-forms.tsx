@@ -2,6 +2,7 @@
 
 import { SaveForm } from '@/components/ui/save-form';
 import { approveReservationAction, rejectReservationAction } from '@/app/actions/beheer';
+import { RejectReasonField } from '@/components/reject-reason-field';
 
 const APPROVE_ERRORS = {
   MODE_REQUIRED: 'Kies hoe er betaald wordt.',
@@ -80,17 +81,17 @@ export function DecisionForms({
         submitVariant="danger"
         className="grid gap-3 rounded-[14px] border border-vtk-navy/10 bg-vtk-paper p-4"
       >
-        <input type="hidden" name="reservationId" value={reservationId} />
-        <p className="text-sm font-semibold text-vtk-ink">Afwijzen</p>
-        <label className="grid gap-1 text-sm">
-          <span className="text-vtk-muted">Reden (verplicht, zichtbaar voor het lid)</span>
-          <input
-            type="text"
-            name="adminNote"
-            placeholder="Bv. materiaal nodig voor de 24 urenloop"
-            className="h-10 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-vtk-ink"
-          />
-        </label>
+        {(state) => (
+          <>
+            <input type="hidden" name="reservationId" value={reservationId} />
+            <p className="text-sm font-semibold text-vtk-ink">Afwijzen</p>
+            <RejectReasonField
+              state={state}
+              message={REJECT_ERRORS.NOTE_REQUIRED}
+              placeholder="Bv. materiaal nodig voor de 24 urenloop"
+            />
+          </>
+        )}
       </SaveForm>
     </div>
   );

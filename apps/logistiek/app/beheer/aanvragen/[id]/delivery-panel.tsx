@@ -193,27 +193,29 @@ export function DeliveryPanel({
           </fieldset>
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="grid gap-1 text-sm">
+            <div className="grid gap-1 text-sm">
               <span className="font-medium text-vtk-ink">Heen: van</span>
               {/* Ritten worden op het kwartier gepland en de server weigert een
                   ander tijdstip, dus staan er ook enkel kwartieren in de lijst. */}
               <QuarterDateTime
+                dateLabel="Heen: van"
                 value={startAt}
                 onChange={setStartAt}
                 timeLabel="Heen: startuur"
                 className={inputClass}
               />
-            </label>
-            <label className="grid gap-1 text-sm">
+            </div>
+            <div className="grid gap-1 text-sm">
               <span className="font-medium text-vtk-ink">Heen: tot</span>
               <QuarterDateTime
+                dateLabel="Heen: tot"
                 value={endAt}
                 min={startAt || undefined}
                 onChange={setEndAt}
                 timeLabel="Heen: einduur"
                 className={inputClass}
               />
-            </label>
+            </div>
             <label className="flex items-center gap-2 text-sm sm:col-span-2">
               <input
                 type="checkbox"
@@ -225,26 +227,28 @@ export function DeliveryPanel({
             </label>
             {roundTrip ? (
               <>
-                <label className="grid gap-1 text-sm">
+                <div className="grid gap-1 text-sm">
                   <span className="font-medium text-vtk-ink">Terug: van</span>
                   <QuarterDateTime
+                    dateLabel="Terug: van"
                     value={returnStartAt}
                     min={endAt || undefined}
                     onChange={setReturnStartAt}
                     timeLabel="Terug: startuur"
                     className={inputClass}
                   />
-                </label>
-                <label className="grid gap-1 text-sm">
+                </div>
+                <div className="grid gap-1 text-sm">
                   <span className="font-medium text-vtk-ink">Terug: tot</span>
                   <QuarterDateTime
+                    dateLabel="Terug: tot"
                     value={returnEndAt}
                     min={returnStartAt || undefined}
                     onChange={setReturnEndAt}
                     timeLabel="Terug: einduur"
                     className={inputClass}
                   />
-                </label>
+                </div>
               </>
             ) : null}
             <label className="grid gap-1 text-sm sm:col-span-2">

@@ -28,6 +28,7 @@ export function QuarterDateTime({
   className = '',
   disabled,
   timeLabel,
+  dateLabel,
 }: {
   /** Gecontroleerd gebruik; laat weg en gebruik `defaultValue` in een gewoon formulier. */
   value?: string;
@@ -43,6 +44,12 @@ export function QuarterDateTime({
   disabled?: boolean;
   /** Toegankelijke naam voor de urenlijst ("Startuur"); het zichtbare label hoort bij de datum. */
   timeLabel?: string;
+  /**
+   * Toegankelijke naam voor de datum ("Van"). Zet de aanroeper datum en uur
+   * onder één zichtbare kop, dan hoort die kop geen `<label>` rond beide te zijn:
+   * de datum heette dan "Van 14:00", met de waarde van de urenlijst erin.
+   */
+  dateLabel?: string;
 }) {
   const [parts, setParts] = useState(() => splitMoment(value ?? defaultValue ?? ''));
   // Wat we het laatst naar boven stuurden. Zonder dit kan een parent die de
@@ -100,6 +107,7 @@ export function QuarterDateTime({
           min={minParts?.date || undefined}
           onChange={(event) => update({ ...parts, date: event.target.value })}
           data-field={dataField}
+          aria-label={dateLabel}
           aria-invalid={invalid}
           disabled={disabled}
           className={`${className} w-full`}

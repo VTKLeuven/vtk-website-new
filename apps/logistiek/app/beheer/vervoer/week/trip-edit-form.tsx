@@ -170,18 +170,27 @@ export function TripEditForm({
       {/* Onder elkaar en niet naast elkaar: het paneel is 26rem breed, en een
           datumveld plus een uurkeuze naast elkaar knijpt de datum tot "02/09/2…". */}
       <div className="grid gap-3">
-        <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-          Start
-          <QuarterDateTime value={values.startAt} onChange={(value) => set('startAt', value)} />
-        </label>
-        <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-          Einde
+        {/* Geen <label> rond datum en uur samen: dan las de datum de waarde
+            van de urenlijst mee (U1). Elk veld krijgt zijn eigen naam. */}
+        <div className="grid gap-1 text-xs font-medium text-vtk-muted">
+          <span>Start</span>
+          <QuarterDateTime
+            value={values.startAt}
+            onChange={(value) => set('startAt', value)}
+            dateLabel="Start"
+            timeLabel="Startuur"
+          />
+        </div>
+        <div className="grid gap-1 text-xs font-medium text-vtk-muted">
+          <span>Einde</span>
           <QuarterDateTime
             value={values.endAt}
             onChange={(value) => set('endAt', value)}
             min={values.startAt}
+            dateLabel="Einde"
+            timeLabel="Einduur"
           />
-        </label>
+        </div>
       </div>
 
       {/* Voor wie de rit rijdt (F4.4). Boven "Waarvoor" en niet onderaan: het is

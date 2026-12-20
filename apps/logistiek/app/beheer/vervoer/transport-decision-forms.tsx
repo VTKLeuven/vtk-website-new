@@ -9,6 +9,7 @@ import { chargesRequester } from '@/lib/uitleen';
 import { approveTransportAction, rejectTransportAction } from '@/app/actions/beheer';
 import type { DriverOption } from '@/lib/uitleen-server';
 import { DriverOptions } from './driver-select';
+import { RejectReasonField } from '@/components/reject-reason-field';
 
 const APPROVE_ERRORS = {
   MODE_REQUIRED: 'Kies hoe er betaald wordt.',
@@ -129,24 +130,28 @@ export function TransportDecisionForms({
                     {leg.label}
                   </p>
                 ) : null}
-                <label className="grid gap-1 text-sm">
+                {/* Geen <label> rond datum en uur samen: dan heette de datum
+                    "Van 14:00" (U1). Elk veld krijgt zijn eigen naam. */}
+                <div className="grid gap-1 text-sm">
                   <span className="text-vtk-muted">Van</span>
                   <QuarterDateTime
                     name={`startAt-${leg.id}`}
                     defaultValue={leg.startAt}
-                    timeLabel="Startuur"
+                    dateLabel={leg.label ? `${leg.label}: van` : 'Van'}
+                    timeLabel={leg.label ? `${leg.label}: startuur` : 'Startuur'}
                     className={inputClass}
                   />
-                </label>
-                <label className="grid gap-1 text-sm">
+                </div>
+                <div className="grid gap-1 text-sm">
                   <span className="text-vtk-muted">Tot</span>
                   <QuarterDateTime
                     name={`endAt-${leg.id}`}
                     defaultValue={leg.endAt}
-                    timeLabel="Einduur"
+                    dateLabel={leg.label ? `${leg.label}: tot` : 'Tot'}
+                    timeLabel={leg.label ? `${leg.label}: einduur` : 'Einduur'}
                     className={inputClass}
                   />
-                </label>
+                </div>
               </div>
             ))}
             <p className="text-xs text-vtk-muted">
@@ -244,16 +249,13 @@ export function TransportDecisionForms({
         submitVariant="dangerOutline"
         className="grid gap-3 rounded-[14px] border border-vtk-navy/10 bg-vtk-paper p-4"
       >
-        <input type="hidden" name="bookingId" value={bookingId} />
-        <p className="text-sm font-semibold text-vtk-ink">Afwijzen</p>
-        <label className="grid gap-1 text-sm">
-          <span className="text-vtk-muted">Reden (verplicht, zichtbaar voor het lid)</span>
-          <input
-            type="text"
-            name="adminNote"
-            className="h-10 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-vtk-ink"
-          />
-        </label>
+        {(state) => (
+          <>
+            <input type="hidden" name="bookingId" value={bookingId} />
+            <p className="text-sm font-semibold text-vtk-ink">Afwijzen</p>
+            <RejectReasonField state={state} message={REJECT_ERRORS.NOTE_REQUIRED} />
+          </>
+        )}
       </SaveForm>
     </div>
   );

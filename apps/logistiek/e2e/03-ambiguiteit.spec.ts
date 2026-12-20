@@ -131,14 +131,6 @@ const KNOWN: Record<string, string> = {
   // Lid: vervoer
   'lid-vervoer:lek': 'Eén <label> omvat datum en uur: de datums heten "Van --:--" en "Tot --:--".',
   'lid-vervoer:verplicht': 'Van, Startuur, Tot, Einduur en "Waarvoor dient de rit?" hebben geen required of aria-required.',
-  // Beheer: aanvraag
-  'beheer-aanvraag:verplicht': 'Het veld "Reden (verplicht, ...)" bij Afwijzen zegt verplicht in de tekst, maar heeft geen required.',
-  'beheer-aanvraag:leeg':
-    'Afwijzen zonder reden toont een rode melding, maar het redenveld krijgt geen aria-invalid en de focus gaat naar body.',
-  // Beheer: rit
-  'beheer-rit:lek': 'Eén <label> omvat datum en uur bij Goedkeuren: de datums heten "Van 14:00" en "Tot 15:00".',
-  'beheer-rit:verplicht': 'Het veld "Reden (verplicht, ...)" bij Afwijzen heeft geen required.',
-  'beheer-rit:leeg': 'Afwijzen zonder reden toont een melding, maar wijst het redenveld niet aan (geen aria-invalid, focus op body).',
 };
 
 async function open(page: Page, form: FormPage, path: string): Promise<Locator> {
