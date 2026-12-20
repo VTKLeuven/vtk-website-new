@@ -23,6 +23,7 @@ import {
   shouldRunNightly,
 } from '@/lib/provincie/schedule';
 import { brusselsToday, checkAvailabilityQuery } from '@/lib/provincie/availability';
+import { LiveLimiter, serialized } from '@/lib/provincie/live-limit';
 
 // Kleine, met de hand geschreven antwoorden in de vorm van RentMagic (zie
 // docs/provincie-uitleendienst.md). Nooit een echte dump: die is groot en
@@ -166,6 +167,70 @@ describe('missingPlan', () => {
   it('is bij de eerste sync niet verdacht', () => {
     expect(missingPlan({ presentIds: [], seenIds: new Set(['a']) })).toEqual({ markMissing: [], suspicious: false });
   });
+
+  it('laat de artikels staan van een categorie die leeg terugkomt, en heet dan verdacht', () => {
+    const categoryOf = new Map<string, number | null>([
+      ['a', 1],
+      ['b', 1],
+      ['c', 2],
+      ['d', 2],
+      ['e', 3],
+      ['f', 3],
+    ]);
+    // Categorie 2 kwam leeg terug; in categorie 3 viel er echt eentje weg.
+    expect(
+      missingPlan({
+        presentIds: ['a', 'b', 'c', 'd', 'e', 'f'],
+        seenIds: new Set(['a', 'b', 'e']),
+        categoryOf,
+        seenCategories: new Set([1, 3]),
+      })
+    ).toEqual({ markMissing: ['f'], suspicious: true });
+  });
+});
+
+describe('LiveLimiter', () => {
+  const config = { windowMs: 1000, perUser: 2, total: 3 };
+
+  it('laat per lid en voor de hele server maar zoveel vragen door binnen het venster', () => {
+    const limiter = new LiveLimiter(config);
+    expect(limiter.take('lid-a', 0)).toBe(true);
+    expect(limiter.take('lid-a', 10)).toBe(true);
+    expect(limiter.take('lid-a', 20)).toBe(false);
+    expect(limiter.take('lid-b', 30)).toBe(true);
+    expect(limiter.take('lid-c', 40)).toBe(false);
+  });
+
+  it('geeft weer ruimte zodra het venster voorbij is', () => {
+    const limiter = new LiveLimiter(config);
+    limiter.take('lid-a', 0);
+    limiter.take('lid-a', 10);
+    expect(limiter.take('lid-a', 500)).toBe(false);
+    expect(limiter.take('lid-a', 1001)).toBe(true);
+  });
+});
+
+describe('serialized', () => {
+  it('voert de vragen na elkaar uit, met een pauze ertussen, ook als er een faalt', async () => {
+    const sleeps: number[] = [];
+    const run = serialized(1500, async (ms) => {
+      sleeps.push(ms);
+    });
+    let running = 0;
+    let maxRunning = 0;
+    const task = (fail: boolean) => async () => {
+      running += 1;
+      maxRunning = Math.max(maxRunning, running);
+      await Promise.resolve();
+      running -= 1;
+      if (fail) throw new Error('mis');
+      return 'ok';
+    };
+    const results = await Promise.allSettled([run(task(false)), run(task(true)), run(task(false))]);
+    expect(results.map((r) => r.status)).toEqual(['fulfilled', 'rejected', 'fulfilled']);
+    expect(maxRunning).toBe(1);
+    expect(sleeps).toHaveLength(2);
+  });
 });
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -252,6 +317,13 @@ describe('fetchCatalogue', () => {
       .map((call) => call.url.searchParams.get('index'));
     expect(indexes).toEqual(['1', '2']);
     expect(result.items.filter((item) => item.categoryId === 20)).toHaveLength(PAGE_SIZE + 1);
+  });
+
+  it('gooit wanneer een categorie korter terugkomt dan haar totaal', async () => {
+    const { fetchMock } = fakeRentMagic({
+      '/api/v3/shop/items?20': { Collection: [{ ID: 'x1', Description: 'Eén' }], Total: 40 },
+    });
+    await expect(fetchCatalogue({ fetch: fetchMock, sleep: async () => {} })).rejects.toThrow('1 van 40');
   });
 
   it('gooit bij een fout in plaats van een halve catalogus te geven', async () => {
