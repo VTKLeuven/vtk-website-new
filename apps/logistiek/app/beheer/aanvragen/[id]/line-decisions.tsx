@@ -7,6 +7,7 @@ import { useToast } from '@vtk/ui/toast';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
 import { LineGrantBadge } from '@/components/grant-badge';
 import { QuantityInput } from '@/components/quantity-input';
+import { useEditing } from './editing-context';
 
 /**
  * De materiaallijnen van een aanvraag, met per lijn een beslissing en een nota
@@ -68,7 +69,19 @@ function LineRow({ line, quantityEditable }: { line: DecisionLine; quantityEdita
   const dirty = note.trim() !== (line.adminNote ?? '').trim();
   const quantityDirty = quantity !== line.quantity;
   const short = line.available !== null && !rejected && quantity > line.available;
-  const canStep = quantityEditable && !rejected;
+  // Staat "Aanvraag bewerken" open, dan is het aantal daar te wijzigen en niet
+  // ook nog hier (U7): twee velden voor hetzelfde aantal, en wie het laatst
+  // opslaat wint.
+  const { editing } = useEditing();
+  const canStep = quantityEditable && !rejected && !editing;
+  // Na het formulier kan het aantal op de server veranderd zijn; een stepper
+  // die nog op de oude waarde staat, zou dan "Aantal bewaren" tonen voor een
+  // wijziging die niemand hier deed.
+  const [seen, setSeen] = useState({ quantity: line.quantity, editing });
+  if (seen.quantity !== line.quantity || seen.editing !== editing) {
+    setSeen({ quantity: line.quantity, editing });
+    setQuantity(line.quantity);
+  }
 
   function saveQuantity() {
     if (quantity < 1) {
@@ -191,8 +204,11 @@ function LineRow({ line, quantityEditable }: { line: DecisionLine; quantityEdita
       <div className="mt-1.5 flex flex-wrap items-center gap-2">
         <label className="flex min-w-0 flex-1 items-center gap-2 text-xs text-vtk-muted">
           <span className="shrink-0 font-semibold text-vtk-ink">Logi:</span>
+          {/* Zichtbaar kort, maar de naam draagt het item (U6): anders heet
+              elk notaveld "Logi:" en weet een screenreader niet bij welke lijn. */}
           <input
             type="text"
+            aria-label={`Logi-nota: ${line.itemName}`}
             value={note}
             onChange={(event) => setNote(event.target.value)}
             placeholder={

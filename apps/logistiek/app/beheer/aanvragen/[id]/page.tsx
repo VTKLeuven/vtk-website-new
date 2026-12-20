@@ -50,6 +50,7 @@ import {
 import { AdminFlesserkeEditor } from './admin-flesserke-form';
 import { AdminReservationEditor } from './admin-edit-form';
 import { DecisionForms } from './decision-forms';
+import { EditingProvider } from './editing-context';
 import { ConflictPanel, type ConflictParty } from './conflict-panel';
 import { LineDecisions } from './line-decisions';
 import { PrepareList } from './prepare-list';
@@ -269,348 +270,352 @@ export default async function BeheerAanvraagDetailPage({
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
       <section className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6">
-        {/* N2: wie hier via een evenement belandde, wil terug naar dat
-            evenement en niet naar de volledige aanvragenlijst. Beide staan er,
-            zodat geen van de twee wegen doodloopt. */}
-        <p className="flex flex-wrap items-center gap-2 text-sm text-vtk-muted">
-          <Link
-            href={backToFlesserke ? '/beheer/flesserke/aanvragen' : '/beheer/aanvragen'}
-            className="hover:underline"
-          >
-            {backToFlesserke ? '← Flesserke-aanvragen' : '← Materiaalaanvragen'}
-          </Link>
-          {reservation.event ? (
+        {/* Het aantal is per lijn of in "Aanvraag bewerken" te wijzigen, nooit op
+            beide plaatsen tegelijk (U7, `editing-context.tsx`). */}
+        <EditingProvider>
+          {/* N2: wie hier via een evenement belandde, wil terug naar dat
+              evenement en niet naar de volledige aanvragenlijst. Beide staan er,
+              zodat geen van de twee wegen doodloopt. */}
+          <p className="flex flex-wrap items-center gap-2 text-sm text-vtk-muted">
+            <Link
+              href={backToFlesserke ? '/beheer/flesserke/aanvragen' : '/beheer/aanvragen'}
+              className="hover:underline"
+            >
+              {backToFlesserke ? '← Flesserke-aanvragen' : '← Materiaalaanvragen'}
+            </Link>
+            {reservation.event ? (
+              <>
+                <span aria-hidden="true">·</span>
+                <Link
+                  href={`/beheer/evenementen#${reservation.event.id}`}
+                  className="hover:underline"
+                >
+                  ← {reservation.event.name}
+                </Link>
+              </>
+            ) : null}
+          </p>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-semibold tracking-tight text-vtk-ink">{reservation.eventName}</h2>
+              <p className="text-sm text-vtk-muted">
+                {reservation.user.name} · {reservation.user.email}
+              </p>
+            </div>
+            <div className="flex items-center gap-3">
+              {reservation.lines.length > 0 || reservation.flesserkeLines.length > 0 ? (
+                <Link
+                  href={`/beheer/aanvragen/${reservation.id}/print`}
+                  className="rounded-full border border-vtk-navy/15 px-3.5 py-1.5 text-sm font-medium text-vtk-ink transition hover:border-vtk-navy/40"
+                >
+                  Printblad
+                </Link>
+              ) : null}
+              <GrantBadge grant={grant} />
+              <ReservationStatusBadge status={reservation.status} />
+            </div>
+          </div>
+
+          <div className="mt-4">
+            <EventLink
+              target={{ kind: 'reservation', id: reservation.id }}
+              events={eventOptions(events)}
+              current={reservation.event}
+            />
+          </div>
+
+          <dl className="mt-5 grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
+            <div className="flex justify-between gap-4">
+              <dt className="text-vtk-muted">Namens</dt>
+              <dd className="text-right font-medium text-vtk-ink">
+                {requesterLabel} ({REQUESTER_TYPE_LABELS[reservation.requesterType]})
+              </dd>
+            </div>
+            {reservation.eventLocation ? (
+              <div className="flex justify-between gap-4">
+                <dt className="text-vtk-muted">Locatie</dt>
+                <dd className="text-right font-medium text-vtk-ink">{reservation.eventLocation}</dd>
+              </div>
+            ) : null}
+            {reservation.eventStart ? (
+              <div className="flex justify-between gap-4">
+                <dt className="text-vtk-muted">Startuur</dt>
+                <dd className="text-right font-medium text-vtk-ink">{formatDateTime(reservation.eventStart)}</dd>
+              </div>
+            ) : null}
+            {reservation.expectedAttendance != null ? (
+              <div className="flex justify-between gap-4">
+                <dt className="text-vtk-muted">Verwachte opkomst</dt>
+                <dd className="text-right font-medium text-vtk-ink">{reservation.expectedAttendance}</dd>
+              </div>
+            ) : null}
+            {reservation.contactName || reservation.contactPhone ? (
+              <div className="flex justify-between gap-4">
+                <dt className="text-vtk-muted">Contact</dt>
+                <dd className="text-right font-medium text-vtk-ink">
+                  {[reservation.contactName, reservation.contactPhone].filter(Boolean).join(' · ')}
+                </dd>
+              </div>
+            ) : null}
+            {reservation.delivery ? (
+              <div className="flex justify-between gap-4">
+                <dt className="text-vtk-muted">Levering</dt>
+                <dd className="text-right font-medium text-vtk-ink">{reservation.deliveryNote || 'Ja'}</dd>
+              </div>
+            ) : null}
+            <div className="flex justify-between gap-4">
+              <dt className="text-vtk-muted">Afhalen</dt>
+              <dd className="font-medium text-vtk-ink">
+                {formatDateWithPart(reservation.pickupDate, reservation.pickupPart)}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-4">
+              <dt className="text-vtk-muted">Terugbrengen</dt>
+              <dd className="font-medium text-vtk-ink">
+                {formatDateWithPart(reservation.returnDate, reservation.returnPart)}
+              </dd>
+            </div>
+            {/* Een post of werkgroep betaalt niet (R4): geen bedragen en geen
+                betaalstatus, ook niet in het beheer. Anders staat hier een
+                openstaand bedrag dat niemand ooit gaat innen. */}
+            {charged && settings.showRentPrices ? (
+              <div className="flex justify-between gap-4">
+                <dt className="text-vtk-muted">Huurprijs</dt>
+                <dd className="font-medium text-vtk-ink">{formatEuro(reservation.totalPriceCents)}</dd>
+              </div>
+            ) : null}
+            {charged ? (
+              <div className="flex justify-between gap-4">
+                <dt className="text-vtk-muted">Waarborg</dt>
+                <dd className="font-medium text-vtk-ink">{formatEuro(reservation.totalDepositCents)}</dd>
+              </div>
+            ) : null}
+            {charged && reservation.paymentMode ? (
+              <div className="flex justify-between gap-4">
+                <dt className="text-vtk-muted">Betaling</dt>
+                <dd className="font-medium text-vtk-ink">
+                  {paid
+                    ? paidOnline
+                      ? 'Online betaald'
+                      : 'Betaald bij afhaling'
+                    : reservation.paymentMode === 'ONLINE'
+                      ? 'Online, nog niet betaald'
+                      : 'Bij afhaling, nog niet betaald'}
+                </dd>
+              </div>
+            ) : null}
+            {charged && reservation.depositReturnedAt ? (
+              <div className="flex justify-between gap-4">
+                <dt className="text-vtk-muted">Waarborg terug</dt>
+                <dd className="font-medium text-vtk-ink">Ja</dd>
+              </div>
+            ) : null}
+          </dl>
+
+          {/* Zodra er klaargezet kan worden, is de klaarzetlijst hieronder dezelfde
+              lijst met vinkjes erbij; ze twee keer tonen leest als twee lijsten. */}
+          {reservation.lines.length > 0 && !preparable ? (
             <>
-              <span aria-hidden="true">·</span>
-              <Link
-                href={`/beheer/evenementen#${reservation.event.id}`}
-                className="hover:underline"
-              >
-                ← {reservation.event.name}
-              </Link>
+              <h3 className="mt-6 text-sm font-semibold text-vtk-ink">Materiaal</h3>
+              {/* Per lijn beslissen en een nota van het team achterlaten (M1, M3).
+                  Enkel zolang de aanvraag nog loopt: na het terugbrengen is de
+                  lijst geschiedenis. */}
+              <LineDecisions
+                quantityEditable={quantityEditable}
+                lines={reservation.lines.map((line) => ({
+                  id: line.id,
+                  itemName: line.itemName,
+                  quantity: line.quantity,
+                  requestedQuantity: line.requestedQuantity,
+                  note: line.note,
+                  adminNote: line.adminNote,
+                  lineStatus: line.lineStatus,
+                  inCatalogue: line.item.active,
+                  available: reserved ? line.item.quantity - (reserved.get(line.itemId) ?? 0) : null,
+                }))}
+              />
             </>
           ) : null}
-        </p>
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-xl font-semibold tracking-tight text-vtk-ink">{reservation.eventName}</h2>
-            <p className="text-sm text-vtk-muted">
-              {reservation.user.name} · {reservation.user.email}
-            </p>
-          </div>
-          <div className="flex items-center gap-3">
-            {reservation.lines.length > 0 || reservation.flesserkeLines.length > 0 ? (
-              <Link
-                href={`/beheer/aanvragen/${reservation.id}/print`}
-                className="rounded-full border border-vtk-navy/15 px-3.5 py-1.5 text-sm font-medium text-vtk-ink transition hover:border-vtk-navy/40"
-              >
-                Printblad
-              </Link>
-            ) : null}
-            <GrantBadge grant={grant} />
-            <ReservationStatusBadge status={reservation.status} />
-          </div>
-        </div>
 
-        <div className="mt-4">
-          <EventLink
-            target={{ kind: 'reservation', id: reservation.id }}
-            events={eventOptions(events)}
-            current={reservation.event}
-          />
-        </div>
+          {conflicts.length > 0 ? (
+            <ConflictPanel
+              lines={conflicts.map((conflict) => ({
+                itemName: conflict.itemName,
+                requested: conflict.requested,
+                available: conflict.available,
+              }))}
+              parties={conflictParties}
+            />
+          ) : null}
 
-        <dl className="mt-5 grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
-          <div className="flex justify-between gap-4">
-            <dt className="text-vtk-muted">Namens</dt>
-            <dd className="text-right font-medium text-vtk-ink">
-              {requesterLabel} ({REQUESTER_TYPE_LABELS[reservation.requesterType]})
-            </dd>
-          </div>
-          {reservation.eventLocation ? (
-            <div className="flex justify-between gap-4">
-              <dt className="text-vtk-muted">Locatie</dt>
-              <dd className="text-right font-medium text-vtk-ink">{reservation.eventLocation}</dd>
-            </div>
-          ) : null}
-          {reservation.eventStart ? (
-            <div className="flex justify-between gap-4">
-              <dt className="text-vtk-muted">Startuur</dt>
-              <dd className="text-right font-medium text-vtk-ink">{formatDateTime(reservation.eventStart)}</dd>
-            </div>
-          ) : null}
-          {reservation.expectedAttendance != null ? (
-            <div className="flex justify-between gap-4">
-              <dt className="text-vtk-muted">Verwachte opkomst</dt>
-              <dd className="text-right font-medium text-vtk-ink">{reservation.expectedAttendance}</dd>
-            </div>
-          ) : null}
-          {reservation.contactName || reservation.contactPhone ? (
-            <div className="flex justify-between gap-4">
-              <dt className="text-vtk-muted">Contact</dt>
-              <dd className="text-right font-medium text-vtk-ink">
-                {[reservation.contactName, reservation.contactPhone].filter(Boolean).join(' · ')}
-              </dd>
-            </div>
-          ) : null}
-          {reservation.delivery ? (
-            <div className="flex justify-between gap-4">
-              <dt className="text-vtk-muted">Levering</dt>
-              <dd className="text-right font-medium text-vtk-ink">{reservation.deliveryNote || 'Ja'}</dd>
-            </div>
-          ) : null}
-          <div className="flex justify-between gap-4">
-            <dt className="text-vtk-muted">Afhalen</dt>
-            <dd className="font-medium text-vtk-ink">
-              {formatDateWithPart(reservation.pickupDate, reservation.pickupPart)}
-            </dd>
-          </div>
-          <div className="flex justify-between gap-4">
-            <dt className="text-vtk-muted">Terugbrengen</dt>
-            <dd className="font-medium text-vtk-ink">
-              {formatDateWithPart(reservation.returnDate, reservation.returnPart)}
-            </dd>
-          </div>
-          {/* Een post of werkgroep betaalt niet (R4): geen bedragen en geen
-              betaalstatus, ook niet in het beheer. Anders staat hier een
-              openstaand bedrag dat niemand ooit gaat innen. */}
-          {charged && settings.showRentPrices ? (
-            <div className="flex justify-between gap-4">
-              <dt className="text-vtk-muted">Huurprijs</dt>
-              <dd className="font-medium text-vtk-ink">{formatEuro(reservation.totalPriceCents)}</dd>
-            </div>
-          ) : null}
-          {charged ? (
-            <div className="flex justify-between gap-4">
-              <dt className="text-vtk-muted">Waarborg</dt>
-              <dd className="font-medium text-vtk-ink">{formatEuro(reservation.totalDepositCents)}</dd>
-            </div>
-          ) : null}
-          {charged && reservation.paymentMode ? (
-            <div className="flex justify-between gap-4">
-              <dt className="text-vtk-muted">Betaling</dt>
-              <dd className="font-medium text-vtk-ink">
-                {paid
-                  ? paidOnline
-                    ? 'Online betaald'
-                    : 'Betaald bij afhaling'
-                  : reservation.paymentMode === 'ONLINE'
-                    ? 'Online, nog niet betaald'
-                    : 'Bij afhaling, nog niet betaald'}
-              </dd>
-            </div>
-          ) : null}
-          {charged && reservation.depositReturnedAt ? (
-            <div className="flex justify-between gap-4">
-              <dt className="text-vtk-muted">Waarborg terug</dt>
-              <dd className="font-medium text-vtk-ink">Ja</dd>
-            </div>
-          ) : null}
-        </dl>
-
-        {/* Zodra er klaargezet kan worden, is de klaarzetlijst hieronder dezelfde
-            lijst met vinkjes erbij; ze twee keer tonen leest als twee lijsten. */}
-        {reservation.lines.length > 0 && !preparable ? (
-          <>
-            <h3 className="mt-6 text-sm font-semibold text-vtk-ink">Materiaal</h3>
-            {/* Per lijn beslissen en een nota van het team achterlaten (M1, M3).
-                Enkel zolang de aanvraag nog loopt: na het terugbrengen is de
-                lijst geschiedenis. */}
-            <LineDecisions
-              quantityEditable={quantityEditable}
-              lines={reservation.lines.map((line) => ({
+          {/* Klaarzetten hoort bij een aanvraag die goedgekeurd is en nog moet
+              vertrekken; daarna is de lijst geschiedenis en staat ze hierboven. */}
+          {preparable ? (
+            <PrepareList
+              reservationId={reservation.id}
+              lines={grantedLines.map((line) => ({
                 id: line.id,
                 itemName: line.itemName,
                 quantity: line.quantity,
                 requestedQuantity: line.requestedQuantity,
-                note: line.note,
-                adminNote: line.adminNote,
                 lineStatus: line.lineStatus,
-                inCatalogue: line.item.active,
-                available: reserved ? line.item.quantity - (reserved.get(line.itemId) ?? 0) : null,
+                note: line.note,
+                location: itemLocation(line.item),
+                preparedLabel: line.preparedAt
+                  ? `Klaargezet op ${formatDateTime(line.preparedAt)}${
+                      line.preparedBy ? ` door ${line.preparedBy.name}` : ''
+                    }`
+                  : null,
               }))}
             />
-          </>
-        ) : null}
+          ) : null}
 
-        {conflicts.length > 0 ? (
-          <ConflictPanel
-            lines={conflicts.map((conflict) => ({
-              itemName: conflict.itemName,
-              requested: conflict.requested,
-              available: conflict.available,
-            }))}
-            parties={conflictParties}
-          />
-        ) : null}
+          {/* Niet toegekend materiaal blijft staan (E7): apart van wat wél
+              meegaat, doorstreept, met de reden erbij en een weg terug. Het uit de
+              lijst laten verdwijnen liet de aanvrager achter met een aanvraag
+              waarin iets ontbrak zonder dat ergens stond wat, of waarom. */}
+          {preparable && rejectedLines.length > 0 ? (
+            <>
+              <h3 className="mt-6 text-sm font-semibold text-vtk-ink">Niet toegekend</h3>
+              <LineDecisions
+                lines={rejectedLines.map((line) => ({
+                  id: line.id,
+                  itemName: line.itemName,
+                  quantity: line.quantity,
+                  requestedQuantity: line.requestedQuantity,
+                  note: line.note,
+                  adminNote: line.adminNote,
+                  lineStatus: line.lineStatus,
+                  inCatalogue: line.item.active,
+                  available: null,
+                }))}
+              />
+            </>
+          ) : null}
 
-        {/* Klaarzetten hoort bij een aanvraag die goedgekeurd is en nog moet
-            vertrekken; daarna is de lijst geschiedenis en staat ze hierboven. */}
-        {preparable ? (
-          <PrepareList
-            reservationId={reservation.id}
-            lines={grantedLines.map((line) => ({
-              id: line.id,
-              itemName: line.itemName,
-              quantity: line.quantity,
-              requestedQuantity: line.requestedQuantity,
-              lineStatus: line.lineStatus,
-              note: line.note,
-              location: itemLocation(line.item),
-              preparedLabel: line.preparedAt
-                ? `Klaargezet op ${formatDateTime(line.preparedAt)}${
-                    line.preparedBy ? ` door ${line.preparedBy.name}` : ''
-                  }`
-                : null,
-            }))}
-          />
-        ) : null}
-
-        {/* Niet toegekend materiaal blijft staan (E7): apart van wat wél
-            meegaat, doorstreept, met de reden erbij en een weg terug. Het uit de
-            lijst laten verdwijnen liet de aanvrager achter met een aanvraag
-            waarin iets ontbrak zonder dat ergens stond wat, of waarom. */}
-        {preparable && rejectedLines.length > 0 ? (
-          <>
-            <h3 className="mt-6 text-sm font-semibold text-vtk-ink">Niet toegekend</h3>
-            <LineDecisions
-              lines={rejectedLines.map((line) => ({
-                id: line.id,
-                itemName: line.itemName,
-                quantity: line.quantity,
-                requestedQuantity: line.requestedQuantity,
-                note: line.note,
-                adminNote: line.adminNote,
-                lineStatus: line.lineStatus,
-                inCatalogue: line.item.active,
-                available: null,
-              }))}
-            />
-          </>
-        ) : null}
-
-        {reservation.flesserkeLines.length > 0 ? (
-          <>
-            <h3 className="mt-6 text-sm font-semibold text-vtk-ink">Flesserke</h3>
-            <ul className="mt-2 divide-y divide-vtk-navy/10">
-              {reservation.flesserkeLines.map((line) => (
-                <li key={line.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                  <span className="text-vtk-ink">
-                    {line.quantity}× {line.itemName}
-                  </span>
-                  {line.returnedQuantity != null ? (
-                    <span className="text-vtk-muted">
-                      {line.quantity - line.returnedQuantity} verbruikt
+          {reservation.flesserkeLines.length > 0 ? (
+            <>
+              <h3 className="mt-6 text-sm font-semibold text-vtk-ink">Flesserke</h3>
+              <ul className="mt-2 divide-y divide-vtk-navy/10">
+                {reservation.flesserkeLines.map((line) => (
+                  <li key={line.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                    <span className="text-vtk-ink">
+                      {line.quantity}× {line.itemName}
                     </span>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          </>
-        ) : null}
+                    {line.returnedQuantity != null ? (
+                      <span className="text-vtk-muted">
+                        {line.quantity - line.returnedQuantity} verbruikt
+                      </span>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
 
-        {reservation.memberNote ? (
-          <p className="mt-4 rounded-lg bg-vtk-paper px-4 py-3 text-sm text-vtk-body">
-            <span className="font-medium text-vtk-ink">Nota van het lid:</span>{' '}
-            {reservation.memberNote}
-          </p>
-        ) : null}
-        {reservation.adminNote ? (
-          <p className="mt-3 rounded-lg bg-vtk-paper px-4 py-3 text-sm text-vtk-body">
-            <span className="font-medium text-vtk-ink">Nota van het team:</span>{' '}
-            {reservation.adminNote}
-          </p>
-        ) : null}
+          {reservation.memberNote ? (
+            <p className="mt-4 rounded-lg bg-vtk-paper px-4 py-3 text-sm text-vtk-body">
+              <span className="font-medium text-vtk-ink">Nota van het lid:</span>{' '}
+              {reservation.memberNote}
+            </p>
+          ) : null}
+          {reservation.adminNote ? (
+            <p className="mt-3 rounded-lg bg-vtk-paper px-4 py-3 text-sm text-vtk-body">
+              <span className="font-medium text-vtk-ink">Nota van het team:</span>{' '}
+              {reservation.adminNote}
+            </p>
+          ) : null}
 
-        <div className="mt-6 border-t border-vtk-navy/10 pt-4">
-          <ReservationNotes
-            reservationId={reservation.id}
-            notes={notes.map(({ createdAtDate: _createdAt, ...note }) => note)}
-            items={noteItems}
-            team
-          />
-        </div>
-
-        {editable && isFlesserke ? (
-          <div className="mt-5 border-t border-vtk-navy/10 pt-4">
-            <AdminFlesserkeEditor
+          <div className="mt-6 border-t border-vtk-navy/10 pt-4">
+            <ReservationNotes
               reservationId={reservation.id}
-              catalog={flesserkeCatalog}
-              groups={requesterOptions(groups, 'nl')}
-              lastMinuteDays={settings.lastMinuteDays}
-              initial={{
-                event: {
-                  requesterType: reservation.requesterType,
-                  groupId: reservation.groupId ?? '',
-                  requesterName: reservation.requesterName ?? '',
-                  eventName: reservation.eventName,
-                  eventLocation: reservation.eventLocation ?? '',
-                  eventStart: reservation.eventStart ? toDatetimeLocalValue(reservation.eventStart) : '',
-                  expectedAttendance: reservation.expectedAttendance?.toString() ?? '',
-                  contactName: reservation.contactName ?? '',
-                  contactPhone: reservation.contactPhone ?? '',
-                  notifyEmail: reservation.notifyEmail ?? '',
-                  delivery: reservation.delivery,
-                  deliveryNote: reservation.deliveryNote ?? '',
-                },
-                pickupDate: toDateInputValue(reservation.pickupDate),
-                returnDate: toDateInputValue(reservation.returnDate),
-                pickupPart: reservation.pickupPart ?? '',
-                note: reservation.memberNote ?? '',
-                quantities: Object.fromEntries(
-                  reservation.flesserkeLines.map((l) => [l.flesserkeItemId, l.quantity])
-                ),
-              }}
+              notes={notes.map(({ createdAtDate: _createdAt, ...note }) => note)}
+              items={noteItems}
+              team
             />
           </div>
-        ) : null}
 
-        {editable && !isFlesserke ? (
-          <div className="mt-5 border-t border-vtk-navy/10 pt-4">
-            <AdminReservationEditor
-              reservationId={reservation.id}
-              catalog={catalog}
-              groups={requesterOptions(groups, 'nl')}
-              showRentPrices={settings.showRentPrices}
-              initial={{
-                event: {
-                  requesterType: reservation.requesterType,
-                  groupId: reservation.groupId ?? '',
-                  requesterName: reservation.requesterName ?? '',
-                  eventName: reservation.eventName,
-                  eventLocation: reservation.eventLocation ?? '',
-                  eventStart: reservation.eventStart ? toDatetimeLocalValue(reservation.eventStart) : '',
-                  expectedAttendance: reservation.expectedAttendance?.toString() ?? '',
-                  contactName: reservation.contactName ?? '',
-                  contactPhone: reservation.contactPhone ?? '',
-                  notifyEmail: reservation.notifyEmail ?? '',
-                  delivery: reservation.delivery,
-                  deliveryNote: reservation.deliveryNote ?? '',
-                },
-                pickupDate: toDateInputValue(reservation.pickupDate),
-                returnDate: toDateInputValue(reservation.returnDate),
-                pickupPart: reservation.pickupPart ?? '',
-                returnPart: reservation.returnPart ?? '',
-                note: reservation.memberNote ?? '',
-                quantities: Object.fromEntries(reservation.lines.map((l) => [l.itemId, l.quantity])),
-                lineNotes: Object.fromEntries(
-                  reservation.lines.flatMap((l) => (l.note ? [[l.itemId, l.note] as const] : []))
-                ),
-                flesserkeQuantities: Object.fromEntries(
-                  reservation.flesserkeLines.map((l) => [l.flesserkeItemId, l.quantity])
-                ),
-              }}
-            />
-          </div>
-        ) : null}
+          {editable && isFlesserke ? (
+            <div className="mt-5 border-t border-vtk-navy/10 pt-4">
+              <AdminFlesserkeEditor
+                reservationId={reservation.id}
+                catalog={flesserkeCatalog}
+                groups={requesterOptions(groups, 'nl')}
+                lastMinuteDays={settings.lastMinuteDays}
+                initial={{
+                  event: {
+                    requesterType: reservation.requesterType,
+                    groupId: reservation.groupId ?? '',
+                    requesterName: reservation.requesterName ?? '',
+                    eventName: reservation.eventName,
+                    eventLocation: reservation.eventLocation ?? '',
+                    eventStart: reservation.eventStart ? toDatetimeLocalValue(reservation.eventStart) : '',
+                    expectedAttendance: reservation.expectedAttendance?.toString() ?? '',
+                    contactName: reservation.contactName ?? '',
+                    contactPhone: reservation.contactPhone ?? '',
+                    notifyEmail: reservation.notifyEmail ?? '',
+                    delivery: reservation.delivery,
+                    deliveryNote: reservation.deliveryNote ?? '',
+                  },
+                  pickupDate: toDateInputValue(reservation.pickupDate),
+                  returnDate: toDateInputValue(reservation.returnDate),
+                  pickupPart: reservation.pickupPart ?? '',
+                  note: reservation.memberNote ?? '',
+                  quantities: Object.fromEntries(
+                    reservation.flesserkeLines.map((l) => [l.flesserkeItemId, l.quantity])
+                  ),
+                }}
+              />
+            </div>
+          ) : null}
 
-        {/* Deze lijst vaker nodig? Dan is ze een sjabloon. Enkel bij materiaal:
-            flesserke is verbruik en verandert per keer. */}
-        {reservation.lines.length > 0 ? (
-          <div className="mt-5 border-t border-vtk-navy/10 pt-4">
-            <SaveTemplateForm reservationId={reservation.id} />
-          </div>
-        ) : null}
+          {editable && !isFlesserke ? (
+            <div className="mt-5 border-t border-vtk-navy/10 pt-4">
+              <AdminReservationEditor
+                reservationId={reservation.id}
+                catalog={catalog}
+                groups={requesterOptions(groups, 'nl')}
+                showRentPrices={settings.showRentPrices}
+                initial={{
+                  event: {
+                    requesterType: reservation.requesterType,
+                    groupId: reservation.groupId ?? '',
+                    requesterName: reservation.requesterName ?? '',
+                    eventName: reservation.eventName,
+                    eventLocation: reservation.eventLocation ?? '',
+                    eventStart: reservation.eventStart ? toDatetimeLocalValue(reservation.eventStart) : '',
+                    expectedAttendance: reservation.expectedAttendance?.toString() ?? '',
+                    contactName: reservation.contactName ?? '',
+                    contactPhone: reservation.contactPhone ?? '',
+                    notifyEmail: reservation.notifyEmail ?? '',
+                    delivery: reservation.delivery,
+                    deliveryNote: reservation.deliveryNote ?? '',
+                  },
+                  pickupDate: toDateInputValue(reservation.pickupDate),
+                  returnDate: toDateInputValue(reservation.returnDate),
+                  pickupPart: reservation.pickupPart ?? '',
+                  returnPart: reservation.returnPart ?? '',
+                  note: reservation.memberNote ?? '',
+                  quantities: Object.fromEntries(reservation.lines.map((l) => [l.itemId, l.quantity])),
+                  lineNotes: Object.fromEntries(
+                    reservation.lines.flatMap((l) => (l.note ? [[l.itemId, l.note] as const] : []))
+                  ),
+                  flesserkeQuantities: Object.fromEntries(
+                    reservation.flesserkeLines.map((l) => [l.flesserkeItemId, l.quantity])
+                  ),
+                }}
+              />
+            </div>
+          ) : null}
+
+          {/* Deze lijst vaker nodig? Dan is ze een sjabloon. Enkel bij materiaal:
+              flesserke is verbruik en verandert per keer. */}
+          {reservation.lines.length > 0 ? (
+            <div className="mt-5 border-t border-vtk-navy/10 pt-4">
+              <SaveTemplateForm reservationId={reservation.id} />
+            </div>
+          ) : null}
+        </EditingProvider>
       </section>
 
       <aside className="grid h-fit gap-4">

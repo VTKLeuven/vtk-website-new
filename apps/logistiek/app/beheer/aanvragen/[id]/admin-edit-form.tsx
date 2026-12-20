@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@vtk/ui';
 import { adminEditReservationAction } from '@/app/actions/beheer';
@@ -9,6 +8,7 @@ import type { RequesterOption } from '@/app/materiaal/event-fields';
 import { ReservationForm, type ReservationFormInitial } from '@/app/materiaal/reservation-form';
 import type { CatalogCategory } from '@/lib/uitleen-server';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
+import { useEditing } from './editing-context';
 
 /** Team-bewerking van een materiaalaanvraag; opent het gedeelde formulier met alle posten. */
 export function AdminReservationEditor({
@@ -26,7 +26,9 @@ export function AdminReservationEditor({
 }) {
   const router = useRouter();
   const showToast = useToast();
-  const [open, setOpen] = useState(false);
+  // Gedeeld met de lijnen erboven: zolang dit formulier openstaat, is het
+  // aantal enkel hier te wijzigen (U7, `editing-context.tsx`).
+  const { editing: open, setEditing: setOpen } = useEditing();
 
   if (!open) {
     return (

@@ -132,8 +132,6 @@ const KNOWN: Record<string, string> = {
   'lid-vervoer:lek': 'Eén <label> omvat datum en uur: de datums heten "Van --:--" en "Tot --:--".',
   'lid-vervoer:verplicht': 'Van, Startuur, Tot, Einduur en "Waarvoor dient de rit?" hebben geen required of aria-required.',
   // Beheer: aanvraag
-  'beheer-aanvraag:dubbel':
-    'Het notaveld per materiaallijn heet bij elke lijn "Logi:", zonder de naam van het item: wie met een screenreader of getByLabel zoekt, weet niet bij welke lijn.',
   'beheer-aanvraag:verplicht': 'Het veld "Reden (verplicht, ...)" bij Afwijzen zegt verplicht in de tekst, maar heeft geen required.',
   'beheer-aanvraag:leeg':
     'Afwijzen zonder reden toont een rode melding, maar het redenveld krijgt geen aria-invalid en de focus gaat naar body.',
