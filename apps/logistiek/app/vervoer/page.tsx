@@ -52,8 +52,6 @@ export default async function VervoerPage() {
             vehicles={vehicles.map((v) => ({
               id: v.id,
               name: en ? v.nameEn : v.nameNl,
-              pricingMode: v.pricingMode,
-              rateCents: v.rateCents,
             }))}
             draftKey={`vervoer:${session.user.id}`}
             events={external ? undefined : eventOptions(events, locale)}

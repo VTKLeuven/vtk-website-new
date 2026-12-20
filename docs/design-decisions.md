@@ -5942,8 +5942,13 @@ terug (V12). Bij twee voertuigen én een terugrit zijn dat er vier.
   beter dan allebei laten hangen. Het vinkje staat standaard uit en zegt erbij
   dat de aanvrager anders zonder terugrit valt.*
 - **Tarief per voertuig gesnapshot.** De kar is gratis en de auto per kilometer;
-  de prijsindicatie telt de vaste tarieven op en zegt van de per-km-voertuigen dat
-  ze pas na de rit gekend zijn.
+  elke boeking bewaart bij het indienen haar eigen `pricingMode` en `rateCents`.
+- **Het aanvraagformulier toont geen geschatte prijs.** Er stond een
+  prijsindicatie onder (som van de vaste tarieven, plus "per km" voor de
+  per-km-voertuigen); die is in december 2026 op vraag weggehaald. De tarieven
+  staan nog in "Goed om te weten" naast het formulier, en de prijs van een rit
+  wordt zoals voordien bij het indienen berekend en bewaard. Het formulier krijgt
+  de tarieven dus ook niet meer mee.
 
 ### Concept: lokaal in de browser, niet in de database
 
