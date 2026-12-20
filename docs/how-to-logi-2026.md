@@ -17,7 +17,13 @@ Vragen: **logistiek@vtk.be**, of bel de groco Logistiek.
   Logistiek haalt alles samen op maandag om 10u. Vul in je aanvraag het veld
   **Collect&Go-ordernummer** in; zodra de bevestigingsmail binnen is, staan de
   producten op je aanvraag en op de materiaallijst in het rek.
-- **Depotmateriaal** (KUL, stad, provincie, LOKO, LIMEL) loopt nog via
+- **Materiaal van de provincie** (uitleendienst Vlaams-Brabant) vraag je aan
+  op de site, onder **Depot**, minstens drie weken op voorhand. Later mag, maar
+  dan is het niet zeker dat de provincie het nog heeft. Logistiek bestelt het
+  daar en haalt het op; jij haalt het af in de loods op je afhaaldag, zoals
+  ander materiaal. Op de pagina van een item staat de knop "Aanvragen via het
+  depot" wanneer de provincie hetzelfde heeft.
+- **Ander depotmateriaal** (KUL, stad, LOKO, LIMEL) loopt nog via
   **depot@vtk.be**, minstens drie weken op voorhand. Vraag het transport ervoor
   wel aan op de site.
 - De afspraken voor de afbraak, het flesserke (wat open is, komt niet terug) en

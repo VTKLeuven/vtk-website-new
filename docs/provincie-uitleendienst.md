@@ -9,13 +9,16 @@ shop is een app in JavaScript op **RentMagic**, die een JSON-API aanspreekt op
 Wat de uitleendienst van VTK daarmee doet (M24 deel A, beslissing D8): de
 publieke catalogus elke nacht lezen, in het beheer een artikel aan een item van
 ons koppelen, en een lid op de pagina van dat item laten zien dat hij het ook
-bij de provincie kan lenen. De kringkeuzes staan in `docs/design-decisions.md`,
-"De catalogus van de provincie (uitleendienst)".
+bij de provincie kan lenen. Sinds D14 vraagt een post materiaal uit die
+catalogus aan op `/depot`, en bestelt Logistiek het daarna zelf bij de
+provincie. De kringkeuzes staan in `docs/design-decisions.md`, "De catalogus
+van de provincie (uitleendienst)" en "Aanvragen uit het depot van de provincie".
 
 **Niet gebouwd: een bestelling invullen (deel B).** VTK heeft een account bij de
 provincie, maar dat blijft buiten de site (D6): geen wachtwoord in de code, een
 env-var of een instelling, en de code spreekt geen enkel endpoint aan dat een
-aanmelding, een mandje of een bestelling raakt.
+aanmelding, een mandje of een bestelling raakt. Ook de depotaanvragen (D14)
+bestellen niets: Logistiek bestelt met de hand en zet daarna een vinkje.
 
 ## De API
 
@@ -89,12 +92,51 @@ Niet bewaard: `LongDescription` (HTML), `Properties`, `ItemAttachments`
   links die de server rendert, met dezelfde pillen als "Mijn" (`PageShell`,
   prop `tabs`), zodat de URL te delen is; zonder koppeling geen tabbalk, en
   `?tab=provincie` toont dan gewoon ons item. Het tweede tabblad toont per
-  artikel de naam, merk en model, hun foto (zonder referrer), de balies, de
-  prijs per periode, een link naar hun pagina en "Beschikbaar van ... tot
-  ...?": dat vraagt `/stock` live aan de provincie via
+  artikel de naam, merk en model, hun foto (zonder referrer), de balies, een
+  link naar hun pagina, de knop "Aanvragen via het depot" (naar
+  `/depot?artikel=<rentMagicId>`, niet voor een externe) en "Beschikbaar van
+  ... tot ...?": dat vraagt `/stock` live aan de provincie via
   `provincieAvailabilityAction`, bewaart niets, en houdt een antwoord tien
-  minuten in het geheugen van het proces vast. Hoe een lid daar leent, staat er
-  niet: dat is nog niet beslist.
+  minuten in het geheugen van het proces vast. Geen prijzen (D14): de query
+  (`provincieAlternativesFor`) selecteert `periodPrices` niet eens, zodat ze ook
+  niet in de HTML staan.
+- **Aanvragen uit het depot** (`/depot`, D14): de hele catalogus zonder
+  `missingSince`, met zoeken (naam, merk, nummer) en filters op categorie en
+  balie, per artikel de foto (zonder referrer), naam, merk en model, nummer,
+  balies, het maximum per klant en een aantal. Daaronder dezelfde velden over
+  het evenement als bij materiaal (zonder Collect&Go-ordernummer), de afhaal- en
+  terugbrengdatum in de loods en een nota. Geen prijzen (`depotCatalogue` in
+  `lib/uitleen-server/depot.ts` selecteert ze niet) en geen live
+  beschikbaarheid: die rem geldt enkel voor gekoppelde artikels, en een vraag
+  per artikel over 322 artikels is precies wat we de provincie niet willen
+  aandoen. Enkel voor wie bij een post, werkgroep of jaarwerking hoort; een
+  externe krijgt dezelfde melding als bij flesserke, met een eigen zin.
+  - Het indienen (`createDepotReservationAction`) maakt een gewone
+    `UitleenReservation` met enkel `UitleenDepotLine`s, langs
+    `buildReservationData` (aantal tussen 1 en `maxPerCustomer`, geen dubbel
+    artikel, geen verdwenen artikel). Minder dan drie weken voor het afhalen is
+    een waarschuwing in het formulier en "Kort dag" in het beheer
+    (`depotShortNotice` in `lib/depot.ts`, op de Brusselse kalender), geen
+    blokkade. Meldingen en mails zijn die van materiaal; de depotlijnen staan
+    erin met "(depot provincie)" achter hun naam.
+  - Het lid ziet de aanvraag in "Mijn aanvragen" onder "Depot (provincie)" en
+    op `/reservaties/<id>` onder "Uit het depot (provincie)", met per lijn
+    aangevraagd, toegekend en nog te bestellen, niet toegekend of besteld bij de
+    provincie. Bewerken in het formulier kan niet (een opmerking of annuleren
+    wel): de bewerk-acties van lid en team weigeren een aanvraag met
+    depotlijnen.
+  - Het team ziet ze in `/beheer/aanvragen` met het label "Depot provincie",
+    "Kort dag" en "x te bestellen". Op de detailpagina per lijn het aantal,
+    toekennen of niet, een nota, de balie (een van de balies van het artikel)
+    en "Besteld bij de provincie" (`app/actions/beheer/depot.ts`). Bestellen kan
+    pas na het goedkeuren en met een gekozen balie; een bestelde lijn ligt vast
+    tot het vinkje uit is. Goedkeuren is het gewone goedkeuren en neemt geen
+    voorraad van VTK in. Bovenaan de lijst staat "Te bestellen bij de
+    provincie", per balie, met "Kopieer als tekst" (`depotToOrderText`).
+  - Op de materiaallijst en het printblad staan de depotlijnen bij het
+    materiaal, met de balie als plaats. Klaarzetten per lijn (en "Nog klaar te
+    zetten") telt ze niet: wat Logistiek ophaalt, zet ze niet uit het rek
+    klaar.
 - **Een rem op die live vraag** (`lib/provincie/live-limit.ts`): enkel voor een
   artikel dat aan een van onze items hangt, niet voor een externe zolang
   indienen voor externen dicht staat, hoogstens 10 vragen per lid en 60 voor de

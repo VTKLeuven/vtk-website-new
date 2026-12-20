@@ -15,7 +15,10 @@ zelf doet staat in `docs/logistiek-ingebruikname.md`.
    **aanvragertype wordt automatisch uit de login afgeleid** (praesidiumlid in een
    post -> INTERN namens die post; anders EXTERN met de eigen naam), server-side
    afgedwongen. Materiaal, vervoer (voertuigkeuze) en flesserke (aparte tab, enkel
-   praesidium) zijn elk een eigen aanvraag/flow. Status `REQUESTED`;
+   praesidium) zijn elk een eigen aanvraag/flow, net als het **depot van de
+   provincie** (`/depot`, D14, enkel voor wie bij een post, werkgroep of
+   jaarwerking hoort): een aanvraag met enkel `UitleenDepotLine`s, die
+   Logistiek na het goedkeuren zelf bij de provincie bestelt. Status `REQUESTED`;
    prijzen/waarborgen gesnapshot. Een lid mag zijn aanvraag bewerken zolang ze
    `REQUESTED` is.
 2. **Beslissen**: het team (`logistiek.manage`) keurt goed of wijst af in
@@ -115,6 +118,7 @@ Nederlands. Drie plekken, elk met een eigen reden (N3 uit de audit van november
 | `UitleenFeedToken` | Abonneerbare `.ics`-feed op de planning (`TEAM` of `DRIVER`). Enkel de sha256 staat opgeslagen; `revokedAt` in plaats van verwijderen. |
 | `UitleenFlesserkeCategory` / `UitleenFlesserkeItem` / `UitleenFlesserkeLine` | Verbruiksstock (vervaldatum, merk, Colruyt-link). Lijnen hangen aan `UitleenReservation`. Gereserveerd (lijnen van aanvragen in `REQUESTED`, `APPROVED` of `PICKED_UP`) en beschikbaar (voorraad min gereserveerd) worden berekend, nooit opgeslagen; `returnedQuantity` legt het verbruik vast, en pas dan zakt de voorraad. |
 | `CollectEnGoOrder` / `...Line` / `CollectEnGoProductMatch` | Een uitgelezen Collect&Go-bevestigingsmail, klaar om als ladingen in de flesserke-voorraad te zetten. Lijnen bewaren aantal, prijs, leeggoed en de notitie van de besteller ("Acti - livecantus"); `...ProductMatch` onthoudt naar welk item een Colruyt-product ging. Zie "Collect&Go-import" hieronder. |
+| `UitleenDepotLine` | Een artikel uit het depot van de provincie op een aanvraag (D14). Hangt aan `UitleenReservation` zoals een materiaallijn, maar wijst naar een `ProvincieItem` (`Restrict`: een artikel met lijnen wis je niet; de sync wist sowieso niets). Naam en `rentMagicId` als momentopname, `quantity`/`requestedQuantity`/`lineStatus`/`note`/`adminNote` zoals bij materiaal, plus `warehouse` (de balie die Logistiek kiest, een van `ProvincieItem.warehouses`) en `orderedAt`/`orderedById` (het vinkje "Besteld bij de provincie"). Neemt geen voorraad van VTK in; geen prijs. Een depotaanvraag bewerk je niet in het materiaalformulier (lid noch team): per lijn in het beheer, de datums met "Datums verzetten". Zie `docs/provincie-uitleendienst.md`. |
 | `ProvincieItem` / `ProvincieItemMatch` | De publieke catalogus van de provinciale uitleendienst (RentMagic), elke nacht gelezen (M24). `missingSince` in plaats van wissen, de foto als link. `...Match` koppelt een artikel aan een `UitleenItem`, veel-op-veel. Zie `docs/provincie-uitleendienst.md`. |
 | `UitleenPayment` / `UitleenPaymentWebhook` | Spiegel van `TicketPayment`; `provider` vrije string; precies één van `reservationId`/`transportBookingId`. |
 

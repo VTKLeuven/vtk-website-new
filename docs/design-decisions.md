@@ -16020,11 +16020,12 @@ De techniek staat in `docs/provincie-uitleendienst.md`.
   `/beheer/provincie`: "Bij VTK" en "Bij de provincie" in de paginakop, niet in
   de lijst op /materiaal. Eerst stond er een regel "Ook te lenen bij de
   provincie" onder ons item; in een eigen tabblad is er plaats voor wat een lid
-  nodig heeft om te vergelijken: de balies, hun prijs per periode, hun foto en
-  een link naar hun pagina. Twee links met `?tab=provincie` en geen tabs in de
-  browser, zodat een lid de link kan doorsturen. Er staat een neutrale regel dat
-  dit de uitleendienst van de provincie is en niet die van VTK; wat een lid moet
-  doen om daar te lenen, staat er nog niet bij, want dat is nog niet beslist.
+  nodig heeft om te vergelijken: de balies, hun foto en een link naar hun
+  pagina. Twee links met `?tab=provincie` en geen tabs in de browser, zodat een
+  lid de link kan doorsturen. Er staat een neutrale regel dat dit de
+  uitleendienst van de provincie is en niet die van VTK, en sinds D14 een knop
+  "Aanvragen via het depot". Hun prijs per periode stond er eerst; sinds D14
+  niet meer (zie hieronder).
   Hun voorraad tonen we nooit zonder vraag: wij kennen ze niet.
 - **Beschikbaarheid enkel op vraag, live, en nergens bewaard.** De provincie
   geeft zonder aanmelden per balie en per periode terug of een artikel vrij is.
@@ -16035,3 +16036,41 @@ De techniek staat in `docs/provincie-uitleendienst.md`.
 - **Koppelen is veel-op-veel en meteen.** Onze walkietalkies passen bij hun set
   en bij hun oortjes. Een koppeling weghalen vraagt geen bevestiging: ze is met
   één klik terug te leggen.
+
+## Aanvragen uit het depot van de provincie
+
+D14 uit de meeting van december 2026, beslist door Maxime op 20 december 2026.
+De techniek staat in `docs/provincie-uitleendienst.md`.
+
+- **Een post vraagt depotmateriaal aan op de site, op een eigen pagina
+  (`/depot`).** Zoals materiaal van VTK (hetzelfde evenement, dezelfde
+  meldingen, dezelfde mails, dezelfde lijst in het beheer), maar niet in de
+  catalogus van /materiaal: een lid moet zien wat van VTK komt en wat van de
+  provincie, want het tweede ligt niet in onze loods tot Logistiek het
+  ophaalde. Op de aanvraag staan de lijnen onder een eigen kop.
+- **Logistiek bestelt met de hand, de site bestelt niets.** VTK heeft één
+  account bij de provincie, altijd met dezelfde contactpersoon, en dat account
+  blijft buiten de site (D6). De site helpt enkel met wat er besteld moet
+  worden: per balie een lijst, als tekst te kopiëren, en een vinkje "Besteld
+  bij de provincie" per lijn. Een bestelde lijn ligt vast tot het vinkje weer
+  uit is: wat bij de provincie besteld is, verandert niet met een klik hier.
+- **De hele catalogus is aan te vragen**, niet enkel wat aan een item van ons
+  gekoppeld is. Wat de nachtelijke ronde niet meer terugvond, niet.
+- **Drie weken op voorhand, als waarschuwing.** Zo stond het in de How to logi
+  voor depot@vtk.be. Later mag: het formulier zegt dat het kort dag is, en het
+  team ziet "Kort dag" bij de aanvraag. Geteld op de Brusselse kalender, van de
+  dag van indienen tot de afhaaldag.
+- **Logistiek kiest de balie en haalt het op.** De post haalt het af in de
+  loods op haar afhaaldag en brengt het daar terug, zoals ander materiaal;
+  levering vragen kan zoals bij materiaal. De balie kiest het team per lijn uit
+  de balies van dat artikel, en "Besteld" kan pas met een gekozen balie.
+- **Een lid ziet geen prijzen van de provincie**, ook niet meer op het tabblad
+  "Bij de provincie" van een item. De post betaalt de provincie niet zelf, en
+  een prijs naast ons materiaal (dat voor een post gratis is) zette het verkeerde
+  gesprek in gang. De prijzen blijven in de database en in `/beheer/provincie`.
+- **Enkel voor posten, werkgroepen en jaarwerkingen.** Een externe kan zelf bij
+  de provincie lenen; via VTK is het voor de eigen werking, zoals flesserke.
+- **Bewerken kan niet, annuleren wel.** Het formulier van materiaal kent geen
+  depotlijnen; een lid laat een opmerking achter of annuleert en vraagt opnieuw
+  aan. Het team past per lijn het aantal en de beslissing aan en verzet de
+  datums apart.
