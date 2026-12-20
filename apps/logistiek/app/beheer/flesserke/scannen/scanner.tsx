@@ -11,6 +11,7 @@ import {
   searchScanItems,
   type ScanItem,
 } from '@/lib/flesserke-barcode';
+import { chooseScanEngine, nativeScanFormats, zxingFormats } from '@/lib/flesserke-scanner';
 
 type Item = ScanItem & { quantity: number };
 
@@ -31,12 +32,29 @@ type CameraState = 'off' | 'starting' | 'on' | 'denied' | 'missing' | 'failed';
 
 type DetectedBarcode = { rawValue: string };
 type BarcodeDetectorLike = { detect: (source: HTMLVideoElement) => Promise<DetectedBarcode[]> };
-type BarcodeDetectorCtor = new (options?: { formats?: string[] }) => BarcodeDetectorLike;
+type BarcodeDetectorCtor = {
+  new (options?: { formats?: string[] }): BarcodeDetectorLike;
+  getSupportedFormats?: () => Promise<string[]>;
+};
 
 function barcodeDetector(): BarcodeDetectorCtor | null {
   if (typeof window === 'undefined') return null;
   return (window as unknown as { BarcodeDetector?: BarcodeDetectorCtor }).BarcodeDetector ?? null;
 }
+
+/** Wat `BarcodeDetector` hier leest, of `null` zonder (bruikbare) `BarcodeDetector`. */
+async function nativeFormats(): Promise<string[] | null> {
+  const Detector = barcodeDetector();
+  if (!Detector) return null;
+  try {
+    return Detector.getSupportedFormats ? await Detector.getSupportedFormats() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Een lopende lezer: stop houdt de lus tegen, niet de camera. */
+type ScanLoop = { stop: () => void };
 
 function itemLabel(item: ScanItem): string {
   return [item.brand, item.name, item.content].filter(Boolean).join(' ');
@@ -47,10 +65,12 @@ function itemLabel(item: ScanItem): string {
  * typt de code en een Enter, net als wie ze met de hand intikt. Dat werkt op
  * elke browser, ook zonder camera.
  *
- * De camera is een extra, enkel waar de browser zelf streepjes leest
- * (`BarcodeDetector`, Chrome op Android). Safari op een iPhone kan dat niet, en
- * een bibliotheek als zxing is bewust nog niet toegevoegd: de lockfile liet zich
- * niet bijwerken zonder andere wijzigingen (zie het verslag van M2).
+ * De camera is een extra. Leest de browser zelf streepjes (`BarcodeDetector`,
+ * Chrome op Android), dan doet die het; anders (Safari op een iPhone) leest
+ * `@zxing/browser` hetzelfde camerabeeld (D9). zxing wordt pas geladen wanneer
+ * iemand zonder `BarcodeDetector` de camera aanzet, zodat een Android-gsm en de
+ * rest van de site het nooit downloaden. Na een scan gebeurt in beide gevallen
+ * hetzelfde: camera uit, code opzoeken.
  */
 export function FlesserkeScanner({ items, barcodes }: { items: Item[]; barcodes: Record<string, string> }) {
   const [known, setKnown] = useState<Record<string, string>>(barcodes);
@@ -69,6 +89,10 @@ export function FlesserkeScanner({ items, barcodes }: { items: Item[]; barcodes:
   const searchInput = useRef<HTMLInputElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
+  const scanLoop = useRef<ScanLoop | null>(null);
+  // Elke start en elke stop telt op: een start die nog op de camera of op zxing
+  // wacht en intussen gestopt werd, ruimt zichzelf op in plaats van verder te gaan.
+  const session = useRef(0);
 
   const byId = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
   const knownItem = code && known[code] ? (byId.get(known[code]) ?? null) : null;
@@ -84,12 +108,17 @@ export function FlesserkeScanner({ items, barcodes }: { items: Item[]; barcodes:
 
   useEffect(() => {
     // Pas na het laden: de server weet niet welke browser er kijkt.
-    setCameraSupported(barcodeDetector() !== null && Boolean(navigator.mediaDevices?.getUserMedia));
+    // Elke browser met een camera-API: zonder `BarcodeDetector` leest zxing.
+    setCameraSupported(Boolean(navigator.mediaDevices?.getUserMedia));
   }, []);
 
   const stopCamera = useCallback(() => {
+    session.current += 1;
+    scanLoop.current?.stop();
+    scanLoop.current = null;
     stream.current?.getTracks().forEach((track) => track.stop());
     stream.current = null;
+    if (video.current) video.current.srcObject = null;
     setCamera((state) => (state === 'on' || state === 'starting' ? 'off' : state));
   }, []);
 
@@ -135,38 +164,94 @@ export function FlesserkeScanner({ items, barcodes }: { items: Item[]; barcodes:
   }
 
   async function startCamera() {
-    const Detector = barcodeDetector();
-    if (!Detector || !navigator.mediaDevices?.getUserMedia) {
+    if (!navigator.mediaDevices?.getUserMedia) {
       setCamera('failed');
       return;
     }
+    const id = ++session.current;
+    const current = () => session.current === id;
     setCamera('starting');
+    let media: MediaStream | null = null;
     try {
-      const media = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      const formats = await nativeFormats();
+      const engine = chooseScanEngine(formats, true);
+      // zxing laden terwijl de browser om toegang tot de camera vraagt.
+      const zxing = engine === 'zxing' ? import('@zxing/browser') : null;
+      zxing?.catch(() => undefined);
+      media = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
+      });
+      if (!current()) {
+        media.getTracks().forEach((track) => track.stop());
+        return;
+      }
       stream.current = media;
       setCamera('on');
       const element = video.current;
       if (!element) return;
       element.srcObject = media;
       await element.play();
-      const detector = new Detector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'itf', 'code_128'] });
-      const tick = async () => {
-        if (!stream.current) return;
-        try {
-          const found = await detector.detect(element);
-          if (found[0]?.rawValue) {
-            stopCamera();
-            lookUp(found[0].rawValue);
-            return;
-          }
-        } catch {
-          // Een frame dat nog niet klaar is; de volgende probeert opnieuw.
-        }
-        window.setTimeout(tick, 250);
+      if (!current()) return;
+
+      const found = (raw: string) => {
+        if (!current()) return;
+        stopCamera();
+        lookUp(raw);
       };
-      void tick();
+
+      const Detector = barcodeDetector();
+      if (engine === 'native' && Detector) {
+        const detector = new Detector({ formats: nativeScanFormats(formats) });
+        let timer = 0;
+        let stopped = false;
+        scanLoop.current = {
+          stop: () => {
+            stopped = true;
+            window.clearTimeout(timer);
+          },
+        };
+        const tick = async () => {
+          if (stopped) return;
+          try {
+            const hits = await detector.detect(element);
+            if (hits[0]?.rawValue) {
+              found(hits[0].rawValue);
+              return;
+            }
+          } catch {
+            // Een frame dat nog niet klaar is; de volgende probeert opnieuw.
+          }
+          if (!stopped) timer = window.setTimeout(tick, 250);
+        };
+        void tick();
+        return;
+      }
+
+      if (!zxing) throw new Error('Geen lezer voor de camera');
+      const { BrowserMultiFormatReader, BarcodeFormat } = await zxing;
+      if (!current()) return;
+      const reader = new BrowserMultiFormatReader(undefined, { delayBetweenScanAttempts: 200 });
+      reader.possibleFormats = zxingFormats(BarcodeFormat);
+      // `scan` leest het beeld dat al speelt; de camera blijft van ons, zodat
+      // stoppen en opruimen hetzelfde gaan als bij `BarcodeDetector`.
+      scanLoop.current = reader.scan(
+        element,
+        (result) => {
+          if (result) found(result.getText());
+        },
+        (error) => {
+          // Enkel een onverwachte fout stopt de lus van zxing zelf.
+          if (error && current()) {
+            stopCamera();
+            setCamera('failed');
+          }
+        }
+      );
     } catch (error) {
+      if (!current()) return;
+      media?.getTracks().forEach((track) => track.stop());
       stream.current = null;
+      scanLoop.current = null;
       const name = error instanceof DOMException ? error.name : '';
       setCamera(name === 'NotAllowedError' || name === 'SecurityError' ? 'denied' : name === 'NotFoundError' ? 'missing' : 'failed');
     }
@@ -234,11 +319,14 @@ export function FlesserkeScanner({ items, barcodes }: { items: Item[]; barcodes:
             {cameraMessage}
           </p>
         ) : null}
-        {camera === 'starting' ? (
-          <p role="status" className="mt-2 text-sm text-vtk-muted">
-            Wacht op toegang tot de camera. Vraagt je browser het, sta het dan toe.
-          </p>
-        ) : null}
+        {/* Altijd in de pagina: een live region die pas verschijnt, leest een screenreader niet altijd voor. */}
+        <p role="status" className="mt-2 text-sm text-vtk-muted empty:hidden">
+          {camera === 'starting'
+            ? 'Wacht op toegang tot de camera. Vraagt je browser het, sta het dan toe.'
+            : camera === 'on'
+              ? 'De camera loopt. Houd de streepjescode in beeld.'
+              : ''}
+        </p>
         {camera === 'on' || camera === 'starting' ? (
           <video
             ref={video}
