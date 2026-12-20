@@ -173,7 +173,8 @@ test('het postlid ziet alles onder Mijn aanvragen en annuleert een dubbele aanvr
 
 test('een student zonder post krijgt uitleg in plaats van een formulier', async ({ page }) => {
   await loginAs(page, 'student');
-  // Flesserke is altijd enkel intern en zegt dat met een eigen zin.
+  // Hetzelfde paneel op alle drie (U9); flesserke is altijd enkel intern en
+  // zegt dat met een eigen reden in plaats van "nog niet open".
   const expected: Record<string, string> = {
     '/materiaal': 'Nog niet open voor externen',
     '/vervoer': 'Nog niet open voor externen',

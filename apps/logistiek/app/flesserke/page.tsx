@@ -1,3 +1,4 @@
+import { ExternClosed } from '@/components/extern-closed';
 import { LoginGate } from '@/components/login-gate';
 import { PageShell } from '@/components/page-shell';
 import { getSession } from '@/lib/session';
@@ -28,11 +29,7 @@ export default async function FlesserkePage() {
   if (session.groups.length === 0) {
     return (
       <PageShell title="Flesserke">
-        <p className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-7 text-vtk-body">
-          {en
-            ? 'Flesserke is for VTK\u2019s own activities: posts, work groups and year committees. Your account is not linked to any of those this working year; mail logistiek@vtk.be if that is wrong.'
-            : 'Flesserke is voor de eigen werking van VTK: posten, werkgroepen en jaarwerkingen. Aan jouw account hangt dit werkingsjaar geen van die drie; mail logistiek@vtk.be als dat niet klopt.'}
-        </p>
+        <ExternClosed locale={locale} reason="internalOnly" />
       </PageShell>
     );
   }
