@@ -618,6 +618,32 @@ bestelling en leverde dubbele items op.
    ook het nummer uit de aanvraag: beide koppelmomenten zoeken op dat nummer,
    dus zonder nummer komt dezelfde koppeling niet terug, en er hoeft geen kolom
    bij. Een evenement dat de koppeling meegaf, valt mee weg.
+6. **Achteraf doorgeven** (M29, `app/actions/collectgo-number.ts`): het
+   aanvraagformulier gaat dicht zodra de aanvraag afgehaald of betaald is, het
+   nummer niet. Op Mijn evenementen › het evenement staat een blok Collect&Go:
+   met één aanvraag die het nummer kan krijgen één veld, met meer een veld per
+   aanvraag (wie, afhaaldag, status). Op de aanvraag zelf staat hetzelfde veld
+   zodra ze niet meer via het formulier te bewerken is. Elke status behalve
+   geannuleerd en afgewezen, dus ook afgehaald en teruggebracht.
+   - **Wie mag** (`mayPassCollectGoNumber` in `lib/member-collectgo.ts`): wie de
+     aanvraag of haar evenement vandaag al ziet. De aanvrager, een collega van
+     dezelfde praesidiumpost bij een interne aanvraag (zoals
+     `reservationForMember`), en wie het evenement mag openen: een groep van
+     het evenement of wie het aanmaakte (zoals `memberEvent`). Een externe
+     enkel voor zijn eigen aanvraag, en niet zolang de poort voor externen
+     dicht staat. Een onbestaande aanvraag en een van een ander geven
+     hetzelfde antwoord.
+   - Het nummer en de koppeling gaan in één transactie langs
+     `linkOrdersToReservation`, zoals bij het bewaren van de aanvraag: een mail
+     die al binnen is, koppelt meteen, en een ander nummer neemt de koppeling
+     mee. Een leeg veld wist het nummer en ontkoppelt, na een bevestiging. Hangt
+     de mail met dat nummer al aan een andere aanvraag die loopt, dan blijft ze
+     daar en zegt de melding dat.
+   - Status, lijnen en voorraad veranderen niet, en een goedgekeurde aanvraag
+     hoeft niet opnieuw beslist te worden. Elke wijziging staat als `EDITED` in
+     de historiek van de aanvraag (wie, en van welk nummer naar welk).
+   - Het ontkoppelen van het team (D12) werkt zoals voordien en haalt ook het
+     nummer weg; het lid kan daarna hier het juiste nummer intikken.
 
 ## Lokaal testen
 
