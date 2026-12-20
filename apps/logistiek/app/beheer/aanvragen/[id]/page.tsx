@@ -53,6 +53,10 @@ import { DecisionForms } from './decision-forms';
 import { EditingProvider } from './editing-context';
 import { ConflictPanel, type ConflictParty } from './conflict-panel';
 import { LineDecisions } from './line-decisions';
+import { DepotLines } from './depot-lines';
+import { DepotDateForm } from './depot-date-form';
+import { brandAndModel } from '@/lib/provincie/parse';
+import { depotDaysAhead, depotShortNotice, DEPOT_LEAD_DAYS } from '@/lib/depot';
 import { PrepareList } from './prepare-list';
 import { DeliveryPanel } from './delivery-panel';
 import { SaveTemplateForm } from './save-template-form';
@@ -136,13 +140,16 @@ export default async function BeheerAanvraagDetailPage({
   // Een aanvraag is materiaal- of flesserke-type; elk heeft zijn eigen editor,
   // want de lijnen en de voorraadcheck verschillen.
   const isFlesserke = reservation.flesserkeLines.length > 0 && reservation.lines.length === 0;
+  // Een depotaanvraag (D14) heeft enkel depotlijnen en haar eigen bediening per
+  // lijn; het formulier van materiaal zou ze als lege aanvraag zien.
+  const isDepot = reservation.depotLines.length > 0;
   // Terug naar de lijst waar je vandaan kwam (M4). Een gemengde aanvraag staat
   // in beide; de lijst van flesserke geeft `?lijst=flesserke` mee.
   const backToFlesserke = isFlesserke || (lijst === 'flesserke' && reservation.flesserkeLines.length > 0);
   const editable = reservation.status === 'REQUESTED' || reservation.status === 'APPROVED';
   const [catalog, flesserkeCatalog, groups, settings] = editable
     ? await Promise.all([
-        isFlesserke ? Promise.resolve([]) : getCatalog(),
+        isFlesserke || isDepot ? Promise.resolve([]) : getCatalog(),
         isFlesserke ? getFlesserkeCatalog() : Promise.resolve([]),
         activeGroups(),
         getLogistiekSettings(),
@@ -170,7 +177,7 @@ export default async function BeheerAanvraagDetailPage({
   // Volledig, deels of niet toegekend; pas zodra er beslist is.
   const grant =
     reservation.status === 'APPROVED' || reservation.status === 'PICKED_UP' || reservation.status === 'RETURNED'
-      ? reservationGrant(reservation.lines)
+      ? reservationGrant([...reservation.lines, ...reservation.depotLines])
       : null;
 
   const paidOnline = hasSucceededPayment(reservation.payments);
@@ -311,7 +318,7 @@ export default async function BeheerAanvraagDetailPage({
               </p>
             </div>
             <div className="flex items-center gap-3">
-              {reservation.lines.length > 0 || reservation.flesserkeLines.length > 0 ? (
+              {reservation.lines.length > 0 || reservation.flesserkeLines.length > 0 || isDepot ? (
                 <Link
                   href={`/beheer/aanvragen/${reservation.id}/print`}
                   className="rounded-full border border-vtk-navy/15 px-3.5 py-1.5 text-sm font-medium text-vtk-ink transition hover:border-vtk-navy/40"
@@ -521,6 +528,51 @@ export default async function BeheerAanvraagDetailPage({
             </>
           ) : null}
 
+          {/* Het depot van de provincie (D14), onder een eigen kop. Neemt geen
+              voorraad van VTK in; Logistiek bestelt het na het goedkeuren zelf
+              op de site van de provincie en zet daarna "Besteld". */}
+          {isDepot ? (
+            <>
+              <h3 className="mt-6 flex flex-wrap items-center gap-2 text-sm font-semibold text-vtk-ink">
+                Uit het depot (provincie)
+                {depotShortNotice(reservation.pickupDate, reservation.createdAt) ? (
+                  <span className="rounded-full bg-vtk-danger-soft px-2 py-0.5 text-[11px] font-semibold text-vtk-danger">
+                    Kort dag: {depotDaysAhead(reservation.pickupDate, reservation.createdAt)} dagen op voorhand aangevraagd,
+                    minder dan {DEPOT_LEAD_DAYS / 7} weken
+                  </span>
+                ) : null}
+              </h3>
+              <p className="mt-1 max-w-2xl text-xs leading-5 text-vtk-muted">
+                Kies per artikel de balie, keur de aanvraag goed, bestel op de site van de provincie met het account van
+                VTK en vink daarna &quot;Besteld&quot; aan. De post haalt het af in de loods op de afhaaldag.
+              </p>
+              <DepotLines
+                editable={editable}
+                approved={reservation.status === 'APPROVED'}
+                lines={reservation.depotLines.map((line) => ({
+                  id: line.id,
+                  itemName: line.itemName,
+                  rentMagicId: line.rentMagicId,
+                  model: brandAndModel(line.provincieItem),
+                  itemUrl: line.provincieItem.itemUrl,
+                  quantity: line.quantity,
+                  requestedQuantity: line.requestedQuantity,
+                  maxPerCustomer: line.provincieItem.maxPerCustomer,
+                  note: line.note,
+                  adminNote: line.adminNote,
+                  lineStatus: line.lineStatus,
+                  warehouse: line.warehouse,
+                  warehouses: line.provincieItem.warehouses,
+                  orderedAt: line.orderedAt,
+                  orderedLabel: line.orderedAt
+                    ? `Besteld op ${formatDateTime(line.orderedAt)}${line.orderedBy ? ` door ${line.orderedBy.name}` : ''}`
+                    : null,
+                  missing: line.provincieItem.missingSince !== null,
+                }))}
+              />
+            </>
+          ) : null}
+
           {/* Een eigen kop, los van Flesserke: wat de post zelf bij Collect&Go
               bestelde, is geen voorraad van Logistiek (M10). Zonder ordernummer
               staat hier niets. */}
@@ -587,7 +639,17 @@ export default async function BeheerAanvraagDetailPage({
             </div>
           ) : null}
 
-          {editable && !isFlesserke ? (
+          {editable && isDepot ? (
+            <div className="mt-5 border-t border-vtk-navy/10 pt-4">
+              <DepotDateForm
+                reservationId={reservation.id}
+                pickupDate={toDateInputValue(reservation.pickupDate)}
+                returnDate={toDateInputValue(reservation.returnDate)}
+              />
+            </div>
+          ) : null}
+
+          {editable && !isFlesserke && !isDepot ? (
             <div className="mt-5 border-t border-vtk-navy/10 pt-4">
               <AdminReservationEditor
                 reservationId={reservation.id}

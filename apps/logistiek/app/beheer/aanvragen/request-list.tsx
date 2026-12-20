@@ -4,6 +4,8 @@ import { currentWorkingYear } from '@vtk/auth';
 import { ReservationStatusBadge } from '@/components/status-badge';
 import { GrantBadge } from '@/components/grant-badge';
 import { reservationGrant } from '@/lib/line-grant';
+import { depotShortNotice } from '@/lib/depot';
+import { DepotToOrder } from './depot-to-order';
 import { needsPreparing, prepareProgress, PREPARE_WINDOW_DAYS } from '@/lib/prepare-progress';
 import { LogisticsIcon } from '@/components/logistics-icon';
 import { requireManage } from '@/lib/session';
@@ -24,6 +26,7 @@ import {
   adminReservationYears,
   RESERVATION_ARCHIVE_PAGE_SIZE,
   conflictingReservationIds,
+  depotToOrder,
   getLogistiekSettings,
   type AdminReservation,
   type ReservationKind,
@@ -151,12 +154,14 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
   const thisYear = currentWorkingYear();
   const archiveYear = Number.isInteger(Number(jaar)) && Number(jaar) > 2000 ? Number(jaar) : thisYear;
   const archivePage = Number.isInteger(Number(pagina)) && Number(pagina) > 0 ? Number(pagina) : 1;
-  const [reservations, archive, years, settings, conflicting] = await Promise.all([
+  const [reservations, archive, years, settings, conflicting, toOrder] = await Promise.all([
     adminReservationsOpen(requesterType, kind),
     adminReservationsArchive(archiveYear, archivePage, requesterType, kind),
     adminReservationYears(),
     getLogistiekSettings(),
     conflictingReservationIds(),
+    // Het depot van de provincie (D14) hoort bij materiaal.
+    kind === 'material' ? depotToOrder() : Promise.resolve([]),
   ]);
 
   const open = reservations.filter((r) => r.status === 'REQUESTED');
@@ -237,6 +242,14 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
       reservation.status === 'REQUESTED' &&
       isLastMinute(reservation.pickupDate, reservation.createdAt, settings.lastMinuteDays);
     const mixedLabel = requestKindLabel(reservation);
+    // Het depot van de provincie (D14): een eigen merkteken, en "kort dag" bij
+    // minder dan drie weken tussen aanvragen en afhalen, los van de gewone
+    // last-minute-termijn. Logistiek moet het nog bij de provincie bestellen.
+    const isDepot = reservation.depotLines.length > 0;
+    const depotShort = isDepot && reservation.status === 'REQUESTED' && depotShortNotice(reservation.pickupDate, reservation.createdAt);
+    const depotToOrder = reservation.depotLines.filter(
+      (line) => reservation.status === 'APPROVED' && line.lineStatus === 'APPROVED' && line.orderedAt === null
+    ).length;
     const progress = prepareProgress(reservation.lines);
     const prepared =
       kind === 'material' && reservation.status === 'APPROVED' && progress.total > 0 ? progress : null;
@@ -290,9 +303,25 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
                 Gewijzigd, opnieuw beslissen
               </span>
             ) : null}
-            {lastMinute ? (
+            {isDepot ? (
+              <span className="inline-flex items-center gap-1 rounded-full border border-vtk-navy/20 bg-vtk-surface px-2 py-0.5 text-[11px] font-semibold text-vtk-navy">
+                <LogisticsIcon name="building" className="h-3 w-3" />
+                Depot provincie
+              </span>
+            ) : null}
+            {lastMinute && !isDepot ? (
               <span className="rounded-full bg-vtk-danger-soft px-2 py-0.5 text-[11px] font-semibold text-vtk-danger">
                 Last minute
+              </span>
+            ) : null}
+            {depotShort ? (
+              <span className="rounded-full bg-vtk-danger-soft px-2 py-0.5 text-[11px] font-semibold text-vtk-danger">
+                Kort dag: minder dan 3 weken
+              </span>
+            ) : null}
+            {depotToOrder > 0 ? (
+              <span className="rounded-full bg-vtk-yellow px-2 py-0.5 text-[11px] font-semibold text-vtk-on-yellow">
+                {depotToOrder} te bestellen
               </span>
             ) : null}
             {/* Deze aanvraag past niet naast wat al goedgekeurd is. Altijd
@@ -324,7 +353,15 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
         </div>
         <div className="logistics-reservation-cell">
           <span>Inhoud</span>
-          <p>{itemSummary(kind === 'flesserke' ? reservation.flesserkeLines : reservation.lines)}</p>
+          <p>
+            {itemSummary(
+              kind === 'flesserke'
+                ? reservation.flesserkeLines
+                : isDepot && reservation.lines.length === 0
+                  ? reservation.depotLines
+                  : reservation.lines
+            )}
+          </p>
         </div>
         <div className="logistics-reservation-cell">
           <span>Periode</span>
@@ -347,7 +384,7 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
             (reservation.status === 'APPROVED' ||
               reservation.status === 'PICKED_UP' ||
               reservation.status === 'RETURNED') ? (
-              <GrantBadge grant={reservationGrant(reservation.lines)} />
+              <GrantBadge grant={reservationGrant([...reservation.lines, ...reservation.depotLines])} />
             ) : null}
           </span>
           {/* Klaargezet (M8): enkel zolang er iets klaar te zetten valt. Het
@@ -460,6 +497,10 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
           moment waarop er nog iets aan veranderde (teruggebracht, afgewezen). */}
       {/* Met de filter "Nog klaar te zetten" (M8) staat enkel dat werk in
           beeld: de rest is voor een ander moment dan een shift in de loods. */}
+      {/* Wat Logistiek nog bij de provincie moet bestellen (D14), per balie,
+          los van de filter op aanvrager: het is één bestelling op hun site. */}
+      {toPrepareOnly || toOrder.length === 0 ? null : <DepotToOrder groups={toOrder} />}
+
       {toPrepareOnly ? null : <Section title="Te beslissen" list={open} fallback={byNextPickup} />}
 
       {/* Bulk-acties (N4) horen enkel bij "Lopend": dat zijn de aanvragen die

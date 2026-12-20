@@ -52,6 +52,20 @@ export type MaterialListReservation = {
   }>;
   flesserkeLines: Array<{ id: string; itemName: string; quantity: number }>;
   /**
+   * Artikels uit het depot van de provincie (D14). Ze staan bij het materiaal,
+   * met de balie als plaats: Logistiek haalt ze op en zet ze in de loods klaar.
+   * Optioneel voor wie een lijst zonder depot opbouwt (de tests).
+   */
+  depotLines?: Array<{
+    id: string;
+    itemName: string;
+    quantity: number;
+    note: string | null;
+    adminNote: string | null;
+    lineStatus: 'REQUESTED' | 'APPROVED' | 'REJECTED';
+    warehouse: string | null;
+  }>;
+  /**
    * De Collect&Go-bestellingen die aan deze aanvraag hangen (M10), van nieuw
    * naar oud. Enkel wat gekoppeld is: een ordernummer waarvan de mail nog niet
    * binnen is, staat niet op het blad.
@@ -106,6 +120,10 @@ export const materialListSelect = {
   },
   flesserkeLines: {
     select: { id: true, itemName: true, quantity: true },
+    orderBy: { itemName: 'asc' as const },
+  },
+  depotLines: {
+    select: { id: true, itemName: true, quantity: true, note: true, adminNote: true, lineStatus: true, warehouse: true },
     orderBy: { itemName: 'asc' as const },
   },
   // Dezelfde bestellingen als `collectGoOrdersForReservation` op het scherm;
@@ -189,7 +207,21 @@ export function materialListRows(reservation: MaterialListReservation): {
         ),
         location: itemLocation(line.item),
         prepared: line.preparedAt !== null,
-      })),
+      }))
+      .concat(
+        (reservation.depotLines ?? [])
+          .filter((line) => line.lineStatus !== 'REJECTED')
+          .map((line) => ({
+            id: line.id,
+            quantity: line.quantity,
+            name: `${line.itemName} (depot provincie)`,
+            notes: [line.note, line.adminNote ? `Logi: ${line.adminNote}` : null].filter(
+              (note): note is string => Boolean(note)
+            ),
+            location: line.warehouse ? `Provincie, balie ${line.warehouse}` : 'Provincie',
+            prepared: false,
+          }))
+      ),
     flesserke: reservation.flesserkeLines.map((line) => ({
       id: line.id,
       quantity: line.quantity,

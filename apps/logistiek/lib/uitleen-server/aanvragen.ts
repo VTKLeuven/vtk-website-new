@@ -159,7 +159,15 @@ const adminReservationInclude = {
   // het aantal en de status.
   depotLines: {
     orderBy: { itemName: 'asc' as const },
-    select: { id: true, itemName: true, quantity: true, lineStatus: true, orderedAt: true, warehouse: true },
+    select: {
+      id: true,
+      itemName: true,
+      quantity: true,
+      requestedQuantity: true,
+      lineStatus: true,
+      orderedAt: true,
+      warehouse: true,
+    },
   },
   user: { select: { id: true, name: true, email: true } },
   group: { select: { nameNl: true, nameEn: true } },
