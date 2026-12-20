@@ -495,8 +495,8 @@ export default async function ReservatieDetailPage({
           {cancellable ? (
             <div className="mt-5 border-t border-vtk-navy/10 pt-4">
               <CancelButton
-                label={en ? 'Cancel reservation' : 'Reservatie annuleren'}
-                dialogTitle={en ? 'Cancel reservation?' : 'Reservatie annuleren?'}
+                label={en ? 'Cancel request' : 'Aanvraag annuleren'}
+                dialogTitle={en ? 'Cancel request?' : 'Aanvraag annuleren?'}
                 dialogDescription={
                   en
                     ? 'Your request lapses and the equipment becomes available to others again. This cannot be undone; you can always submit a new request.'

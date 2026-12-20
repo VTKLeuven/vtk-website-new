@@ -159,8 +159,8 @@ test('het postlid ziet alles onder Mijn aanvragen en annuleert een dubbele aanvr
   await page.screenshot({ path: shot('lid-mijn-aanvragen'), fullPage: true });
 
   await page.goto(`/reservaties/${duplicate.id}`);
-  // De lijst noemt het een "aanvraag", deze knop een "reservatie": zie het verslag.
-  await page.getByRole('button', { name: 'Reservatie annuleren' }).click();
+  // Dezelfde naam als in de lijst: een "aanvraag" (U8).
+  await page.getByRole('button', { name: 'Aanvraag annuleren' }).click();
   // Een bevestiging, geen kale knop (CLAUDE.md).
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();

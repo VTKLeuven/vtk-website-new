@@ -809,7 +809,7 @@ async function cancelReservationActionImpl(reservationId: string): Promise<Actio
   });
   if (!reservation) return { ok: false, error: 'Reservatie niet gevonden.' };
   if (reservation.status !== 'REQUESTED' && reservation.status !== 'APPROVED') {
-    return { ok: false, error: 'Deze reservatie kan je niet meer annuleren.' };
+    return { ok: false, error: 'Deze aanvraag kan je niet meer annuleren.' };
   }
   if (reservation.payments.length > 0) {
     if (!reservation.payments.some((payment) => payment.status === 'SUCCEEDED')) {
@@ -820,7 +820,7 @@ async function cancelReservationActionImpl(reservationId: string): Promise<Actio
   if (reservation.payments.some((payment) => payment.status === 'SUCCEEDED')) {
     return {
       ok: false,
-      error: 'Deze reservatie is al betaald; mail logistiek@vtk.be om ze te annuleren.',
+      error: 'Deze aanvraag is al betaald; mail logistiek@vtk.be om ze te annuleren.',
     };
   }
 
@@ -867,7 +867,7 @@ async function cancelReservationActionImpl(reservationId: string): Promise<Actio
     return { tellTeam, kinds };
   });
   if (!outcome) {
-    return { ok: false, error: 'Deze reservatie kan niet meer veilig geannuleerd worden.' };
+    return { ok: false, error: 'Deze aanvraag kan niet meer veilig geannuleerd worden.' };
   }
 
   revalidateMember();
@@ -880,7 +880,7 @@ async function cancelReservationActionImpl(reservationId: string): Promise<Actio
   // De persoonlijke wachtrij altijd: wie de aanvraag nog niet zag, krijgt er
   // ook de annulatie niet van (zie `instantRecipients` en `digestPlan`).
   for (const kind of outcome.kinds) await noticeTeam(kind, 'CANCELLED', reservation.id);
-  return { ok: true, message: 'Reservatie geannuleerd.' };
+  return { ok: true, message: 'Aanvraag geannuleerd.' };
 }
 
 /** Live beschikbaarheid voor de gekozen periode (zachte indicatie in de catalogus). */

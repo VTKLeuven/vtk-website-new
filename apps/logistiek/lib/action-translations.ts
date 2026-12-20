@@ -46,11 +46,11 @@ const EN: Record<string, string> = {
   'Toegevoegd aan de materiaallijst.': 'Added to the equipment list.',
   'Dit item is niet van jou.': 'This item is not yours.',
   'Van de lijst gehaald.': 'Removed from the list.',
-  'Deze reservatie kan je niet meer annuleren.': 'You can no longer cancel this reservation.',
-  'Deze reservatie is al betaald; mail logistiek@vtk.be om ze te annuleren.':
-    'This reservation has already been paid; mail logistiek@vtk.be to cancel it.',
-  'Deze reservatie kan niet meer veilig geannuleerd worden.': 'This reservation can no longer be cancelled safely.',
-  'Reservatie geannuleerd.': 'Reservation cancelled.',
+  'Deze aanvraag kan je niet meer annuleren.': 'You can no longer cancel this request.',
+  'Deze aanvraag is al betaald; mail logistiek@vtk.be om ze te annuleren.':
+    'This request has already been paid; mail logistiek@vtk.be to cancel it.',
+  'Deze aanvraag kan niet meer veilig geannuleerd worden.': 'This request can no longer be cancelled safely.',
+  'Aanvraag geannuleerd.': 'Request cancelled.',
   'Beschrijf waarvoor je het voertuig nodig hebt.': 'Describe what you need the vehicle for.',
   'Vul een geldig begin- en einduur in.': 'Enter a valid start and end time.',
   'Het einduur ligt voor het beginuur.': 'The end time is before the start time.',
