@@ -2,6 +2,7 @@ import 'server-only';
 import { prisma } from '@vtk/db';
 import type { Prisma, UitleenRequesterType } from '@prisma/client';
 import { STOCK_CONSUMING_STATUSES } from '@/lib/uitleen';
+import { takenInWindow } from '@/lib/stock-window';
 import { auditLogInclude, yearsBetween } from './shared';
 
 /**
@@ -238,20 +239,19 @@ export async function reservationConflicts(
     }),
   ]);
   const stockById = new Map(items.map((item) => [item.id, item.quantity]));
+  // Dezelfde regel als het weekoverzicht (M19, M22), in `lib/stock-window.ts`.
+  // Bewust zonder `holdingLines`: deze functie telde een afgewezen lijn van een
+  // andere aanvraag altijd mee, en haar uitkomst blijft zoals ze was.
+  const takenByItem = takenInWindow(
+    { from: reservation.pickupDate, to: reservation.returnDate },
+    overlapping,
+    { excludeId: reservationId }
+  );
 
   const conflicts: ReservationConflict[] = [];
   for (const line of reservation.lines) {
-    const takenBy = overlapping.filter((other) =>
-      other.lines.some((otherLine) => otherLine.itemId === line.itemId)
-    );
-    const taken = takenBy.reduce(
-      (total, other) =>
-        total +
-        other.lines
-          .filter((otherLine) => otherLine.itemId === line.itemId)
-          .reduce((sum, otherLine) => sum + otherLine.quantity, 0),
-      0
-    );
+    const entry = takenByItem.get(line.itemId);
+    const taken = entry?.quantity ?? 0;
     const available = (stockById.get(line.itemId) ?? 0) - taken;
     if (line.quantity <= available) continue;
     conflicts.push({
@@ -259,12 +259,10 @@ export async function reservationConflicts(
       itemName: line.itemName,
       requested: line.quantity,
       available: Math.max(0, available),
-      clashes: takenBy.map((other) => ({
+      clashes: (entry?.takenBy ?? []).map(({ reservation: other, quantity }) => ({
         id: other.id,
         eventName: other.eventName,
-        quantity: other.lines
-          .filter((otherLine) => otherLine.itemId === line.itemId)
-          .reduce((sum, otherLine) => sum + otherLine.quantity, 0),
+        quantity,
         pickupDate: other.pickupDate,
         returnDate: other.returnDate,
         createdAt: other.createdAt,
