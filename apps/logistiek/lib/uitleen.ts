@@ -909,6 +909,25 @@ export function ownsTransportBooking(
 }
 
 /**
+ * Mag deze persoon een bijrijder kiezen uit de leden van de post van deze rit
+ * (M25)?
+ *
+ * Het team, de aanvrager en wie dit werkingsjaar zelf in die post zit: precies
+ * wie de keuzelijst te zien krijgt (/vervoer/planning, /vervoer/[id], /ritten).
+ * Smaller dan `canAddHelpersEverywhere`, waarmee elk praesidiumlid met de hand
+ * een bijrijder bij elke rit zet: kiezen uit de leden zet de naam én het nummer
+ * van iemand van die post op de rit, en dat beslist een andere post niet.
+ */
+export function mayPickPostMember(
+  viewer: { userId: string; groupIds: string[]; manages: boolean },
+  booking: { userId: string; groupId: string | null }
+): boolean {
+  if (viewer.manages) return true;
+  if (booking.userId === viewer.userId) return true;
+  return booking.groupId !== null && viewer.groupIds.includes(booking.groupId);
+}
+
+/**
  * Rekent de uitleendienst deze aanvrager iets aan?
  *
  * Enkel externen betalen. Een post of een werkgroep is de kring zelf: die

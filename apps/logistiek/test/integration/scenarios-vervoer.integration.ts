@@ -403,6 +403,17 @@ describe('M25: een bijrijder kiezen uit de leden van de post', () => {
     expect(await prisma.uitleenTransportHelper.count({ where: { userId: ids.ander } })).toBe(0);
   });
 
+  it('een praesidiumlid van een andere post kan geen lid van deze post kiezen, ook niet met zijn id', async () => {
+    // Met de hand een bijrijder toevoegen mag elk praesidiumlid (F6.24); een lid
+    // van de post kiezen, met diens nummer erbij, niet.
+    as('ander');
+    const result = await addTripHelperAction(bookingId, { memberId: ids.aanvrager });
+    expect(result).toEqual({ ok: false, error: 'Enkel de post van deze rit kan er een lid als bijrijder kiezen.' });
+    expect(
+      await prisma.uitleenTransportHelper.count({ where: { transportBookingId: bookingId, userId: ids.aanvrager } })
+    ).toBe(0);
+  });
+
   it('de aanvrager mag zichzelf kiezen, ook zonder nummer', async () => {
     as('collega');
     const result = await addTripHelperAction(bookingId, { memberId: ids.aanvrager });

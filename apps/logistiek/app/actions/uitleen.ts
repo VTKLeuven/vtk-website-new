@@ -20,6 +20,7 @@ import {
   isOnQuarterHour,
   isTripNoteVisibility,
   MAX_HELPERS,
+  mayPickPostMember,
   onTripForNotes,
   parseDateOnly,
   startOfWeek,
@@ -1954,6 +1955,13 @@ async function addTripHelperActionImpl(
 
   let helper: { name: string; phone: string | null; userId: string | null };
   if (memberId) {
+    // Kiezen uit de leden is smaller dan met de hand toevoegen: enkel het team,
+    // de aanvrager en de post zelf. `canAddHelpersEverywhere` hierboven laat elk
+    // praesidiumlid door, en dan kon een andere post met een id uit de browser
+    // een lid van deze post (met zijn nummer) op de rit zetten.
+    if (!mayPickPostMember(viewerOf(session), booking)) {
+      return { ok: false, error: 'Enkel de post van deze rit kan er een lid als bijrijder kiezen.' };
+    }
     const member = await isPickableHelper(booking, memberId);
     if (!member) return { ok: false, error: 'Dit lid hoort niet bij de post van deze rit.' };
     const already = await prisma.uitleenTransportHelper.count({

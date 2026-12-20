@@ -106,6 +106,8 @@ const EN: Record<string, string> = {
   'Deze rit is afgerond of geannuleerd.': 'This trip is completed or cancelled.',
   'Bijrijder toegevoegd.': 'Passenger added.',
   'Dit lid hoort niet bij de post van deze rit.': 'This member is not part of the post of this trip.',
+  'Enkel de post van deze rit kan er een lid als bijrijder kiezen.':
+    'Only the post of this trip can pick one of its members as a passenger.',
   'Deze bijrijder staat er niet (meer).': 'This passenger is not on the trip (anymore).',
   'Bijrijder weggehaald.': 'Passenger removed.',
   'Een bijrijdshift kan zodra Logistiek de rit goedkeurt.':

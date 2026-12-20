@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SessionPayload } from '@vtk/auth';
 import { canSeeTripDetails, isPraesidiumMember } from '../lib/session';
-import { canReadTripNote, onTripForNotes, ownsTransportBooking } from '../lib/uitleen';
+import { canReadTripNote, mayPickPostMember, onTripForNotes, ownsTransportBooking } from '../lib/uitleen';
 
 /**
  * Wie mag de bijrijders van een rit bijwerken vanaf het bezettingsoverzicht?
@@ -245,5 +245,29 @@ describe('isPraesidiumMember', () => {
     // bijrijders daarvan via hun groep, niet over alle posten heen.
     expect(isPraesidiumMember(groups('WERKGROEP'))).toBe(false);
     expect(isPraesidiumMember(groups())).toBe(false);
+  });
+});
+
+/**
+ * Wie mag een bijrijder kiezen uit de leden van de post (M25)? Smaller dan met
+ * de hand toevoegen, wat elk praesidiumlid bij elke rit mag (F6.24).
+ */
+describe('mayPickPostMember', () => {
+  const trip = { userId: 'aanvrager', groupId: 'post-feest' };
+
+  it('laat het team, de aanvrager en de post zelf toe', () => {
+    expect(mayPickPostMember({ userId: 'team', groupIds: [], manages: true }, trip)).toBe(true);
+    expect(mayPickPostMember({ userId: 'aanvrager', groupIds: [], manages: false }, trip)).toBe(true);
+    expect(mayPickPostMember({ userId: 'collega', groupIds: ['post-feest'], manages: false }, trip)).toBe(true);
+  });
+
+  it('houdt een praesidiumlid van een andere post buiten', () => {
+    expect(mayPickPostMember({ userId: 'ander', groupIds: ['post-cultuur'], manages: false }, trip)).toBe(false);
+  });
+
+  it('een rit zonder post laat enkel het team en de aanvrager toe', () => {
+    const own = { userId: 'aanvrager', groupId: null };
+    expect(mayPickPostMember({ userId: 'ander', groupIds: ['post-cultuur'], manages: false }, own)).toBe(false);
+    expect(mayPickPostMember({ userId: 'aanvrager', groupIds: [], manages: false }, own)).toBe(true);
   });
 });
