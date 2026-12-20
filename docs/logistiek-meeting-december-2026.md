@@ -203,6 +203,10 @@ er een op, dan faalt die test en zet je hem om naar een gewone `test`.
   ook in de lijst op /materiaal staan, niet enkel op de pagina van het item? En
   wat moet een lid doen om iets bij de provincie te lenen (bv. "vraag het aan
   Logistiek")? Dat staat er nu niet bij.
+- **M10 (uit de review):** een lid dat een Collect&Go-ordernummer intikt, krijgt
+  elke bestelling met dat nummer die nog aan geen aanvraag hangt, ook die van
+  een andere post, en ziet dan de producten. Moet het team zo'n koppeling eerst
+  bevestigen, of volstaat het nummer?
 - **M17:** de statistiek vergelijkt elke week met het huidige gewenste aantal;
   er is geen historiek van dat getal.
 

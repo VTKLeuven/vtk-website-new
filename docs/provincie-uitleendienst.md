@@ -85,6 +85,16 @@ Niet bewaard: `LongDescription` (HTML), `Properties`, `ItemAttachments`
   een link. Daaronder "Beschikbaar van ... tot ...?": dat vraagt `/stock` live
   aan de provincie via `provincieAvailabilityAction`, bewaart niets, en houdt
   een antwoord tien minuten in het geheugen van het proces vast.
+- **Een rem op die live vraag** (`lib/provincie/live-limit.ts`): enkel voor een
+  artikel dat aan een van onze items hangt, niet voor een externe zolang
+  indienen voor externen dicht staat, hoogstens 10 vragen per lid en 60 voor de
+  hele server per 10 minuten, en één vraag tegelijk met 1,5 s ertussen. Zonder
+  die rem kon één script de API van de provincie in een lus aanspreken, en dan
+  blokkeren zij ons adres, ook voor de nachtelijke ronde.
+- **Een halve catalogus schrijft niets weg.** Komt een categorie korter terug
+  dan het totaal dat ze zelf opgeeft, dan faalt de ronde. Komt een categorie die
+  artikels had leeg terug, dan blijven haar artikels staan en heet de ronde
+  verdacht (`missingPlan`).
 
 ## Vallen waar we in gelopen zijn
 
