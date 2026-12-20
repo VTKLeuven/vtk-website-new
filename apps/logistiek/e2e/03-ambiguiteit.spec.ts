@@ -116,8 +116,6 @@ const KNOWN: Record<string, string> = {
     'Evenement / activiteit, Afhalen op en Terugbrengen op zijn verplicht, maar hebben geen required of aria-required.',
   'lid-materiaal:leeg':
     'Leeg indienen toont "Geef je activiteit een naam." onder de knop, maar het veld krijgt geen aria-invalid of aria-describedby en de focus blijft op de knop.',
-  'lid-materiaal:axe':
-    'axe: de foto van elke categoriekaart is een link zonder tekst (link-name, 4x) en de categoriefilter heeft geen naam (select-name).',
   // Lid: flesserke
   'lid-flesserke:verplicht': 'Evenement / activiteit en Klaarzetten tegen hebben geen required of aria-required.',
   'lid-flesserke:leeg':

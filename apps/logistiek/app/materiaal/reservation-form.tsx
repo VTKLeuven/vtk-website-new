@@ -800,7 +800,16 @@ export function ReservationForm({
 
                   return (
                     <li key={item.id} className="flex flex-col overflow-hidden rounded-[14px] border border-vtk-navy/10 bg-vtk-surface">
-                      <Link href={`/materiaal/${item.id}`} className="block aspect-[4/3] w-full bg-vtk-paper-2">
+                      {/* Dezelfde bestemming als de titel eronder (U3): een tweede
+                          link zonder tekst zou in de tabvolgorde en voor een
+                          screenreader een raadsel zijn. Voor de muis blijft de
+                          foto klikbaar. */}
+                      <Link
+                        href={`/materiaal/${item.id}`}
+                        aria-hidden="true"
+                        tabIndex={-1}
+                        className="block aspect-[4/3] w-full bg-vtk-paper-2"
+                      >
                         {imageKey ? (
                           <img
                             src={thumbUrl(imageKey)}
