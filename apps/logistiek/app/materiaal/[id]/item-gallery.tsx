@@ -26,7 +26,8 @@ export function ItemGallery({
     <img src={shown.src} alt={name} width={1200} height={675} decoding="async" referrerPolicy={shown.external ? 'no-referrer' : undefined} className="aspect-[16/9] w-full object-cover" />
     {photos.length > 1 ? <div className="flex gap-2 overflow-x-auto p-3">
       {photos.map((photo, index) => <button key={photo.src} type="button" onClick={() => setActive(index)} aria-label={`Toon foto ${index + 1}`} aria-pressed={active === index} className={`h-14 w-16 shrink-0 overflow-hidden rounded-md border-2 ${active === index ? 'border-vtk-yellow' : 'border-transparent'}`}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}<img src={photo.thumbSrc} alt="" width={64} height={56} loading="lazy" decoding="async" referrerPolicy={photo.external ? 'no-referrer' : undefined} className="h-full w-full object-cover" />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={photo.thumbSrc} alt="" width={64} height={56} loading="lazy" decoding="async" referrerPolicy={photo.external ? 'no-referrer' : undefined} className="h-full w-full object-cover" />
       </button>)}
     </div> : null}
   </div>;
