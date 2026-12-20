@@ -63,18 +63,18 @@ nagekeken, in licht én donker. Raak je het gedrag van een rit aan, draai dan
 | 🗄️ | Schema-slot | - | - | - | vervallen | | | zie regel 5 |
 | B4 | Afhaaldatum na de startdatum van het evenement wordt niet tegengehouden | 2 | P2 | | 🔍 review | | | gevonden door de testdata |
 | B5 | Een rit die het team inplant, staat op naam van het teamlid | 6 | P3 | 🗄️ | ⬜ open | | | gevonden door de testdata; eerst vragen |
-| B6 | Conflictpaneel telt afgewezen lijnen van andere aanvragen mee | 2 | P2 | | 🔍 review | | (zie log) | gevonden bij M19; `reservationConflicts()` geeft `other.lines` door i.p.v. `holdingLines(other.lines)` |
+| B6 | Conflictpaneel telt afgewezen lijnen van andere aanvragen mee | 2 | P2 | | 🔍 review | | `42f7edeb` | gevonden bij M19; `reservationConflicts()` geeft `other.lines` door i.p.v. `holdingLines(other.lines)` |
 | T1 | Integratietests laten groepen achter in de lokale database | - | P3 | | 🔍 review | | | `integration-<uuid>`, `scan-<uuid>` |
-| U1 | Datum en dagdeel delen één label | 2 | P2 | | 🟡 bezig | agent lid, 20/12 | | `e2e/03-ambiguiteit.spec.ts`, `test.fail()` |
-| U2 | Categoriefilter zonder naam | 1 | P2 | | 🟡 bezig | agent lid, 20/12 | | idem |
-| U3 | Fotolink op een categoriekaart zonder tekst | 1 | P3 | | 🟡 bezig | agent lid, 20/12 | | idem |
-| U4 | Verplichte velden niet als verplicht gemarkeerd | 2 | P2 | | 🟡 bezig | agent lid + beheer, 20/12 | | idem |
-| U5 | Een leeg verplicht veld wijst het veld niet aan | 2 | P2 | | 🟡 bezig | agent lid + beheer, 20/12 | | vervoer doet het al goed; idem |
-| U6 | Nota per lijn heet overal "Logi:" | 2 | P3 | | 🟡 bezig | agent beheer, 20/12 | | idem |
-| U7 | Aantal op twee plaatsen tegelijk aan te passen | 2 | P3 | | 🟡 bezig | agent beheer, 20/12 | | idem |
-| U8 | Knop "Reservatie annuleren" op een "aanvraag" | 2 | P3 | | 🟡 bezig | agent beheer, 20/12 | | idem |
-| U9 | Uitleg voor externen verschilt per pagina | 1 | P3 | | 🟡 bezig | agent lid, 20/12 | | wellicht bewust |
-| U10 | Stepper flesserke zonder labels | 1 | P3 | | 🟡 bezig | agent lid, 20/12 | | idem |
+| U1 | Datum en dagdeel delen één label | 2 | P2 | | 🔍 review | agent lid, 20/12 | `1e84688a`, `c140ec0b` | e2e groen, uit `KNOWN` |
+| U2 | Categoriefilter zonder naam | 1 | P2 | | 🔍 review | agent lid, 20/12 | `fc8e8c5c` | e2e groen, uit `KNOWN` |
+| U3 | Fotolink op een categoriekaart zonder tekst | 1 | P3 | | 🔍 review | agent lid, 20/12 | `7d83d306` | e2e groen, uit `KNOWN` |
+| U4 | Verplichte velden niet als verplicht gemarkeerd | 2 | P2 | | 🔍 review | agent lid + beheer, 20/12 | `fd2a20ae`, `c140ec0b` | e2e groen, uit `KNOWN` |
+| U5 | Een leeg verplicht veld wijst het veld niet aan | 2 | P2 | | 🔍 review | agent lid + beheer, 20/12 | `fd2a20ae`, `c140ec0b` | e2e groen, uit `KNOWN` |
+| U6 | Nota per lijn heet overal "Logi:" | 2 | P3 | | 🔍 review | agent beheer, 20/12 | `7f6254bf` | e2e groen, uit `KNOWN` |
+| U7 | Aantal op twee plaatsen tegelijk aan te passen | 2 | P3 | | 🔍 review | agent beheer, 20/12 | `7f6254bf` | steppers per lijn verdwijnen zolang "Aanvraag bewerken" open staat |
+| U8 | Knop "Reservatie annuleren" op een "aanvraag" | 2 | P3 | | 🔍 review | agent lid, 20/12 | `9adacbb6` | e2e groen, uit `KNOWN` |
+| U9 | Uitleg voor externen verschilt per pagina | 1 | P3 | | 🔍 review | agent lid, 20/12 | `48866929` | flesserke blijft "enkel voor de eigen werking", materiaal en vervoer "nog niet open": bewust verschil, nu één paneel |
+| U10 | Stepper flesserke zonder labels | 1 | P3 | | 🔍 review | agent lid, 20/12 | `ca3ac27c` | e2e groen, uit `KNOWN` |
 | M1 | Flesserke blijft in de site | 0 | - | 📝 | ⛔ geblokkeerd | | | de reden staat niet in de notities; vraag ze aan Logistiek |
 | B1 | Teambewerking wist lijnbeslissingen | 2 | P1 | | 🔍 review | | | bevestigd door `scenarios.integration.ts` |
 | B2 | Teambewerking weigert door een afgewezen lijn | 2 | P1 | | 🔍 review | | | gevonden door `scenarios.integration.ts` |
@@ -87,7 +87,7 @@ nagekeken, in licht én donker. Raak je het gedrag van een rit aan, draai dan
 | M7 | Totaal, gereserveerd, beschikbaar | 1 | P1 | | 🔍 review | | | | na M3 |
 | M8 | Overzicht klaargezet per aanvraag | 3 | P2 | | 🔍 review | | | |
 | M9 | Budget nakijken tegen flesserke | 7 | P3 | | 🔍 review | | | na M3 |
-| M10 | C&G-ordernummer in de aanvraag | 7 | P2 | 🗄️ | 🔍 review | | | nog in te pluggen: `collectgo-order-lines.tsx` op het beheerscherm en de materiaallijst |
+| M10 | C&G-ordernummer in de aanvraag | 7 | P2 | 🗄️ | 🔍 review | | | ook op het beheerscherm, de materiaallijst en de week-PDF (`7d381161`) |
 | M11 | Filter op vervaldatum | 1 | P2 | | 🔍 review | | | | |
 | M12 | Bezetting heet Transportplanning | 6 | P1 | | 🔍 review | | | | |
 | M13 | "Mijn"-tabbladen onder één tab | 6 | P2 | 📝 | 🔍 review | | | | |
@@ -186,6 +186,7 @@ er een op, dan faalt die test en zet je hem om naar een gewone `test`.
   soort haalt? Mag elk teamlid de keuzes van een ander instellen, of enkel de
   verantwoordelijke?
 - **M19 + M22:** kan iemand de oude overzichtsheet bezorgen? Moet "tegelijk nodig" de strikte som blijven die het goedkeuren gebruikt (eigen aantal plus alles wat in die periode al vastligt), of een piek per dag? Moeten ritten ook in de week staan?
+- **M10:** een Collect&Go-lijn op de materiaallijst krijgt enkel de vakjes Klaar en Mee, niet Terug: boodschappen komen niet terug op een rek. Klopt dat?
 - **M17:** de statistiek vergelijkt elke week met het huidige gewenste aantal;
   er is geen historiek van dat getal.
 
