@@ -88,7 +88,10 @@ jobs:
           for app in web logistiek fakbar; do
             (
               npm exec --workspace=@vtk/$app -- next typegen
-              npx tsc --noEmit -p apps/$app/tsconfig.build.json
+              # De Prisma-client maakt de typecheck van web groot (2,2 GB in
+              # december 2026); de standaardheap van Node op de runner is dan te
+              # klein. 4 GB, zoals de Docker-builds.
+              NODE_OPTIONS=--max-old-space-size=4096 npx tsc --noEmit -p apps/$app/tsconfig.build.json
             ) > "/tmp/check-types-$app.log" 2>&1 &
             jobs+=("$!:types-$app")
           done
