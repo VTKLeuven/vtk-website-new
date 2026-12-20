@@ -3,6 +3,7 @@ import { formatDateOnly, todayDateOnly } from '@/lib/uitleen';
 import { requireManage } from '@/lib/session';
 import { copy, getLocale } from '@/lib/i18n';
 import { adminAgenda, adminWorkCounts, flesserkeExpiringCount } from '@/lib/uitleen-server';
+import { beheerRequestHref } from '@/lib/request-href';
 
 // Absoluut: de pagina deelt haar segment met de layout van het beheer, en een
 // sjabloon geldt enkel voor de pagina's eronder.
@@ -154,23 +155,23 @@ export default async function BeheerDashboardPage() {
             {agenda.pickups.map((reservation) => (
               <TodayRow
                 key={`p-${reservation.id}`}
-                href={`/beheer/aanvragen/${reservation.id}`}
+                href={beheerRequestHref(reservation)}
                 kind="Afhaling"
                 tone="bg-vtk-yellow/40 text-vtk-ink"
                 title={reservation.eventName}
                 who={reservation.group?.nameNl ?? reservation.user.name}
-                detail={reservation.lines.map((line) => `${line.quantity}× ${line.itemName}`).join(', ')}
+                detail={todayDetail(reservation)}
               />
             ))}
             {agenda.returns.map((reservation) => (
               <TodayRow
                 key={`r-${reservation.id}`}
-                href={`/beheer/aanvragen/${reservation.id}`}
+                href={beheerRequestHref(reservation)}
                 kind="Terugbrengen"
                 tone="bg-vtk-paper-2 text-vtk-navy"
                 title={reservation.eventName}
                 who={reservation.group?.nameNl ?? reservation.user.name}
-                detail={reservation.lines.map((line) => `${line.quantity}× ${line.itemName}`).join(', ')}
+                detail={todayDetail(reservation)}
               />
             ))}
             {agenda.vanBookings.map((booking) => (
@@ -189,6 +190,20 @@ export default async function BeheerDashboardPage() {
       </section>
     </div>
   );
+}
+
+/**
+ * Wat er meegaat of terugkomt. Een flesserke-aanvraag heeft geen
+ * materiaallijnen, en stond hier daardoor zonder inhoud (M26); de agenda haalt
+ * enkel de flesserke-lijnen op die meegaan.
+ */
+function todayDetail(reservation: {
+  lines: Array<{ quantity: number; itemName: string; lineStatus: string }>;
+  flesserkeLines: Array<{ quantity: number; itemName: string }>;
+}): string {
+  return [...reservation.lines.filter((line) => line.lineStatus !== 'REJECTED'), ...reservation.flesserkeLines]
+    .map((line) => `${line.quantity}× ${line.itemName}`)
+    .join(', ');
 }
 
 /** Eén regel van vandaag, als link naar de aanvraag of de rit. */

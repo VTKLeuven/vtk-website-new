@@ -15,6 +15,7 @@ import { sameOrderNumber } from '@/lib/collectgo-order';
 import { writeAudit } from '@/lib/audit';
 import { runSerializable } from '@/lib/tx';
 import type { ActionResult } from './uitleen';
+import { flesserkeRequestHref } from '@/lib/request-href';
 
 function revalidateCollectEnGo(orderId?: string) {
   revalidatePath('/beheer/collectengo');
@@ -327,6 +328,7 @@ export async function unlinkCollectGoOrderAction(reservationId: string, orderId:
   }
 
   revalidatePath(`/beheer/aanvragen/${reservationId}`);
+  revalidatePath(flesserkeRequestHref(reservationId));
   revalidatePath('/beheer/aanvragen');
   revalidatePath(`/reservaties/${reservationId}`);
   revalidatePath('/reservaties');

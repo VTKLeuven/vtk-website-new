@@ -3,6 +3,8 @@ import type { UitleenRequesterType } from '@prisma/client';
 import { currentWorkingYear } from '@vtk/auth';
 import { ReservationStatusBadge } from '@/components/status-badge';
 import { GrantBadge } from '@/components/grant-badge';
+import { decisionProgress, holdsStock } from '@/lib/flesserke-decision';
+import { flesserkeRequestHref, isFlesserkeOnly } from '@/lib/request-href';
 import { reservationGrant } from '@/lib/line-grant';
 import { depotShortNotice } from '@/lib/depot';
 import { DepotToOrder } from './depot-to-order';
@@ -135,9 +137,14 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
   // Klaarzetten bestaat enkel voor materiaal: flesserke telt men bij het afhalen.
   const toPrepareOnly = kind === 'material' && klaar === 'nog';
   const basePath = BASE_PATH[kind];
-  // Zo weet de detailpagina naar welke lijst "terug" moet; een gemengde
-  // aanvraag staat in beide.
-  const detailSuffix = kind === 'flesserke' ? '?lijst=flesserke' : '';
+  // Een aanvraag met enkel flesserke heeft een eigen pagina onder Flesserke
+  // (M26). Een oude gemengde aanvraag staat in beide lijsten en opent op de
+  // pagina van de materiaalaanvraag; `?lijst=flesserke` zegt haar naar welke
+  // lijst "terug" moet.
+  const detailHref = (reservation: AdminReservation) =>
+    kind === 'flesserke' && isFlesserkeOnly(reservation)
+      ? flesserkeRequestHref(reservation.id)
+      : `/beheer/aanvragen/${reservation.id}${kind === 'flesserke' ? '?lijst=flesserke' : ''}`;
   // Flesserke is enkel voor interne werking: een tab "Externen" bleef daar altijd leeg.
   const tabs = kind === 'flesserke' ? TABS.filter((tab) => tab.value !== 'EXTERN') : TABS;
   const activeTab = tabs.some((t) => t.value === type) ? type! : 'all';
@@ -259,7 +266,7 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
     const showDeposit = chargesRequester(reservation.requesterType) && reservation.totalDepositCents > 0;
     const row = (
       <Link
-        href={`/beheer/aanvragen/${reservation.id}${detailSuffix}`}
+        href={detailHref(reservation)}
         className={
           selectable
             ? 'logistics-admin-request-row logistics-admin-request-row--selectable min-w-0 flex-1'
@@ -358,7 +365,8 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
           <p>
             {itemSummary(
               kind === 'flesserke'
-                ? reservation.flesserkeLines
+                ? // Wat meegaat (M26): een geweigerde lijn niet.
+                  reservation.flesserkeLines.filter(holdsStock)
                 : [
                     ...reservation.lines,
                     // Uit de loods en uit het depot in één aanvraag (D15).
@@ -382,13 +390,22 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
           <span className="flex flex-wrap items-center gap-1.5">
             <ReservationStatusBadge status={reservation.status} />
             {/* Volledig, deels of niet toegekend (M5), zodra er beslist is.
-                Dat gaat over de materiaallijnen; flesserke kent geen beslissing
-                per lijn. */}
-            {kind === 'material' &&
-            (reservation.status === 'APPROVED' ||
-              reservation.status === 'PICKED_UP' ||
-              reservation.status === 'RETURNED') ? (
-              <GrantBadge grant={reservationGrant([...reservation.lines, ...reservation.depotLines])} />
+                Bij materiaal over de materiaal- en depotlijnen, bij flesserke
+                over de flesserke-lijnen (M26). */}
+            {reservation.status === 'APPROVED' ||
+            reservation.status === 'PICKED_UP' ||
+            reservation.status === 'RETURNED' ? (
+              <GrantBadge
+                grant={reservationGrant(
+                  kind === 'material' ? [...reservation.lines, ...reservation.depotLines] : reservation.flesserkeLines
+                )}
+              />
+            ) : null}
+            {/* Hoever het beslissen per lijn staat (M26), zolang de aanvraag
+                open is: wie ze daarna opent, ziet meteen of een collega al
+                begonnen is. */}
+            {kind === 'flesserke' && reservation.status === 'REQUESTED' ? (
+              <FlesserkeProgressText lines={reservation.flesserkeLines} />
             ) : null}
           </span>
           {/* Klaargezet (M8): enkel zolang er iets klaar te zetten valt. Het
@@ -630,5 +647,16 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
       </details>
       )}
     </div>
+  );
+}
+
+/** "2 van 5 beslist" bij een open flesserke-aanvraag waaraan al gewerkt is (M26). */
+function FlesserkeProgressText({ lines }: { lines: AdminReservation['flesserkeLines'] }) {
+  const progress = decisionProgress(lines);
+  if (progress.decided === 0) return null;
+  return (
+    <span className="text-xs tabular-nums text-vtk-muted">
+      {progress.decided} van {progress.total} beslist
+    </span>
   );
 }

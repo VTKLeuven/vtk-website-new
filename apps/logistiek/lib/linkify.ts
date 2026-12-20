@@ -103,7 +103,9 @@ export function describeLink(href: string, locale: 'nl' | 'en' = 'nl'): { kind: 
   const en = locale === 'en';
   if (href.startsWith('/')) {
     // De materiaallijst van een aanvraag (`materialListNote`).
-    if (/^\/beheer\/aanvragen\/[^/?#]+/.test(href)) return { kind: 'request', label: en ? 'Request' : 'Aanvraag' };
+    if (/^\/beheer\/(flesserke\/)?aanvragen\/[^/?#]+/.test(href)) {
+      return { kind: 'request', label: en ? 'Request' : 'Aanvraag' };
+    }
     const path = href.split(/[?#]/)[0];
     return { kind: 'page', label: path.length <= MAX_NAME ? path : en ? 'Page on Logistics' : 'Pagina op Logistiek' };
   }

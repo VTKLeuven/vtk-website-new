@@ -16,6 +16,9 @@ export function revalidateBeheer() {
   revalidatePath('/beheer/sjablonen');
   revalidatePath('/beheer/flesserke');
   revalidatePath('/beheer/flesserke/aanvragen');
+  // De pagina van één flesserke-aanvraag (M26): elke actie op een aanvraag
+  // (afgehaald, teruggebracht, terugdraaien) raakt ze ook.
+  revalidatePath('/beheer/flesserke/aanvragen/[id]', 'page');
   revalidatePath('/beheer/evenementen');
   revalidatePath('/beheer/kalender');
   revalidatePath('/beheer/instellingen');
