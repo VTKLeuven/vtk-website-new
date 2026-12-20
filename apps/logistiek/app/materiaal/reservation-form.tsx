@@ -38,6 +38,8 @@ import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
 import { CatalogEntryCard } from './catalog-entry-card';
 import { SourceSwitch } from './source-switch';
 import { catalogCopy } from './catalog-copy';
+import { TemplateContents } from './template-contents';
+import { applyTemplateToCart, undoAppliedTemplate, type AppliedTemplate } from '@/lib/request-template';
 
 /** Waar de kijkvoorkeur voor de catalogus blijft staan (M7). */
 const CATALOGUE_VIEW_KEY = 'vtk-logistiek-catalogusweergave';
@@ -261,12 +263,11 @@ export function ReservationForm({
     setView(next);
     window.localStorage.setItem(CATALOGUE_VIEW_KEY, next);
   }
-  // Wat het laatst toegepaste sjabloon effectief toevoegde, per item. Nodig om
-  // het weer weg te kunnen halen (M4): het aantal dat erbij kwam kan lager zijn
-  // dan wat in het sjabloon stond, want we knippen af op de voorraad.
-  const [appliedTemplate, setAppliedTemplate] = useState<
-    { name: string; added: Record<string, number> } | null
-  >(null);
+  // Wat het laatst toegepaste sjabloon effectief toevoegde, per item en per
+  // artikel uit het depot. Nodig om het weer weg te kunnen halen (M4): het
+  // aantal dat erbij kwam kan lager zijn dan wat in het sjabloon stond, want we
+  // knippen af op de voorraad en op het maximum van de provincie.
+  const [appliedTemplate, setAppliedTemplate] = useState<AppliedTemplate | null>(null);
   const [newTemplate, setNewTemplate] = useState<{ name: string } | null>(null);
   const [templatePending, startTemplateTransition] = useTransition();
   // Eigen melding, geen toast: de ledenkant van de app heeft geen
@@ -281,48 +282,48 @@ export function ReservationForm({
    * staat is een gewone aanvraag. Bewust optellen bij wat er al staat in plaats
    * van te vervangen; wie eerst iets koos en dan een sjabloon neemt, is dat anders
    * kwijt zonder waarschuwing.
+   *
+   * Depotlijnen (D15) gaan naar de groep "Uit het depot (provincie)", afgetopt op
+   * het maximum van de provincie; een verdwenen artikel wordt overgeslagen, en
+   * wie extern aanvraagt, krijgt er geen (D14). De melding zegt het allemaal
+   * (`applyTemplateToCart`).
    */
   function applyTemplate(templateId: string) {
     const template = templates.find((entry) => entry.id === templateId);
     if (!template) return;
     trackTemplateLoaded(template.name);
-    const added: Record<string, number> = {};
-    setQuantities((current) => {
-      const next = { ...current };
-      for (const line of template.lines) {
-        const item = itemsById.get(line.itemId);
-        if (!item?.loods) continue;
-        const before = next[line.itemId] ?? 0;
-        const after = Math.min(item.loods.quantity, before + line.quantity);
-        if (after > before) added[line.itemId] = (added[line.itemId] ?? 0) + (after - before);
-        next[line.itemId] = after;
+    const { cart, applied } = applyTemplateToCart(
+      template,
+      { quantities, depotQuantities },
+      {
+        loodsStock: new Map(items.map((item) => [item.id, item.loods?.quantity ?? 0])),
+        depotMax: new Map(depotItems.map((item) => [item.id, item.max])),
+        depotAllowed: depotAvailable,
       }
-      return next;
-    });
-    setAppliedTemplate({ name: template.name, added });
+    );
+    setQuantities(cart.quantities);
+    setDepotQuantities(cart.depotQuantities);
+    setAppliedTemplate(applied);
   }
 
-  /** Het laatst toegepaste sjabloon weer weghalen (M4), zonder de rest te raken. */
+  /** Het laatst toegepaste sjabloon weer weghalen (M4), zonder de rest te raken, ook niet in het depot. */
   function undoTemplate() {
     const applied = appliedTemplate;
     if (!applied) return;
-    setQuantities((current) => {
-      const next = { ...current };
-      for (const [itemId, quantity] of Object.entries(applied.added)) {
-        const left = (next[itemId] ?? 0) - quantity;
-        if (left > 0) next[itemId] = left;
-        else delete next[itemId];
-      }
-      return next;
-    });
+    const cart = undoAppliedTemplate({ quantities, depotQuantities }, applied);
+    setQuantities(cart.quantities);
+    setDepotQuantities(cart.depotQuantities);
     setAppliedTemplate(null);
   }
 
-  /** Wat er nu gekozen is, als sjabloonlijnen (M5). */
+  /** Wat er nu gekozen is, als sjabloonlijnen (M5), uit de loods en uit het depot. */
   function selectedLines(): Array<{ itemId: string; quantity: number }> {
     return Object.entries(quantities)
       .filter(([, quantity]) => quantity > 0)
       .map(([itemId, quantity]) => ({ itemId, quantity }));
+  }
+  function selectedDepotLines(): Array<{ itemId: string; quantity: number }> {
+    return depotCart.map((line) => ({ itemId: line.itemId, quantity: line.quantity }));
   }
 
   function saveTemplate() {
@@ -333,6 +334,7 @@ export function ReservationForm({
         name,
         groupId: event.groupId || null,
         lines: selectedLines(),
+        depotLines: selectedDepotLines(),
       }));
       if (result === UNSENT) return;
       if (!result.ok) {
@@ -408,6 +410,10 @@ export function ReservationForm({
     [lockedDepotLines]
   );
   const multipleSources = sources.length > 1;
+  // Uit het depot aanvragen mag enkel wie bij een post, werkgroep of
+  // jaarwerking hoort (D14): wie het niet als bron krijgt of extern aanvraagt,
+  // krijgt de depotlijnen van een sjabloon niet.
+  const depotAvailable = sourceKeys.includes('depot') && event.requesterType !== 'EXTERN';
 
   const shownCatalog = useMemo(() => {
     const needle = search.trim().toLowerCase();
@@ -474,6 +480,27 @@ export function ReservationForm({
   );
   const depotCount = depotCart.reduce((sum, line) => sum + line.quantity, 0);
   const lockedCount = lockedDepotLines.reduce((sum, line) => sum + line.quantity, 0);
+
+  // De melding na een sjabloon (M17, D15): wat niet of minder bijkwam, en waarom.
+  const templateAddedSomething = Boolean(
+    appliedTemplate && appliedTemplate.addedLines.length + appliedTemplate.addedDepotLines.length > 0
+  );
+  const templateNotes = useMemo(() => {
+    if (!appliedTemplate) return [];
+    const of = <T extends { source: 'loods' | 'depot' }>(rows: T[], source: 'loods' | 'depot') =>
+      rows.filter((row) => row.source === source);
+    const skippedLoods = of(appliedTemplate.skipped, 'loods').map((row) => row.name);
+    const skippedDepot = of(appliedTemplate.skipped, 'depot').map((row) => row.name);
+    const cappedLoods = of(appliedTemplate.capped, 'loods');
+    const cappedDepot = of(appliedTemplate.capped, 'depot');
+    return [
+      skippedLoods.length ? t.templateSkippedLoods(skippedLoods) : null,
+      skippedDepot.length ? t.templateSkippedDepot(skippedDepot) : null,
+      cappedLoods.length ? t.templateCappedLoods(cappedLoods) : null,
+      cappedDepot.length ? t.templateCappedDepot(cappedDepot) : null,
+      appliedTemplate.depotLeftOut.length ? t.templateDepotLeftOut(appliedTemplate.depotLeftOut.length) : null,
+    ].filter((note): note is string => Boolean(note));
+  }, [appliedTemplate, t]);
 
   useEffect(() => {
     if (!pickupDate || !returnDate) {
@@ -678,20 +705,38 @@ export function ReservationForm({
               </option>
             </select>
           </label>
+          {/* Wat het sjabloon deed, meteen hier: wat erbij kwam, in de twee
+              groepen van "Jouw aanvraag", en wat niet en waarom. */}
           {appliedTemplate ? (
-            <p className="logistics-template-feedback" role="status" aria-live="polite">
-              <span aria-hidden>✓</span>
-              {en
-                ? `${appliedTemplate.name} was added. Your request now contains ${totals.count} items.`
-                : `${appliedTemplate.name} is toegevoegd. Jouw aanvraag bevat nu ${totals.count} items.`}{' '}
-              <button
-                type="button"
-                onClick={undoTemplate}
-                className="font-semibold underline underline-offset-2"
-              >
-                {en ? 'Undo' : 'Toch niet'}
-              </button>
-            </p>
+            <div className="logistics-template-applied" role="status" aria-live="polite">
+              <p className="logistics-template-feedback">
+                <span aria-hidden>✓</span>
+                {templateAddedSomething
+                  ? t.templateAdded(appliedTemplate.name, totals.count + depotCount + lockedCount)
+                  : t.templateNothingAdded(appliedTemplate.name)}{' '}
+                {templateAddedSomething ? (
+                  <button
+                    type="button"
+                    onClick={undoTemplate}
+                    className="font-semibold underline underline-offset-2"
+                  >
+                    {en ? 'Undo' : 'Toch niet'}
+                  </button>
+                ) : null}
+              </p>
+              {templateAddedSomething ? (
+                <TemplateContents
+                  loods={appliedTemplate.addedLines}
+                  depot={appliedTemplate.addedDepotLines}
+                  locale={locale}
+                />
+              ) : null}
+              {templateNotes.map((text) => (
+                <p key={text} className="text-xs leading-5 text-vtk-warn">
+                  {text}
+                </p>
+              ))}
+            </div>
           ) : null}
 
           {newTemplate ? (
@@ -709,8 +754,8 @@ export function ReservationForm({
                 />
                 <span className="text-xs text-vtk-muted">
                   {en
-                    ? `Saves the ${totals.count} items you selected. Everyone can use it afterwards.`
-                    : `Bewaart de ${totals.count} items die je nu koos. Iedereen kan het daarna gebruiken.`}
+                    ? `Saves the ${totals.count + depotCount} items you selected. Everyone can use it afterwards.`
+                    : `Bewaart de ${totals.count + depotCount} items die je nu koos. Iedereen kan het daarna gebruiken.`}
                 </span>
               </label>
               <div className="flex flex-wrap gap-2">
@@ -718,7 +763,7 @@ export function ReservationForm({
                   type="button"
                   size="sm"
                   onClick={saveTemplate}
-                  disabled={templatePending || totals.count === 0 || !newTemplate.name.trim()}
+                  disabled={templatePending || totals.count + depotCount === 0 || !newTemplate.name.trim()}
                 >
                   {templatePending
                     ? en
