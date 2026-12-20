@@ -349,7 +349,9 @@ geladen).
   kolom: een bak en een losse fles hebben een andere EAN en horen bij hetzelfde
   product. Nieuwe tabel, dus nul rijen; niets aan bestaande producten verandert.
 - 📦 `@zxing/browser` als dependency van `@vtk/logistiek`, dynamisch geladen zoals
-  in `apps/web`. Lockfile opnieuw genereren volgens `AGENTS.md`.
+  in `apps/web`. De lockfile niet opnieuw genereren: dat tilt better-auth naar
+  1.7.1. `@zxing/browser@0.2.1` stond al in de lockfile voor `apps/web`; enkel de
+  regel in de workspace-entry van `apps/logistiek` kwam erbij.
 - Nieuwe pagina `/beheer/flesserke/scannen`:
   - Camera aan, scan. Bekende code: het product verschijnt met de velden
     "Aantal" en "Vervaldatum" (verplicht in te vullen, zoals de notities vragen),
@@ -358,7 +360,9 @@ geladen).
     de code wordt eraan gekoppeld en de volgende keer herkend.
   - Een veld met autofocus dat ook een USB- of bluetoothscanner aanneemt (die
     typen de code en een Enter). Zo werkt het ook zonder camera.
-  - iOS Safari heeft geen `BarcodeDetector`; daarom zxing en niet de native API.
+  - iOS Safari heeft geen `BarcodeDetector`; daar leest zxing (D9). Waar de
+    browser het zelf kan (Chrome op Android), blijft de native API en laadt
+    zxing nooit.
 - Knop "Scannen" bovenaan de flesserkelijst.
 
 **Test.** Unit test op het opzoeken en koppelen van een code; handmatig op een
@@ -994,3 +998,15 @@ Twee taken uit dezelfde regel draaien niet tegelijk.
 ## Wat er gebouwd is, en waar het afweek van het plan
 
 (Vul aan per taak bij het afronden.)
+
+- **M2, camera op een iPhone (D9).** `scanner.tsx` kiest per start een lezer
+  (`chooseScanEngine` in `lib/flesserke-scanner.ts`): `BarcodeDetector` wanneer
+  die minstens één van onze formaten leest, anders `@zxing/browser`, pas dan
+  met `import()` geladen. Een `BarcodeDetector` zonder EAN (kan op desktop)
+  valt dus ook terug op zxing. De camera blijft van de scanner zelf: zxing leest
+  met `reader.scan()` het `<video>` dat al speelt, zodat stoppen, opruimen en
+  wat er na een scan gebeurt voor beide hetzelfde is. Een start die nog op de
+  camera wacht wanneer iemand stopt of de pagina verlaat, ruimt zichzelf op.
+  De knop "Camera gebruiken" staat nu in elke browser met `getUserMedia`
+  (dus enkel over https). Getest in Chrome met een nepcamera en een EAN-13 als
+  beeld, met en zonder `BarcodeDetector`; op een echte iPhone nog niet.
