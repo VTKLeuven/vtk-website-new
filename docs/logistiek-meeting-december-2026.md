@@ -150,6 +150,17 @@ er een op, dan faalt die test en zet je hem om naar een gewone `test`.
   waar de browser geen `BarcodeDetector` heeft. Beslist door Maxime op 20
   december 2026.
 
+- **D10. "Nu bijwerken" bij de provincie mag één keer per uur** (M24). De
+  nachtelijke ronde houdt haar 20 uur. Beslist door Maxime op 20 december 2026.
+- **D11. De provincie staat op de pagina van het item, in een eigen tabblad**
+  (M24), niet in de lijst op /materiaal. Beslist door Maxime op 20 december 2026.
+- **D12. Een Collect&Go-bestelling blijft vanzelf koppelen op het nummer dat het
+  lid opgaf** (M10), maar het team ziet in het beheer waar de koppeling vandaan
+  komt en kan ze ongedaan maken. Beslist door Maxime op 20 december 2026.
+- **D13. Next.js wordt nu niet bijgewerkt**, ook al meldt `next dev` een
+  kwetsbaarheid in 16.4.3. Apart op te nemen. Beslist door Maxime op 20 december
+  2026.
+
 ## Aannames (zeg het als het anders moet)
 
 - **M6 is een layoutfout, geen aanvraag die blijft hangen.** De schermafbeelding
@@ -202,12 +213,12 @@ er een op, dan faalt die test en zet je hem om naar een gewone `test`.
   verantwoordelijke?
 - **M19 + M22:** kan iemand de oude overzichtsheet bezorgen? Moet "tegelijk nodig" de strikte som blijven die het goedkeuren gebruikt (eigen aantal plus alles wat in die periode al vastligt), of een piek per dag? Moeten ritten ook in de week staan?
 - **M10:** een Collect&Go-lijn op de materiaallijst krijgt enkel de vakjes Klaar en Mee, niet Terug: boodschappen komen niet terug op een rek. Klopt dat?
-- **M24:** moet "Nu bijwerken" ook 20 uur wachten na een geslaagde ronde, of mag
+- ~~**M24:** moet "Nu bijwerken" ook 20 uur wachten na een geslaagde ronde, of mag
   dat vaker (bv. één keer per uur)? Moet de hint "Ook te lenen bij de provincie"
   ook in de lijst op /materiaal staan, niet enkel op de pagina van het item? En
   wat moet een lid doen om iets bij de provincie te lenen (bv. "vraag het aan
-  Logistiek")? Dat staat er nu niet bij.
-- **M10 (uit de review):** een lid dat een Collect&Go-ordernummer intikt, krijgt
+  Logistiek")? Dat staat er nu niet bij. Beslist: D10, D11; wat een lid moet doen, blijft open.
+- ~~**M10 (uit de review):**~~ beslist in D12. Een lid dat een Collect&Go-ordernummer intikt, krijgt
   elke bestelling met dat nummer die nog aan geen aanvraag hangt, ook die van
   een andere post, en ziet dan de producten. Moet het team zo'n koppeling eerst
   bevestigen, of volstaat het nummer?
