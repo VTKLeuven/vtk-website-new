@@ -101,7 +101,7 @@ nagekeken, in licht én donker. Raak je het gedrag van een rit aan, draai dan
 | M21 | Mail bij een nieuwe aanvraag, instelbaar | 5 | P2 | 🗄️ ✉️ | 🔍 review | | | |
 | M22 | Evenementen in een week, overlap materiaal | 4 | P2 | | 🔍 review | agent overzicht, 20/12 | `0d596af6` | is M19 |
 | M23 | Beheer van Logistiek in de app | 8 | P3 | | 💤 later | | | beslist: later |
-| M24 | Provinciale uitleendienst (Leuven, Bekkevoort, Asse) | 7 | P3 | 🗄️ 📝 | 🔍 review | agent provincie, 20/12 | `35968ca6` | deel A af (322 artikels, live beschikbaarheid werkt zonder aanmelden); knop één keer per uur (D10), eigen tabblad op de itempagina (D11, `a0ff0549`); aanvragen uit het depot op `/depot` (D14, `0720e238`); deel B (de site bestelt zelf) niet meer nodig zolang Logistiek met de hand bestelt |
+| M24 | Provinciale uitleendienst (Leuven, Bekkevoort, Asse) | 7 | P3 | 🗄️ 📝 | 🟡 bezig | agents depot en provincie-inhoud, 20/12 | `35968ca6` | deel A af (322 artikels, live beschikbaarheid werkt zonder aanmelden); knop één keer per uur (D10), eigen tabblad op de itempagina (D11, `a0ff0549`); aanvragen uit het depot op `/depot` (D14, `0720e238`); bezig: depot in /materiaal (D15) en foto's, omschrijving, eigenschappen en bijlagen van elk artikel bij elke sync; deel B (de site bestelt zelf) niet meer nodig zolang Logistiek met de hand bestelt |
 | M25 | Bijrijder kiezen uit de leden van de post | 6 | P2 | 🗄️ | 🔍 review | | | enkel bij een bestaande rit, niet in het aanvraagformulier |
 **Wat kan tegelijk.** Fase 1, 3, 5 en 6 raken nauwelijks dezelfde bestanden en
 kunnen elk een eigen agent krijgen. Fase 2 en 4 delen
