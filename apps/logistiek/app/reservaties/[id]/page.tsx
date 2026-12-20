@@ -27,6 +27,7 @@ import {
   toDatetimeLocalValue,
 } from '@/lib/uitleen';
 import {
+  depotCatalogue,
   getCatalog,
   getFlesserkeCatalog,
   getLogistiekSettings,
@@ -34,6 +35,8 @@ import {
   reservationForMember,
 } from '@/lib/uitleen-server';
 import { ReservationEditor } from './edit-form';
+import { loodsCatalogToEntries, type CatalogSource } from '@/lib/catalog-entry';
+import { catalogCopy } from '@/app/materiaal/catalog-copy';
 import { FlesserkeEditor } from '@/app/flesserke/edit-form';
 import { localizedTitle } from '@/lib/page-title';
 import { CollectGoOrderLines } from '@/components/collectgo-order-lines';
@@ -92,16 +95,19 @@ export default async function ReservatieDetailPage({
   // Bewerken mag ook na de goedkeuring (M2); de goedkeuring valt dan wel weg.
   // Niet meer zodra het materiaal betaald of afgehaald is: dan is de afspraak
   // rond en staat het al buiten.
-  const isFlesserke = reservation.flesserkeLines.length > 0 && reservation.lines.length === 0;
-  // Een depotaanvraag (D14) bewerk je niet in het formulier: wat al besteld is
-  // bij de provincie, verandert niet met één klik. Een opmerking hieronder of
-  // annuleren en opnieuw aanvragen kan wel.
+  const isFlesserke =
+    reservation.flesserkeLines.length > 0 && reservation.lines.length === 0 && reservation.depotLines.length === 0;
+  // Depotlijnen (D14) bewerk je in hetzelfde formulier als de loods (D15),
+  // behalve wat Logistiek al bij de provincie bestelde: dat ligt vast.
   const isDepot = reservation.depotLines.length > 0;
   const editable =
-    isOwner &&
-    !paid &&
-    !isDepot &&
-    (reservation.status === 'REQUESTED' || reservation.status === 'APPROVED');
+    isOwner && !paid && (reservation.status === 'REQUESTED' || reservation.status === 'APPROVED');
+  // Het depot is er niet voor externen. Wie depotlijnen heeft en intussen bij
+  // geen post meer hoort (de reset van 15 juli), ziet ze in het formulier als
+  // vast; de actie laat ze dan ook staan.
+  const depotSource = editable && !isFlesserke && session.groups.length > 0;
+  const orderedDepotLines = reservation.depotLines.filter((line) => line.orderedAt !== null || !depotSource);
+  const openDepotLines = reservation.depotLines.filter((line) => !orderedDepotLines.includes(line));
 
   const requesterLabel =
     reservation.requesterType === 'INTERN'
@@ -117,13 +123,18 @@ export default async function ReservatieDetailPage({
     ? await collectGoOrdersForReservation(reservation.id)
     : [];
 
-  const [catalog, flesserkeCatalog, settings] = editable
+  const [catalog, depot, flesserkeCatalog, settings] = editable
     ? await Promise.all([
         isFlesserke ? Promise.resolve([]) : getCatalog(),
+        depotSource ? depotCatalogue() : Promise.resolve([]),
         isFlesserke ? getFlesserkeCatalog() : Promise.resolve([]),
         getLogistiekSettings(),
       ])
-    : [[], [], { showRentPrices: false, lastMinuteDays: DEFAULT_LAST_MINUTE_DAYS }];
+    : [[], [], [], { showRentPrices: false, lastMinuteDays: DEFAULT_LAST_MINUTE_DAYS }];
+  const sources: CatalogSource[] = [
+    { key: 'loods', categories: loodsCatalogToEntries(catalog) },
+    ...(depotSource ? [{ key: 'depot' as const, categories: depot }] : []),
+  ];
 
   return (
     <PageShell
@@ -231,7 +242,10 @@ export default async function ReservatieDetailPage({
 
           {grantedLines.length > 0 ? (
             <>
-              <h3 className="mt-6 text-sm font-semibold text-vtk-ink">{en ? 'Equipment' : 'Materiaal'}</h3>
+              <h3 className="mt-6 text-sm font-semibold text-vtk-ink">
+                {/* Naast het depot zegt "Materiaal" niet waar het vandaan komt. */}
+                {isDepot ? (en ? 'From the warehouse' : 'Uit de loods') : en ? 'Equipment' : 'Materiaal'}
+              </h3>
               <ul className="mt-2 divide-y divide-vtk-navy/10">
                 {grantedLines.map((line) => (
                   <li key={line.id} className="py-2.5">
@@ -440,7 +454,13 @@ export default async function ReservatieDetailPage({
               ) : (
                 <ReservationEditor
                   reservationId={reservation.id}
-                  catalog={catalog}
+                  sources={sources}
+                  lockedDepotLines={orderedDepotLines.map((line) => ({
+                    itemId: line.provincieItemId,
+                    name: line.itemName,
+                    quantity: line.quantity,
+                  }))}
+                  lockedDepotNote={depotSource ? catalogCopy[locale].lockedOrdered : catalogCopy[locale].lockedExtern}
                   groups={requesterOptions(session.groups, locale)}
                   lastMinuteDays={settings.lastMinuteDays}
                   locale={locale}
@@ -470,6 +490,15 @@ export default async function ReservatieDetailPage({
                     lineNotes: Object.fromEntries(
                       reservation.lines.flatMap((l) => (l.note ? [[l.itemId, l.note] as const] : []))
                     ),
+                    // Het depot volgt dezelfde regel; wat al besteld is, staat
+                    // vast in `lockedDepotLines` en niet hier.
+                    depotQuantities: Object.fromEntries(
+                      openDepotLines.map((l) => [l.provincieItemId, requestedOf(l)])
+                    ),
+                    depotLineNotes: Object.fromEntries(
+                      openDepotLines.flatMap((l) => (l.note ? [[l.provincieItemId, l.note] as const] : []))
+                    ),
+                    depotNames: Object.fromEntries(openDepotLines.map((l) => [l.provincieItemId, l.itemName])),
                   }}
                 />
               )}
@@ -516,14 +545,6 @@ export default async function ReservatieDetailPage({
               </div>
             ) : null}
           </dl>
-
-          {isDepot && isOwner && (reservation.status === 'REQUESTED' || reservation.status === 'APPROVED') ? (
-            <p className="mt-4 text-sm leading-6 text-vtk-muted">
-              {en
-                ? 'A depot request cannot be edited here. Leave a comment for Logistics, or cancel it and submit a new one.'
-                : 'Een depotaanvraag pas je hier niet aan. Laat een opmerking voor Logistiek achter, of annuleer ze en dien een nieuwe in.'}
-            </p>
-          ) : null}
 
           {reservation.status === 'REQUESTED' && isOwner ? (
             <p className="mt-4 text-sm leading-6 text-vtk-muted">

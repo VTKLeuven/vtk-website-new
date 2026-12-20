@@ -8,6 +8,7 @@ import { externalRequestsBlocked, getSession, requestsAsExternal } from '@/lib/s
 import { copy, getLocale } from '@/lib/i18n';
 import { getPublicCopy } from '@/lib/public-copy';
 import { formatDateOnly, formatDateTime, tripTitle } from '@/lib/uitleen';
+import { catalogSourceHref } from '@/lib/catalog-entry';
 import { driverStatus, getLogistiekSettings, memberStartOverview, showsMyTrips } from '@/lib/uitleen-server';
 
 /**
@@ -77,8 +78,10 @@ export default async function LogistiekHome() {
             title: t.navFlesserke,
             lead: en ? 'Drinks and supplies for an activity of your post.' : 'Drank en verbruik voor een activiteit van je post.',
           },
-          // Het depot van de provincie (D14), apart van ons materiaal.
-          { href: '/depot', icon: 'building' as const, title: t.navDepot, lead: t.homeDepotLead },
+          // Het depot van de provincie (D14) is een bron in /materiaal (D15).
+          // De tegel blijft: de keuze boven de zoekbalk is klein, en wie niet
+          // weet dat het depot bestaat, zoekt er niet naar.
+          { href: catalogSourceHref('depot'), icon: 'building' as const, title: t.navDepot, lead: t.homeDepotLead },
         ]),
   ];
 

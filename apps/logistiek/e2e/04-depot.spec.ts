@@ -1,11 +1,13 @@
-import { expect, test } from '@playwright/test';
-import { db } from './support/data';
+import { expect, type Page, test } from '@playwright/test';
+import { db, ITEMS } from './support/data';
 import { isoDay, loginAs, shot } from './support/session';
 
 /**
- * Het depot van de provincie (D14): een postlid vraagt een artikel aan vanaf
- * het tabblad van een item of rechtstreeks op /depot, kort dag; Logistiek kiest
- * de balie, keurt goed en zet "Besteld bij de provincie".
+ * Het depot van de provincie in /materiaal (D14, D15): een postlid kiest boven
+ * de zoekbalk tussen Loods en Depot, zet een artikel van de provincie en een
+ * item uit de loods in één aanvraag en dient ze in; Logistiek kiest de balie,
+ * keurt goed en zet "Besteld bij de provincie"; het lid ziet daarna dat die lijn
+ * vastligt.
  *
  * De artikels zijn eigen rijen (`E2E ...`), geen echte catalogus: de test praat
  * nooit met de site van de provincie, en de knop "Is het vrij?" wordt niet
@@ -44,40 +46,89 @@ test.afterAll(async () => {
   await db().provincieItem.deleteMany({ where: { id: TENT.id } });
 });
 
-test('een postlid vraagt een artikel uit het depot aan, zonder prijzen', async ({ page }) => {
+function sources(page: Page) {
+  return page.getByRole('navigation', { name: 'Waar komt het vandaan?' });
+}
+
+test('Loods en Depot boven de zoekbalk, in de URL', async ({ page }) => {
   await loginAs(page, 'post');
+  await page.goto('/materiaal?bron=depot');
+  await expect(sources(page).getByRole('link', { name: 'Depot' })).toHaveAttribute('aria-current', 'true');
+  await expect(sources(page).getByRole('link', { name: 'Loods' })).not.toHaveAttribute('aria-current', 'true');
+  await expect(page.getByRole('searchbox', { name: /merk of nummer/ })).toBeVisible();
+
+  await sources(page).getByRole('link', { name: 'Loods' }).click();
+  await expect(page).toHaveURL((url) => url.pathname === '/materiaal' && !url.searchParams.has('bron'));
+  await expect(sources(page).getByRole('link', { name: 'Loods' })).toHaveAttribute('aria-current', 'true');
+  await expect(page.getByRole('button', { name: /E2E Feestmateriaal/ })).toBeVisible();
+
+  // Terug met de knop van de browser: weer het depot.
+  await page.goBack();
+  await expect(page).toHaveURL(/bron=depot/);
+  await expect(sources(page).getByRole('link', { name: 'Depot' })).toHaveAttribute('aria-current', 'true');
+});
+
+test('een externe ziet enkel de loods, zonder keuze', async ({ page }) => {
+  await loginAs(page, 'student');
+  await page.goto('/materiaal?bron=depot');
+  await expect(sources(page)).toHaveCount(0);
+  await expect(page.getByText(TENT.name)).toHaveCount(0);
+});
+
+test('een postlid zet een tent uit het depot en statafels uit de loods in één aanvraag', async ({ page }) => {
+  await loginAs(page, 'post');
+  // De oude link (de knop op het tabblad "Bij de provincie" van vroeger)
+  // komt in /materiaal terecht, met het artikel al in de aanvraag.
   await page.goto(`/depot?artikel=${TENT.rentMagicId}`);
-  await expect(page.getByRole('heading', { level: 1, name: /Depot/ })).toBeVisible();
-  // Het artikel uit de link staat al in de aanvraag.
+  await expect(page).toHaveURL((url) => url.pathname === '/materiaal' && url.searchParams.get('bron') === 'depot');
+  const aside = page.getByRole('complementary');
+  await expect(aside.getByRole('heading', { name: 'Uit het depot (provincie)' })).toBeVisible();
+  await expect(aside).toContainText(`${TENT.name} × 1`);
   await expect(page.getByRole('spinbutton', { name: `Aantal: ${TENT.name}` })).toHaveValue('1');
+  // Geen prijzen van de provincie (D14), wel hun maximum.
   await expect(page.getByText('99,99')).toHaveCount(0);
+  await expect(page.getByText('2 per aanvraag').first()).toBeVisible();
 
   await page.getByLabel('Evenement / activiteit', { exact: true }).fill(EVENT);
   await page.getByLabel('Locatie (optioneel)', { exact: true }).fill('Waaiberg');
   await page.getByRole('checkbox', { name: /Maak hier een nieuw evenement van/ }).check();
-  await page.getByRole('spinbutton', { name: `Aantal: ${TENT.name}` }).fill('2');
+  await page.getByRole('button', { name: `Meer: ${TENT.name}` }).click();
+  await expect(page.getByRole('spinbutton', { name: `Aantal: ${TENT.name}` })).toHaveValue('2');
+  // Het maximum van de provincie: de plusknop houdt op.
+  await expect(page.getByRole('button', { name: `Meer: ${TENT.name}` })).toBeDisabled();
 
-  const aside = page.getByRole('complementary');
+  // Naar de loods: de tent blijft in "Jouw aanvraag" staan.
+  await sources(page).getByRole('link', { name: 'Loods' }).click();
+  await expect(page).toHaveURL((url) => !url.searchParams.has('bron') && !url.searchParams.has('artikel'));
+  await page.getByRole('button', { name: /E2E Feestmateriaal/ }).click();
+  await page.getByRole('spinbutton', { name: `Aantal: ${ITEMS.statafel}` }).fill('3');
+  await expect(aside.getByRole('heading', { name: 'Uit de loods' })).toBeVisible();
+  await expect(aside).toContainText(`${ITEMS.statafel} × 3`);
+  await expect(aside).toContainText(`${TENT.name} × 2`);
+
   await aside.locator('input[type=date]').nth(0).fill(isoDay(10));
   await aside.locator('input[type=date]').nth(1).fill(isoDay(12));
   // Tien dagen is minder dan drie weken: een waarschuwing, geen blokkade.
-  await expect(aside.getByRole('status')).toContainText('kort dag');
-  await page.screenshot({ path: shot('depot-lid-ingevuld'), fullPage: true });
+  await expect(aside.getByRole('status').filter({ hasText: 'kort dag' })).toBeVisible();
+  await page.screenshot({ path: shot('depot-lid-gemengd'), fullPage: true });
 
-  await page.getByRole('button', { name: 'Depotaanvraag indienen' }).click();
+  await page.getByRole('button', { name: 'Aanvraag indienen' }).click();
   await page.waitForURL((url) => url.pathname.startsWith('/reservaties'), { timeout: 60_000 });
 
   const reservation = await db().uitleenReservation.findFirstOrThrow({
     where: { eventName: EVENT, userId: 'test-user-post' },
     include: { depotLines: true, lines: true },
   });
-  expect(reservation.lines).toHaveLength(0);
+  expect(reservation.lines.map((line) => [line.itemName, line.quantity])).toEqual([[ITEMS.statafel, 3]]);
   expect(reservation.depotLines.map((line) => [line.itemName, line.quantity])).toEqual([[TENT.name, 2]]);
 
-  await expect(page.getByRole('heading', { name: 'Depot (provincie)' })).toBeVisible();
-  await page.getByRole('link', { name: new RegExp(EVENT) }).first().click();
+  // Eén aanvraag, onder Materiaal, met allebei in de inhoud.
+  const row = page.getByRole('link', { name: new RegExp(EVENT) }).first();
+  await expect(row).toBeVisible();
+  await row.click();
+  await expect(page.getByRole('heading', { name: 'Uit de loods' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Uit het depot (provincie)' })).toBeVisible();
-  await expect(page.getByRole('listitem').getByText('Aangevraagd', { exact: true })).toBeVisible();
+  await page.screenshot({ path: shot('depot-lid-aanvraag'), fullPage: true });
 });
 
 test('Logistiek kiest de balie, keurt goed en zet besteld', async ({ page }) => {
@@ -110,5 +161,27 @@ test('Logistiek kiest de balie, keurt goed en zet besteld', async ({ page }) => 
     .poll(async () => (await db().uitleenDepotLine.findFirstOrThrow({ where: { reservationId: reservation.id } })).orderedAt)
     .not.toBeNull();
   await expect(page.getByText(/Besteld op/)).toBeVisible();
+
+  // Het teamformulier toont de tent, maar laat ze staan.
+  await page.getByRole('button', { name: 'Aanvraag bewerken' }).click();
+  await expect(page.getByText(/Het aantal, de beslissing en de balie pas je aan in het blok/)).toBeVisible();
   await page.screenshot({ path: shot('depot-team-besteld'), fullPage: true });
+});
+
+test('het lid bewerkt de aanvraag; de bestelde tent ligt vast', async ({ page }) => {
+  const reservation = await db().uitleenReservation.findFirstOrThrow({ where: { eventName: EVENT } });
+  await loginAs(page, 'post');
+  await page.goto(`/reservaties/${reservation.id}`);
+  await page.getByRole('button', { name: 'Aanvraag bewerken' }).click();
+  const aside = page.getByRole('complementary').filter({ hasText: 'Jouw aanvraag' });
+  await expect(aside).toContainText(/Al besteld bij de provincie/);
+  await expect(aside).toContainText(`${TENT.name} × 2`);
+  await page.getByRole('button', { name: /E2E Feestmateriaal/ }).click();
+  await page.getByRole('spinbutton', { name: `Aantal: ${ITEMS.statafel}` }).fill('4');
+  await page.getByRole('button', { name: 'Wijzigingen opslaan' }).click();
+  await expect
+    .poll(async () => (await db().uitleenReservationLine.findFirstOrThrow({ where: { reservationId: reservation.id } })).quantity)
+    .toBe(4);
+  const tent = await db().uitleenDepotLine.findFirstOrThrow({ where: { reservationId: reservation.id } });
+  expect([tent.quantity, tent.warehouse, tent.orderedAt === null]).toEqual([2, 'Asse', false]);
 });

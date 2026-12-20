@@ -10,8 +10,9 @@ Wat de uitleendienst van VTK daarmee doet (M24 deel A, beslissing D8): de
 publieke catalogus elke nacht lezen, in het beheer een artikel aan een item van
 ons koppelen, en een lid op de pagina van dat item laten zien dat hij het ook
 bij de provincie kan lenen. Sinds D14 vraagt een post materiaal uit die
-catalogus aan op `/depot`, en bestelt Logistiek het daarna zelf bij de
-provincie. De kringkeuzes staan in `docs/design-decisions.md`, "De catalogus
+catalogus aan, en bestelt Logistiek het daarna zelf bij de provincie; sinds
+D15 gebeurt dat in `/materiaal`, bron Depot, in dezelfde aanvraag als
+materiaal uit de loods. De kringkeuzes staan in `docs/design-decisions.md`, "De catalogus
 van de provincie (uitleendienst)" en "Aanvragen uit het depot van de provincie".
 
 **Niet gebouwd: een bestelling invullen (deel B).** VTK heeft een account bij de
@@ -158,37 +159,59 @@ een lege beschrijving en lege lijsten; de eerste sync daarna vult ze.
   artikel de naam, merk en model, de foto (de kopie in onze bucket, of hun foto
   zonder referrer zolang die er niet is), de balies, een
   link naar hun pagina, de knop "Aanvragen via het depot" (naar
-  `/depot?artikel=<rentMagicId>`, niet voor een externe) en "Beschikbaar van
+  `/materiaal?bron=depot&artikel=<rentMagicId>`, niet voor een externe) en "Beschikbaar van
   ... tot ...?": dat vraagt `/stock` live aan de provincie via
   `provincieAvailabilityAction`, bewaart niets, en houdt een antwoord tien
   minuten in het geheugen van het proces vast. Geen prijzen (D14): de query
   (`provincieAlternativesFor`) selecteert `periodPrices` niet eens, zodat ze ook
   niet in de HTML staan.
-- **Aanvragen uit het depot** (`/depot`, D14): de hele catalogus zonder
-  `missingSince`, met zoeken (naam, merk, nummer) en filters op categorie en
-  balie, per artikel de foto (zonder referrer), naam, merk en model, nummer,
-  balies, het maximum per klant en een aantal. Daaronder dezelfde velden over
-  het evenement als bij materiaal (zonder Collect&Go-ordernummer), de afhaal- en
-  terugbrengdatum in de loods en een nota. Geen prijzen (`depotCatalogue` in
-  `lib/uitleen-server/depot.ts` selecteert ze niet) en geen live
-  beschikbaarheid: die rem geldt enkel voor gekoppelde artikels, en een vraag
-  per artikel over 322 artikels is precies wat we de provincie niet willen
-  aandoen. Enkel voor wie bij een post, werkgroep of jaarwerking hoort; een
-  externe krijgt dezelfde melding als bij flesserke, met een eigen zin.
-  - Het indienen (`createDepotReservationAction`) maakt een gewone
-    `UitleenReservation` met enkel `UitleenDepotLine`s, langs
-    `buildReservationData` (aantal tussen 1 en `maxPerCustomer`, geen dubbel
-    artikel, geen verdwenen artikel). Minder dan drie weken voor het afhalen is
-    een waarschuwing in het formulier en "Kort dag" in het beheer
+- **Aanvragen uit het depot** (D14, sinds D15 in `/materiaal`): boven de
+  zoekbalk kies je de bron, Loods of Depot (`source-switch.tsx`, in de URL als
+  `?bron=depot`; de loods is de standaard en heeft geen parameter). Het depot
+  is de hele catalogus zonder `missingSince`, met dezelfde kaarten, lijstrijen,
+  categorietegels en zoekbalk als de loods (zoeken op naam, merk en model of
+  nummer). Een artikel is een `CatalogEntry` (`lib/catalog-entry.ts`); de
+  omzetting van een `ProvincieItem` gebeurt op één plek,
+  `provincieItemToCatalogEntry` in `lib/depot-entry.ts`. Per artikel de foto
+  (zonder referrer), naam, merk en model, het maximum per aanvraag en het
+  merkteken "Depot"; het detailvenster (`/materiaal/depot/<nummer>`, hetzelfde
+  als dat van een item) toont daarnaast de balies, het nummer en de link naar
+  hun pagina. Geen prijzen (`PROVINCIE_ENTRY_SELECT` selecteert ze niet) en
+  geen voorraad of live beschikbaarheid: die rem geldt enkel voor gekoppelde
+  artikels, en een vraag per artikel over 322 artikels is precies wat we de
+  provincie niet willen aandoen. Een filter op balie is er niet meer: de loods
+  heeft er geen, en de balie kiest Logistiek. Enkel voor wie bij een post,
+  werkgroep of jaarwerking hoort; een externe ziet geen keuze en enkel de
+  loods, en wie een link naar het depot volgt, krijgt een zin waarom.
+  `/depot` stuurt door naar `/materiaal?bron=depot`, met `?artikel=` erbij.
+  - `?artikel=<rentMagicId>` zet dat artikel bij het laden in "Jouw aanvraag".
+    Daar staan de lijnen in twee groepen, "Uit de loods" en "Uit het depot
+    (provincie)". Het indienen is het gewone `createReservationAction`: één
+    `UitleenReservation` met `lines` en `depotLines`, in één transactie langs
+    `buildReservationData` (de loods met de gewone voorraadcontrole; het depot:
+    aantal tussen 1 en `maxPerCustomer`, geen dubbel artikel, geen verdwenen
+    artikel, geen externe, ook niet wanneer die de lijnen zelf meestuurt).
+    Minder dan drie weken voor het afhalen is een waarschuwing bij de datums
+    zodra er een depotlijn in de aanvraag staat, en "Kort dag" in het beheer
     (`depotShortNotice` in `lib/depot.ts`, op de Brusselse kalender), geen
     blokkade. Meldingen en mails zijn die van materiaal; de depotlijnen staan
     erin met "(depot provincie)" achter hun naam.
-  - Het lid ziet de aanvraag in "Mijn aanvragen" onder "Depot (provincie)" en
-    op `/reservaties/<id>` onder "Uit het depot (provincie)", met per lijn
-    aangevraagd, toegekend en nog te bestellen, niet toegekend of besteld bij de
-    provincie. Bewerken in het formulier kan niet (een opmerking of annuleren
-    wel): de bewerk-acties van lid en team weigeren een aanvraag met
-    depotlijnen.
+  - Het lid ziet de aanvraag in "Mijn aanvragen" onder Materiaal, met
+    "(depot)" achter die artikels, en op `/reservaties/<id>` onder "Uit de
+    loods" en "Uit het depot (provincie)", met per lijn aangevraagd, toegekend
+    en nog te bestellen, niet toegekend of besteld bij de provincie.
+  - Het lid bewerkt de aanvraag in hetzelfde formulier, met dezelfde regels
+    als een lijn uit de loods: een ongewijzigd gevraagd aantal houdt de
+    beslissing, de nota en de balie van het team, een ander aantal of een nieuw
+    artikel is weer aangevraagd (`planDepotMemberEdit` in `lib/depot.ts`, op
+    `carryMemberEdit`). Een lijn die al besteld is bij de provincie
+    (`orderedAt`), ligt vast: het formulier toont ze zonder knoppen en zegt
+    waarom, en de actie laat ze staan, ook als iemand ze toch meestuurt. Wie
+    intussen bij geen post meer hoort, ziet al zijn depotlijnen zo.
+  - Het teamformulier "Aanvraag bewerken" toont de depotlijnen vast en laat ze
+    staan; het team stuurt ze per lijn bij in het blok "Uit het depot
+    (provincie)". Een aanvraag met enkel depotlijnen heeft dat formulier ook,
+    voor de datums en het evenement.
   - Het team ziet ze in `/beheer/aanvragen` met het label "Depot provincie",
     "Kort dag" en "x te bestellen". Op de detailpagina per lijn het aantal,
     toekennen of niet, een nota, de balie (een van de balies van het artikel)

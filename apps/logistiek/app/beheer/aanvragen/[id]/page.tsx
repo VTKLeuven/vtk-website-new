@@ -54,7 +54,6 @@ import { EditingProvider } from './editing-context';
 import { ConflictPanel, type ConflictParty } from './conflict-panel';
 import { LineDecisions } from './line-decisions';
 import { DepotLines } from './depot-lines';
-import { DepotDateForm } from './depot-date-form';
 import { brandAndModel } from '@/lib/provincie/parse';
 import { depotDaysAhead, depotShortNotice, DEPOT_LEAD_DAYS } from '@/lib/depot';
 import { PrepareList } from './prepare-list';
@@ -139,9 +138,11 @@ export default async function BeheerAanvraagDetailPage({
 
   // Een aanvraag is materiaal- of flesserke-type; elk heeft zijn eigen editor,
   // want de lijnen en de voorraadcheck verschillen.
-  const isFlesserke = reservation.flesserkeLines.length > 0 && reservation.lines.length === 0;
-  // Een depotaanvraag (D14) heeft enkel depotlijnen en haar eigen bediening per
-  // lijn; het formulier van materiaal zou ze als lege aanvraag zien.
+  const isFlesserke =
+    reservation.flesserkeLines.length > 0 && reservation.lines.length === 0 && reservation.depotLines.length === 0;
+  // Depotlijnen (D14) staan in dezelfde aanvraag als de loods (D15). Het team
+  // stuurt ze per lijn bij in hun eigen blok (balie, besteld); het formulier
+  // "Aanvraag bewerken" toont ze, maar laat ze staan.
   const isDepot = reservation.depotLines.length > 0;
   // Terug naar de lijst waar je vandaan kwam (M4). Een gemengde aanvraag staat
   // in beide; de lijst van flesserke geeft `?lijst=flesserke` mee.
@@ -149,7 +150,7 @@ export default async function BeheerAanvraagDetailPage({
   const editable = reservation.status === 'REQUESTED' || reservation.status === 'APPROVED';
   const [catalog, flesserkeCatalog, groups, settings] = editable
     ? await Promise.all([
-        isFlesserke || isDepot ? Promise.resolve([]) : getCatalog(),
+        isFlesserke ? Promise.resolve([]) : getCatalog(),
         isFlesserke ? getFlesserkeCatalog() : Promise.resolve([]),
         activeGroups(),
         getLogistiekSettings(),
@@ -431,7 +432,7 @@ export default async function BeheerAanvraagDetailPage({
               lijst met vinkjes erbij; ze twee keer tonen leest als twee lijsten. */}
           {reservation.lines.length > 0 && !preparable ? (
             <>
-              <h3 className="mt-6 text-sm font-semibold text-vtk-ink">Materiaal</h3>
+              <h3 className="mt-6 text-sm font-semibold text-vtk-ink">{isDepot ? 'Uit de loods' : 'Materiaal'}</h3>
               {/* Per lijn beslissen en een nota van het team achterlaten (M1, M3).
                   Enkel zolang de aanvraag nog loopt: na het terugbrengen is de
                   lijst geschiedenis. */}
@@ -639,21 +640,16 @@ export default async function BeheerAanvraagDetailPage({
             </div>
           ) : null}
 
-          {editable && isDepot ? (
-            <div className="mt-5 border-t border-vtk-navy/10 pt-4">
-              <DepotDateForm
-                reservationId={reservation.id}
-                pickupDate={toDateInputValue(reservation.pickupDate)}
-                returnDate={toDateInputValue(reservation.returnDate)}
-              />
-            </div>
-          ) : null}
-
-          {editable && !isFlesserke && !isDepot ? (
+          {editable && !isFlesserke ? (
             <div className="mt-5 border-t border-vtk-navy/10 pt-4">
               <AdminReservationEditor
                 reservationId={reservation.id}
                 catalog={catalog}
+                depotLines={reservation.depotLines.map((line) => ({
+                  itemId: line.provincieItemId,
+                  name: line.itemName,
+                  quantity: line.quantity,
+                }))}
                 groups={requesterOptions(groups, 'nl')}
                 showRentPrices={settings.showRentPrices}
                 initial={{

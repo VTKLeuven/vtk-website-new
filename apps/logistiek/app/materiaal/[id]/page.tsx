@@ -7,7 +7,8 @@ import { canManage, externalRequestsBlocked, getSession, requestsAsExternal } fr
 import { getLocale, copy } from '@/lib/i18n';
 import { formatEuro, ITEM_CONDITION_LABELS } from '@/lib/uitleen';
 import { frequentlyRequestedWith, getLogistiekSettings, itemDetail, itemTeamDetails } from '@/lib/uitleen-server';
-import { ItemGallery } from './item-gallery';
+import { loodsItemToCatalogEntry } from '@/lib/catalog-entry';
+import { CatalogEntryBody } from '../catalog-entry-detail';
 import { PROVINCIE_TAB, ProvincieTab } from './provincie-tab';
 import { provincieCopy } from './provincie-copy';
 import { provincieAlternativesFor } from '@/lib/provincie/server';
@@ -50,7 +51,9 @@ export default async function ItemDetailPage({
     canManage(session) ? itemTeamDetails(item.id) : Promise.resolve(null),
     provincieAlternativesFor(item.id),
   ]);
-  const photos = [...(item.photoKey ? [item.photoKey] : []), ...item.photos.map((photo) => photo.key)];
+  // Dezelfde vorm als een artikel uit het depot (D15), zodat beide
+  // detailvensters dezelfde blokken tonen.
+  const entry = loodsItemToCatalogEntry({ ...item, photoKeys: item.photos.map((photo) => photo.key), alternativeIds: [] });
   // Wie namens een post of werkgroep aanvraagt, betaalt geen waarborg. Dit
   // scherm kent de aanvraag nog niet, dus het volgt dezelfde regel als het
   // formulier: bij geen enkele groep hoort een externe aanvraag.
@@ -92,63 +95,16 @@ export default async function ItemDetailPage({
         />
       ) : (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-          <div className="space-y-6">
-            <section className="overflow-hidden rounded-[18px] border border-vtk-navy/10 bg-vtk-surface">
-              <ItemGallery name={item.name} keys={photos} categoryName={item.category?.name} />
-              <div className="p-6">
-                <div className="flex flex-wrap items-center gap-2">
-                  {item.category ? (
-                    <span className="rounded-full bg-vtk-paper-2 px-2.5 py-0.5 text-xs font-medium text-vtk-navy">
-                      {item.category.name}
-                    </span>
-                  ) : null}
-                  {item.isSet ? (
-                    <span className="rounded-full bg-vtk-yellow/25 px-2.5 py-0.5 text-xs font-semibold text-vtk-ink">
-                      Set
-                    </span>
-                  ) : null}
-                </div>
-                {item.description ? <p className="mt-3 leading-7 text-vtk-body">{item.description}</p> : null}
-              </div>
-            </section>
-
-            {item.properties.length > 0 ? (
-              <section className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6">
-                <h2 className="text-lg font-semibold tracking-tight text-vtk-ink">
-                  {en ? 'Properties' : 'Eigenschappen'}
-                </h2>
-                <dl className="mt-3 divide-y divide-vtk-navy/10">
-                  {item.properties.map((property) => (
-                    <div key={property.id} className="grid gap-1 py-2.5 sm:grid-cols-2">
-                      <dt className="text-sm text-vtk-muted">{property.label}</dt>
-                      <dd className="text-sm font-medium text-vtk-ink">{property.value}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </section>
-            ) : null}
-
-            {item.downloads.length > 0 ? (
-              <section className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6">
-                <h2 className="text-lg font-semibold tracking-tight text-vtk-ink">{en ? 'Downloads' : 'Downloads'}</h2>
-                <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-                  {item.downloads.map((download) => (
-                    <li key={download.id}>
-                      <a
-                        href={`/api/media/${download.key.split('/').map(encodeURIComponent).join('/')}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="flex items-center justify-between rounded-[14px] border border-vtk-navy/10 px-4 py-3 text-sm font-medium text-vtk-ink transition hover:border-vtk-navy/30"
-                      >
-                        <span>{download.label}</span>
-                        <span aria-hidden>↓</span>
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ) : null}
-
+          <CatalogEntryBody
+            entry={entry}
+            categoryName={item.category?.name ?? null}
+            locale={locale}
+            markers={
+              item.isSet ? (
+                <span className="rounded-full bg-vtk-yellow/25 px-2.5 py-0.5 text-xs font-semibold text-vtk-ink">Set</span>
+              ) : null
+            }
+          >
             {item.isSet && item.setContents.length > 0 ? (
               <section className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6">
                 <h2 className="text-lg font-semibold tracking-tight text-vtk-ink">
@@ -187,7 +143,7 @@ export default async function ItemDetailPage({
                 </ul>
               </section>
             ) : null}
-          </div>
+          </CatalogEntryBody>
 
           <aside className="h-fit rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6">
             <dl className="space-y-2 text-sm">

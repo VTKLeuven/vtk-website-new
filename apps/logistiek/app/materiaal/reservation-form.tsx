@@ -1,8 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useId, useMemo, useState, useTransition, type ReactNode } from 'react';
-import Link from '@vtk/ui/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Button } from '@vtk/ui';
 import {
   checkAvailabilityAction,
@@ -11,9 +10,15 @@ import {
 } from '@/app/actions/uitleen';
 import type { ReservationFormInput } from '@/lib/reservation-form';
 import type { RequestTemplate } from '@/lib/uitleen-server';
-import { chargesRequester, formatDateTime, formatEuro } from '@/lib/uitleen';
-import type { CatalogCategory } from '@/lib/uitleen-server';
-import { CategoryThumb } from '@/components/category-thumb';
+import { chargesRequester, formatDateTime, formatEuro, parseDateOnly } from '@/lib/uitleen';
+import {
+  DEFAULT_SOURCE,
+  parseCatalogSource,
+  type CatalogEntry,
+  type CatalogSource,
+  type CatalogSourceKey,
+} from '@/lib/catalog-entry';
+import { depotDaysAhead, depotShortNotice } from '@/lib/depot';
 import { DateWithDayPart } from '@/components/day-part-select';
 import { EventPicker, type SelectableEvent } from '@/components/event-picker';
 import { useFormDraft } from '@/lib/use-form-draft';
@@ -23,8 +28,6 @@ import {
   type MissingField,
 } from '@/lib/required-fields';
 import { LastMinuteNotice } from '@/components/last-minute-notice';
-import { QuantityInput } from '@/components/quantity-input';
-import { SetContents } from '@/components/set-contents';
 import {
   EventRequesterFields,
   type EventReservationValues,
@@ -32,7 +35,9 @@ import {
 } from './event-fields';
 import { trackReservationSubmitted, trackTemplateLoaded } from '@/lib/analytics-client';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
-import { thumbUrl } from '@/lib/photo-url';
+import { CatalogEntryCard } from './catalog-entry-card';
+import { SourceSwitch } from './source-switch';
+import { catalogCopy } from './catalog-copy';
 
 /** Waar de kijkvoorkeur voor de catalogus blijft staan (M7). */
 const CATALOGUE_VIEW_KEY = 'vtk-logistiek-catalogusweergave';
@@ -48,14 +53,35 @@ export type ReservationFormInitial = {
   /** Opmerking per gekozen item, op itemId. */
   lineNotes?: Record<string, string>;
   flesserkeQuantities?: Record<string, number>;
+  /**
+   * Artikels uit het depot van de provincie (D15), op `ProvincieItem.id`, met
+   * hun opmerking. Een lijn die al besteld is, staat niet hier maar in
+   * `lockedDepotLines`: die verandert niet met dit formulier.
+   */
+  depotQuantities?: Record<string, number>;
+  depotLineNotes?: Record<string, string>;
+  /**
+   * De naam van wat al op de aanvraag staat, voor een artikel dat intussen uit
+   * de catalogus van de provincie verdween: anders staat het onzichtbaar in je
+   * aanvraag en kan je het niet weghalen.
+   */
+  depotNames?: Record<string, string>;
 };
+
+/** Een depotlijn die vastligt: zichtbaar in "Jouw aanvraag", maar zonder knoppen. */
+export type LockedDepotLine = { itemId: string; name: string; quantity: number };
 
 /**
  * Gedeeld aanvraagformulier voor aanmaken en bewerken. De ouder levert de
  * begintoestand en de submit-actie; het formulier stelt de payload samen.
+ *
+ * Eén catalogus met meer dan één bron (D15): de loods en het depot van de
+ * provincie. Boven de zoekbalk kies je de bron (`?bron=depot`); elk item, uit
+ * welke bron ook, is dezelfde kaart (`CatalogEntryCard`), en wat je kiest, komt
+ * in één "Jouw aanvraag" en één aanvraag terecht.
  */
 export function ReservationForm({
-  catalog,
+  sources,
   groups,
   locale,
   initial,
@@ -72,8 +98,16 @@ export function ReservationForm({
   templates = [],
   events,
   blocked,
+  lockedDepotLines = [],
+  lockedDepotNote,
+  initialCategory,
+  preselected,
 }: {
-  catalog: CatalogCategory[];
+  /**
+   * De bronnen, in de volgorde van de keuze; de eerste is de loods. Met één
+   * bron staat er geen keuze (een externe, het beheer).
+   */
+  sources: CatalogSource[];
   groups: RequesterOption[];
   locale: 'nl' | 'en';
   initial: ReservationFormInitial;
@@ -114,6 +148,14 @@ export function ReservationForm({
    * plaats van met een mailadres.
    */
   blocked?: ReactNode;
+  /** Depotlijnen die dit formulier niet wijzigt (al besteld, of in het beheer). */
+  lockedDepotLines?: LockedDepotLine[];
+  /** Waarom ze vastliggen; staat onder hun groep in "Jouw aanvraag". */
+  lockedDepotNote?: string;
+  /** De categorie die per bron open staat bij het laden (bv. die van `?artikel=`). */
+  initialCategory?: Partial<Record<CatalogSourceKey, string>>;
+  /** Het artikel uit het depot dat via `?artikel=` meekwam, voor de melding in "Jouw aanvraag". */
+  preselected?: { id: string; name: string } | null;
 }) {
   const en = locale === 'en';
   const errorId = useId();
@@ -125,6 +167,8 @@ export function ReservationForm({
   const [note, setNote] = useState(initial.note);
   const [quantities, setQuantities] = useState<Record<string, number>>(initial.quantities);
   const [lineNotes, setLineNotes] = useState<Record<string, string>>(initial.lineNotes ?? {});
+  const [depotQuantities, setDepotQuantities] = useState<Record<string, number>>(initial.depotQuantities ?? {});
+  const [depotLineNotes, setDepotLineNotes] = useState<Record<string, string>>(initial.depotLineNotes ?? {});
   const [availability, setAvailability] = useState<Record<string, number> | null>(null);
   const [acceptConflicts, setAcceptConflicts] = useState(false);
   const [eventLink, setEventLink] = useState({ eventId: '', createEvent: false });
@@ -156,9 +200,52 @@ export function ReservationForm({
   const [missing, setMissing] = useState<MissingField | null>(null);
   const [pending, startTransition] = useTransition();
   const router = useRouter();
+  const t = catalogCopy[locale];
+
+  // De bron staat in de URL (`?bron=depot`, D15): te delen, en ze overleeft een
+  // herlaadbeurt. Wisselen gebeurt met `history.pushState`, dat Next.js
+  // doorgeeft aan `useSearchParams`: geen nieuwe render op de server, dus wat
+  // er in "Jouw aanvraag" staat, blijft gewoon staan, en de knop Terug wisselt
+  // terug.
+  const searchParams = useSearchParams();
+  const pathname = usePathname();
+  const sourceKeys = useMemo(() => sources.map((source) => source.key), [sources]);
+  const requestedSource = parseCatalogSource(searchParams?.get('bron'));
+  const activeSource: CatalogSourceKey = sourceKeys.includes(requestedSource)
+    ? requestedSource
+    : (sourceKeys[0] ?? DEFAULT_SOURCE);
+  const catalog = useMemo(
+    () => sources.find((source) => source.key === activeSource)?.categories ?? [],
+    [sources, activeSource]
+  );
+  const sourceHref = useCallback(
+    (source: CatalogSourceKey) => {
+      const params = new URLSearchParams(searchParams?.toString() ?? '');
+      // `artikel` zet enkel bij het laden iets in de aanvraag; meenemen zou het
+      // bij een herlaadbeurt opnieuw doen.
+      params.delete('artikel');
+      if (source === DEFAULT_SOURCE) params.delete('bron');
+      else params.set('bron', source);
+      const query = params.toString();
+      return query ? `${pathname}?${query}` : pathname;
+    },
+    [searchParams, pathname]
+  );
+  function chooseSource(source: CatalogSourceKey) {
+    window.history.pushState(null, '', sourceHref(source));
+  }
 
   const [search, setSearch] = useState('');
-  const [activeCategory, setActiveCategory] = useState<string>('all');
+  // Per bron de open categorie: de categorieën van de loods en die van de
+  // provincie hebben niets met elkaar te maken.
+  const [categoryBySource, setCategoryBySource] = useState<Partial<Record<CatalogSourceKey, string>>>(
+    initialCategory ?? {}
+  );
+  const activeCategory = categoryBySource[activeSource] ?? 'all';
+  const setActiveCategory = useCallback(
+    (category: string) => setCategoryBySource((current) => ({ ...current, [activeSource]: category })),
+    [activeSource]
+  );
   // Kaarten of een compacte lijst (M7). Wie weet wat hij wil, hoeft niet langs
   // honderd foto's te scrollen. De voorkeur blijft plakken per browser; ze in de
   // URL of de databank zetten zou betekenen dat een gedeelde link of een
@@ -204,9 +291,9 @@ export function ReservationForm({
       const next = { ...current };
       for (const line of template.lines) {
         const item = itemsById.get(line.itemId);
-        if (!item) continue;
+        if (!item?.loods) continue;
         const before = next[line.itemId] ?? 0;
-        const after = Math.min(item.quantity, before + line.quantity);
+        const after = Math.min(item.loods.quantity, before + line.quantity);
         if (after > before) added[line.itemId] = (added[line.itemId] ?? 0) + (after - before);
         next[line.itemId] = after;
       }
@@ -262,8 +349,19 @@ export function ReservationForm({
   // Alles wat het invullen van een aanvraag kost; de zoekterm en de gekozen
   // categorie horen er niet bij, dat is navigatie en geen invoer.
   const draftValue = useMemo(
-    () => ({ event, pickupDate, returnDate, pickupPart, returnPart, note, quantities, lineNotes }),
-    [event, pickupDate, returnDate, pickupPart, returnPart, note, quantities, lineNotes]
+    () => ({
+      event,
+      pickupDate,
+      returnDate,
+      pickupPart,
+      returnPart,
+      note,
+      quantities,
+      lineNotes,
+      depotQuantities,
+      depotLineNotes,
+    }),
+    [event, pickupDate, returnDate, pickupPart, returnPart, note, quantities, lineNotes, depotQuantities, depotLineNotes]
   );
   const draft = useFormDraft<typeof draftValue>(
     draftKey ?? null,
@@ -273,7 +371,8 @@ export function ReservationForm({
       value.event.eventName.trim() === '' &&
       value.pickupDate === '' &&
       value.returnDate === '' &&
-      Object.keys(value.quantities).length === 0
+      Object.keys(value.quantities).length === 0 &&
+      Object.keys(value.depotQuantities ?? {}).length === 0
   );
 
   function restoreDraft() {
@@ -287,24 +386,41 @@ export function ReservationForm({
     setNote(saved.note);
     setQuantities(saved.quantities);
     setLineNotes(saved.lineNotes ?? {});
+    // Een concept van voor het depot in /materiaal stond (D15) heeft er geen.
+    setDepotQuantities(saved.depotQuantities ?? {});
+    setDepotLineNotes(saved.depotLineNotes ?? {});
   }
 
-  const items = useMemo(() => catalog.flatMap((category) => category.items), [catalog]);
+  // De loods: sjablonen, beschikbaarheid en conflicten gaan enkel daarover.
+  const items = useMemo(
+    () => (sources.find((source) => source.key === 'loods')?.categories ?? []).flatMap((category) => category.items),
+    [sources]
+  );
   const itemsById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
+  // Het depot van de provincie (D15).
+  const depotItems = useMemo(
+    () => (sources.find((source) => source.key === 'depot')?.categories ?? []).flatMap((category) => category.items),
+    [sources]
+  );
+  const depotById = useMemo(() => new Map(depotItems.map((item) => [item.id, item])), [depotItems]);
+  const lockedById = useMemo(
+    () => new Map(lockedDepotLines.map((line) => [line.itemId, line])),
+    [lockedDepotLines]
+  );
+  const multipleSources = sources.length > 1;
 
   const shownCatalog = useMemo(() => {
     const needle = search.trim().toLowerCase();
+    const matches = (item: CatalogEntry) =>
+      item.name.toLowerCase().includes(needle) ||
+      (item.description ?? '').toLowerCase().includes(needle) ||
+      (item.subtitle ?? '').toLowerCase().includes(needle) ||
+      (item.depot?.rentMagicId ?? '').toLowerCase().includes(needle);
     return catalog
-      .filter((category) => activeCategory === 'all' || (category.id ?? 'overig') === activeCategory)
+      .filter((category) => activeCategory === 'all' || category.id === activeCategory)
       .map((category) => ({
         ...category,
-        items: needle
-          ? category.items.filter(
-              (item) =>
-                item.name.toLowerCase().includes(needle) ||
-                (item.description ?? '').toLowerCase().includes(needle)
-            )
-          : category.items,
+        items: needle ? category.items.filter(matches) : category.items,
       }))
       .filter((category) => category.items.length > 0);
   }, [catalog, search, activeCategory]);
@@ -315,7 +431,7 @@ export function ReservationForm({
   const clearFilters = useCallback(() => {
     setSearch('');
     setActiveCategory('all');
-  }, []);
+  }, [setActiveCategory]);
 
   const setQuantity = useCallback((itemId: string, quantity: number) => {
     setQuantities((prev) => {
@@ -325,6 +441,39 @@ export function ReservationForm({
       return next;
     });
   }, []);
+
+  const setDepotQuantity = useCallback((itemId: string, quantity: number) => {
+    setDepotQuantities((prev) => {
+      const next = { ...prev };
+      if (quantity <= 0) delete next[itemId];
+      else next[itemId] = quantity;
+      return next;
+    });
+  }, []);
+
+  /**
+   * Wat er uit het depot in "Jouw aanvraag" staat, op naam. Een artikel dat
+   * intussen uit de catalogus van de provincie verdween, staat er met de naam
+   * van op de aanvraag, zodat je het kan weghalen.
+   */
+  const depotCart = useMemo(
+    () =>
+      Object.entries(depotQuantities)
+        .filter(([itemId, quantity]) => quantity > 0 && !lockedById.has(itemId))
+        .map(([itemId, quantity]) => {
+          const entry = depotById.get(itemId) ?? null;
+          return {
+            itemId,
+            quantity,
+            entry,
+            name: entry?.name ?? initial.depotNames?.[itemId] ?? itemId,
+          };
+        })
+        .sort((a, b) => a.name.localeCompare(b.name, 'nl')),
+    [depotQuantities, depotById, lockedById, initial.depotNames]
+  );
+  const depotCount = depotCart.reduce((sum, line) => sum + line.quantity, 0);
+  const lockedCount = lockedDepotLines.reduce((sum, line) => sum + line.quantity, 0);
 
   useEffect(() => {
     if (!pickupDate || !returnDate) {
@@ -363,12 +512,21 @@ export function ReservationForm({
     let count = 0;
     for (const item of items) {
       const quantity = quantities[item.id] ?? 0;
-      deposit += item.depositCents * quantity;
-      rent += item.priceCents * quantity;
+      deposit += (item.loods?.depositCents ?? 0) * quantity;
+      rent += (item.loods?.priceCents ?? 0) * quantity;
       count += quantity;
     }
     return { deposit, rent, count };
   }, [items, quantities]);
+
+  // Wat er uit de loods in "Jouw aanvraag" staat, in de volgorde van de catalogus.
+  const loodsCart = items.filter((item) => quantities[item.id]);
+  const showCartGroups = multipleSources || lockedDepotLines.length > 0;
+  // Kort dag voor het depot (D14): minder dan drie weken tot het afhalen, op de
+  // Brusselse kalender.
+  const pickupDay = pickupDate ? parseDateOnly(pickupDate) : null;
+  const depotShortDays =
+    pickupDay && depotShortNotice(pickupDay) ? depotDaysAhead(pickupDay, new Date()) : null;
 
   function submit() {
     setError(null);
@@ -392,7 +550,7 @@ export function ReservationForm({
       },
       {
         name: 'items',
-        ok: totals.count > 0,
+        ok: totals.count + depotCount + lockedCount > 0,
         message: en ? 'Pick at least one item.' : 'Kies minstens één stuk materiaal.',
       },
       {
@@ -424,6 +582,13 @@ export function ReservationForm({
           quantity,
           note: lineNotes[itemId],
         })),
+        // Wat vastligt, stuurt het formulier niet mee: de server houdt het zoals
+        // het is.
+        depotLines: depotCart.map((line) => ({
+          itemId: line.itemId,
+          quantity: line.quantity,
+          note: depotLineNotes[line.itemId],
+        })),
       });
       if (result === UNSENT) return;
       if (!result.ok) {
@@ -432,7 +597,7 @@ export function ReservationForm({
       }
       trackReservationSubmitted({
         type: event.requesterType ?? 'INTERN',
-        itemCount: totals.count,
+        itemCount: totals.count + depotCount,
       });
       draft.clear();
     });
@@ -616,12 +781,22 @@ export function ReservationForm({
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-6">
+          {/* Waar het vandaan komt (D15), boven de zoekbalk. */}
+          <SourceSwitch
+            sources={sourceKeys}
+            active={activeSource}
+            hrefFor={sourceHref}
+            onChoose={chooseSource}
+            locale={locale}
+          />
+
           <div className="flex flex-wrap items-center gap-3">
             <input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={en ? 'Search equipment...' : 'Zoek materiaal...'}
+              placeholder={t.searchPlaceholder[activeSource]}
+              aria-label={t.searchPlaceholder[activeSource].replace(/\.\.\.$/, '')}
               className="h-10 min-w-[200px] flex-1 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink"
             />
             <select
@@ -632,7 +807,7 @@ export function ReservationForm({
             >
               <option value="all">{en ? 'All categories' : 'Alle categorieën'}</option>
               {catalog.map((category) => (
-                <option key={category.id ?? 'overig'} value={category.id ?? 'overig'}>
+                <option key={category.id} value={category.id}>
                   {category.name}
                 </option>
               ))}
@@ -672,18 +847,27 @@ export function ReservationForm({
           {/* Landing: enkel categorie-tegels; klik een categorie om de materialen te
               zien (drill-down zoals uitleendienst.vlaamsbrabant.be). Zoeken overschrijft
               dit en toont treffers over alle categorieën. */}
-          {!search.trim() && activeCategory === 'all' ? (
+          {catalog.length === 0 ? (
+            <p className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6 text-sm text-vtk-body">
+              {t.emptySource[activeSource]}
+            </p>
+          ) : !search.trim() && activeCategory === 'all' ? (
             <section aria-label={en ? 'Categories' : 'Categorieën'}>
               <h2 className="mb-3 text-lg font-semibold text-vtk-ink">{en ? 'Choose a category' : 'Kies een categorie'}</h2>
               <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-3">
                 {catalog.map((category) => (
                   <button
-                    key={category.id ?? 'overig'}
+                    key={category.id}
                     type="button"
-                    onClick={() => setActiveCategory(category.id ?? 'overig')}
+                    onClick={() => setActiveCategory(category.id)}
                     className="rounded-[14px] border border-vtk-navy/10 bg-vtk-surface p-3 text-left transition hover:border-vtk-navy/35 sm:p-4"
                   >
-                    <span className="block text-sm font-semibold text-vtk-ink">{category.name}</span>
+                    <span
+                      lang={activeSource === 'depot' && en ? 'nl-BE' : undefined}
+                      className="block text-sm font-semibold text-vtk-ink"
+                    >
+                      {category.name}
+                    </span>
                     <span className="mt-0.5 block text-xs text-vtk-muted">{category.items.length} {en ? 'items' : 'items'}</span>
                   </button>
                 ))}
@@ -713,10 +897,15 @@ export function ReservationForm({
               sm:/xl: naar het venster keken. */}
           {shownCatalog.map((category) => (
             <section
-              key={category.id ?? 'overig'}
+              key={category.id}
               className="@container rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6"
             >
-              <h2 className="text-lg font-semibold tracking-tight text-vtk-ink">{category.name}</h2>
+              <h2
+                lang={activeSource === 'depot' && en ? 'nl-BE' : undefined}
+                className="text-lg font-semibold tracking-tight text-vtk-ink"
+              >
+                {category.name}
+              </h2>
               <ul
                 className={
                   view === 'list'
@@ -725,224 +914,51 @@ export function ReservationForm({
                 }
               >
                 {category.items.map((item) => {
-                  const quantity = quantities[item.id] ?? 0;
-                  const available = availability?.[item.id];
-                  const imageKey = item.photoKey ?? item.photoKeys[0];
-                  // Meer vragen dan er in deze periode vrij is, mag: dan wordt het
-                  // een conflict dat Logistiek kan oplossen door te schuiven. Meer
-                  // dan er bestaat, kan nooit.
-                  const atMax = quantity >= item.quantity;
-                  const short = available !== undefined && quantity > available;
-
-                  // Lijstweergave (M7): één rij per item, zonder foto. Dezelfde
-                  // knoppen en dezelfde grenzen als op de kaart; enkel de
-                  // omhulling verschilt.
-                  if (view === 'list') {
+                  // Elke bron dezelfde kaart (D15); enkel waar het aantal
+                  // staat en wat er over de voorraad te zeggen valt, verschilt.
+                  if (item.source === 'depot') {
+                    const locked = lockedById.get(item.id);
                     return (
-                      <li
+                      <CatalogEntryCard
                         key={item.id}
-                        className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5"
-                      >
-                        <span className="min-w-0 flex-1">
-                          <Link
-                            href={`/materiaal/${item.id}`}
-                            className="font-medium text-vtk-ink hover:underline"
-                          >
-                            {item.name}
-                          </Link>
-                          {item.isSet ? (
-                            <span className="ml-2 rounded-full bg-vtk-yellow/25 px-2 py-0.5 text-[11px] font-semibold text-vtk-ink">
-                              Set
-                            </span>
-                          ) : null}
-                          {short ? (
-                            <span className="ml-2 text-xs text-vtk-warn">
-                              {en
-                                ? `only ${available} free then`
-                                : `maar ${available} vrij in die periode`}
-                            </span>
-                          ) : null}
-                        </span>
-                        <span
-                          className={`shrink-0 text-sm tabular-nums ${
-                            available === 0 ? 'font-semibold text-vtk-danger' : 'text-vtk-muted'
-                          }`}
-                        >
-                          {available !== undefined ? available : item.quantity}{' '}
-                          {en ? 'free' : 'vrij'}
-                        </span>
-                        <span className="flex shrink-0 items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setQuantity(item.id, quantity - 1)}
-                            disabled={quantity <= 0}
-                            aria-label={`${en ? 'Fewer' : 'Minder'}: ${item.name}`}
-                            className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-vtk-navy/25 text-lg font-medium text-vtk-navy transition hover:bg-vtk-navy/5 disabled:opacity-30"
-                          >
-                            −
-                          </button>
-                          <QuantityInput
-                            value={quantity}
-                            max={item.quantity}
-                            onChange={(next) => setQuantity(item.id, next)}
-                            label={`${en ? 'Number' : 'Aantal'}: ${item.name}`}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setQuantity(item.id, quantity + 1)}
-                            disabled={atMax}
-                            aria-label={`${en ? 'More' : 'Meer'}: ${item.name}`}
-                            className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-vtk-navy text-lg font-medium text-vtk-on-emphasis transition hover:bg-vtk-ink disabled:opacity-30"
-                          >
-                            +
-                          </button>
-                        </span>
-                      </li>
+                        entry={item}
+                        view={view}
+                        quantity={locked ? locked.quantity : (depotQuantities[item.id] ?? 0)}
+                        onQuantity={(next) => setDepotQuantity(item.id, next)}
+                        locale={locale}
+                        categoryName={category.name}
+                        charged={charged}
+                        locked={Boolean(locked)}
+                        showSource={multipleSources}
+                      />
                     );
                   }
-
+                  const available = availability?.[item.id];
                   return (
-                    <li key={item.id} className="flex flex-col overflow-hidden rounded-[14px] border border-vtk-navy/10 bg-vtk-surface">
-                      {/* Dezelfde bestemming als de titel eronder (U3): een tweede
-                          link zonder tekst zou in de tabvolgorde en voor een
-                          screenreader een raadsel zijn. Voor de muis blijft de
-                          foto klikbaar. */}
-                      <Link
-                        href={`/materiaal/${item.id}`}
-                        aria-hidden="true"
-                        tabIndex={-1}
-                        className="block aspect-[4/3] w-full bg-vtk-paper-2"
-                      >
-                        {imageKey ? (
-                          <img
-                            src={thumbUrl(imageKey)}
-                            alt=""
-                            width={400}
-                            height={300}
-                            loading="lazy"
-                            decoding="async"
-                            className="h-full w-full object-cover"
-                          />
-                        ) : (
-                          <CategoryThumb categoryName={category.name} />
-                        )}
-                      </Link>
-                      <div className="flex flex-1 flex-col p-4">
-                        <p className="flex items-center gap-2 font-medium text-vtk-ink">
-                          <Link href={`/materiaal/${item.id}`} className="hover:underline">
-                            {item.name}
-                          </Link>
-                          {item.isSet ? (
-                            <span className="rounded-full bg-vtk-yellow/25 px-2 py-0.5 text-[11px] font-semibold text-vtk-ink">
-                              Set
-                            </span>
-                          ) : null}
-                        </p>
-                        {item.description ? (
-                          <p className="mt-1 line-clamp-2 text-sm text-vtk-muted">{item.description}</p>
-                        ) : null}
-                        <SetContents contents={item.setContents} locale={locale} />
-                        <dl
-                          className={`mt-3 grid gap-3 border-t border-vtk-navy/10 pt-3 text-xs ${
-                            charged ? 'grid-cols-2' : 'grid-cols-1'
-                          }`}
-                        >
-                          {/* R4/S2: enkel een externe betaalt waarborg. Bij een post
-                              of werkgroep staat er dus geen bedrag, ook niet hier bij
-                              het kiezen: het zou geld beloven dat nooit van hand
-                              wisselt. Zie `chargesRequester` in lib/uitleen.ts. */}
-                          {charged ? (
-                            <div>
-                              <dt className="font-semibold text-vtk-muted">
-                                {en ? 'Deposit' : 'Waarborg'}
-                              </dt>
-                              <dd className="mt-0.5 text-vtk-ink">
-                                {item.depositCents > 0
-                                  ? formatEuro(item.depositCents)
-                                  : en
-                                    ? 'None'
-                                    : 'Geen'}
-                              </dd>
-                            </div>
-                          ) : null}
-                          <div>
-                            <dt className="font-semibold text-vtk-muted">
-                              {available !== undefined
-                                ? en
-                                  ? 'Available for your dates'
-                                  : 'Beschikbaar in je periode'
-                                : en
-                                  ? 'Stock'
-                                  : 'Voorraad'}
-                            </dt>
-                            <dd
-                              className={`mt-0.5 font-semibold ${available === 0 ? 'text-vtk-danger' : 'text-vtk-ink'}`}
-                            >
-                              {available !== undefined ? available : item.quantity}
-                            </dd>
-                          </div>
-                        </dl>
-                        {short ? (
-                          <p className="mt-1.5 rounded-lg bg-vtk-warn-soft px-2 py-1 text-xs text-vtk-warn">
-                            {en
-                              ? `You are asking for ${quantity}, but only ${available} are free then. Logistics will look at it.`
-                              : `Je vraagt er ${quantity}, maar in die periode zijn er maar ${available} vrij. Logistiek bekijkt het.`}
-                          </p>
-                        ) : null}
-                        {/* Alternatieven tonen we pas wanneer het gevraagde item
-                            écht niet kan in deze periode: anders staat er bij elk
-                            item een suggestie die niemand nodig heeft. */}
-                        {available === 0 ? (
-                          <p className="mt-1.5 text-xs text-vtk-body">
-                            {item.alternativeIds
+                    <CatalogEntryCard
+                      key={item.id}
+                      entry={item}
+                      view={view}
+                      quantity={quantities[item.id] ?? 0}
+                      onQuantity={(next) => setQuantity(item.id, next)}
+                      locale={locale}
+                      categoryName={category.name}
+                      charged={charged}
+                      available={available}
+                      alternatives={
+                        available === 0
+                          ? (item.loods?.alternativeIds ?? [])
                               .map((id) => itemsById.get(id))
                               .filter(
-                                (alt): alt is (typeof items)[number] =>
-                                  Boolean(alt) && (availability?.[alt!.id] ?? alt!.quantity) > 0
+                                (alt): alt is CatalogEntry =>
+                                  Boolean(alt) && (availability?.[alt!.id] ?? alt!.loods?.quantity ?? 0) > 0
                               )
-                              .map((alt, index) => (
-                                <span key={alt.id}>
-                                  {index === 0 ? (en ? 'Also possible: ' : 'Ook mogelijk: ') : ', '}
-                                  <button
-                                    type="button"
-                                    onClick={() => setQuantity(alt.id, (quantities[alt.id] ?? 0) + 1)}
-                                    className="font-semibold text-vtk-navy underline underline-offset-2"
-                                  >
-                                    {alt.name}
-                                  </button>
-                                </span>
-                              ))}
-                          </p>
-                        ) : null}
-                        {/* Altijd onderaan de kaart, ongeacht de lengte van de beschrijving. */}
-                        <div className="mt-auto flex items-center justify-between gap-2 pt-4">
-                          <button
-                            type="button"
-                            onClick={() => setQuantity(item.id, quantity - 1)}
-                            disabled={quantity <= 0}
-                            aria-label={`${en ? 'Fewer' : 'Minder'}: ${item.name}`}
-                            className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-vtk-navy/25 text-lg font-medium text-vtk-navy transition hover:bg-vtk-navy/5 disabled:opacity-30"
-                          >
-                            −
-                          </button>
-                          <QuantityInput
-                            value={quantity}
-                            max={item.quantity}
-                            onChange={(next) => setQuantity(item.id, next)}
-                            label={`${en ? 'Number' : 'Aantal'}: ${item.name}`}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setQuantity(item.id, quantity + 1)}
-                            disabled={atMax}
-                            aria-label={`${en ? 'More' : 'Meer'}: ${item.name}`}
-                            className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-vtk-navy text-lg font-medium text-vtk-on-emphasis transition hover:bg-vtk-ink disabled:opacity-30"
-                          >
-                            +
-                          </button>
-                        </div>
-                      </div>
-                    </li>
+                              .map((alt) => ({ id: alt.id, name: alt.name }))
+                          : []
+                      }
+                      onAddAlternative={(id) => setQuantity(id, (quantities[id] ?? 0) + 1)}
+                      showSource={multipleSources}
+                    />
                   );
                 })}
               </ul>
@@ -1001,8 +1017,24 @@ export function ReservationForm({
                 required
                 errorId={errorId}
               />
-              {lastMinuteDays !== undefined ? (
+              {/* Last minute gaat over de loods; enkel depot zegt "kort dag". */}
+              {lastMinuteDays !== undefined && !(loodsCart.length === 0 && depotCart.length > 0) ? (
                 <LastMinuteNotice pickupDate={pickupDate} days={lastMinuteDays} locale={locale} />
+              ) : null}
+              {/* Drie weken op voorhand voor het depot (D14): een waarschuwing,
+                  geen blokkade, bij de datum waar ze over gaat. Dezelfde
+                  berekening als "Kort dag" in het beheer. */}
+              {depotCart.length > 0 && mode === 'member' ? (
+                depotShortDays !== null ? (
+                  <p
+                    role="status"
+                    className="rounded-lg border border-vtk-yellow bg-vtk-yellow/20 px-3 py-2 text-xs leading-5 text-vtk-ink"
+                  >
+                    {t.shortNotice(depotShortDays)}
+                  </p>
+                ) : !pickupDate ? (
+                  <p className="text-xs leading-5 text-vtk-muted">{t.leadTime}</p>
+                ) : null
               ) : null}
               <label className="grid gap-1 text-sm">
                 <span className="font-medium text-vtk-ink">{en ? 'Extra info (optional)' : 'Extra info (optioneel)'}</span>
@@ -1016,48 +1048,65 @@ export function ReservationForm({
               </label>
             </div>
 
-            <dl className="mt-5 space-y-1 border-t border-vtk-navy/10 pt-4 text-sm">
-              {/* Eigen scroll, maar enkel op een smal scherm: daar staat het paneel
-                  onder de catalogus en scrollt de pagina zelf. Op een breed scherm
-                  scrollt het paneel al, en twee scrollers in elkaar maken het
-                  slepen van deze lijst een gokspel. */}
-              <div className="max-h-64 space-y-2 overflow-y-auto lg:max-h-none lg:overflow-visible">
-                {items
-                  .filter((item) => quantities[item.id])
-                  .map((item) => (
-                    <div key={item.id}>
-                      <div className="flex items-center justify-between gap-3">
-                        <dt className="truncate text-vtk-muted">
-                          {item.name} × {quantities[item.id]}
-                        </dt>
-                        <dd>
-                          <button
-                            type="button"
-                            onClick={() => setQuantity(item.id, 0)}
-                            aria-label={`${en ? 'Remove' : 'Verwijderen'}: ${item.name}`}
-                            className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-base font-semibold text-vtk-danger transition hover:bg-vtk-danger-soft hover:text-vtk-danger"
-                          >
-                            ×
-                          </button>
-                        </dd>
-                      </div>
-                      {/* Opmerking per lijn: "liefst de zwarte" hoort bij dít item en
-                          niet onderaan bij de algemene info, waar het team het pas
-                          vindt als het al iets anders klaarzette. */}
-                      <input
-                        type="text"
-                        value={lineNotes[item.id] ?? ''}
-                        onChange={(e) =>
-                          setLineNotes((prev) => ({ ...prev, [item.id]: e.target.value }))
-                        }
-                        placeholder={en ? 'Note (optional)' : 'Opmerking (optioneel)'}
-                        aria-label={`${en ? 'Note' : 'Opmerking'}: ${item.name}`}
-                        className="mt-0.5 h-8 w-full rounded-lg border border-vtk-navy/15 bg-vtk-field px-2 text-xs text-vtk-ink"
+            {/* Eigen scroll, maar enkel op een smal scherm: daar staat het paneel
+                onder de catalogus en scrollt de pagina zelf. Op een breed scherm
+                scrollt het paneel al, en twee scrollers in elkaar maken het
+                slepen van deze lijst een gokspel. */}
+            <div className="mt-5 max-h-64 space-y-4 overflow-y-auto border-t border-vtk-navy/10 pt-4 text-sm lg:max-h-none lg:overflow-visible">
+              {loodsCart.length > 0 ? (
+                <div>
+                  {/* Twee groepen zodra er meer dan één bron is (D15): wat uit
+                      de loods komt en wat Logistiek bij de provincie bestelt. */}
+                  {showCartGroups ? (
+                    <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-vtk-muted">{t.cartLoods}</h3>
+                  ) : null}
+                  <ul className="space-y-2">
+                    {loodsCart.map((item) => (
+                      <CartLine
+                        key={item.id}
+                        name={item.name}
+                        quantity={quantities[item.id] ?? 0}
+                        onRemove={() => setQuantity(item.id, 0)}
+                        note={lineNotes[item.id] ?? ''}
+                        onNote={(value) => setLineNotes((prev) => ({ ...prev, [item.id]: value }))}
+                        locale={locale}
                       />
-                    </div>
-                  ))}
-              </div>
-            </dl>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              {depotCart.length > 0 || lockedDepotLines.length > 0 ? (
+                <div>
+                  <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-vtk-muted">{t.cartDepot}</h3>
+                  {preselected && depotCart.length === 1 && depotCart[0].itemId === preselected.id ? (
+                    <p role="status" className="mb-1.5 text-xs text-vtk-muted">
+                      <span lang={en ? 'nl-BE' : undefined}>{t.preselected(preselected.name)}</span>
+                    </p>
+                  ) : null}
+                  <ul className="space-y-2">
+                    {lockedDepotLines.map((line) => (
+                      <CartLine key={line.itemId} name={line.name} quantity={line.quantity} locked locale={locale} theirs />
+                    ))}
+                    {depotCart.map((line) => (
+                      <CartLine
+                        key={line.itemId}
+                        name={line.name}
+                        quantity={line.quantity}
+                        onRemove={() => setDepotQuantity(line.itemId, 0)}
+                        note={depotLineNotes[line.itemId] ?? ''}
+                        onNote={(value) => setDepotLineNotes((prev) => ({ ...prev, [line.itemId]: value }))}
+                        warning={line.entry ? null : t.notInCatalogue}
+                        locale={locale}
+                        theirs
+                      />
+                    ))}
+                  </ul>
+                  {lockedDepotLines.length > 0 && lockedDepotNote ? (
+                    <p className="mt-1.5 text-xs leading-5 text-vtk-muted">{lockedDepotNote}</p>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
           </div>
 
           {/* Vast onderaan: wat je nodig hebt om te beslissen of je mag indienen,
@@ -1067,7 +1116,7 @@ export function ReservationForm({
             <dl className="space-y-1 text-sm">
               <div className="flex justify-between">
                 <dt className="text-vtk-muted">Items</dt>
-                <dd className="font-medium text-vtk-ink">{totals.count}</dd>
+                <dd className="font-medium text-vtk-ink">{totals.count + depotCount + lockedCount}</dd>
               </div>
               {showRentPrices ? (
                 <div className="flex justify-between">
@@ -1163,5 +1212,72 @@ export function ReservationForm({
         </aside>
       </div>
     </div>
+  );
+}
+
+/**
+ * Eén lijn in "Jouw aanvraag": naam en aantal, weghalen, en een opmerking bij
+ * dít item. "Liefst de zwarte" hoort bij het item en niet onderaan bij de
+ * algemene info, waar het team het pas vindt als het al iets anders klaarzette.
+ * Een lijn die vastligt (al besteld bij de provincie), heeft geen knoppen.
+ */
+function CartLine({
+  name,
+  quantity,
+  onRemove,
+  note,
+  onNote,
+  locked = false,
+  warning,
+  locale,
+  theirs = false,
+}: {
+  name: string;
+  quantity: number;
+  onRemove?: () => void;
+  note?: string;
+  onNote?: (value: string) => void;
+  locked?: boolean;
+  /** Iets wat niet klopt aan deze lijn, in woorden. */
+  warning?: string | null;
+  locale: 'nl' | 'en';
+  /** Een naam uit de catalogus van de provincie, Nederlandstalig. */
+  theirs?: boolean;
+}) {
+  const en = locale === 'en';
+  const lang = theirs && en ? 'nl-BE' : undefined;
+  return (
+    <li>
+      <div className="flex items-center justify-between gap-3">
+        <span className="min-w-0 truncate text-vtk-muted">
+          <span lang={lang}>{name}</span> × {quantity}
+        </span>
+        {locked ? (
+          <span className="shrink-0 text-xs font-semibold text-vtk-muted">
+            {catalogCopy[locale].lockedLabel}
+          </span>
+        ) : onRemove ? (
+          <button
+            type="button"
+            onClick={onRemove}
+            aria-label={`${en ? 'Remove' : 'Verwijderen'}: ${name}`}
+            className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-base font-semibold text-vtk-danger transition hover:bg-vtk-danger-soft hover:text-vtk-danger"
+          >
+            ×
+          </button>
+        ) : null}
+      </div>
+      {warning ? <p className="text-xs text-vtk-warn">{warning}</p> : null}
+      {!locked && onNote ? (
+        <input
+          type="text"
+          value={note ?? ''}
+          onChange={(e) => onNote(e.target.value)}
+          placeholder={en ? 'Note (optional)' : 'Opmerking (optioneel)'}
+          aria-label={`${en ? 'Note' : 'Opmerking'}: ${name}`}
+          className="mt-0.5 h-8 w-full rounded-lg border border-vtk-navy/15 bg-vtk-field px-2 text-xs text-vtk-ink"
+        />
+      ) : null}
+    </li>
   );
 }

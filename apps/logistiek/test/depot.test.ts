@@ -7,7 +7,9 @@ import {
   depotToOrderGroups,
   depotToOrderText,
   isDepotToOrder,
+  planDepotMemberEdit,
   type DepotOrderLine,
+  type ExistingDepotLine,
 } from '../lib/depot';
 
 const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
@@ -129,5 +131,93 @@ describe('depot: te bestellen bij de provincie', () => {
         '- 1x Podium (nr. 100), 10/3/2027 tot 12/3/2027, Cultuur: Galabal',
       ].join('\n')
     );
+  });
+});
+
+describe('depot: een bewerking door het lid (D15)', () => {
+  const line = (over: Partial<ExistingDepotLine> & Pick<ExistingDepotLine, 'id' | 'provincieItemId'>): ExistingDepotLine => ({
+    itemName: over.provincieItemId,
+    quantity: 2,
+    requestedQuantity: null,
+    lineStatus: 'REQUESTED',
+    adminNote: null,
+    warehouse: null,
+    orderedAt: null,
+    ...over,
+  });
+  const want = (provincieItemId: string, quantity: number) => ({
+    provincieItemId,
+    itemName: provincieItemId,
+    rentMagicId: provincieItemId,
+    quantity,
+    requestedQuantity: quantity,
+    note: null,
+  });
+
+  it('een ongewijzigd aantal houdt de beslissing, de nota en de balie van het team', () => {
+    const plan = planDepotMemberEdit(
+      [
+        line({
+          id: 'l1',
+          provincieItemId: 'tent',
+          quantity: 1,
+          requestedQuantity: 2,
+          lineStatus: 'APPROVED',
+          adminNote: 'nog maar 1',
+          warehouse: 'Leuven',
+        }),
+      ],
+      [want('tent', 2)],
+      new Set()
+    );
+    expect(plan).toMatchObject({ ok: true, keepIds: [], removeIds: ['l1'] });
+    if (!plan.ok) return;
+    expect(plan.creates).toEqual([
+      expect.objectContaining({
+        provincieItemId: 'tent',
+        quantity: 1,
+        requestedQuantity: 2,
+        lineStatus: 'APPROVED',
+        adminNote: 'nog maar 1',
+        warehouse: 'Leuven',
+      }),
+    ]);
+    expect(plan.creates[0]).not.toHaveProperty('itemId');
+  });
+
+  it('een ander aantal is weer aangevraagd, de balie blijft', () => {
+    const plan = planDepotMemberEdit(
+      [line({ id: 'l1', provincieItemId: 'tent', lineStatus: 'APPROVED', adminNote: 'ok', warehouse: 'Leuven' })],
+      [want('tent', 3)],
+      new Set()
+    );
+    if (!plan.ok) throw new Error('verwacht ok');
+    expect(plan.creates[0]).toMatchObject({ quantity: 3, lineStatus: 'REQUESTED', adminNote: null, warehouse: 'Leuven' });
+  });
+
+  it('wat besteld is, blijft staan, ook als het lid het weghaalde', () => {
+    const plan = planDepotMemberEdit(
+      [
+        line({ id: 'besteld', provincieItemId: 'tent', orderedAt: new Date('2026-12-01T10:00:00Z') }),
+        line({ id: 'open', provincieItemId: 'podium' }),
+      ],
+      [],
+      new Set()
+    );
+    expect(plan).toEqual({ ok: true, keepIds: ['besteld'], removeIds: ['open'], creates: [] });
+  });
+
+  it('weigert een wijziging aan een artikel dat intussen besteld werd', () => {
+    const plan = planDepotMemberEdit(
+      [line({ id: 'l1', provincieItemId: 'tent', itemName: 'Tent 3x3', orderedAt: new Date() })],
+      [want('tent', 1)],
+      new Set()
+    );
+    expect(plan).toEqual({ ok: false, itemName: 'Tent 3x3' });
+  });
+
+  it('een artikel dat bij het begin al besteld was, telt als besteld', () => {
+    const plan = planDepotMemberEdit([line({ id: 'l1', provincieItemId: 'tent' })], [], new Set(['tent']));
+    expect(plan).toEqual({ ok: true, keepIds: ['l1'], removeIds: [], creates: [] });
   });
 });

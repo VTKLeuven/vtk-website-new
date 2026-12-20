@@ -5,23 +5,29 @@ import { useRouter } from 'next/navigation';
 import { Button } from '@vtk/ui';
 import { editReservationAction } from '@/app/actions/uitleen';
 import type { RequesterOption } from '@/app/materiaal/event-fields';
-import { ReservationForm, type ReservationFormInitial } from '@/app/materiaal/reservation-form';
-import type { CatalogCategory } from '@/lib/uitleen-server';
+import { ReservationForm, type LockedDepotLine, type ReservationFormInitial } from '@/app/materiaal/reservation-form';
+import type { CatalogSource } from '@/lib/catalog-entry';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
 
 export function ReservationEditor({
   reservationId,
-  catalog,
+  sources,
   groups,
   locale,
   initial,
+  lockedDepotLines,
+  lockedDepotNote,
   lastMinuteDays,
 }: {
   reservationId: string;
-  catalog: CatalogCategory[];
+  /** De loods, en het depot voor wie bij een post hoort (D15). */
+  sources: CatalogSource[];
   groups: RequesterOption[];
   locale: 'nl' | 'en';
   initial: ReservationFormInitial;
+  /** Depotlijnen die vastliggen (al besteld bij de provincie), met waarom. */
+  lockedDepotLines: LockedDepotLine[];
+  lockedDepotNote: string;
   lastMinuteDays: number;
 }) {
   const en = locale === 'en';
@@ -39,10 +45,12 @@ export function ReservationEditor({
   return (
     <div className="mt-2">
       <ReservationForm
-        catalog={catalog}
+        sources={sources}
         groups={groups}
         locale={locale}
         initial={initial}
+        lockedDepotLines={lockedDepotLines}
+        lockedDepotNote={lockedDepotNote}
         lastMinuteDays={lastMinuteDays}
         mode="member"
         submitLabel={en ? 'Save changes' : 'Wijzigingen opslaan'}

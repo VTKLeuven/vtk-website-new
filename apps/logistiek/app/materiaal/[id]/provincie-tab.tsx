@@ -1,6 +1,7 @@
 import { LogisticsIcon } from '@/components/logistics-icon';
 import Link from '@vtk/ui/link';
 import { brandAndModel } from '@/lib/provincie/parse';
+import { catalogSourceHref } from '@/lib/catalog-entry';
 import type { ProvincieAlternative } from '@/lib/provincie/server';
 import { ProvincieAvailability } from './provincie-availability';
 import { provincieCopy } from './provincie-copy';
@@ -93,7 +94,7 @@ export function ProvincieTab({
                   {canRequest ? (
                     <div className="mt-4">
                       <Link
-                        href={`/depot?artikel=${encodeURIComponent(item.rentMagicId)}`}
+                        href={catalogSourceHref('depot', item.rentMagicId)}
                         className="inline-flex min-h-10 items-center rounded-full bg-vtk-navy px-4 py-2 text-sm font-semibold text-vtk-on-emphasis transition hover:opacity-90"
                       >
                         {t.requestViaDepot}

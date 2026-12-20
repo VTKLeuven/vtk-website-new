@@ -18,7 +18,6 @@ type LoginVariant =
   | 'trip'
   | 'trips'
   | 'flesserke'
-  | 'depot'
   | 'manage';
 
 const VARIANT_KEY = {
@@ -31,7 +30,6 @@ const VARIANT_KEY = {
   trip: 'loginTrip',
   trips: 'loginTrips',
   flesserke: 'loginFlesserke',
-  depot: 'loginDepot',
   manage: 'loginManage',
 } as const;
 

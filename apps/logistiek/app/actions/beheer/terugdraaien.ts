@@ -454,8 +454,8 @@ export async function shiftReservationDatesAction(
 
   const outcome = await runSerializable(
     async (tx): Promise<{ error: string | null; note?: string }> => {
-      // Ook voor een depotaanvraag (D14): die heeft geen materiaallijnen, dus er
-      // is geen voorraad van VTK na te kijken.
+      // Ook voor een aanvraag met depotlijnen (D14): die nemen geen voorraad van
+      // VTK in, dus enkel de lijnen uit de loods worden nagekeken.
       const existing = await tx.uitleenReservation.findUnique({
         where: { id: reservationId },
         select: {
@@ -538,7 +538,16 @@ export async function adminEditReservationAction(
   const session = await requireManage();
 
   // Team-editor beheert de materiaallijnen; flesserke loopt via een eigen flow.
-  const built = await buildReservationData({ ...input, flesserkeLines: [], depotLines: [] }, null);
+  // De depotlijnen (D14, D15) laat dit formulier staan zoals ze zijn: die
+  // stuurt het team per lijn bij in het blok "Uit het depot (provincie)", met
+  // de balie en het vinkje "Besteld". Met depotlijnen mag de loods leeg zijn.
+  const depotLineCount = await prisma.uitleenDepotLine.count({ where: { reservationId } });
+  const built = await buildReservationData(
+    { ...input, flesserkeLines: [], depotLines: [] },
+    null,
+    'nl',
+    { keptLineCount: depotLineCount }
+  );
   if (!built.ok) return built;
 
   // Status, betaalstatus, voorraadcontrole en write gebeuren in één serializable
@@ -546,9 +555,8 @@ export async function adminEditReservationAction(
   // controle en de edit komen, en een validatiefout commit geen halve edit.
   const outcome = await runSerializable(
     async (tx): Promise<{ error: string | null; changes?: string[] }> => {
-      // Een depotaanvraag (D14) heeft haar eigen bediening per lijn.
       const existing = await tx.uitleenReservation.findUnique({
-        where: { id: reservationId, depotLines: { none: {} } },
+        where: { id: reservationId },
         select: {
           status: true,
           paidOfflineAt: true,

@@ -16600,15 +16600,33 @@ De techniek staat in `docs/provincie-uitleendienst.md`.
 
 ## Aanvragen uit het depot van de provincie
 
-D14 uit de meeting van december 2026, beslist door Maxime op 20 december 2026.
-De techniek staat in `docs/provincie-uitleendienst.md`.
+D14 en D15 uit de meeting van december 2026, beslist door Maxime op 20
+december 2026. De techniek staat in `docs/provincie-uitleendienst.md`.
 
-- **Een post vraagt depotmateriaal aan op de site, op een eigen pagina
-  (`/depot`).** Zoals materiaal van VTK (hetzelfde evenement, dezelfde
-  meldingen, dezelfde mails, dezelfde lijst in het beheer), maar niet in de
-  catalogus van /materiaal: een lid moet zien wat van VTK komt en wat van de
-  provincie, want het tweede ligt niet in onze loods tot Logistiek het
-  ophaalde. Op de aanvraag staan de lijnen onder een eigen kop.
+- **Het depot is een bron in /materiaal, geen eigen pagina (D15).** Boven de
+  zoekbalk kies je Loods of Depot, en later een volgende bron: een lijst, geen
+  schakelaar. De keuze staat in de URL (`?bron=depot`), zodat een link naar
+  het depot te delen is en een herlaadbeurt ze niet vergeet. De eerste versie
+  (D14) had een eigen pagina `/depot` met een eigen formulier; dat werd een
+  tweede catalogus met andere knoppen, en een post die tafels en een tent nodig
+  had, vroeg twee keer aan voor hetzelfde evenement. `/depot` stuurt nu door.
+- **Een artikel uit het depot ziet eruit en werkt zoals een item uit de
+  loods**: dezelfde kaart, lijstrij, plus- en minknoppen, categorietegels en
+  hetzelfde detailvenster. Wat verschilt, is wat we weten: geen prijs (D14),
+  geen voorraad (die kennen we niet, en per artikel live vragen doen we niet),
+  wel het maximum per aanvraag van de provincie, en in het detailvenster de
+  balies en een link naar hun pagina. Een klein merkteken "Depot", met een
+  icoon en een woord, zegt waar het vandaan komt. Een filter op balie is er
+  niet: de loods heeft er geen, en de balie kiest Logistiek.
+- **Loods en depot zijn één aanvraag (D15).** Een post vraagt per evenement
+  één keer aan, met lijnen van beide. In "Jouw aanvraag" en op de aanvraag
+  staan ze in twee groepen, "Uit de loods" en "Uit het depot (provincie)": een
+  lid moet zien wat van VTK komt en wat van de provincie, want het tweede ligt
+  niet in onze loods tot Logistiek het ophaalde. Dat het één aanvraag is, koos
+  Claude; zeg het als het twee aparte moeten blijven.
+- **De tegel op de startpagina blijft**, maar opent /materiaal met de bron
+  Depot. De keuze boven de zoekbalk is klein, en wie niet weet dat het depot
+  bestaat, zoekt er niet naar. In de kop staat het niet meer apart.
 - **Logistiek bestelt met de hand, de site bestelt niets.** VTK heeft één
   account bij de provincie, altijd met dezelfde contactpersoon, en dat account
   blijft buiten de site (D6). De site helpt enkel met wat er besteld moet
@@ -16618,9 +16636,10 @@ De techniek staat in `docs/provincie-uitleendienst.md`.
 - **De hele catalogus is aan te vragen**, niet enkel wat aan een item van ons
   gekoppeld is. Wat de nachtelijke ronde niet meer terugvond, niet.
 - **Drie weken op voorhand, als waarschuwing.** Zo stond het in de How to logi
-  voor depot@vtk.be. Later mag: het formulier zegt dat het kort dag is, en het
-  team ziet "Kort dag" bij de aanvraag. Geteld op de Brusselse kalender, van de
-  dag van indienen tot de afhaaldag.
+  voor depot@vtk.be. Later mag: zodra er een depotlijn in de aanvraag staat,
+  zegt het formulier bij de datums dat het kort dag is, en het team ziet "Kort
+  dag" bij de aanvraag. Geteld op de Brusselse kalender, van de dag van
+  indienen tot de afhaaldag. "Last minute" blijft over de loods gaan.
 - **Logistiek kiest de balie en haalt het op.** De post haalt het af in de
   loods op haar afhaaldag en brengt het daar terug, zoals ander materiaal;
   levering vragen kan zoals bij materiaal. De balie kiest het team per lijn uit
@@ -16631,10 +16650,14 @@ De techniek staat in `docs/provincie-uitleendienst.md`.
   gesprek in gang. De prijzen blijven in de database en in `/beheer/provincie`.
 - **Enkel voor posten, werkgroepen en jaarwerkingen.** Een externe kan zelf bij
   de provincie lenen; via VTK is het voor de eigen werking, zoals flesserke.
-- **Bewerken kan niet, annuleren wel.** Het formulier van materiaal kent geen
-  depotlijnen; een lid laat een opmerking achter of annuleert en vraagt opnieuw
-  aan. Het team past per lijn het aantal en de beslissing aan en verzet de
-  datums apart.
+- **Bewerken kan, behalve wat al besteld is (D15).** Het lid bewerkt depot-
+  en loodslijnen in hetzelfde formulier en met dezelfde regel: een ongewijzigd
+  gevraagd aantal houdt de beslissing van het team (en de balie), een ander
+  aantal is weer aangevraagd. Een lijn die Logistiek al bij de provincie
+  bestelde, ligt vast: het formulier toont ze zonder knoppen en zegt waarom,
+  en wie ze toch wil veranderen, laat een opmerking achter. Het team past de
+  depotlijnen per lijn aan in hun eigen blok; zijn formulier "Aanvraag
+  bewerken" laat ze staan.
 
 ## Geen grens op reservaties per IP
 
