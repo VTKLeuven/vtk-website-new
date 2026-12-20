@@ -22,6 +22,7 @@ import {
   STUDY_MAX_SECONDS,
   STUDY_SESSION_BUILD_INCLUDE,
   activeBuild,
+  awaitsAnswer,
   closeAbandonedSessions,
   closesAt,
   countsOnBoard,
@@ -547,6 +548,7 @@ export async function studyOverview(
         maxSeconds: STUDY_MAX_SECONDS,
         locked: open.locked,
         closesAt: closesAt(open, now).toISOString(),
+        awaySince: awaitsAnswer(open, now) ? open.lastSeenAt.toISOString() : null,
         build: await activeBuild(open, now),
       }
     : null;

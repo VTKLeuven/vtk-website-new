@@ -37,10 +37,20 @@ import { brusselsYMD, brusselsWallClockMinutes, shiftYMD, ymdKey, type YMD } fro
  * beslist nog altijd hoever een sessie mag lopen.
  *
  * **Maar een vergeten teller levert geen nacht op.** Zonder levensteken telt een
- * sessie hoogstens `STUDY_AWAY_SECONDS` door na het laatste; daarna sluit ze
- * vanzelf op dat punt. Wie de app tussendoor even opent, schuift die grens op.
- * Zonder die regel levert een telefoon die 's avonds leegloopt de volgende
- * ochtend acht uur studietijd op, en dan is de hele ranglijst een grap.
+ * sessie hoogstens `STUDY_AWAY_SECONDS` door na het laatste. Wie de app
+ * tussendoor even opent, schuift die grens op. Zonder die regel levert een
+ * telefoon die 's avonds leegloopt de volgende ochtend acht uur studietijd op,
+ * en dan is de hele ranglijst een grap.
+ *
+ * **Na die grens vraagt de app of je je teller vergat** (20 december 2026, intake
+ * #44: "ik studeer vaak in de morgen 4u aan een stuk", en zijn stopwatch stopte
+ * telkens op drie uur). Een lopende sessie (geen pauze) sluit dan niet meer
+ * vanzelf, maar wacht op een antwoord (`awaitsAnswer`); tot dan telt ze tot de
+ * grens, voor hem en voor zijn groep. "Nee" telt alles tot nu en de teller loopt
+ * door (`countAway`), "Ja" stopt op het moment dat hij kiest. Komt er geen
+ * antwoord voor de sessie aan `STUDY_MAX_SECONDS` zou zitten, dan sluit ze zoals
+ * vroeger op de grens: een nacht levert dat dus nog altijd niet op. Een pauze van
+ * meer dan drie uur sluit wel meteen, en laat een onafgewerkt gebouw instorten.
  *
  * **De marge van een minuut is met opzet.** Een pauze (met de knop) korter dan
  * een minuut telt niet mee als pauze; een teller die daarop hapert voelt als een
@@ -49,8 +59,9 @@ import { brusselsYMD, brusselsWallClockMinutes, shiftYMD, ymdKey, type YMD } fro
 
 /**
  * Zo lang telt een sessie door zonder dat de app zich meldt: de telefoon ligt
- * weg terwijl je studeert. Daarna is ze afgebroken, op dit punt na het laatste
- * levensteken. Voor een lopend gekozen gebouw (timer of pomodoro) dat langer
+ * weg terwijl je studeert. Daarna telt ze niet verder: een pauze sluit op dit punt
+ * na het laatste levensteken, een lopende sessie wacht op de vraag of je je teller
+ * vergat (`awaitsAnswer`). Voor een lopend gekozen gebouw (timer of pomodoro) dat langer
  * duurt dan dit, rekt die grens mee tot het gebouw af is plus
  * `STUDY_FINISH_GRACE_SECONDS`; een pauze blijft altijd op deze grens staan.
  */
@@ -215,6 +226,17 @@ function wallSecondsForFocus(needed: number, pos: number, focus: number, rest: n
   return wall + full * cycle + (remaining - full * focus);
 }
 
+/**
+ * Of deze sessie wacht op het antwoord op "Vergeten je timer af te zetten?": ze loopt
+ * (geen pauze), de app bleef langer weg dan `awayLimit`, en wie alles laat meetellen,
+ * zit nog onder `STUDY_MAX_SECONDS`. Tot het antwoord telt ze tot de grens (`cutoffFor`)
+ * en sluit niemand haar; daarna sluit `closeAbandonedSessions` haar zoals vroeger.
+ */
+export function awaitsAnswer(session: StudySessionRow, now: Date): boolean {
+  if (session.endedAt || session.pausedAt || isLive(session, now)) return false;
+  return netSeconds({ ...session, lastSeenAt: now }, now) < STUDY_MAX_SECONDS;
+}
+
 /** Of deze sessie nu loopt: open, en nog voor haar uiterste tijd zonder levensteken of pauze. */
 export function isLive(session: StudySessionRow, now: Date): boolean {
   if (session.endedAt) return false;
@@ -348,6 +370,8 @@ export async function closeAbandonedSessions(userId: string, now: Date): Promise
     // staan en gaan de rest dicht.
     const duplicate = index > 0;
 
+    // Wacht op het antwoord van het lid: niet sluiten (intake #44).
+    if (!duplicate && awaitsAnswer(session, now)) continue;
     if (!stale && !overCap && !duplicate) continue;
     closed = true;
 
@@ -983,8 +1007,12 @@ export async function startStudySession(
 export async function updateStudySession(
   userId: string,
   input: {
-    /** `skipBreak`: de pauze van een pomodoro overslaan en meteen weer beginnen. */
-    action: "pause" | "resume" | "heartbeat" | "skipBreak";
+    /**
+     * `skipBreak`: de pauze van een pomodoro overslaan en meteen weer beginnen.
+     * `countAway`: "Nee, ik studeerde door" op een sessie die `awaitsAnswer`; de tijd sinds
+     * het laatste levensteken telt tot nu (of `at`), en de teller loopt verder.
+     */
+    action: "pause" | "resume" | "heartbeat" | "skipBreak" | "countAway";
     subject?: string;
     subjectHidden?: boolean;
     /** Enkel van het toestel dat het slot beheert; een ander toestel zwijgt erover. */
@@ -999,9 +1027,20 @@ export async function updateStudySession(
   let session = await openSessionOf(userId);
   if (!session) return;
 
+  // Na drie uur zonder de app beslist enkel het antwoord op de vraag (intake #44). Een
+  // levensteken of een pauze telt de tijd ertussen niet stilzwijgend mee.
+  const seenBefore = session.lastSeenAt;
+  if (awaitsAnswer(session, now)) {
+    if (input.action !== "countAway") return;
+    session = { ...session, lastSeenAt: now };
+    await prisma.studySession.update({ where: { id: session.id }, data: { lastSeenAt: now } });
+  }
+
   if (input.locked !== undefined && input.locked !== session.locked) {
     const reported = !input.locked && input.lockLostAt ? new Date(input.lockLostAt) : null;
-    session = await splitSession(session, lockChangePoint(session, reported, now), "lock", { locked: input.locked });
+    // Het slot viel weg op het moment dat de app meldt, ook als dat in de tijd zonder de app lag.
+    const point = lockChangePoint({ ...session, lastSeenAt: seenBefore }, reported, now);
+    session = await splitSession(session, point, "lock", { locked: input.locked });
   }
 
   const subject = input.subject?.trim();
@@ -1075,7 +1114,8 @@ export async function updateStudySession(
  *
  * `lastSeenAt` wordt hier met opzet **niet** bijgewerkt voor het rekenen. Wie zijn
  * app vijf uur geleden wegklikte en nu op stoppen drukt, krijgt er drie
- * (`STUDY_AWAY_SECONDS`) en niet vijf.
+ * (`STUDY_AWAY_SECONDS`) en niet vijf. Wie zegt dat hij doorstudeerde, stuurt eerst
+ * `countAway` met het moment van zijn keuze (intake #44), en stopt dan daar.
  */
 export async function stopStudySession(
   userId: string,
@@ -1089,12 +1129,14 @@ export async function stopStudySession(
 
   const seconds = netSeconds(session, now);
   const endedAt = cutoffFor(session, now);
+  // Stoppen zonder antwoord op de vraag (een oudere app): op de grens, zoals vroeger.
+  const away = awaitsAnswer(session, now);
   await prisma.studySession.update({
     where: { id: session.id },
     data: {
       endedAt,
       seconds,
-      endedReason: seconds >= STUDY_MAX_SECONDS ? "cap" : "user",
+      endedReason: seconds >= STUDY_MAX_SECONDS ? "cap" : away ? "timeout" : "user",
       pausedAt: null,
       pauses: closePause(session, endedAt),
     },

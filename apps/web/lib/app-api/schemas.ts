@@ -306,7 +306,7 @@ export const appStudyNoteSchema = z.object({
 });
 
 export const appStudyActionSchema = z.object({
-  action: z.enum(["pause", "resume", "heartbeat", "skipBreak"]),
+  action: z.enum(["pause", "resume", "heartbeat", "skipBreak", "countAway"]),
   subject: studySubjectSchema,
   subjectHidden: z.boolean().optional(),
   locked: z.boolean().optional(),

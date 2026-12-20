@@ -20,6 +20,7 @@ import {
   STUDY_MAX_SECONDS,
   actionApplies,
   actionMoment,
+  awaitsAnswer,
   clipSession,
   closesAt,
   countsOnBoard,
@@ -206,6 +207,34 @@ describe("een lopende sessie", () => {
     const later = new Date("2026-08-25T11:05:00.000Z");
     expect(isLive(stopwatch, later)).toBe(false);
     expect(isLive(kot, later)).toBe(false);
+  });
+
+  it("vraagt na de grens of je je teller vergat, en telt tot dan enkel tot de grens", () => {
+    // Intake #44: vier uur aan een stuk met een stopwatch, telefoon weg om 08:00.
+    const start = new Date("2026-08-25T08:00:00.000Z");
+    const morning = session({ startedAt: start, lastSeenAt: start, build: { building: "michiel", mode: "stopwatch" } });
+    const back = new Date("2026-08-25T12:00:00.000Z");
+    expect(awaitsAnswer(morning, back)).toBe(true);
+    expect(netSeconds(morning, back)).toBe(STUDY_AWAY_SECONDS);
+    // "Nee, ik studeerde door": met een levensteken van nu telt alles.
+    expect(netSeconds({ ...morning, lastSeenAt: back }, back)).toBe(4 * 60 * 60);
+  });
+
+  it("vraagt niets zolang de app zich meldt, bij een pauze, of als alles meer dan het maximum zou zijn", () => {
+    expect(awaitsAnswer(session(), NOW)).toBe(false);
+    const paused = session({
+      startedAt: new Date("2026-08-25T05:00:00.000Z"),
+      lastSeenAt: new Date("2026-08-25T06:00:00.000Z"),
+      pausedAt: new Date("2026-08-25T06:00:00.000Z"),
+    });
+    expect(awaitsAnswer(paused, NOW)).toBe(false);
+    // Een vergeten teller van gisteravond: geen vraag, die sluit op de grens zoals vroeger.
+    const night = session({
+      startedAt: new Date("2026-08-24T22:00:00.000Z"),
+      lastSeenAt: new Date("2026-08-24T22:00:00.000Z"),
+    });
+    expect(awaitsAnswer(night, NOW)).toBe(false);
+    expect(awaitsAnswer(session({ endedAt: NOW, seconds: 60 }), NOW)).toBe(false);
   });
 
   it("trekt een pauze af, maar pas na de marge van een minuut", () => {
