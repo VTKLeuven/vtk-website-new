@@ -164,7 +164,13 @@ export function createClient(options: ClientOptions = {}) {
       await response.body?.cancel().catch(() => undefined);
       throw new ProvincieImageRejected(`${url.pathname}: ${declared} bytes`, 'size');
     }
-    return { bytes: await readLimited(response, maxBytes, url.pathname), contentType };
+    try {
+      return { bytes: await readLimited(response, maxBytes, url.pathname), contentType };
+    } catch (error) {
+      if (error instanceof ProvincieImageRejected) throw error;
+      // De verbinding viel weg of de time-out liep af terwijl de foto binnenkwam.
+      throw new ProvincieFetchError(`${url.pathname}: afgebroken tijdens het lezen`, null);
+    }
   }
 
   return { getJson, getImage, requestCount: () => requests };

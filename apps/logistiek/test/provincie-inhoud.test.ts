@@ -480,6 +480,23 @@ describe('een foto ophalen', () => {
     expect(elsewhere.urls).toEqual([]);
   });
 
+  it('ziet een verbinding die wegvalt tijdens het lezen als een storing', async () => {
+    const broken = client(
+      () =>
+        new Response(
+          new ReadableStream({
+            pull(controller) {
+              controller.error(new Error('socket hang up'));
+            },
+          }),
+          { headers: { 'content-type': 'image/jpeg' } }
+        )
+    ).client;
+    const error = await broken.getImage(img('/x'), 1000).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ProvincieFetchError);
+    expect(stopsTheRun(error)).toBe(true);
+  });
+
   it('stopt de ronde bij een storing, niet bij één ontbrekende foto', () => {
     expect(stopsTheRun(new ProvincieFetchError('x', null))).toBe(true);
     expect(stopsTheRun(new ProvincieFetchError('x', 429))).toBe(true);
