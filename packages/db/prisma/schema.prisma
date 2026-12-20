@@ -886,6 +886,7 @@ model User {
   uitleenTransportDecided  UitleenTransportBooking[]       @relation("UitleenTransportDecidedBy")
   uitleenTransportDone     UitleenTransportBooking[]       @relation("UitleenTransportCompletedBy")
   collectEnGoImported      CollectEnGoOrder[]              @relation("CollectEnGoImportedBy")
+  provincieItemMatches     ProvincieItemMatch[]            @relation("ProvincieItemMatchCreatedBy")
   uitleenDriver            UitleenDriver?                  @relation("UitleenDriverUser")
   uitleenFeedTokens        UitleenFeedToken[]              @relation("UitleenFeedTokenUser")
   uitleenAvailability      UitleenDriverAvailability[]     @relation("UitleenDriverAvailabilityUser")
@@ -5440,17 +5441,19 @@ model UitleenItem {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  category      UitleenCategory?             @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  lines         UitleenReservationLine[]
-  templateLines UitleenRequestTemplateLine[]
-  units         UitleenItemUnit[]
-  setContents   UitleenSetContent[]
-  photos        UitleenItemPhoto[]
-  properties    UitleenItemProperty[]
-  downloads     UitleenItemDownload[]
+  category         UitleenCategory?             @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  lines            UitleenReservationLine[]
+  templateLines    UitleenRequestTemplateLine[]
+  units            UitleenItemUnit[]
+  setContents      UitleenSetContent[]
+  photos           UitleenItemPhoto[]
+  properties       UitleenItemProperty[]
+  downloads        UitleenItemDownload[]
   // Beide richtingen van de alternatieven-koppeling; zie UitleenItemAlternative.
-  alternatives  UitleenItemAlternative[]     @relation("UitleenItemAlternatives")
-  alternativeOf UitleenItemAlternative[]     @relation("UitleenItemAlternativeOf")
+  alternatives     UitleenItemAlternative[]     @relation("UitleenItemAlternatives")
+  alternativeOf    UitleenItemAlternative[]     @relation("UitleenItemAlternativeOf")
+  /// Hetzelfde artikel bij de provinciale uitleendienst (M24).
+  provincieMatches ProvincieItemMatch[]
 
   /// Zoekvector voor /zoeken, door een trigger bijgehouden (naam + omschrijving,
   /// dutch). Eén kolom: dit model heeft geen Engelse velden.
@@ -6822,6 +6825,80 @@ model CollectEnGoProductMatch {
   item UitleenFlesserkeItem @relation(fields: [flesserkeItemId], references: [id], onDelete: Cascade)
 
   @@index([flesserkeItemId])
+}
+
+/// Een artikel uit de publieke catalogus van de provinciale uitleendienst
+/// Vlaams-Brabant (RentMagic), elke nacht gelezen zonder aanmelden (M24 deel A,
+/// D8). Zie docs/provincie-uitleendienst.md.
+///
+/// Een momentopname van hun catalogus, geen voorraad: wat de provincie in een
+/// periode heeft, vraagt de site live op en bewaart ze niet. De foto blijft bij
+/// RentMagic (`imageUrl` is een link), er komt niets in de bucket.
+///
+/// Een artikel dat bij een sync niet meer terugkomt, krijgt `missingSince` en
+/// blijft staan: anders verdwijnen de koppelingen met onze items bij de eerste
+/// keer dat hun API een categorie overslaat.
+model ProvincieItem {
+  id          String  @id @default(cuid())
+  /// Het `ID` van RentMagic ("201001"); soms tekst ("SET Intercom").
+  rentMagicId String  @unique
+  slug        String?
+  name        String
+  /// `MediumDescription`: het model of de korte uitleg onder de naam.
+  subtitle    String?
+  brand       String?
+
+  /// De hoofdcategorie (zonder ouder) en de subcategorie bij RentMagic.
+  categoryId      Int?
+  categoryName    String?
+  subcategoryId   Int?
+  subcategoryName String?
+
+  /// De uitleenbalies die het artikel hebben (`Leuven`, `Bekkevoort`, `Asse`);
+  /// interne magazijnen zoals "Reserve magazijn" vallen weg.
+  warehouses         String[]
+  /// `[{ period, label, cents }]`, de prijs inclusief btw per periode.
+  periodPrices       Json
+  /// `NULL` = geen maximum (RentMagic zegt dan 0).
+  maxPerCustomer     Int?
+  maxReservationDays Int?
+  /// Absolute URL van de eerste foto bij RentMagic; enkel een link.
+  imageUrl           String?
+  /// Het artikel op uitleendienst.vlaamsbrabant.be.
+  itemUrl            String
+
+  firstSeenAt  DateTime  @default(now()) @db.Timestamptz(3)
+  lastSeenAt   DateTime  @db.Timestamptz(3)
+  /// Gezet wanneer een volledige sync het artikel niet meer vond; `NULL` zolang
+  /// het in de catalogus staat.
+  missingSince DateTime? @db.Timestamptz(3)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  matches ProvincieItemMatch[]
+
+  @@index([categoryId])
+  @@index([missingSince])
+}
+
+/// "Dit artikel van de provincie is ons item X": de koppeling die het team in
+/// /beheer/provincie legt, zoals `CollectEnGoProductMatch` voor Collect&Go.
+/// Veel-op-veel: onze walkietalkies passen bij de set en bij de oortjes.
+model ProvincieItemMatch {
+  id              String  @id @default(cuid())
+  provincieItemId String
+  uitleenItemId   String
+  createdById     String?
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  provincieItem ProvincieItem @relation(fields: [provincieItemId], references: [id], onDelete: Cascade)
+  item          UitleenItem   @relation(fields: [uitleenItemId], references: [id], onDelete: Cascade)
+  createdBy     User?         @relation("ProvincieItemMatchCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([provincieItemId, uitleenItemId])
+  @@index([uitleenItemId])
 }
 
 /// Wat er met een aanvraag of een rit gebeurd is, in volgorde.
