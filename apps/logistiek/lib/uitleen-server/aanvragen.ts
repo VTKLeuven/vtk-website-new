@@ -2,7 +2,7 @@ import 'server-only';
 import { prisma } from '@vtk/db';
 import type { Prisma, UitleenRequesterType } from '@prisma/client';
 import { STOCK_CONSUMING_STATUSES } from '@/lib/uitleen';
-import { takenInWindow } from '@/lib/stock-window';
+import { holdingLines, takenInWindow } from '@/lib/stock-window';
 import { auditLogInclude, yearsBetween } from './shared';
 
 /**
@@ -203,13 +203,16 @@ export async function reservationConflicts(
     select: {
       pickupDate: true,
       returnDate: true,
-      lines: { select: { itemId: true, itemName: true, quantity: true } },
+      lines: { select: { itemId: true, itemName: true, quantity: true, lineStatus: true } },
     },
   });
-  if (!found || found.lines.length === 0) return [];
+  if (!found) return [];
+  // Een lijn die het team al afwees ("op"), vraagt niets meer van de voorraad.
+  const ownLines = holdingLines(found.lines);
+  if (ownLines.length === 0) return [];
   const reservation = override ? { ...found, ...override } : found;
 
-  const itemIds = reservation.lines.map((line) => line.itemId);
+  const itemIds = ownLines.map((line) => line.itemId);
   const [items, overlapping] = await Promise.all([
     prisma.uitleenItem.findMany({
       where: { id: { in: itemIds } },
@@ -233,23 +236,23 @@ export async function reservationConflicts(
         requesterName: true,
         group: { select: { nameNl: true } },
         user: { select: { name: true } },
-        lines: { select: { itemId: true, quantity: true } },
+        lines: { select: { itemId: true, quantity: true, lineStatus: true } },
       },
       orderBy: { createdAt: 'asc' },
     }),
   ]);
   const stockById = new Map(items.map((item) => [item.id, item.quantity]));
-  // Dezelfde regel als het weekoverzicht (M19, M22), in `lib/stock-window.ts`.
-  // Bewust zonder `holdingLines`: deze functie telde een afgewezen lijn van een
-  // andere aanvraag altijd mee, en haar uitkomst blijft zoals ze was.
+  // Dezelfde regel als het goedkeuren en het weekoverzicht (M19, M22), in
+  // `lib/stock-window.ts`: een afgewezen lijn van een andere aanvraag houdt
+  // niets vast (B6).
   const takenByItem = takenInWindow(
     { from: reservation.pickupDate, to: reservation.returnDate },
-    overlapping,
+    overlapping.map((other) => ({ ...other, lines: holdingLines(other.lines) })),
     { excludeId: reservationId }
   );
 
   const conflicts: ReservationConflict[] = [];
-  for (const line of reservation.lines) {
+  for (const line of ownLines) {
     const entry = takenByItem.get(line.itemId);
     const taken = entry?.quantity ?? 0;
     const available = (stockById.get(line.itemId) ?? 0) - taken;
@@ -286,7 +289,7 @@ export async function conflictingReservationIds(): Promise<Set<string>> {
         id: true,
         pickupDate: true,
         returnDate: true,
-        lines: { select: { itemId: true, quantity: true } },
+        lines: { select: { itemId: true, quantity: true, lineStatus: true } },
       },
     }),
     prisma.uitleenReservation.findMany({
@@ -294,7 +297,7 @@ export async function conflictingReservationIds(): Promise<Set<string>> {
       select: {
         pickupDate: true,
         returnDate: true,
-        lines: { select: { itemId: true, quantity: true } },
+        lines: { select: { itemId: true, quantity: true, lineStatus: true } },
       },
     }),
     prisma.uitleenItem.findMany({ select: { id: true, quantity: true } }),
@@ -306,11 +309,11 @@ export async function conflictingReservationIds(): Promise<Set<string>> {
     const overlapping = blocking.filter(
       (other) => other.pickupDate <= reservation.returnDate && other.returnDate >= reservation.pickupDate
     );
-    for (const line of reservation.lines) {
+    for (const line of holdingLines(reservation.lines)) {
       const taken = overlapping.reduce(
         (total, other) =>
           total +
-          other.lines
+          holdingLines(other.lines)
             .filter((otherLine) => otherLine.itemId === line.itemId)
             .reduce((sum, otherLine) => sum + otherLine.quantity, 0),
         0

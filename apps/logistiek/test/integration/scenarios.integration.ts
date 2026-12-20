@@ -612,6 +612,69 @@ describe('TEST Cantus en TEST BBQ: de tapinstallaties zijn op', () => {
   });
 });
 
+// B6: het conflictpaneel en de markering in de lijst rekenen zoals het
+// goedkeuren: een lijn die het team afwees, houdt geen voorraad vast, niet bij
+// een andere aanvraag en niet bij de aanvraag zelf.
+describe('TEST Fuif: een afgewezen lijn is geen conflict (B6)', () => {
+  const fuif = `TEST Fuif ${tag}`;
+  const nafuif = `TEST Nafuif ${tag}`;
+
+  it('de werkgroep krijgt tafels maar geen tap', async () => {
+    as('werkgroep');
+    expect(
+      (
+        await createReservationAction(
+          materialRequest(
+            fuif,
+            null,
+            [
+              { itemId: ids.tap, quantity: 1 },
+              { itemId: ids.tafel, quantity: 2 },
+            ],
+            { pickup: 50, ret: 50 }
+          )
+        )
+      ).ok
+    ).toBe(true);
+    as('team');
+    const reservation = await reservationByEvent(fuif);
+    const tapLine = reservation.lines.find((l) => l.itemId === ids.tap)!;
+    expect((await saveLineDecisionAction(tapLine.id, { lineStatus: 'REJECTED', adminNote: 'Niet nodig.' })).ok).toBe(true);
+    expect(
+      (await approveReservationAction({ status: 'idle' }, form({ reservationId: reservation.id, paymentMode: 'OFFLINE' }))).status
+    ).toBe('success');
+  });
+
+  it('een tweede aanvraag voor beide taps die dag toont geen conflict, en goedkeuren lukt', async () => {
+    as('cantus');
+    expect(
+      (await createReservationAction(materialRequest(nafuif, ids.cultuur, [{ itemId: ids.tap, quantity: 2 }], { pickup: 50, ret: 50 }))).ok
+    ).toBe(true);
+    as('team');
+    const reservation = await reservationByEvent(nafuif);
+    const { reservationConflicts, conflictingReservationIds } = await import('@/lib/uitleen-server/aanvragen');
+    expect(await reservationConflicts(reservation.id)).toEqual([]);
+    expect((await conflictingReservationIds()).has(reservation.id)).toBe(false);
+    expect(
+      (await approveReservationAction({ status: 'idle' }, form({ reservationId: reservation.id, paymentMode: 'OFFLINE' }))).status
+    ).toBe('success');
+  });
+
+  it('een eigen lijn die het team al afwees, is geen conflict meer', async () => {
+    as('galabal');
+    const name = `TEST Fuif te laat ${tag}`;
+    expect((await createReservationAction(materialRequest(name, ids.feest, [{ itemId: ids.tap, quantity: 1 }], { pickup: 50, ret: 50 }))).ok).toBe(true);
+    as('team');
+    const reservation = await reservationByEvent(name);
+    const { reservationConflicts, conflictingReservationIds } = await import('@/lib/uitleen-server/aanvragen');
+    expect(await reservationConflicts(reservation.id)).toHaveLength(1);
+    expect((await conflictingReservationIds()).has(reservation.id)).toBe(true);
+    await saveLineDecisionAction(reservation.lines[0].id, { lineStatus: 'REJECTED', adminNote: 'Op.' });
+    expect(await reservationConflicts(reservation.id)).toEqual([]);
+    expect((await conflictingReservationIds()).has(reservation.id)).toBe(false);
+  });
+});
+
 describe('TEST Fakbar: hoeveelheden snel bijsturen (M5)', () => {
   const eventName = `TEST Fakbar ${tag}`;
   const period = { pickup: 80, ret: 81 };

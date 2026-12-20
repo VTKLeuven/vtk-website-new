@@ -63,7 +63,7 @@ nagekeken, in licht én donker. Raak je het gedrag van een rit aan, draai dan
 | 🗄️ | Schema-slot | - | - | - | vervallen | | | zie regel 5 |
 | B4 | Afhaaldatum na de startdatum van het evenement wordt niet tegengehouden | 2 | P2 | | 🔍 review | | | gevonden door de testdata |
 | B5 | Een rit die het team inplant, staat op naam van het teamlid | 6 | P3 | 🗄️ | ⬜ open | | | gevonden door de testdata; eerst vragen |
-| B6 | Conflictpaneel telt afgewezen lijnen van andere aanvragen mee | 2 | P2 | | ⬜ open | | | gevonden bij M19; `reservationConflicts()` geeft `other.lines` door i.p.v. `holdingLines(other.lines)` |
+| B6 | Conflictpaneel telt afgewezen lijnen van andere aanvragen mee | 2 | P2 | | 🔍 review | | (zie log) | gevonden bij M19; `reservationConflicts()` geeft `other.lines` door i.p.v. `holdingLines(other.lines)` |
 | T1 | Integratietests laten groepen achter in de lokale database | - | P3 | | 🔍 review | | | `integration-<uuid>`, `scan-<uuid>` |
 | U1 | Datum en dagdeel delen één label | 2 | P2 | | 🟡 bezig | agent lid, 20/12 | | `e2e/03-ambiguiteit.spec.ts`, `test.fail()` |
 | U2 | Categoriefilter zonder naam | 1 | P2 | | 🟡 bezig | agent lid, 20/12 | | idem |
