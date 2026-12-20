@@ -9,10 +9,37 @@ import { catalogCopy } from './catalog-copy';
  * bijlagen. Wat enkel bij één bron hoort (de set, vaak samen aangevraagd, de
  * balies van de provincie), zet de pagina er zelf onder of naast.
  *
- * Een artikel van de provincie heeft nu enkel een foto; vult
- * `provincieItemToCatalogEntry` later ook de rest in, dan staat die hier
- * zonder dat deze component verandert.
+ * Een artikel van de provincie krijgt hier wat de sync ervan bewaart
+ * (`provincieItemToCatalogEntry`): zijn foto's, de beschrijving, de
+ * eigenschappen (bij een set per onderdeel) en de handleidingen.
  */
+
+type EntryProperty = CatalogEntry['properties'][number];
+
+/** Opeenvolgende eigenschappen van hetzelfde onderdeel samen; zonder onderdelen één groep zonder titel. */
+function propertyGroups(properties: EntryProperty[]): Array<{ title: string | null; rows: EntryProperty[] }> {
+  const groups: Array<{ title: string | null; rows: EntryProperty[] }> = [];
+  for (const property of properties) {
+    const title = property.group ?? null;
+    const last = groups.at(-1);
+    if (last && last.title === title) last.rows.push(property);
+    else groups.push({ title, rows: [property] });
+  }
+  return groups;
+}
+
+function PropertyList({ rows, lang }: { rows: EntryProperty[]; lang: string | undefined }) {
+  return (
+    <dl lang={lang} className="mt-3 divide-y divide-vtk-navy/10">
+      {rows.map((property, index) => (
+        <div key={`${property.label}-${index}`} className="grid gap-1 py-2.5 sm:grid-cols-2">
+          <dt className="text-sm text-vtk-muted">{property.label}</dt>
+          <dd className="text-sm font-medium text-vtk-ink">{property.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 export function CatalogEntryBody({
   entry,
   categoryName,
@@ -60,14 +87,18 @@ export function CatalogEntryBody({
       {entry.properties.length > 0 ? (
         <section className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6">
           <h2 className="text-lg font-semibold tracking-tight text-vtk-ink">{t.properties}</h2>
-          <dl lang={theirs} className="mt-3 divide-y divide-vtk-navy/10">
-            {entry.properties.map((property, index) => (
-              <div key={`${property.label}-${index}`} className="grid gap-1 py-2.5 sm:grid-cols-2">
-                <dt className="text-sm text-vtk-muted">{property.label}</dt>
-                <dd className="text-sm font-medium text-vtk-ink">{property.value}</dd>
+          {propertyGroups(entry.properties).map((group, index) =>
+            group.title ? (
+              <div key={`${group.title}-${index}`} className="mt-5 first-of-type:mt-3">
+                <h3 lang={theirs} className="text-sm font-semibold text-vtk-ink">
+                  {group.title}
+                </h3>
+                <PropertyList rows={group.rows} lang={theirs} />
               </div>
-            ))}
-          </dl>
+            ) : (
+              <PropertyList key={`zonder-${index}`} rows={group.rows} lang={theirs} />
+            )
+          )}
         </section>
       ) : null}
 

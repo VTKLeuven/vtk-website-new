@@ -5,10 +5,14 @@ import { depotToOrderGroups, type DepotOrderLine } from '@/lib/depot';
 import {
   depotCategoryKey,
   depotRowsToCategories,
+  PROVINCIE_DETAIL_SELECT,
   PROVINCIE_ENTRY_SELECT,
   provincieItemToCatalogEntry,
 } from '@/lib/depot-entry';
 import type { CatalogEntry, CatalogEntryCategory } from '@/lib/catalog-entry';
+import type { LogistiekLocale } from '@/lib/i18n-shared';
+import { buildProvincieContent } from '@/lib/provincie/content';
+import { storedImageKeys } from '@/lib/provincie/server';
 
 /**
  * De catalogus van de provincie voor een lid, als bron "Depot" op /materiaal
@@ -23,21 +27,28 @@ export async function depotCatalogue(): Promise<CatalogEntryCategory[]> {
     orderBy: [{ categoryName: 'asc' }, { name: 'asc' }],
     select: PROVINCIE_ENTRY_SELECT,
   });
-  return depotRowsToCategories(rows);
+  // De foto's die de sync al in onze bucket zette; de rest toont de foto bij RentMagic.
+  return depotRowsToCategories(rows, await storedImageKeys(rows));
 }
 
 /**
  * Eén artikel voor zijn detailvenster (`/materiaal/depot/<nummer>`), op het
- * nummer van de provincie. Een verdwenen artikel niet: dat kan je niet meer
+ * nummer van de provincie, met alles wat de sync ervan bewaart: de foto's, de
+ * beschrijving, de eigenschappen (in de taal van de lezer: Ja/Nee, getallen)
+ * en de handleidingen. Een verdwenen artikel niet: dat kan je niet meer
  * aanvragen.
  */
-export async function depotEntry(rentMagicId: string): Promise<{ entry: CatalogEntry; categoryName: string } | null> {
+export async function depotEntry(
+  rentMagicId: string,
+  locale: LogistiekLocale = 'nl'
+): Promise<{ entry: CatalogEntry; categoryName: string } | null> {
   const row = await prisma.provincieItem.findFirst({
     where: { rentMagicId, missingSince: null },
-    select: PROVINCIE_ENTRY_SELECT,
+    select: PROVINCIE_DETAIL_SELECT,
   });
   if (!row) return null;
-  return { entry: provincieItemToCatalogEntry(row), categoryName: depotCategoryKey(row).name };
+  const content = buildProvincieContent(row, await storedImageKeys([row]), locale);
+  return { entry: provincieItemToCatalogEntry(row, content), categoryName: depotCategoryKey(row).name };
 }
 
 /**

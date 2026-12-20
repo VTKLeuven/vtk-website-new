@@ -53,8 +53,13 @@ export type CatalogEntry = {
   subtitle: string | null;
   description: string | null;
   photos: CatalogPhoto[];
-  /** Het detailvenster; de catalogus laadt ze niet mee (leeg in de lijst). */
-  properties: Array<{ label: string; value: string }>;
+  /**
+   * Het detailvenster; de catalogus laadt ze niet mee (leeg in de lijst).
+   * `group`: het onderdeel waar de eigenschap bij hoort (een set van de
+   * provincie geeft ze per onderdeel); opeenvolgende met dezelfde groep horen
+   * samen.
+   */
+  properties: Array<{ label: string; value: string; group?: string | null }>;
   downloads: Array<{ label: string; href: string }>;
   /** Het detailvenster van dit item. */
   href: string;
@@ -107,7 +112,8 @@ export type LoodsItemRow = {
   downloads?: Array<{ label: string; key: string }>;
 };
 
-function bucketPhoto(key: string): CatalogPhoto {
+/** Een foto in onze bucket: de thumbnail voor het rooster als die er is. */
+export function bucketPhoto(key: string): CatalogPhoto {
   return { src: mediaUrl(key), thumbSrc: thumbUrl(key), external: false };
 }
 

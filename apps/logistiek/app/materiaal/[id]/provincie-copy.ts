@@ -14,6 +14,7 @@ export const provincieCopy = {
     requestViaDepotHint:
       'Logistiek bestelt het bij de provincie en haalt het op; jij haalt het af in de loods, zoals ander materiaal.',
     viewOnSite: 'Dit artikel op de site van de provincie',
+    moreAbout: 'Foto’s, beschrijving en handleidingen',
     opensElsewhere: '(opent de site van de provincie in een nieuw tabblad)',
     askTitle: 'Beschikbaar van ... tot ...?',
     askHint: 'We vragen het aan de provincie wanneer je op Nakijken drukt.',
@@ -50,6 +51,7 @@ export const provincieCopy = {
     requestViaDepotHint:
       'Logistics orders it from the province and fetches it; you collect it at the warehouse, like other equipment.',
     viewOnSite: 'This item on the province website',
+    moreAbout: 'Photos, description and manuals',
     opensElsewhere: '(opens the province website in a new tab)',
     askTitle: 'Available from ... to ...?',
     askHint: 'We ask the province when you press Check.',

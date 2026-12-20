@@ -7,7 +7,15 @@ import {
   NO_MAX,
   parseCatalogSource,
 } from '../lib/catalog-entry';
-import { depotRowsToCategories, provincieItemToCatalogEntry, type ProvincieEntryRow } from '../lib/depot-entry';
+import {
+  depotListEntry,
+  depotRowsToCategories,
+  descriptionExcerpt,
+  LIST_DESCRIPTION_CHARS,
+  provincieItemToCatalogEntry,
+  type ProvincieEntryRow,
+} from '../lib/depot-entry';
+import { buildProvincieContent } from '../lib/provincie/content';
 import { brandAndModel } from '../lib/provincie/parse';
 
 /** De vorm van de catalogus op /materiaal: de loods en het depot als één soort item (D15). */
@@ -24,8 +32,13 @@ const row = (over: Partial<ProvincieEntryRow> = {}): ProvincieEntryRow => ({
   maxPerCustomer: 2,
   imageUrl: 'https://provincievlaamsbrabant.rentmagic.net/foto.jpg',
   itemUrl: 'https://uitleendienst.vlaamsbrabant.be/artikel/tent',
+  description: null,
+  imageSources: [],
   ...over,
 });
+
+const SRC_A = 'https://provincievlaamsbrabant.rentmagic.net/api/v2/shop/items/011001/image/i1';
+const SRC_B = 'https://provincievlaamsbrabant.rentmagic.net/api/v2/shop/items/011020/image/i2';
 
 describe('bron in de URL', () => {
   it('kent enkel de bronnen uit de lijst; de rest is de loods', () => {
@@ -76,6 +89,67 @@ describe('een artikel van de provincie als item (provincieItemToCatalogEntry)', 
 
   it('zonder foto geen foto', () => {
     expect(provincieItemToCatalogEntry(row({ imageUrl: null })).photos).toEqual([]);
+  });
+
+  it("de kopieën in onze bucket in de volgorde van de shop, zonder referrer-regel; de foto bij RentMagic pas als er geen kopie is", () => {
+    const withCopies = row({ imageSources: [SRC_A, SRC_B] });
+    const stored = new Map([
+      [SRC_B, 'provincie/items/011020/i2.jpg'],
+      [SRC_A, 'provincie/items/011001/i1.jpg'],
+    ]);
+    const entry = provincieItemToCatalogEntry(withCopies, buildProvincieContent({ ...withCopies, properties: [], attachments: [] }, stored, 'nl'));
+    expect(entry.photos.map((photo) => [photo.src, photo.external])).toEqual([
+      ['/api/media/provincie/items/011001/i1.jpg', false],
+      ['/api/media/provincie/items/011020/i2.jpg', false],
+    ]);
+
+    const noCopyYet = provincieItemToCatalogEntry(
+      withCopies,
+      buildProvincieContent({ ...withCopies, properties: [], attachments: [] }, new Map(), 'nl')
+    );
+    expect(noCopyYet.photos).toEqual([{ src: row().imageUrl, thumbSrc: row().imageUrl, external: true }]);
+  });
+
+  it('het detailvenster: beschrijving, eigenschappen per onderdeel in de taal van de lezer, handleidingen als hun eigen bestand', () => {
+    const detail = {
+      ...row({ description: 'Grote tent.\n- 4 palen\n- 1 zeil' }),
+      properties: [
+        { group: null, name: 'Breedte (m)', value: 3 },
+        { group: 'Zeil', name: 'Waterdicht', value: true },
+        { group: 'Zeil', name: 'Gewicht (kg)', value: 6.5 },
+      ],
+      attachments: [
+        { id: '143', label: 'Handleiding', fileName: 'Handleiding.pdf', sizeBytes: 1000, url: 'https://provincievlaamsbrabant.rentmagic.net/Uploads/Item/Handleiding.pdf' },
+      ],
+    };
+    const entry = provincieItemToCatalogEntry(detail, buildProvincieContent(detail, new Map(), 'en'));
+    expect(entry.description).toBe('Grote tent.\n- 4 palen\n- 1 zeil');
+    expect(entry.properties).toEqual([
+      { label: 'Breedte (m)', value: '3', group: null },
+      { label: 'Waterdicht', value: 'Yes', group: 'Zeil' },
+      { label: 'Gewicht (kg)', value: '6.5', group: 'Zeil' },
+    ]);
+    expect(entry.downloads).toEqual([
+      { label: 'Handleiding', href: 'https://provincievlaamsbrabant.rentmagic.net/Uploads/Item/Handleiding.pdf' },
+    ]);
+  });
+
+  it('de lijst krijgt het begin van de beschrijving op één regel, en geen eigenschappen of bijlagen', () => {
+    const entry = depotListEntry(row({ description: 'Kleine luidspreker.\nTe gebruiken bij:\n- projectoren\n- laptops' }), new Map());
+    expect(entry.description).toBe('Kleine luidspreker. Te gebruiken bij: projectoren laptops');
+    expect(entry.properties).toEqual([]);
+    expect(entry.downloads).toEqual([]);
+  });
+
+  it('een lange beschrijving stopt op een woordgrens', () => {
+    const long = Array.from({ length: 80 }, (_, i) => `woord${i}`).join(' ');
+    const excerpt = descriptionExcerpt(long)!;
+    expect(excerpt.length).toBeLessThanOrEqual(LIST_DESCRIPTION_CHARS + 1);
+    expect(excerpt.endsWith('…')).toBe(true);
+    expect(long.startsWith(excerpt.slice(0, -1))).toBe(true);
+    expect(long.charAt(excerpt.length - 1)).toBe(' ');
+    expect(descriptionExcerpt(null)).toBeNull();
+    expect(descriptionExcerpt('\n- \n')).toBeNull();
   });
 
   it('per categorie, zonder categorie onder Overig', () => {

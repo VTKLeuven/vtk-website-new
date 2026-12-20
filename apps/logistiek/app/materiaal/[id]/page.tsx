@@ -49,7 +49,7 @@ export default async function ItemDetailPage({
   const [related, team, provincie] = await Promise.all([
     frequentlyRequestedWith(item.id),
     canManage(session) ? itemTeamDetails(item.id) : Promise.resolve(null),
-    provincieAlternativesFor(item.id),
+    provincieAlternativesFor(item.id, locale),
   ]);
   // Dezelfde vorm als een artikel uit het depot (D15), zodat beide
   // detailvensters dezelfde blokken tonen.

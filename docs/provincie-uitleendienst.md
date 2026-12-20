@@ -143,6 +143,12 @@ een lege beschrijving en lege lijsten; de eerste sync daarna vult ze.
     `description` en `descriptionBlocks`, `propertyGroups` en `downloads`.
     `provincieCoversFor(ids)` geeft enkel de foto's, voor een lijst van kaarten;
     `provincieAlternativesFor` geeft het tabblad "Bij de provincie" `content` mee.
+    Het depot op /materiaal leest zijn rijen zelf (`lib/uitleen-server/depot.ts`)
+    en haalt de keys op met `storedImageKeys`: de lijst krijgt de foto's en de
+    eerste 200 tekens van de beschrijving op één regel (`descriptionExcerpt`),
+    zonder eigenschappen of bijlagen; enkel het detailvenster laadt de rest
+    (`PROVINCIE_DETAIL_SELECT`). Zo draagt /materiaal niet de volledige tekst
+    van 322 artikels mee.
 - **Opslaan**: upsert op `rentMagicId`. Wat terugkomt, krijgt `lastSeenAt` en
   verliest `missingSince`; wat een volledige ronde niet terugbracht, krijgt
   `missingSince`. Niets wordt gewist, zodat `ProvincieItemMatch` blijft staan.
@@ -172,11 +178,16 @@ een lege beschrijving en lege lijsten; de eerste sync daarna vult ze.
   categorietegels en zoekbalk als de loods (zoeken op naam, merk en model of
   nummer). Een artikel is een `CatalogEntry` (`lib/catalog-entry.ts`); de
   omzetting van een `ProvincieItem` gebeurt op één plek,
-  `provincieItemToCatalogEntry` in `lib/depot-entry.ts`. Per artikel de foto
-  (zonder referrer), naam, merk en model, het maximum per aanvraag en het
-  merkteken "Depot"; het detailvenster (`/materiaal/depot/<nummer>`, hetzelfde
-  als dat van een item) toont daarnaast de balies, het nummer en de link naar
-  hun pagina. Geen prijzen (`PROVINCIE_ENTRY_SELECT` selecteert ze niet) en
+  `provincieItemToCatalogEntry` in `lib/depot-entry.ts`. Per artikel de foto's
+  (onze kopie in de bucket; zolang de sync die nog niet heeft, de ene foto bij
+  RentMagic, zonder referrer), naam, merk en model, het begin van de
+  beschrijving, het maximum per aanvraag en het merkteken "Depot"; het
+  detailvenster (`/materiaal/depot/<nummer>`, hetzelfde als dat van een item)
+  toont daarnaast alle foto's, de volledige beschrijving, de eigenschappen (bij
+  een set per onderdeel, met een kop per onderdeel), de handleidingen als link
+  naar hun bestand, de balies, het nummer en de link naar hun pagina. Het
+  tabblad "Bij de provincie" toont onze kopie van de eerste foto en linkt naar
+  dat detailvenster. Geen prijzen (`PROVINCIE_ENTRY_SELECT` selecteert ze niet) en
   geen voorraad of live beschikbaarheid: die rem geldt enkel voor gekoppelde
   artikels, en een vraag per artikel over 322 artikels is precies wat we de
   provincie niet willen aandoen. Een filter op balie is er niet meer: de loods

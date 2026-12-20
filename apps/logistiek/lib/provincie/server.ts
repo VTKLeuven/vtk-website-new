@@ -19,8 +19,12 @@ const contentSelect = {
   imageUrl: true,
 } as const;
 
-/** Per bron de key van de kopie in de bucket, voor de bronnen die deze artikels noemen. */
-async function storedImageKeys(rows: ReadonlyArray<{ imageSources: string[] }>): Promise<Map<string, string>> {
+/**
+ * Per bron de key van de kopie in de bucket, voor de bronnen die deze artikels
+ * noemen. Ook voor het depot in /materiaal (`lib/uitleen-server/depot.ts`),
+ * dat zijn rijen zelf leest.
+ */
+export async function storedImageKeys(rows: ReadonlyArray<{ imageSources: string[] }>): Promise<Map<string, string>> {
   const sources = [...new Set(rows.flatMap((row) => row.imageSources))];
   if (sources.length === 0) return new Map();
   const images = await prisma.provincieImage.findMany({

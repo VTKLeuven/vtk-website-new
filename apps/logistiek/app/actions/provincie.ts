@@ -31,13 +31,17 @@ export async function syncProvincieNowAction(): Promise<ActionResult> {
   revalidateProvincie();
   switch (outcome.status) {
     case 'done': {
-      const { items = 0, created = 0, missing = 0, suspicious } = outcome.state;
+      const { items = 0, created = 0, missing = 0, suspicious, images } = outcome.state;
       const parts = [`${items} artikels gelezen`];
       if (created > 0) parts.push(`${created} nieuw`);
       if (missing > 0) parts.push(`${missing} niet meer in de catalogus`);
+      // De knop haalt maar een handvol foto's (`IMAGE_LIMITS`); de rest volgt 's nachts.
+      const photos = images
+        ? ` Foto's: ${images.downloaded} nieuw${images.pending > 0 ? `, ${images.pending} volgen bij de volgende ronde` : ''}.`
+        : '';
       return {
         ok: true,
-        message: `Catalogus bijgewerkt: ${parts.join(', ')}.${
+        message: `Catalogus bijgewerkt: ${parts.join(', ')}.${photos}${
           suspicious ? ' Er kwam veel minder terug dan er stond, dus niets is als verdwenen gemarkeerd.' : ''
         }`,
         warning: suspicious || undefined,

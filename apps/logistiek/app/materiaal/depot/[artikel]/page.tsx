@@ -47,7 +47,7 @@ export default async function DepotItemPage({ params }: { params: Promise<{ arti
     );
   }
 
-  const found = await depotEntry(artikel);
+  const found = await depotEntry(artikel, locale);
   if (!found) notFound();
   const { entry, categoryName } = found;
   const depot = entry.depot!;

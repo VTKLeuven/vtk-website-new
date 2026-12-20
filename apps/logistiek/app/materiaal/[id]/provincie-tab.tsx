@@ -1,7 +1,8 @@
 import { LogisticsIcon } from '@/components/logistics-icon';
 import Link from '@vtk/ui/link';
 import { brandAndModel } from '@/lib/provincie/parse';
-import { catalogSourceHref } from '@/lib/catalog-entry';
+import { catalogSourceHref, depotEntryHref } from '@/lib/catalog-entry';
+import { mediaUrl } from '@/lib/photo-url';
 import type { ProvincieAlternative } from '@/lib/provincie/server';
 import { ProvincieAvailability } from './provincie-availability';
 import { provincieCopy } from './provincie-copy';
@@ -9,12 +10,17 @@ import { provincieCopy } from './provincie-copy';
 /** `?tab=provincie` op /materiaal/<id>: het tweede tabblad (D11). */
 export const PROVINCIE_TAB = 'provincie';
 
-function Photo({ src }: { src: string | null }) {
+/**
+ * De eerste foto: onze kopie in de bucket (de sync haalt ze op), en zolang die
+ * er niet is de foto bij de provincie, zonder referrer, zodat hun server niet
+ * ziet vanop welke pagina ze komt. De naam staat er meteen naast, dus de foto
+ * zelf is versiering.
+ */
+function Photo({ item }: { item: ProvincieAlternative }) {
+  const key = item.content.photoKeys[0];
+  const src = key ? mediaUrl(key) : (item.content.fallbackImageUrl ?? item.imageUrl);
   if (!src) return null;
   return (
-    // De foto blijft bij de provincie: een link, geen kopie in onze bucket, en
-    // geen referrer, zodat hun server niet ziet vanop welke pagina ze komt. De
-    // naam staat er meteen naast, dus de foto zelf is versiering.
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src={src}
@@ -23,7 +29,7 @@ function Photo({ src }: { src: string | null }) {
       height={176}
       loading="lazy"
       decoding="async"
-      referrerPolicy="no-referrer"
+      referrerPolicy={key ? undefined : 'no-referrer'}
       className="h-44 w-full shrink-0 rounded-[14px] border border-vtk-navy/10 bg-vtk-paper-2 object-contain sm:w-44"
     />
   );
@@ -65,7 +71,7 @@ export function ProvincieTab({
           >
             <div className="p-6">
               <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
-                <Photo src={item.imageUrl} />
+                <Photo item={item} />
                 <div className="min-w-0">
                   <h2 id={headingId} lang={theirLang} className="text-lg font-semibold tracking-tight text-vtk-ink">
                     {item.name}
@@ -81,16 +87,26 @@ export function ProvincieTab({
                       {item.warehouses.length > 0 ? item.warehouses.join(', ') : t.noWarehouse}
                     </dd>
                   </dl>
-                  <a
-                    href={item.itemUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-4 inline-flex min-h-6 items-start gap-1 text-sm font-medium text-vtk-ink underline underline-offset-2 hover:no-underline"
-                  >
-                    <span>{t.viewOnSite}</span>
-                    <LogisticsIcon name="external" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                    <span className="sr-only"> {t.opensElsewhere}</span>
-                  </a>
+                  <div className="mt-4 flex flex-col items-start gap-2">
+                    {canRequest ? (
+                      <Link
+                        href={depotEntryHref(item.rentMagicId)}
+                        className="inline-flex min-h-6 items-start text-sm font-medium text-vtk-ink underline underline-offset-2 hover:no-underline"
+                      >
+                        {t.moreAbout}
+                      </Link>
+                    ) : null}
+                    <a
+                      href={item.itemUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex min-h-6 items-start gap-1 text-sm font-medium text-vtk-ink underline underline-offset-2 hover:no-underline"
+                    >
+                      <span>{t.viewOnSite}</span>
+                      <LogisticsIcon name="external" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      <span className="sr-only"> {t.opensElsewhere}</span>
+                    </a>
+                  </div>
                   {canRequest ? (
                     <div className="mt-4">
                       <Link
