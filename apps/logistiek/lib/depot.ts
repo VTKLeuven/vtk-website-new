@@ -3,12 +3,14 @@
  * in `test/depot.test.ts`). Ook in de browser te gebruiken: geen `server-only`.
  *
  * Het depot is de uitleendienst van de provincie Vlaams-Brabant. Een post vraagt
- * er iets uit aan op /depot; Logistiek keurt goed, bestelt het zelf op de site
+ * er iets uit aan op /materiaal, bron Depot (D15), in dezelfde aanvraag als
+ * materiaal uit de loods; Logistiek keurt goed, bestelt het zelf op de site
  * van de provincie met het account van VTK, haalt het op aan een balie en zet
  * het in de loods. Zie docs/provincie-uitleendienst.md.
  */
 
 import { todayDateOnly } from './uitleen';
+import { carryMemberEdit, type LineStatus } from './line-grant';
 
 /**
  * Drie weken op voorhand (D14, de How to logi). Enkel een waarschuwing: later
@@ -138,4 +140,90 @@ export function depotToOrderText(groups: DepotOrderGroup[]): string {
       ].join('\n')
     )
     .join('\n\n');
+}
+
+// ---------------------------------------------------------------------------
+// Een bewerking door het lid (D15)
+// ---------------------------------------------------------------------------
+
+/** Een depotlijn zoals ze voor de bewerking op de aanvraag stond. */
+export type ExistingDepotLine = {
+  id: string;
+  provincieItemId: string;
+  itemName: string;
+  quantity: number;
+  requestedQuantity: number | null;
+  lineStatus: LineStatus;
+  adminNote: string | null;
+  warehouse: string | null;
+  orderedAt: Date | null;
+};
+
+export type DepotLineAfterEdit<T> = T & {
+  requestedQuantity: number;
+  lineStatus: LineStatus;
+  adminNote: string | null;
+  warehouse: string | null;
+};
+
+export type DepotMemberEditPlan<T> =
+  | {
+      ok: true;
+      /** Lijnen die blijven zoals ze zijn: al besteld bij de provincie. */
+      keepIds: string[];
+      /** Lijnen die weg mogen; `creates` zet ze terug zoals het lid ze nu wil. */
+      removeIds: string[];
+      creates: Array<DepotLineAfterEdit<T>>;
+    }
+  /** Een artikel dat het lid wijzigt, is intussen besteld bij de provincie. */
+  | { ok: false; itemName: string };
+
+/**
+ * Wat een bewerking door het lid met de depotlijnen doet, los van de database
+ * (getest in `test/depot.test.ts`).
+ *
+ * - **Wat al besteld is bij de provincie, blijft staan zoals het is**, ook als
+ *   het lid het weghaalde of een ander aantal vroeg: wat besteld is, verandert
+ *   niet met een klik hier. Het formulier toont zo'n lijn zonder knoppen en
+ *   zegt waarom. `orderedAtStart` zijn de artikels die besteld waren toen de
+ *   actie begon; de actie haalt die al uit de invoer.
+ * - **De rest volgt dezelfde regels als een lijn uit de loods**
+ *   (`carryMemberEdit`): een ongewijzigd gevraagd aantal houdt de beslissing en
+ *   de nota van het team, een ander aantal of een nieuw artikel is weer
+ *   aangevraagd. De balie die Logistiek koos, blijft bij het artikel.
+ * - Werd een artikel dat het lid nog wijzigt intussen besteld (tussen het lezen
+ *   en de transactie), dan gaat de bewerking niet door: herladen toont het.
+ */
+export function planDepotMemberEdit<T extends { provincieItemId: string; quantity: number }>(
+  before: ExistingDepotLine[],
+  after: T[],
+  orderedAtStart: ReadonlySet<string>
+): DepotMemberEditPlan<T> {
+  const kept = before.filter((line) => line.orderedAt !== null || orderedAtStart.has(line.provincieItemId));
+  const keptItems = new Map(kept.map((line) => [line.provincieItemId, line]));
+  const clash = after.find((line) => keptItems.has(line.provincieItemId));
+  if (clash) return { ok: false, itemName: keptItems.get(clash.provincieItemId)!.itemName };
+
+  const open = before.filter((line) => !keptItems.has(line.provincieItemId));
+  const warehouseOf = new Map(open.map((line) => [line.provincieItemId, line.warehouse]));
+  const carried = carryMemberEdit(
+    open.map((line) => ({
+      itemId: line.provincieItemId,
+      quantity: line.quantity,
+      requestedQuantity: line.requestedQuantity,
+      lineStatus: line.lineStatus,
+      adminNote: line.adminNote,
+    })),
+    after.map((line) => ({ ...line, itemId: line.provincieItemId }))
+  );
+  return {
+    ok: true,
+    keepIds: kept.map((line) => line.id),
+    removeIds: open.map((line) => line.id),
+    // `itemId` was enkel de sleutel voor `carryMemberEdit`; een depotlijn kent
+    // alleen `provincieItemId`.
+    creates: carried.map(
+      ({ itemId, ...line }) => ({ ...line, warehouse: warehouseOf.get(itemId) ?? null }) as unknown as DepotLineAfterEdit<T>
+    ),
+  };
 }

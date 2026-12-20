@@ -49,6 +49,7 @@ import { buildTransportBookings, type TransportFormInput } from '@/lib/transport
 import { expireOpenPayments, logistiekBaseUrl, paymentGateway } from '@/lib/payments';
 import { runSerializable } from '@/lib/tx';
 import { carryMemberEdit } from '@/lib/line-grant';
+import { planDepotMemberEdit } from '@/lib/depot';
 import { parseCollectGoOrderField } from '@/lib/collectgo-order';
 import { linkOrdersToReservation } from '@/lib/collectgo-link';
 import {
@@ -242,13 +243,24 @@ async function openRequestCap(userId: string): Promise<ActionResult | null> {
   return error ? { ok: false, error } : null;
 }
 
+/**
+ * Een aanvraag voor materiaal: uit de loods, uit het depot van de provincie, of
+ * allebei in één aanvraag (D15). De lijnen van de loods gaan langs de gewone
+ * controle op onze voorraad; die van het depot langs die van het depot (het
+ * artikel staat nog in hun catalogus, niet meer dan hun maximum per klant, en
+ * niet voor een externe, ook niet wanneer hij ze rechtstreeks meestuurt). Het
+ * depot neemt geen voorraad van VTK in en vraagt niets aan de provincie:
+ * Logistiek keurt goed en bestelt het daarna zelf. Wie later dan drie weken op
+ * voorhand aanvraagt, mag dat; het formulier waarschuwt en het team ziet "kort
+ * dag" (`depotShortNotice`).
+ */
 async function createReservationActionImpl(input: ReservationFormInput): Promise<ActionResult> {
   const session = await requireSession();
   const blocked = (await externalGate(session)) ?? (await openRequestCap(session.user.id));
   if (blocked) return blocked;
   const requester = await deriveMemberRequester(session, input.groupId ?? undefined);
   const built = await buildReservationData(
-    { ...input, ...requester, flesserkeLines: [], depotLines: [] },
+    { ...input, ...requester, flesserkeLines: [] },
     session.groups.map((g) => g.id),
     await getLocale()
   );
@@ -266,6 +278,7 @@ async function createReservationActionImpl(input: ReservationFormInput): Promise
         eventId: event.eventId,
         collectGoOrderNumber: orderNumber.value ?? null,
         lines: { create: built.lineCreates },
+        depotLines: { create: built.depotLineCreates },
       },
       select: { id: true },
     });
@@ -300,11 +313,32 @@ async function editReservationActionImpl(
   const blocked = await externalGate(session);
   if (blocked) return blocked;
 
+  // Een depotlijn die al besteld is bij de provincie, ligt vast (D15): wat
+  // besteld is, verandert niet met een klik hier. Het formulier stuurt ze niet
+  // mee; wie ze toch meestuurt, wijzigt er niets aan. Wie intussen bij geen
+  // post meer hoort (de reset van 15 juli), kan het depot niet meer kiezen:
+  // dan liggen al zijn depotlijnen vast, in plaats van stil te verdwijnen.
+  const lockedLines = await prisma.uitleenDepotLine.findMany({
+    where: {
+      reservationId,
+      reservation: { userId: session.user.id },
+      ...(session.groups.length > 0 ? { orderedAt: { not: null } } : {}),
+    },
+    select: { provincieItemId: true },
+  });
+  const orderedIds = new Set(lockedLines.map((line) => line.provincieItemId));
+
   const requester = await deriveMemberRequester(session, input.groupId ?? undefined);
   const built = await buildReservationData(
-    { ...input, ...requester, flesserkeLines: [], depotLines: [] },
+    {
+      ...input,
+      ...requester,
+      flesserkeLines: [],
+      depotLines: list(input.depotLines).filter((line) => !(isQuantityLine(line) && orderedIds.has(line.itemId))),
+    },
     session.groups.map((g) => g.id),
-    await getLocale()
+    await getLocale(),
+    { keptLineCount: orderedIds.size }
   );
   if (!built.ok) return built;
   const orderNumber = parseCollectGoOrderField(input.collectGoOrderNumber, await getLocale());
@@ -313,10 +347,8 @@ async function editReservationActionImpl(
   // Statusguard en writes horen bij elkaar: een gelijktijdige goedkeuring mag
   // nooit gevolgd worden door een ongecontroleerde ledenedit.
   const outcome = await runSerializable(async (tx) => {
-    // Een depotaanvraag (D14) bewerk je niet via dit formulier: het zou haar
-    // artikels van de provincie laten staan naast materiaal van VTK.
     const existing = await tx.uitleenReservation.findFirst({
-      where: { id: reservationId, userId: session.user.id, depotLines: { none: {} } },
+      where: { id: reservationId, userId: session.user.id },
       select: { status: true },
     });
     if (!existing) return 'NOT_FOUND' as const;
@@ -334,6 +366,24 @@ async function editReservationActionImpl(
       select: { itemId: true, quantity: true, requestedQuantity: true, lineStatus: true, adminNote: true },
     });
     const lineCreates = carryMemberEdit(before, built.lineCreates);
+    // Het depot volgt dezelfde regels, en wat besteld is, blijft staan.
+    const depotBefore = await tx.uitleenDepotLine.findMany({
+      where: { reservationId },
+      select: {
+        id: true,
+        provincieItemId: true,
+        itemName: true,
+        quantity: true,
+        requestedQuantity: true,
+        lineStatus: true,
+        adminNote: true,
+        warehouse: true,
+        orderedAt: true,
+      },
+    });
+    const depot = planDepotMemberEdit(depotBefore, built.depotLineCreates, orderedIds);
+    if (!depot.ok) return { kind: 'DEPOT_ORDERED' as const, itemName: depot.itemName };
+    await tx.uitleenDepotLine.deleteMany({ where: { reservationId, id: { in: depot.removeIds } } });
     await tx.uitleenReservationLine.deleteMany({ where: { reservationId } });
     await tx.uitleenReservation.update({
       where: { id: reservationId },
@@ -343,6 +393,7 @@ async function editReservationActionImpl(
         totalDepositCents: lineCreates.reduce((sum, l) => sum + l.quantity * l.unitDepositCents, 0),
         ...(orderNumber.value !== undefined ? { collectGoOrderNumber: orderNumber.value } : {}),
         lines: { create: lineCreates },
+        depotLines: { create: depot.creates },
         ...(wasApproved
           ? {
               status: 'REQUESTED' as const,
@@ -376,6 +427,12 @@ async function editReservationActionImpl(
   if (outcome === 'NOT_FOUND') return { ok: false, error: 'Reservatie niet gevonden.' };
   if (outcome === 'LOCKED') {
     return { ok: false, error: 'Deze aanvraag is al afgehaald; bewerken kan niet meer. Neem contact op met Logistiek.' };
+  }
+  if (typeof outcome === 'object') {
+    return {
+      ok: false,
+      error: `"${outcome.itemName}" is intussen besteld bij de provincie en ligt vast. Herlaad de pagina en pas de rest opnieuw aan.`,
+    };
   }
 
   revalidateMember();
@@ -541,66 +598,6 @@ async function editFlesserkeReservationActionImpl(
   revalidateFlesserke();
   await noticeTeam('flesserke', 'CHANGED', reservationId);
   return { ok: true, message: 'Flesserke-aanvraag bijgewerkt.' };
-}
-
-/**
- * Een aanvraag uit het depot van de provincie (D14): een eigen reservatie met
- * enkel depotlijnen, zoals flesserke er een is. Voor posten, werkgroepen en
- * jaarwerkingen; een externe kan het depot niet via VTK aanvragen.
- *
- * Neemt geen voorraad van VTK in en kijkt niets na bij de provincie: Logistiek
- * keurt goed en bestelt het daarna zelf op hun site. Wie later dan drie weken
- * op voorhand aanvraagt, mag dat; het formulier waarschuwt en het team ziet
- * "kort dag" (`depotShortNotice`).
- */
-async function createDepotReservationActionImpl(input: ReservationFormInput): Promise<ActionResult> {
-  const session = await requireSession();
-  if (session.groups.length === 0) {
-    return { ok: false, error: 'Het depot van de provincie is enkel voor posten, werkgroepen en jaarwerkingen.' };
-  }
-  const capped = await openRequestCap(session.user.id);
-  if (capped) return capped;
-  const requester = await deriveMemberRequester(session, input.groupId ?? undefined);
-  const built = await buildReservationData(
-    { ...input, ...requester, lines: [], flesserkeLines: [] },
-    session.groups.map((g) => g.id),
-    await getLocale()
-  );
-  if (!built.ok) return built;
-  if (built.depotLineCreates.length === 0) {
-    return { ok: false, error: 'Kies minstens één artikel uit het depot.' };
-  }
-
-  const outcome = await runSerializable(async (tx) => {
-    const event = await resolveEventId(tx, session, input, built.scalars.groupId);
-    if (!event.ok) return event;
-    const created = await tx.uitleenReservation.create({
-      data: {
-        userId: session.user.id,
-        ...built.scalars,
-        eventId: event.eventId,
-        depotLines: { create: built.depotLineCreates },
-      },
-      select: { id: true },
-    });
-    return { ok: true as const, event, created };
-  });
-  if (!outcome.ok) return { ok: false, error: outcome.error };
-  const { event, created } = outcome;
-
-  // Dezelfde meldingen als een materiaalaanvraag: het is materiaal, enkel van
-  // een andere plank.
-  await notifyTeamIfUrgent('materiaal', created.id);
-  await noticeTeam('materiaal', 'NEW', created.id);
-
-  revalidatePath('/reservaties');
-  revalidatePath('/depot');
-  revalidatePath('/beheer/aanvragen');
-  return {
-    ok: true,
-    message: 'Depotaanvraag ingediend. Je krijgt bericht zodra Logistiek beslist.',
-    eventCreated: event.created,
-  };
 }
 
 /**
@@ -2410,10 +2407,6 @@ export async function editReservationAction(...args: Parameters<typeof editReser
 
 export async function createFlesserkeReservationAction(...args: Parameters<typeof createFlesserkeReservationActionImpl>): ReturnType<typeof createFlesserkeReservationActionImpl> {
   return guarded(args, () => createFlesserkeReservationActionImpl(...args));
-}
-
-export async function createDepotReservationAction(...args: Parameters<typeof createDepotReservationActionImpl>): ReturnType<typeof createDepotReservationActionImpl> {
-  return guarded(args, () => createDepotReservationActionImpl(...args));
 }
 
 export async function editFlesserkeReservationAction(...args: Parameters<typeof editFlesserkeReservationActionImpl>): ReturnType<typeof editFlesserkeReservationActionImpl> {

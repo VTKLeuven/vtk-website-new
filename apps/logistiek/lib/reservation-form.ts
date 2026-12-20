@@ -57,8 +57,8 @@ export type ReservationFormInput = {
   lines: ReservationLineInput[];
   flesserkeLines?: ReservationLineInput[];
   /**
-   * Artikels uit het depot van de provincie (D14); `itemId` is de id van
-   * `ProvincieItem`. Enkel `createDepotReservationAction` geeft ze mee.
+   * Artikels uit het depot van de provincie (D14, D15); `itemId` is de id van
+   * `ProvincieItem`. In dezelfde aanvraag als het materiaal van de loods.
    */
   depotLines?: ReservationLineInput[];
 };
@@ -177,7 +177,16 @@ export async function buildReservationData(
   input: ReservationFormInput,
   allowedGroupIds: string[] | null,
   /** De taal van de foutmeldingen; het beheer geeft niets mee en blijft Nederlands. */
-  locale: LogistiekLocale = 'nl'
+  locale: LogistiekLocale = 'nl',
+  options: {
+    /**
+     * Lijnen die op de aanvraag blijven staan zonder dat ze in `input` zitten:
+     * depotlijnen die al besteld zijn (een bewerking door het lid), of alle
+     * depotlijnen (een teambewerking, die ze niet aanraakt). Met zulke lijnen
+     * mag de rest leeg zijn.
+     */
+    keptLineCount?: number;
+  } = {}
 ): Promise<
   | { ok: false; error: string }
   | {
@@ -312,7 +321,9 @@ export async function buildReservationData(
   }
 
   // Het depot van de provincie (D14): de hele catalogus, zolang een artikel er
-  // nog in staat, en net als flesserke niet voor externen.
+  // nog in staat, en net als flesserke niet voor externen. Ook wanneer een
+  // externe ze rechtstreeks meestuurt: het formulier toont hem die bron niet,
+  // maar dat houdt niemand tegen.
   const depotInput = list(input.depotLines).filter(isQuantityLine);
   if (depotInput.length > 0 && requesterType === 'EXTERN') {
     return { ok: false, error: m.depotInternal };
@@ -338,7 +349,12 @@ export async function buildReservationData(
     }
   }
 
-  if (lines.length === 0 && flesserkeInput.length === 0 && depotInput.length === 0) {
+  if (
+    lines.length === 0 &&
+    flesserkeInput.length === 0 &&
+    depotInput.length === 0 &&
+    (options.keptLineCount ?? 0) === 0
+  ) {
     return { ok: false, error: m.chooseOneItem };
   }
 
