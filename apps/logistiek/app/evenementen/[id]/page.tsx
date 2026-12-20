@@ -15,6 +15,8 @@ import { memberEvent } from '@/lib/uitleen-server';
 import { getLocale } from '@/lib/i18n';
 import { EventExtraItems } from './extra-items';
 import { MemberEventForm } from './event-form';
+import { EventCollectGoNumbers } from './collectgo-numbers';
+import { collectGoNumbersForEvent } from '@/lib/member-collectgo-server';
 import { localizedTitle } from '@/lib/page-title';
 
 export const generateMetadata = localizedTitle({ nl: 'Evenement', en: 'Event' });
@@ -42,6 +44,9 @@ export default async function EvenementDetailPage({
     session.groups.map((group) => group.id)
   );
   if (!event) notFound();
+  // M29: het Collect&Go-nummer per aanvraag, ook na het afhalen. Na
+  // `memberEvent`: die beslist of dit lid het evenement mag zien.
+  const collectGoRequests = await collectGoNumbersForEvent(event.id);
 
   const material = event.reservations.filter((r) => r.lines.length > 0);
   const drinks = event.reservations.filter((r) => r.flesserkeLines.length > 0);
@@ -189,6 +194,8 @@ export default async function EvenementDetailPage({
             </ul>
           )}
         </section>
+
+        <EventCollectGoNumbers requests={collectGoRequests} locale={locale} />
       </div>
     </PageShell>
   );
