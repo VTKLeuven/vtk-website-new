@@ -15933,3 +15933,42 @@ klaarzetlijsten van een week in één keer, om in de loods af te drukken.
 - Een eigen `Setting`-rij (`logistiek.weekDownload`) en geen veld in
   `logistiek.settings`: dat blok wordt bij elke opslag van "Algemeen" in zijn
   geheel overschreven.
+
+## Eén weekoverzicht van aanvragen en krapte (uitleendienst)
+
+M19 en M22 uit de meeting van december 2026. Het team wil in één oogopslag zien
+welke aanvragen en evenementen in dezelfde week om hetzelfde materiaal vragen,
+vóór het iets goedkeurt. De oude "overzicht sheet" waar de notities naar
+verwijzen, hebben we niet gezien; dit is de vorm zonder die sheet, en ze mag
+veranderen zodra de sheet opduikt.
+
+- **Een weergave van `/beheer/kalender`, geen nieuwe pagina.** "Lijst per dag"
+  blijft de standaard (daarmee stapt een shift de loods in), "Week met krapte"
+  staat ernaast. De week staat in de URL (`?weergave=week&week=<maandag>`),
+  met vorige, deze en volgende week, zodat een week te delen is.
+- **Balken over zeven dagen, gegroepeerd per evenement.** Elke aanvraag
+  (materiaal en flesserke) loopt van afhalen tot terugbrengen; wat over de rand
+  van de week loopt, is aan die kant open en zegt "sinds" of "tot". De
+  evenementen van die week zijn de koppen, met een gele lijn op de dagen dat ze
+  zelf lopen, ook als er (nog) niets onder hangt: een evenement zonder aanvraag
+  is net wat je wil opmerken. Aanvragen zonder evenement staan samen onderaan.
+  Op een telefoon vallen de kolommen weg en staan de datums uitgeschreven.
+- **Krapte rekent zoals het goedkeuren.** Per item dat in meer dan één aanvraag
+  van die week zit (of in één die alleen al te veel vraagt): voor de aanvraag
+  waar het het krapst is, haar aantal plus alles wat in haar periode al
+  vastligt, tegenover de voorraad. Hele dagen, grenzen inbegrepen, dus wie
+  woensdag terugbrengt en wie woensdag afhaalt, tellen samen. Dat is dezelfde
+  regel als `reservedQuantities` bij het goedkeuren en als het conflictpaneel
+  op de detailpagina (`lib/stock-window.ts`); een overzicht dat "past" zegt
+  waar het goedkeuren "bezet" zegt, is erger dan geen overzicht.
+- **Open aanvragen tellen mee**, gemarkeerd als "nog niet goedgekeurd": het
+  punt is overlap zien voor je goedkeurt. Past het enkel niet door een open
+  aanvraag, dan zegt de regel dat erbij. Afgewezen en geannuleerde aanvragen,
+  en afgewezen lijnen, tellen niet. Teruggebrachte aanvragen staan wel als
+  balk in de week, maar houden geen voorraad meer vast.
+- **Rood is nooit enkel een kleur**: "Past niet: 3 te weinig" staat er in
+  tekst bij, en een balk van een aanvraag in krapte draagt het woord "Krapte".
+- **Flesserke heeft geen periode** (D1): daar is de krapte alles wat nu
+  gereserveerd is tegenover de voorraad. Rood is daar zeldzaam, want het
+  indienen houdt dat al tegen; het gebeurt wanneer de voorraad intussen
+  gecorrigeerd werd.
