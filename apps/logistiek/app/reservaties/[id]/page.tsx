@@ -11,6 +11,7 @@ import { GrantBadge, LineGrantBadge } from '@/components/grant-badge';
 import { DepotLineStatus, depotLineState } from '@/components/depot-line-status';
 import { LogisticsIcon } from '@/components/logistics-icon';
 import { requestedOf, reservationGrant } from '@/lib/line-grant';
+import { memberFlesserkeLines } from '@/lib/flesserke-decision';
 import { reconcilePayments } from '@/lib/payments';
 import { getLocale } from '@/lib/i18n';
 import { getSession } from '@/lib/session';
@@ -97,6 +98,7 @@ export default async function ReservatieDetailPage({
   // rond en staat het al buiten.
   const isFlesserke =
     reservation.flesserkeLines.length > 0 && reservation.lines.length === 0 && reservation.depotLines.length === 0;
+  const flesserkeView = memberFlesserkeLines(reservation.status, reservation.flesserkeLines);
   // Depotlijnen (D14) bewerk je in hetzelfde formulier als de loods (D15),
   // behalve wat Logistiek al bij de provincie bestelde: dat ligt vast.
   const isDepot = reservation.depotLines.length > 0;
@@ -157,7 +159,12 @@ export default async function ReservatieDetailPage({
               {reservation.status === 'APPROVED' ||
               reservation.status === 'PICKED_UP' ||
               reservation.status === 'RETURNED' ? (
-                <GrantBadge grant={reservationGrant([...reservation.lines, ...reservation.depotLines])} locale={locale} />
+                <GrantBadge
+                  grant={reservationGrant(
+                    isFlesserke ? reservation.flesserkeLines : [...reservation.lines, ...reservation.depotLines]
+                  )}
+                  locale={locale}
+                />
               ) : null}
               <ReservationStatusBadge status={reservation.status} locale={locale} />
             </span>
@@ -310,13 +317,64 @@ export default async function ReservatieDetailPage({
             </>
           ) : null}
 
-          {reservation.flesserkeLines.length > 0 ? (
+          {/* Flesserke wordt per lijn beslist (M26), maar het lid ziet dat pas
+              na het bevestigen: tot dan staat hier wat het vroeg. Daarna wat
+              toegekend is, met "deels: 4 van 6", en wat niet toegekend is apart,
+              zoals bij materiaal (E7). */}
+          {flesserkeView.granted.length > 0 ? (
             <>
               <h3 className="mt-6 text-sm font-semibold text-vtk-ink">Flesserke</h3>
               <ul className="mt-2 divide-y divide-vtk-navy/10">
-                {reservation.flesserkeLines.map((line) => (
-                  <li key={line.id} className="py-2.5 text-vtk-ink">
-                    {line.quantity}× {line.itemName}
+                {flesserkeView.granted.map((line) => (
+                  <li key={line.id} className="py-2.5">
+                    <span className="flex flex-wrap items-center gap-2 text-vtk-ink">
+                      <span>
+                        {line.shown}× {line.itemName}
+                      </span>
+                      {flesserkeView.decided ? <LineGrantBadge line={line} locale={locale} /> : null}
+                    </span>
+                    {flesserkeView.decided && line.adminNote ? (
+                      <p className="mt-0.5 text-xs italic text-vtk-body">
+                        <span className="font-semibold not-italic">Logistiek:</span> {line.adminNote}
+                      </p>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+          {flesserkeView.refused.length > 0 && reservation.status !== 'REJECTED' ? (
+            <>
+              <h3 className="mt-6 text-sm font-semibold text-vtk-ink">
+                {en ? 'Drinks not granted' : 'Flesserke niet toegekend'}
+              </h3>
+              <ul className="mt-2 divide-y divide-vtk-navy/10">
+                {flesserkeView.refused.map((line) => (
+                  <li key={line.id} className="py-2.5">
+                    <span className="text-vtk-muted line-through">
+                      {line.shown}× {line.itemName}
+                    </span>
+                    <p className="mt-0.5 text-xs italic text-vtk-body">
+                      <span className="font-semibold not-italic">Logistiek:</span>{' '}
+                      {line.adminNote ??
+                        (en
+                          ? 'No reason given; ask logistiek@vtk.be.'
+                          : 'Geen reden opgegeven; vraag het na bij logistiek@vtk.be.')}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+          {/* Een afgewezen aanvraag: de reden staat bij de aanvraag; de lijnen
+              blijven leesbaar, doorstreept, zodat je weet waarover het ging. */}
+          {flesserkeView.refused.length > 0 && reservation.status === 'REJECTED' ? (
+            <>
+              <h3 className="mt-6 text-sm font-semibold text-vtk-ink">Flesserke</h3>
+              <ul className="mt-2 divide-y divide-vtk-navy/10">
+                {flesserkeView.refused.map((line) => (
+                  <li key={line.id} className="py-2.5 text-vtk-muted line-through">
+                    {line.shown}× {line.itemName}
                   </li>
                 ))}
               </ul>
@@ -446,8 +504,10 @@ export default async function ReservatieDetailPage({
                     returnDate: toDateInputValue(reservation.returnDate),
                     pickupPart: reservation.pickupPart ?? '',
                     note: reservation.memberNote ?? '',
+                    // Wat het lid vroeg, niet wat het team intussen al aanpaste
+                    // (M26): dat is nog niet bevestigd.
                     quantities: Object.fromEntries(
-                      reservation.flesserkeLines.map((l) => [l.flesserkeItemId, l.quantity])
+                      reservation.flesserkeLines.map((l) => [l.flesserkeItemId, requestedOf(l)])
                     ),
                   }}
                 />

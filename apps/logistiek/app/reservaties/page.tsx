@@ -5,6 +5,7 @@ import { PageShell } from '@/components/page-shell';
 import { ReservationStatusBadge, VanStatusBadge } from '@/components/status-badge';
 import { GrantBadge } from '@/components/grant-badge';
 import { reservationGrant } from '@/lib/line-grant';
+import { memberFlesserkeLines } from '@/lib/flesserke-decision';
 import { getSession } from '@/lib/session';
 import {
   chargesRequester,
@@ -407,12 +408,25 @@ export default async function ReservatiesPage({
       <ReservationOverviewRow
         href={`/reservaties/${reservation.id}`}
         subject={reservation.eventName}
-        contents={itemSummary(reservation.flesserkeLines, en)}
+        // Wat het lid vroeg zolang de aanvraag open staat, daarna wat
+        // toegekend is (M26).
+        contents={itemSummary(
+          memberFlesserkeLines(reservation.status, reservation.flesserkeLines).granted.map((line) => ({
+            ...line,
+            quantity: line.shown,
+          })),
+          en
+        )}
         period={formatDateWithPart(reservation.pickupDate, reservation.pickupPart, locale)}
         requester={requestedBy(reservation.user)}
         status={
           <span className="flex flex-wrap items-center gap-1.5">
             <ReservationStatusBadge status={reservation.status} locale={locale} />
+            {reservation.status === 'APPROVED' ||
+            reservation.status === 'PICKED_UP' ||
+            reservation.status === 'RETURNED' ? (
+              <GrantBadge grant={reservationGrant(reservation.flesserkeLines)} locale={locale} />
+            ) : null}
             {changed.has(reservation.id) ? <ChangedBadge en={en} /> : null}
           </span>
         }
