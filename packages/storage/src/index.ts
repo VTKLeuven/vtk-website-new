@@ -385,6 +385,37 @@ export async function getObjectStorageInventory(): Promise<ObjectStorageInventor
   };
 }
 
+/**
+ * Alle keys onder één map, zonder inhoud. Volgt de continuation token zoals
+ * `getObjectStorageInventory`, maar vraagt enkel die map: de sync van de
+ * provincie kijkt zo na of haar kopieën er nog staan, zonder de hele bucket.
+ */
+export async function listObjectKeys(prefix: string): Promise<string[]> {
+  const { client, bucket } = await getClient();
+  const keys: string[] = [];
+  const seenTokens = new Set<string>();
+  let continuationToken: string | undefined;
+  do {
+    if (continuationToken) {
+      if (seenTokens.has(continuationToken)) {
+        throw new Error("S3 object listing returned a repeated continuation token");
+      }
+      seenTokens.add(continuationToken);
+    }
+    const response = await client.send(
+      new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, ContinuationToken: continuationToken })
+    );
+    for (const object of response.Contents ?? []) {
+      if (object.Key) keys.push(object.Key);
+    }
+    continuationToken = response.IsTruncated ? response.NextContinuationToken : undefined;
+    if (response.IsTruncated && !continuationToken) {
+      throw new Error("S3 object listing was truncated without a continuation token");
+    }
+  } while (continuationToken);
+  return keys;
+}
+
 export type ZipEntry = { key: string; name: string };
 
 // Stream a ZIP archive built from a list of entries. Returns a web-stream

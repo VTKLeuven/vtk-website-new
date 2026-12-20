@@ -51,6 +51,49 @@ export class ProvincieFetchError extends Error {
   }
 }
 
+/**
+ * Een foto die we niet overnemen: geen afbeelding, te groot of niet bij
+ * RentMagic. Geen storing bij hen; de ronde gaat verder met de volgende.
+ */
+export class ProvincieImageRejected extends Error {
+  constructor(
+    message: string,
+    readonly reason: 'origin' | 'type' | 'size'
+  ) {
+    super(message);
+    this.name = 'ProvincieImageRejected';
+  }
+}
+
+/**
+ * Moet een ronde na deze fout stoppen met vragen? Geen verbinding, een
+ * time-out, "te veel aanvragen" of een fout bij hen: dan vragen we niets meer
+ * tot de volgende ronde. Een 404 op één foto is enkel die foto.
+ */
+export function stopsTheRun(error: unknown): boolean {
+  if (!(error instanceof ProvincieFetchError)) return false;
+  return error.status === null || error.status === 429 || error.status >= 500;
+}
+
+/** Leest een body tot `maxBytes`, en breekt af zodra het meer wordt. */
+async function readLimited(response: Response, maxBytes: number, path: string): Promise<Buffer> {
+  if (!response.body) return Buffer.alloc(0);
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      throw new ProvincieImageRejected(`${path}: groter dan ${maxBytes} bytes`, 'size');
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks);
+}
+
 /** Haalt JSON op, één aanvraag tegelijk, met een pauze vóór elke aanvraag behalve de eerste. */
 export function createClient(options: ClientOptions = {}) {
   const doFetch: FetchLike = options.fetch ?? ((url, init) => fetch(url, init));
@@ -59,17 +102,15 @@ export function createClient(options: ClientOptions = {}) {
   const timeoutMs = options.timeoutMs ?? TIMEOUT_MS;
   let requests = 0;
 
-  async function getJson(path: string, params: Record<string, string | number> = {}): Promise<unknown> {
+  /** Eén GET, na de pauze. Gooit `ProvincieFetchError` bij geen verbinding of een foutstatus. */
+  async function request(url: URL, accept: string): Promise<Response> {
     if (requests > 0 && pauseMs > 0) await sleep(pauseMs);
     requests += 1;
-    const url = new URL(path, RENTMAGIC_ORIGIN);
-    for (const [key, value] of Object.entries(params)) url.searchParams.set(key, String(value));
-
     let response: Response;
     try {
       response = await doFetch(url.toString(), {
         method: 'GET',
-        headers: { accept: 'application/json', 'user-agent': USER_AGENT },
+        headers: { accept, 'user-agent': USER_AGENT },
         // Geen cookies of andere referenties: we zijn een anonieme bezoeker.
         credentials: 'omit',
         redirect: 'error',
@@ -81,8 +122,16 @@ export function createClient(options: ClientOptions = {}) {
       throw new ProvincieFetchError(`${url.pathname}: ${reason}`, null);
     }
     if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
       throw new ProvincieFetchError(`${url.pathname}: HTTP ${response.status}`, response.status);
     }
+    return response;
+  }
+
+  async function getJson(path: string, params: Record<string, string | number> = {}): Promise<unknown> {
+    const url = new URL(path, RENTMAGIC_ORIGIN);
+    for (const [key, value] of Object.entries(params)) url.searchParams.set(key, String(value));
+    const response = await request(url, 'application/json');
     try {
       return await response.json();
     } catch {
@@ -90,8 +139,38 @@ export function createClient(options: ClientOptions = {}) {
     }
   }
 
-  return { getJson, requestCount: () => requests };
+  /**
+   * Een foto, met dezelfde pauze ervoor als elke andere aanvraag. Enkel bij
+   * RentMagic zelf, enkel een `image/*` (geen svg), en nooit meer dan
+   * `maxBytes`. Het type in de header is geen bewijs: hun CDN gaf een JPEG met
+   * `image/png`. Wat het echt is, beslist sharp daarna (`image-file.ts`).
+   */
+  async function getImage(source: string, maxBytes: number): Promise<{ bytes: Buffer; contentType: string }> {
+    let url: URL;
+    try {
+      url = new URL(source);
+    } catch {
+      throw new ProvincieImageRejected(`${source}: geen geldige URL`, 'origin');
+    }
+    if (url.origin !== RENTMAGIC_ORIGIN) throw new ProvincieImageRejected(`${url.origin}: niet bij RentMagic`, 'origin');
+    const response = await request(url, 'image/webp,image/jpeg,image/png,image/*;q=0.8');
+    const contentType = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+    if (!contentType.startsWith('image/') || contentType.includes('svg')) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new ProvincieImageRejected(`${url.pathname}: geen afbeelding (${contentType || 'geen type'})`, 'type');
+    }
+    const declared = Number(response.headers.get('content-length') ?? '');
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new ProvincieImageRejected(`${url.pathname}: ${declared} bytes`, 'size');
+    }
+    return { bytes: await readLimited(response, maxBytes, url.pathname), contentType };
+  }
+
+  return { getJson, getImage, requestCount: () => requests };
 }
+
+export type ProvincieClient = ReturnType<typeof createClient>;
 
 export type CatalogueResult = {
   items: ParsedProvincieItem[];
@@ -107,9 +186,14 @@ export type CatalogueResult = {
  *
  * Gooit bij de eerste aanvraag die faalt. Een halve catalogus geven we niet
  * terug: de sync zou dan de rest als verdwenen markeren.
+ *
+ * `client` geeft de sync mee wanneer er daarna foto's volgen: dan wacht ook de
+ * eerste foto haar pauze na de laatste pagina van de catalogus.
  */
-export async function fetchCatalogue(options: ClientOptions = {}): Promise<CatalogueResult> {
-  const client = createClient(options);
+export async function fetchCatalogue(
+  options: ClientOptions = {},
+  client: ProvincieClient = createClient(options)
+): Promise<CatalogueResult> {
   const warehouses = parseWarehouses(await client.getJson('/api/v2/shop/warehouse'));
   if (warehouses.length === 0) throw new ProvincieFetchError('Geen uitleenbalies in het antwoord', null);
 
