@@ -24,9 +24,14 @@ zelf doet staat in `docs/logistiek-ingebruikname.md`.
    prijzen/waarborgen gesnapshot. Een lid mag zijn aanvraag bewerken zolang ze
    `REQUESTED` is.
 2. **Beslissen**: het team (`logistiek.manage`) keurt goed of wijst af in
-   `/beheer/aanvragen` (materiaal) of `/beheer/flesserke/aanvragen` (tabs per
-   aanvragertype, last-minute badge; een gemengde aanvraag staat in beide) en
-   `/beheer/vervoer`. Bij goedkeuring kiest het team `ONLINE`/`OFFLINE`. De
+   `/beheer/aanvragen` (Materiaal › Aanvragen) of `/beheer/flesserke/aanvragen`
+   (Flesserke › Aanvragen; tabs per aanvragertype, last-minute badge; een
+   gemengde aanvraag van voor de aparte formulieren staat in beide en opent bij
+   materiaal) en `/beheer/vervoer`. Een flesserke-aanvraag heeft een eigen
+   pagina, `/beheer/flesserke/aanvragen/<id>` (M26): het team beslist er per
+   lijn (goedkeuren, weigeren, het aantal bijstellen, een nota), elke klik meteen
+   bewaard, en zet het in één keer door met **Bevestigen**. Zie "Flesserke per
+   lijn beslissen" hieronder. Bij goedkeuring kiest het team `ONLINE`/`OFFLINE`. De
    **harde voorraadcheck** loopt in een Serializable-transactie: materiaal =
    quantity min overlappende `APPROVED`/`PICKED_UP` in de periode; flesserke =
    quantity min status-gebaseerd gereserveerd (`REQUESTED`, `APPROVED` en
@@ -62,8 +67,9 @@ Daarvoor heette de publieke bezettingspagina "Transportplanning",
 | Transport | Een rit aanvragen met de kar, de auto of de bakfiets | `/vervoer` |
 | Mijn aanvragen | Alles wat je aanvroeg: materiaal, flesserke en ritten | `/reservaties` |
 | Transportplanning | Publiek: wanneer een voertuig bezet is (in het beheer: "Ledenweergave") | `/vervoer/planning` |
-| Materiaalaanvragen | Beheer: materiaalaanvragen beslissen | `/beheer/aanvragen` |
-| Flesserke › Aanvragen | Beheer: flesserke-aanvragen beslissen (M4); een gemengde aanvraag staat ook bij materiaal | `/beheer/flesserke/aanvragen` |
+| Materiaal › Aanvragen | Beheer: materiaalaanvragen beslissen (de groep Materiaal in de zijbalk, met Inventaris ernaast) | `/beheer/aanvragen` |
+| Materiaal › Inventaris | Beheer: de catalogus van de loods | `/beheer/materiaal` |
+| Flesserke › Aanvragen | Beheer: flesserke-aanvragen beslissen (M4), per lijn met één Bevestigen (M26); een gemengde aanvraag staat ook bij materiaal | `/beheer/flesserke/aanvragen`, één aanvraag op `/beheer/flesserke/aanvragen/<id>` |
 | Ritaanvragen | Beheer: ritten beslissen en opvolgen | `/beheer/vervoer` |
 | Transportplanning | Beheer: de week per voertuig, met chauffeurs en beheeracties | `/beheer/vervoer/week` |
 | Provincie | Beheer: de catalogus van de provinciale uitleendienst, en welk artikel bij welk item van ons hoort | `/beheer/provincie` |
@@ -78,6 +84,48 @@ publieke kant "Ledenweergave". `/vervoer/bezetting` stuurt door naar
 
 De andere adressen bleven staan: ze staan in mails, bladwijzers en de agendafeed. In de
 code heet het vervoer nog `van`/`transport`; dat ziet niemand.
+
+## Flesserke per lijn beslissen
+
+Een flesserke-aanvraag opent onder Flesserke › Aanvragen op haar eigen pagina
+(`app/beheer/flesserke/aanvragen/[id]`, M26). Een oude link naar
+`/beheer/aanvragen/<id>` stuurt een aanvraag met enkel flesserke daarheen
+(`isFlesserkeOnly` in `lib/request-href.ts`); de pagina stuurt een gemengde
+aanvraag terug naar materiaal. Wie een link naar een aanvraag in beheer bouwt,
+gebruikt `beheerRequestHref`.
+
+- **Elke klik is meteen bewaard** (`app/actions/beheer/flesserke-aanvragen.ts`):
+  goedkeuren of weigeren per lijn, het toegekende aantal (min, plus of getypt,
+  na 600 ms of bij het verlaten van het veld) en een nota voor het lid. Een
+  hoger aantal of een geweigerde lijn die toch weer toegekend wordt, controleert
+  de voorraad van dat ene product. Een geweigerde lijn of een verlaagd aantal
+  geeft de voorraad meteen vrij.
+- **Het lid ziet niets tot Bevestigen.** Per klik geen mail en geen regel in de
+  historiek (die zou de badge "gewijzigd" bij het lid aanzetten), en
+  `memberFlesserkeLines` toont zolang de aanvraag `REQUESTED` is wat het lid
+  vroeg.
+- **Bevestigen** (`confirmOutcome`): minstens één lijn goedgekeurd wordt
+  `APPROVED`, met de toegekende aantallen; een lijn die nog open staat, gaat mee
+  zoals ze staat, net zoals bij het goedkeuren van materiaal. Elke lijn
+  geweigerd wordt `REJECTED`, en dan is de nota de verplichte reden. Eén regel in
+  de historiek met wat anders ging dan gevraagd (`confirmNote`) en de gewone
+  mail, die nu ook de toegekende en geweigerde flesserke-lijnen noemt.
+- **De hele aanvraag afwijzen** zit achter een bevestiging met een verplichte
+  reden en weigert elke lijn. Terugdraaien zet ze weer open, na een
+  voorraadcontrole.
+- **Een bewerking door het lid** volgt `carryFlesserkeMemberEdit`: een
+  ongewijzigd gevraagd aantal houdt de beslissing, een ander aantal is een
+  nieuwe vraag. Een bewerking door het team (`carryFlesserkeTeamEdit`) houdt de
+  beslissing en het gevraagde aantal.
+- **Overal waar flesserke geteld wordt, telt enkel wat voorraad houdt**:
+  `flesserkeReserved`, de houders op `/beheer/flesserke`, het terugbrengen en
+  het verbruik, het printblad en de dag-afdruk, de agenda en de week, de
+  evenementenpagina's, de lijst met aanvragen en het BO-budget op vtk.be
+  (`apps/web/lib/bo/budget/flesserkeStock.ts`).
+- Een aanvraag van voor M26 telt zoals voordien: de migratie
+  `20261220195656_uitleen_flesserke_lijnbeslissing` zette de lijnen van een
+  beslist aanvraag op wat de aanvraag zei, en `requestedQuantity` blijft er
+  `NULL`.
 
 ## Twee talen
 
@@ -119,7 +167,7 @@ Nederlands. Drie plekken, elk met een eigen reden (N3 uit de audit van november
 | `UitleenDriverAvailability` | Wanneer een chauffeur kan rijden: vensters, geen rooster, elk met een `kind` (`JA`, `LIEVER_NIET`, `NOOD`). Een hint voor de planning, geen blokkade. |
 | `UitleenDriverAvailabilityNote` | Eén vrije nota per chauffeur per week (F4.5), naast de nota per venster. "Die week examens" hoort bij de week en niet bij een uurvak. Leeg maken wist de rij; het team leest ze onder de beschikbaarheidsstrook in de planning. |
 | `UitleenFeedToken` | Abonneerbare `.ics`-feed op de planning (`TEAM` of `DRIVER`). Enkel de sha256 staat opgeslagen; `revokedAt` in plaats van verwijderen. |
-| `UitleenFlesserkeCategory` / `UitleenFlesserkeItem` / `UitleenFlesserkeLine` | Verbruiksstock (vervaldatum, merk, Colruyt-link). Lijnen hangen aan `UitleenReservation`. Gereserveerd (lijnen van aanvragen in `REQUESTED`, `APPROVED` of `PICKED_UP`) en beschikbaar (voorraad min gereserveerd) worden berekend, nooit opgeslagen; `returnedQuantity` legt het verbruik vast, en pas dan zakt de voorraad. |
+| `UitleenFlesserkeCategory` / `UitleenFlesserkeItem` / `UitleenFlesserkeLine` | Verbruiksstock (vervaldatum, merk, Colruyt-link). Lijnen hangen aan `UitleenReservation`. Gereserveerd (lijnen van aanvragen in `REQUESTED`, `APPROVED` of `PICKED_UP`, behalve een geweigerde lijn) en beschikbaar (voorraad min gereserveerd) worden berekend, nooit opgeslagen; `returnedQuantity` legt het verbruik vast, en pas dan zakt de voorraad. Per lijn sinds M26 ook `lineStatus`, `requestedQuantity` en `adminNote`, met dezelfde betekenis als bij een materiaallijn: `quantity` is wat toegekend is, `requestedQuantity` wat het lid vroeg (`NULL` = gelijk aan `quantity`). Wat voorraad houdt, staat in `HOLDING_FLESSERKE_LINE` (`lib/flesserke-decision.ts`). |
 | `CollectEnGoOrder` / `...Line` / `CollectEnGoProductMatch` | Een uitgelezen Collect&Go-bevestigingsmail, klaar om als ladingen in de flesserke-voorraad te zetten. Lijnen bewaren aantal, prijs, leeggoed en de notitie van de besteller ("Acti - livecantus"); `...ProductMatch` onthoudt naar welk item een Colruyt-product ging. Zie "Collect&Go-import" hieronder. |
 | `UitleenDepotLine` | Een artikel uit het depot van de provincie op een aanvraag (D14). Hangt aan `UitleenReservation` zoals een materiaallijn, maar wijst naar een `ProvincieItem` (`Restrict`: een artikel met lijnen wis je niet; de sync wist sowieso niets). Naam en `rentMagicId` als momentopname, `quantity`/`requestedQuantity`/`lineStatus`/`note`/`adminNote` zoals bij materiaal, plus `warehouse` (de balie die Logistiek kiest, een van `ProvincieItem.warehouses`) en `orderedAt`/`orderedById` (het vinkje "Besteld bij de provincie"). Neemt geen voorraad van VTK in; geen prijs. Staat in dezelfde aanvraag als de lijnen uit de loods (D15). Het lid bewerkt ze in het materiaalformulier met dezelfde regels als een materiaallijn (`planDepotMemberEdit` in `lib/depot.ts`), behalve een lijn met `orderedAt`: die blijft staan. Het teamformulier laat ze staan; het team stuurt ze per lijn bij in het blok "Uit het depot (provincie)". Zie `docs/provincie-uitleendienst.md`. |
 | `ProvincieItem` / `ProvincieItemMatch` | De publieke catalogus van de provinciale uitleendienst (RentMagic), elke nacht gelezen (M24). `missingSince` in plaats van wissen, de foto als link. `...Match` koppelt een artikel aan een `UitleenItem`, veel-op-veel. Zie `docs/provincie-uitleendienst.md`. |
@@ -374,7 +422,8 @@ de same-origin `publicUrl`.
   (`tripNotesFor` + `canReadTripNote`).
 - **Beheer** (`app/beheer/`): `aanvragen/` (tabs, last-minute, decision/edit/
   return-forms, klaarzetlijst per lijn + printblad `[id]/print` en dag-afdruk
-  `print?datum=`), `vervoer/` (decision + controls: chauffeur, voertuigwissel, km;
+  `print?datum=`), `flesserke/aanvragen/[id]/` (een flesserke-aanvraag per lijn
+  beslissen: `decision-board.tsx`, `team-edit.tsx`, printblad `print/`), `vervoer/` (decision + controls: chauffeur, voertuigwissel, km;
   `driver-select.tsx` groepeert de chauffeurs per bron), `chauffeurs/`
   (chauffeurslijst + user-picker op vtk.be-leden, de nummers uit de gedeelde
   gsm-lijst en de doorsnede per post; zie "De chauffeurslijst" hieronder),

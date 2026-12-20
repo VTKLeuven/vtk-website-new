@@ -6370,6 +6370,46 @@ bij het beslissen, en zien wat volledig, deels of niet toegekend is.
 - **Na een betaling ligt het aantal vast**, zoals bij het bewerken van de hele
   aanvraag: het aantal bepaalt de prijs.
 
+### Flesserke wordt per lijn beslist en in één keer bevestigd (december 2026)
+
+Uit de meeting van december 2026 (M26): een flesserke-aanvraag opende de pagina
+van de materiaalaanvragen, met twee losse kaders "Goedkeuren" en "Afwijzen"
+ernaast. Het team wilde per rij een vinkje, een kruisje en een min en plus, en
+dan één knop om te bevestigen, zonder dat er tussendoor iets verloren gaat.
+
+- **Een flesserke-aanvraag heeft haar eigen pagina** onder Flesserke ›
+  Aanvragen (`/beheer/flesserke/aanvragen/<id>`), en de zijbalk blijft daar op
+  Flesserke staan. Een oude link naar `/beheer/aanvragen/<id>` (mails,
+  meldingen, ritten) stuurt door. Een gemengde aanvraag (materiaal en
+  flesserke, van voor de aparte formulieren) blijft bij materiaal: de
+  flesserke-pagina kan geen materiaal beslissen.
+- **Elke klik is meteen bewaard, maar het lid ziet niets tot Bevestigen.**
+  Bewaren per klik betekent dat een herlaad of een collega die dezelfde
+  aanvraag opent niets kwijtraakt. Wat het lid ziet, hangt aan de status van de
+  aanvraag en niet aan de lijnen: zolang ze `REQUESTED` is, toont zijn scherm
+  wat hij vroeg. Per klik ook geen mail en geen historiekregel, anders gaat bij
+  het lid de badge "gewijzigd" aan voor iets dat nog niet beslist is.
+- **Bevestigen volgt het goedkeuren van materiaal**: een lijn die nog open staat,
+  gaat mee zoals ze staat. De knop wacht dus niet tot elke lijn beslist is; de
+  teller "x van y beslist" en het overzicht in de bevestiging zeggen wat er
+  meegaat. Elke lijn geweigerd is geen lege goedkeuring maar een afwijzing, en
+  vraagt dan een reden.
+- **Een geweigerde lijn of een lager aantal geeft de voorraad meteen vrij**,
+  nog voor Bevestigen. Flesserke reserveert al bij het indienen (zie hierboven),
+  dus wachten tot Bevestigen zou een product dat het team al weigerde blijven
+  vasthouden voor iedereen die intussen aanvraagt.
+- **Geen kaders naast de aanvraag.** De pagina gebruikt de volle breedte: een
+  kop met de feiten in een `dl`, daaronder het bord met de lijnen en de knoppen
+  Bevestigen en "Hele aanvraag afwijzen" in zijn kop. Per lijn het product met
+  zijn categorie, gevraagd naast toegekend, hoeveel er vrij is voor die periode
+  en wanneer het vervalt (rood wanneer het vervalt voor de afhaling), zodat het
+  team niet hoeft te wisselen naar Voorraad. Een beslist rij krijgt een zachte
+  tint en een rechte lijn links (de rij is niet afgerond); het woord
+  "Goedgekeurd" of "Geweigerd" staat er altijd bij, kleur is nooit het enige.
+- **Materiaal is een groep in de zijbalk**, net als Flesserke: Aanvragen en
+  Inventaris. Inventaris stond onder Overig, terwijl het team het naast de
+  aanvragen gebruikt.
+
 ### Een interne aanvraag toont geen bedragen
 
 Prijs, waarborg en betaalstatus verdwijnen volledig zodra de aanvrager een post
