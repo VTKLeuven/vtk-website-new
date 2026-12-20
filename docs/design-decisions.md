@@ -6449,6 +6449,11 @@ naam en een optioneel nummer.
   team ziet ze: een post ziet de nummers van haar leden in de uitleendienst
   niet. De server vult naam en nummer zelf in (`driverPhones`, dezelfde bronnen
   als bij een chauffeur) en zet het lid op `UitleenTransportHelper.userId`.
+  Dat nummer toont enkel aan het team en de chauffeur, ook na het opslaan
+  (`helperPhoneFor`): het kan het contactnummer zijn dat dat lid ooit enkel aan
+  Logistiek gaf, en of de post het mag zien, ligt nog bij Logistiek. Kiezen uit
+  de leden doen enkel het team, de aanvrager en de post zelf
+  (`mayPickPostMember`), niet elk praesidiumlid zoals bij met de hand toevoegen.
   Bijrijders van daarvoor blijven vrije tekst zonder lid, en tonen zoals ze
   stonden. In de lijst "Leden van X" bij een rit zonder bijrijder staat per naam
   "Rijdt mee".

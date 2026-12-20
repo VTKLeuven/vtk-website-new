@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SessionPayload } from '@vtk/auth';
 import { canSeeTripDetails, isPraesidiumMember } from '../lib/session';
-import { canReadTripNote, mayPickPostMember, onTripForNotes, ownsTransportBooking } from '../lib/uitleen';
+import { canReadTripNote, helperPhoneFor, mayPickPostMember, onTripForNotes, ownsTransportBooking } from '../lib/uitleen';
 
 /**
  * Wie mag de bijrijders van een rit bijwerken vanaf het bezettingsoverzicht?
@@ -269,5 +269,30 @@ describe('mayPickPostMember', () => {
     const own = { userId: 'aanvrager', groupId: null };
     expect(mayPickPostMember({ userId: 'ander', groupIds: ['post-cultuur'], manages: false }, own)).toBe(false);
     expect(mayPickPostMember({ userId: 'aanvrager', groupIds: [], manages: false }, own)).toBe(true);
+  });
+});
+
+/**
+ * Het nummer van een bijrijder (M25): een uit de post gekozen lid toont zijn
+ * nummer enkel aan het team en de chauffeur, een ingetikt nummer volgt de regel
+ * van het scherm.
+ */
+describe('helperPhoneFor', () => {
+  const picked = { phone: '0470 11 22 33', userId: 'collega' };
+  const typed = { phone: '0488 12 34 56', userId: null };
+
+  it('verbergt het nummer van een gekozen lid voor de post', () => {
+    expect(helperPhoneFor(picked, { manages: false, driver: false, typed: true })).toBeNull();
+  });
+
+  it('toont het aan het team en aan de chauffeur', () => {
+    expect(helperPhoneFor(picked, { manages: true, driver: false, typed: false })).toBe('0470 11 22 33');
+    expect(helperPhoneFor(picked, { manages: false, driver: true, typed: false })).toBe('0470 11 22 33');
+  });
+
+  it('laat een ingetikt nummer aan de regel van het scherm', () => {
+    expect(helperPhoneFor(typed, { manages: false, driver: false, typed: true })).toBe('0488 12 34 56');
+    expect(helperPhoneFor(typed, { manages: false, driver: false, typed: false })).toBeNull();
+    expect(helperPhoneFor({ phone: 'x' }, { manages: false, driver: false, typed: true })).toBe('x');
   });
 });

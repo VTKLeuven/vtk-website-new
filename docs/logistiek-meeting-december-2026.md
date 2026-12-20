@@ -192,6 +192,10 @@ er een op, dan faalt die test en zet je hem om naar een gewone `test`.
   gsm-nummer op de rit. Vandaag ziet een post de nummers van haar leden niet in
   de uitleendienst. Mag dat, of blijft het nummer enkel voor het team en de
   chauffeur?
+  Tot ze beslissen, is het nummer van een gekozen lid enkel voor het team en de
+  chauffeur: het staat op de rit, maar de post ziet er enkel de naam van
+  (`helperPhoneFor` in `apps/logistiek/lib/uitleen.ts`). Een nummer dat de post
+  zelf intikte, ziet ze wel.
 - **M21:** moet een aanvrager een mail "we hebben je aanvraag" krijgen bij het
   indienen? Klopt het dat een eigen keuze je adres uit de gedeelde lijst van die
   soort haalt? Mag elk teamlid de keuzes van een ander instellen, of enkel de

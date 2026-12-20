@@ -7,6 +7,7 @@ import type { LogistiekLocale } from '@/lib/i18n-shared';
 import { canManage, getSession } from '@/lib/session';
 import {
   formatBrusselsTime,
+  helperPhoneFor,
   isoWeekNumber,
   onTripForNotes,
   startOfWeek,
@@ -96,6 +97,7 @@ export default async function RittenPage({ searchParams }: { searchParams: Promi
   }
   const en = locale === 'en';
   const userId = session.user.id;
+  const manages = canManage(session);
   const myGroupIds = session.groups.map((group) => group.id);
 
   const [trips, groupTrips, driver, feedTokens] = await Promise.all([
@@ -157,7 +159,7 @@ export default async function RittenPage({ searchParams }: { searchParams: Promi
       {
         userId,
         onTripIds: shown.filter((trip) => onTripForNotes(trip, viewer)).map((trip) => trip.id),
-        logistiek: canManage(session),
+        logistiek: manages,
       }
     ),
     // Dezelfde kleur als in de planning, zodat een chauffeur er overal hetzelfde
@@ -221,7 +223,12 @@ export default async function RittenPage({ searchParams }: { searchParams: Promi
         phone: trip.contactPhone,
       },
       driver: driverView,
-      helpers: trip.helpers,
+      // Het nummer van een gekozen lid enkel voor de chauffeur en het team
+      // (`helperPhoneFor`); de rest van de post ziet hier de naam.
+      helpers: trip.helpers.map((helper) => ({
+        ...helper,
+        phone: helperPhoneFor(helper, { manages, driver: trip.driverId === userId, typed: true }),
+      })),
       helpersLegacy: [trip.helpersNote, trip.helpersPhone].filter(Boolean).join(' · ') || null,
       postMembers:
         !isPast && withoutHelpers(trip) && trip.groupId && requesterGroup

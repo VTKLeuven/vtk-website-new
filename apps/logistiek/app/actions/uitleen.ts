@@ -1922,7 +1922,13 @@ async function removeTripNoteActionImpl(noteId: string): Promise<ActionResult> {
  * formulier: de keuzelijst krijgt enkel namen (een post ziet de nummers van haar
  * leden hier niet), en het nummer komt uit dezelfde bronnen als dat van een
  * chauffeur (`driverPhones`). Het lid moet dit werkingsjaar bij de post van de
- * rit horen, of de aanvrager zelf zijn (`isPickableHelper`).
+ * rit horen, of de aanvrager zelf zijn (`isPickableHelper`); kiezen doen enkel
+ * het team, de aanvrager en de post zelf (`mayPickPostMember`).
+ *
+ * Ook ná het opslaan ziet de post dat nummer niet: het komt mee uit het eigen
+ * contactnummer dat dat lid ooit enkel aan Logistiek gaf. Het staat op de rij,
+ * maar elk scherm en de agendafeed tonen het enkel aan het team en de chauffeur
+ * (`helperPhoneFor`), tot Logistiek er anders over beslist.
  */
 async function addTripHelperActionImpl(
   bookingId: string,

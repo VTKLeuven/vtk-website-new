@@ -63,6 +63,7 @@ const { addTripHelperAction, setAvailabilityDayAction, setAvailabilityNoteAction
   '@/app/actions/uitleen'
 );
 const { availabilityDayBounds } = await import('@/lib/availability-day');
+const { buildTransportFeed } = await import('@/lib/calendar/transport-feed');
 const {
   availabilityNoteForWeek,
   availabilityNotesInRange,
@@ -444,5 +445,25 @@ describe('M25: een bijrijder kiezen uit de leden van de post', () => {
       `Aanvrager Feest ${tag}`,
       'Neef van Jan',
     ]);
+  });
+
+  it('het nummer van een gekozen lid ziet enkel de chauffeur, niet de rest van de post', async () => {
+    // Zolang Logistiek niet beslist of de post het mag zien (M25, privacy): het
+    // nummer kan het contactnummer zijn dat dat lid enkel aan Logistiek gaf.
+    await prisma.uitleenTransportBooking.update({ where: { id: bookingId }, data: { driverId: ids.karchauffeur } });
+    // Een ICS vouwt lange regels om; terug aan elkaar voor de vergelijking.
+    const feedOf = async (userId: string) => (await buildTransportFeed('DRIVER', userId)).replace(/\r\n[ \t]/g, '');
+    const ofPost = await feedOf(ids.aanvrager);
+    expect(ofPost).toContain(`Collega Feest ${tag}`);
+    expect(ofPost).not.toContain('0470 11 22 33');
+    // Wat de post zelf intikte, blijft ze zien.
+    expect(ofPost).toContain('0488 12 34 56');
+    const ofDriver = await feedOf(ids.karchauffeur);
+    expect(ofDriver).toContain('0470 11 22 33');
+    // Bewaard blijft het wel.
+    const stored = await prisma.uitleenTransportHelper.findFirstOrThrow({
+      where: { transportBookingId: bookingId, userId: ids.collega },
+    });
+    expect(stored.phone).toBe('0470 11 22 33');
   });
 });

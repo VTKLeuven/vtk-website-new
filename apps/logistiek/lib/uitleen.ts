@@ -928,6 +928,31 @@ export function mayPickPostMember(
 }
 
 /**
+ * Het nummer van een bijrijder zoals deze kijker het mag zien (M25).
+ *
+ * Een bijrijder die uit de post gekozen werd (`userId` staat er), kreeg zijn
+ * nummer van de server uit `driverPhones`: zijn profiel, maar ook het
+ * contactnummer van zijn eigen oude aanvragen, en dat gaf hij enkel aan
+ * Logistiek. Tot Logistiek beslist of de post dat nummer mag zien, toont enkel
+ * het team en de chauffeur van de rit het (zie "Te vragen aan Logistiek" in
+ * docs/logistiek-meeting-december-2026.md). Het blijft wel bewaard.
+ *
+ * Een nummer dat iemand met de hand intikte (`userId` leeg), volgt de regel van
+ * het scherm zelf: `typed` zegt of deze kijker die nummers daar ziet.
+ *
+ * Gebruik dit vóór de rit naar een clientcomponent gaat: wat die krijgt, staat
+ * in de HTML, ook als het scherm het niet toont.
+ */
+export function helperPhoneFor(
+  helper: { phone: string | null; userId?: string | null },
+  viewer: { manages: boolean; driver: boolean; typed: boolean }
+): string | null {
+  if (viewer.manages || viewer.driver) return helper.phone;
+  if (helper.userId) return null;
+  return viewer.typed ? helper.phone : null;
+}
+
+/**
  * Rekent de uitleendienst deze aanvrager iets aan?
  *
  * Enkel externen betalen. Een post of een werkgroep is de kring zelf: die

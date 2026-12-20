@@ -3,7 +3,7 @@ import 'server-only';
 import { prisma } from '@vtk/db';
 import { currentWorkingYear } from '@vtk/auth';
 import type { Prisma, UitleenFeedScope, UitleenTransportBookingStatus } from '@prisma/client';
-import { requesterLabel, tripEventName, tripTitle, vanStatusLabel } from '../uitleen';
+import { helperPhoneFor, requesterLabel, tripEventName, tripTitle, vanStatusLabel } from '../uitleen';
 import { logistiekBaseUrl } from '../payments';
 import { buildIcs, type IcsEvent } from './ics';
 
@@ -127,12 +127,13 @@ export async function buildTransportFeed(scope: UitleenFeedScope, userId: string
       contactPhone: true,
       helpersNote: true,
       helpersPhone: true,
-      helpers: { orderBy: { createdAt: 'asc' as const }, select: { name: true, phone: true } },
+      helpers: { orderBy: { createdAt: 'asc' as const }, select: { name: true, phone: true, userId: true } },
       requesterType: true,
       requesterName: true,
       user: { select: { name: true } },
       group: { select: { nameNl: true } },
       vehicle: { select: { nameNl: true } },
+      driverId: true,
       driver: { select: { name: true } },
     },
     orderBy: { startAt: 'asc' },
@@ -140,6 +141,11 @@ export async function buildTransportFeed(scope: UitleenFeedScope, userId: string
 
   const events: IcsEvent[] = bookings.map((booking) => {
     const cancelled = booking.status === 'REJECTED' || booking.status === 'CANCELLED';
+    // Het nummer van een bijrijder die uit de post gekozen werd, enkel in de
+    // feed van het team en van de chauffeur, niet in die van de rest van de
+    // post (`helperPhoneFor`, M25).
+    const helperPhone = (helper: { phone: string | null; userId: string | null }) =>
+      helperPhoneFor(helper, { manages: scope === 'TEAM', driver: booking.driverId === userId, typed: true });
     return {
       uid: `rit-${booking.id}@logistiek.vtk.be`,
       start: booking.startAt,
@@ -160,7 +166,10 @@ export async function buildTransportFeed(scope: UitleenFeedScope, userId: string
         booking.contactPhone ? `Aanvrager bellen: ${booking.contactPhone}` : null,
         booking.helpers.length > 0
           ? `Bijrijders: ${booking.helpers
-              .map((helper) => `${helper.name}${helper.phone ? ` (${helper.phone})` : ''}`)
+              .map((helper) => {
+                const phone = helperPhone(helper);
+                return `${helper.name}${phone ? ` (${phone})` : ''}`;
+              })
               .join(', ')}`
           : null,
         booking.helpersNote ? `Bijrijders: ${booking.helpersNote}` : null,

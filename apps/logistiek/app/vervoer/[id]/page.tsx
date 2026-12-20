@@ -14,7 +14,7 @@ import { VanStatusBadge } from '@/components/status-badge';
 import { reconcilePayments } from '@/lib/payments';
 import { getLocale } from '@/lib/i18n';
 import { canManage, getSession } from '@/lib/session';
-import { formatDateTime, formatPriceCents, toDatetimeLocalValue } from '@/lib/uitleen';
+import { formatDateTime, formatPriceCents, helperPhoneFor, toDatetimeLocalValue } from '@/lib/uitleen';
 import {
   hasSucceededPayment,
   postMemberNames,
@@ -236,7 +236,15 @@ export default async function VanBookingDetailPage({
             <div className="mt-5 border-t border-vtk-navy/10 pt-4">
               <TripHelpers
                 bookingId={booking.id}
-                helpers={booking.helpers}
+                helpers={booking.helpers.map((helper) => ({
+                  ...helper,
+                  // Een gekozen lid: zijn nummer enkel voor het team en de chauffeur.
+                  phone: helperPhoneFor(helper, {
+                    manages: canManage(session),
+                    driver: booking.driverId === session.user.id,
+                    typed: true,
+                  }),
+                }))}
                 legacyNote={booking.helpersNote}
                 canEdit
                 locale={locale}

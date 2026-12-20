@@ -17,6 +17,7 @@ import {
 import {
   formatBrusselsDay,
   formatDateRange,
+  helperPhoneFor,
   isoWeekNumber,
   onTripForNotes,
   ownsTransportBooking,
@@ -340,13 +341,19 @@ export default async function VervoerPlanningPage({
       // Het nummer van een bijrijder hoort bij de post die de rit aanvroeg en
       // niet bij de hele kring: bij de rit van iemand anders blijft de naam
       // staan en valt het nummer weg. Wie de bijrijders van elke rit regelt
-      // (`logistiek.helpers`), houdt het nummer: die belt ze.
+      // (`logistiek.helpers`), houdt het nummer: die belt ze. Een bijrijder die
+      // uit de post gekozen werd, toont zijn nummer enkel aan de chauffeur
+      // (`helperPhoneFor`); het team kijkt hier niet, dat krijgt `teamBookings`.
       // `removable`: bij een rit die niet van jou is, enkel wie je zelf toevoegde
       // (F6.24). `addedById` zelf reist niet mee naar de browser.
       helpers: booking.helpers.map((helper) => ({
         id: helper.id,
         name: helper.name,
-        phone: own || allHelpers ? helper.phone : null,
+        phone: helperPhoneFor(helper, {
+          manages: false,
+          driver: booking.driverId !== null && booking.driverId === viewer?.userId,
+          typed: own || allHelpers,
+        }),
         removable: own || allHelpers || helper.addedById === viewer?.userId,
         userId: helper.userId,
       })),
