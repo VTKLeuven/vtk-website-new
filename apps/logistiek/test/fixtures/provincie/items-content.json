@@ -1,0 +1,277 @@
+{
+  "Collection": [
+    {
+      "ID": "011001",
+      "Slug": "aktieve-luidspreker-30w-cube",
+      "Description": "Aktieve luidspreker 30W (Cube)",
+      "MediumDescription": "Roland Cube30",
+      "Brand": "Roland",
+      "CategoryIDs": [
+        "110",
+        "1"
+      ],
+      "WarehouseIDs": [
+        "Asse",
+        "Bekkevoort",
+        "Leuven"
+      ],
+      "MaxPerCustomer": 0,
+      "Images": [
+        "/api/v2/shop/items/011001/image/i62986",
+        "/api/v2/shop/items/011001/image/i62987"
+      ],
+      "LongDescription": "Kleine actieve luidspreker met verschillende lijn en micro-ingangen.<br />\nDeze luidspreker heeft een ingebouwde versterker.<br />\n<br />\nTe gebruiken bij:\n<ul>\n\t<li>&nbsp;&nbsp;&nbsp; geluidsversterking bij multimediaprojectoren</li>\n\t<li>&nbsp;&nbsp;&nbsp; geluidsversterking bij LCD-schermen</li>\n\t<li>&nbsp;&nbsp;&nbsp; als geluidsversterking bij laptop of blu-rayspeler</li>\n\t<li>&nbsp;&nbsp;&nbsp; kleine presentaties en tentoonstellingen</li>\n</ul>\nDeze set omvat toestel + stroomkabel.",
+      "Properties": [
+        {
+          "PropertyDefinition": "Lengte (cm)",
+          "Value": 25,
+          "Ranking": 1,
+          "Values": [
+            {
+              "Name": "25",
+              "Value": "25"
+            }
+          ]
+        },
+        {
+          "PropertyDefinition": "Breedte (cm)",
+          "Value": 25,
+          "Ranking": 2,
+          "Values": [
+            {
+              "Name": "25",
+              "Value": "25"
+            }
+          ]
+        },
+        {
+          "PropertyDefinition": "Hoogte (cm)",
+          "Value": 30,
+          "Ranking": 3,
+          "Values": [
+            {
+              "Name": "30",
+              "Value": "30"
+            }
+          ]
+        },
+        {
+          "PropertyDefinition": "Gewicht (kg)",
+          "Value": 6.0,
+          "Ranking": 4,
+          "Values": [
+            {
+              "Name": "6.00",
+              "Value": "6.00"
+            }
+          ]
+        },
+        {
+          "PropertyDefinition": "Vervoersmiddel",
+          "Value": "Gesloten vervoersmiddel",
+          "Ranking": 10,
+          "Values": [
+            {
+              "Name": "Gesloten vervoersmiddel",
+              "Value": "Gesloten vervoersmiddel"
+            }
+          ]
+        },
+        {
+          "PropertyDefinition": "Geschikt om buiten te gebruiken",
+          "Value": false,
+          "Ranking": 20,
+          "Values": [
+            {
+              "Name": "False",
+              "Value": "False"
+            }
+          ]
+        },
+        {
+          "PropertyDefinition": "Moeilijkheidsgraad",
+          "Value": "4",
+          "Ranking": 30,
+          "Values": [
+            {
+              "Name": "4",
+              "Value": "4"
+            }
+          ]
+        }
+      ],
+      "ItemAttachments": [
+        {
+          "ItemAttachmentID": 143,
+          "Ranking": 2,
+          "FileName": "Handleiding fabrikant.pdf",
+          "ContentType": ".pdf",
+          "FileSize": 423492,
+          "FullFileName": "Handleiding fabrikant.pdf",
+          "AttachmentUrl": "https://provincievlaamsbrabant.rentmagic.net/Uploads/Item/Handleiding fabrikant.pdf",
+          "AttachmentUri": "/Uploads/Item/Handleiding%20fabrikant.pdf"
+        }
+      ],
+      "PeriodPrices": []
+    },
+    {
+      "ID": "SET LS ACCU-1",
+      "Slug": null,
+      "Description": "Accu-luidspreker 150W (inclusief microfoon en bluetooth-module)",
+      "MediumDescription": "<p><span style=\"color:rgb(33,37,41);\">Bose S1 PRO / S1 PRO +</span></p>",
+      "Brand": null,
+      "CategoryIDs": [
+        "110",
+        "1",
+        "9099",
+        "9085"
+      ],
+      "WarehouseIDs": [
+        "Asse",
+        "Bekkevoort",
+        "Leuven"
+      ],
+      "MaxPerCustomer": 0,
+      "Images": [
+        "/api/v2/shop/compositions/SET LS ACCU-1/image/i00077",
+        "/api/v2/shop/items/011020/image/i62925",
+        "/api/v2/shop/items/011020/image/i63450",
+        "/api/v2/shop/items/011020/image/i63451",
+        "/api/v2/shop/items/011020/image/i63447",
+        "/api/v2/shop/items/011020/image/i63448",
+        "/api/v2/shop/items/011020/image/i63449",
+        "/api/v2/shop/items/011020/image/i63453",
+        "/api/v2/shop/items/102012/image/i63272",
+        "/api/v2/shop/items/102012/image/i00816"
+      ],
+      "LongDescription": "<p><span style=\"color:hsl(0,75%,60%);\"><strong>Deze luidsprekers worden tijdelijk zonder batterij uitgeleend naar aanleiding van een veiligheidsactie van de fabrikant. Gebruik is momenteel enkel mogelijk via netstroom. We verwachten vanaf april 2027 opnieuw batterijen ter beschikking te hebben.</strong></span><br><br><span style=\"color:rgb(33,37,41);\">Deze luidspreker is ideaal te gebruiken voor het afspelen van achtergrond muziek (via de bluetooth module).</span><br><span style=\"color:rgb(33,37,41);\">Standaard leveren we er nog een microfoon (op draad) bij, zodat je ook mensen kan toespreken.</span><br><span style=\"color:rgb(33,37,41);\">Indien je de luidspreker wilt gebruiken voor toespraken dan is 1 luidspreker (mits goede microfoontechniek) bruikbaar voor maximaal 75 personen.</span><br><br><span style=\"color:rgb(33,37,41);\">Toestel opladen alvorens te gebruiken op batterijspanning.</span><br><br><span style=\"color:rgb(33,37,41);\">Deze set bestaat uit :</span></p><ul><li>1 x Bose Accu-luidspreker S1 Pro / S1 Pro +</li><li>1 x Microfoon Shure SM58</li><li>1 x kabelkoffer<ul><li>4 x XLR kabel 10m</li><li>2 x eurosnoer&nbsp;10m</li></ul></li></ul><p>&nbsp;</p><p><strong>💡 Tip:</strong> Wil je de kabels uit deze set tijdelijk vastleggen (en zijn kabelbanen geen optie)? Gebruik hiervoor geschikte zwarte gaffatape. Gebruik geen gewone ducttape of verpakkingstape, omdat die lijmresten kan achterlaten. Bestel <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://uitleendienst.vlaamsbrabant.be/artikel/SALES-1001\"><strong>zwarte gaffatape</strong></a> eenvoudig mee met je reservering.</p><p><i>Let op: aangekochte tape kan niet worden geretourneerd of terugbetaald.</i></p>",
+      "Properties": [
+        {
+          "PropertyDefinition": "",
+          "Value": "<table><tr><th align=\"center\">Artikel</th><th align=\"center\">Lengte (cm)</th><th align=\"center\">Breedte (cm)</th><th align=\"center\">Hoogte (cm)</th><th align=\"center\">Gewicht (kg)</th><th align=\"center\">Vervoersmiddel</th><th align=\"center\">Geschikt om buiten te gebruiken</th><th align=\"center\">Moeilijkheidsgraad</th></tr><tr><td>Accu-luidspreker (inclusief microfoon en bluetooth-module)</td><td align=\"center\">45</td><td align=\"center\">40</td><td align=\"center\">60</td><td align=\"center\">20</td><td align=\"center\">Gesloten vervoersmiddel</td><td align=\"center\">Nee</td><td align=\"center\">2/10</td></tr><tr><td>Kabelkoffer Luidsprekerset Extra</td><td align=\"center\">50</td><td align=\"center\">40</td><td align=\"center\">20</td><td align=\"center\">8</td><td align=\"center\">Gesloten vervoersmiddel</td><td align=\"center\">Nee</td><td align=\"center\">2/10</td></tr></table>",
+          "Ranking": null,
+          "Values": [
+            {
+              "Name": "<table><tr><th align=\"center\">Artikel</th><th align=\"center\">Lengte (cm)</th><th align=\"center\">Breedte (cm)</th><th align=\"center\">Hoogte (cm)</th><th align=\"center\">Gewicht (kg)</th><th align=\"center\">Vervoersmiddel</th><th align=\"center\">Geschikt om buiten te gebruiken</th><th align=\"center\">Moeilijkheidsgraad</th></tr><tr><td>Accu-luidspreker (inclusief microfoon en bluetooth-module)</td><td align=\"center\">45</td><td align=\"center\">40</td><td align=\"center\">60</td><td align=\"center\">20</td><td align=\"center\">Gesloten vervoersmiddel</td><td align=\"center\">Nee</td><td align=\"center\">2/10</td></tr><tr><td>Kabelkoffer Luidsprekerset Extra</td><td align=\"center\">50</td><td align=\"center\">40</td><td align=\"center\">20</td><td align=\"center\">8</td><td align=\"center\">Gesloten vervoersmiddel</td><td align=\"center\">Nee</td><td align=\"center\">2/10</td></tr></table>",
+              "Value": "<table><tr><th align=\"center\">Artikel</th><th align=\"center\">Lengte (cm)</th><th align=\"center\">Breedte (cm)</th><th align=\"center\">Hoogte (cm)</th><th align=\"center\">Gewicht (kg)</th><th align=\"center\">Vervoersmiddel</th><th align=\"center\">Geschikt om buiten te gebruiken</th><th align=\"center\">Moeilijkheidsgraad</th></tr><tr><td>Accu-luidspreker (inclusief microfoon en bluetooth-module)</td><td align=\"center\">45</td><td align=\"center\">40</td><td align=\"center\">60</td><td align=\"center\">20</td><td align=\"center\">Gesloten vervoersmiddel</td><td align=\"center\">Nee</td><td align=\"center\">2/10</td></tr><tr><td>Kabelkoffer Luidsprekerset Extra</td><td align=\"center\">50</td><td align=\"center\">40</td><td align=\"center\">20</td><td align=\"center\">8</td><td align=\"center\">Gesloten vervoersmiddel</td><td align=\"center\">Nee</td><td align=\"center\">2/10</td></tr></table>"
+            }
+          ]
+        }
+      ],
+      "ItemAttachments": [
+        {
+          "ItemAttachmentID": 1079,
+          "Ranking": 20,
+          "FileName": "Bose Pro S1 Handleiding.pdf",
+          "ContentType": ".pdf",
+          "FileSize": 1871282,
+          "FullFileName": "Bose Pro S1 Handleiding.pdf",
+          "AttachmentUrl": "https://provincievlaamsbrabant.rentmagic.net/Uploads/Item/Bose Pro S1 Handleiding.pdf",
+          "AttachmentUri": "/Uploads/Item/Bose%20Pro%20S1%20Handleiding.pdf"
+        },
+        {
+          "ItemAttachmentID": 1080,
+          "Ranking": 10,
+          "FileName": "Accu-luidspreker inclusief microfoon en bluetooth-module-handleiding verkort.pdf",
+          "ContentType": ".pdf",
+          "FileSize": 1135624,
+          "FullFileName": "Accu-luidspreker inclusief microfoon en bluetooth-module-handleiding verkort.pdf",
+          "AttachmentUrl": "https://provincievlaamsbrabant.rentmagic.net/Uploads/Item/Accu-luidspreker inclusief microfoon en bluetooth-module-handleiding verkort.pdf",
+          "AttachmentUri": "/Uploads/Item/Accu-luidspreker%20inclusief%20microfoon%20en%20bluetooth-module-handleiding%20verkort.pdf"
+        },
+        {
+          "ItemAttachmentID": 1192,
+          "Ranking": null,
+          "FileName": "Bose S1 Pro + Handleiding",
+          "ContentType": ".pdf",
+          "FileSize": 1039814,
+          "FullFileName": "Bose S1 Pro + Handleiding.pdf",
+          "AttachmentUrl": "https://provincievlaamsbrabant.rentmagic.net/Uploads/Item/Bose S1 Pro + Handleiding.pdf",
+          "AttachmentUri": "/Uploads/Item/Bose%20S1%20Pro%20+%20Handleiding.pdf"
+        }
+      ],
+      "PeriodPrices": []
+    },
+    {
+      "ID": "SET LS ACCU-2",
+      "Slug": null,
+      "Description": "Accu-luidsprekerset 150W (inclusief microfoon en bluetooth-module) - set van 2",
+      "MediumDescription": "<p><span style=\"color:rgb(33,37,41);\">Bose S1 PRO / S1 PRO +</span></p>",
+      "Brand": null,
+      "CategoryIDs": [
+        "110",
+        "1",
+        "9099",
+        "9085"
+      ],
+      "WarehouseIDs": [
+        "Asse",
+        "Bekkevoort",
+        "Leuven"
+      ],
+      "MaxPerCustomer": 0,
+      "Images": [
+        "/api/v2/shop/compositions/SET LS ACCU-2/image/i00078",
+        "/api/v2/shop/items/011020/image/i62925",
+        "/api/v2/shop/items/011020/image/i63450",
+        "/api/v2/shop/items/011020/image/i63451",
+        "/api/v2/shop/items/011020/image/i63447",
+        "/api/v2/shop/items/011020/image/i63448",
+        "/api/v2/shop/items/011020/image/i63449",
+        "/api/v2/shop/items/011020/image/i63453",
+        "/api/v2/shop/items/102012/image/i63272",
+        "/api/v2/shop/items/102012/image/i00816"
+      ],
+      "LongDescription": "<p><span style=\"color:hsl(0, 75%, 60%);\"><strong>Deze luidsprekers worden tijdelijk zonder batterij uitgeleend naar aanleiding van een veiligheidsactie van de fabrikant. Gebruik is momenteel enkel mogelijk via netstroom. We verwachten vanaf &nbsp;april 2027 opnieuw batterijen ter beschikking te hebben.</strong></span><br><br><span style=\"color:rgb(33,37,41);\">Deze luidspreker is ideaal te gebruiken voor het afspelen van achtergrond muziek (via de bluetooth module).</span><br><span style=\"color:rgb(33,37,41);\">Standaard leveren we er nog een microfoon (op draad) bij, zodat je ook mensen kan toespreken.</span><br><span style=\"color:rgb(33,37,41);\">Indien je de luidspreker wilt gebruiken voor toespraken dan is 1 luidspreker (mits goede microfoontechniek) bruikbaar voor maximaal 75 personen.</span><br><br><span style=\"color:rgb(33,37,41);\">De luidspreker heeft een audio uitgang op jack, indien je 2 luidsprekers met elkaar wilt koppelen gebruik je best nog een overgang jack=&gt;XLR. Deze zit in onze audiokoppelstukkenset.</span><br><br><span style=\"color:rgb(33,37,41);\">Toestel opladen alvorens te gebruiken op batterijspanning.</span><br><br><span style=\"color:rgb(33,37,41);\">Deze set bestaat uit :</span></p><ul><li>2 x Bose Accu-luidspreker S1 Pro / S1 Pro +</li><li>2 x Microfoon Shure SM58</li><li>1 x kabelkoffer<ul><li>4 x XLR kabel 10m</li><li>2 x eurosnoer&nbsp;10m</li></ul></li></ul><p>&nbsp;</p><p><strong>💡 Tip:</strong> Wil je de kabels uit deze set tijdelijk vastleggen (en zijn kabelbanen geen optie)? Gebruik hiervoor geschikte zwarte gaffatape. Gebruik geen gewone ducttape of verpakkingstape, omdat die lijmresten kan achterlaten. Bestel <a target=\"_blank\" rel=\"noopener noreferrer\" href=\"https://uitleendienst.vlaamsbrabant.be/artikel/SALES-1001\"><strong>zwarte gaffatape</strong></a> eenvoudig mee met je reservering.</p><p><i>Let op: aangekochte tape kan niet worden geretourneerd of terugbetaald.</i></p>",
+      "Properties": [
+        {
+          "PropertyDefinition": "",
+          "Value": "<table><tr><th align=\"center\">Artikel</th><th align=\"center\">Lengte (cm)</th><th align=\"center\">Breedte (cm)</th><th align=\"center\">Hoogte (cm)</th><th align=\"center\">Gewicht (kg)</th><th align=\"center\">Vervoersmiddel</th><th align=\"center\">Geschikt om buiten te gebruiken</th><th align=\"center\">Moeilijkheidsgraad</th></tr><tr><td>Accu-luidspreker (inclusief microfoon en bluetooth-module)</td><td align=\"center\">45</td><td align=\"center\">40</td><td align=\"center\">60</td><td align=\"center\">20</td><td align=\"center\">Gesloten vervoersmiddel</td><td align=\"center\">Nee</td><td align=\"center\">2/10</td></tr><tr><td>Kabelkoffer Luidsprekerset Extra</td><td align=\"center\">50</td><td align=\"center\">40</td><td align=\"center\">20</td><td align=\"center\">8</td><td align=\"center\">Gesloten vervoersmiddel</td><td align=\"center\">Nee</td><td align=\"center\">2/10</td></tr></table>",
+          "Ranking": null,
+          "Values": [
+            {
+              "Name": "<table><tr><th align=\"center\">Artikel</th><th align=\"center\">Lengte (cm)</th><th align=\"center\">Breedte (cm)</th><th align=\"center\">Hoogte (cm)</th><th align=\"center\">Gewicht (kg)</th><th align=\"center\">Vervoersmiddel</th><th align=\"center\">Geschikt om buiten te gebruiken</th><th align=\"center\">Moeilijkheidsgraad</th></tr><tr><td>Accu-luidspreker (inclusief microfoon en bluetooth-module)</td><td align=\"center\">45</td><td align=\"center\">40</td><td align=\"center\">60</td><td align=\"center\">20</td><td align=\"center\">Gesloten vervoersmiddel</td><td align=\"center\">Nee</td><td align=\"center\">2/10</td></tr><tr><td>Kabelkoffer Luidsprekerset Extra</td><td align=\"center\">50</td><td align=\"center\">40</td><td align=\"center\">20</td><td align=\"center\">8</td><td align=\"center\">Gesloten vervoersmiddel</td><td align=\"center\">Nee</td><td align=\"center\">2/10</td></tr></table>",
+              "Value": "<table><tr><th align=\"center\">Artikel</th><th align=\"center\">Lengte (cm)</th><th align=\"center\">Breedte (cm)</th><th align=\"center\">Hoogte (cm)</th><th align=\"center\">Gewicht (kg)</th><th align=\"center\">Vervoersmiddel</th><th align=\"center\">Geschikt om buiten te gebruiken</th><th align=\"center\">Moeilijkheidsgraad</th></tr><tr><td>Accu-luidspreker (inclusief microfoon en bluetooth-module)</td><td align=\"center\">45</td><td align=\"center\">40</td><td align=\"center\">60</td><td align=\"center\">20</td><td align=\"center\">Gesloten vervoersmiddel</td><td align=\"center\">Nee</td><td align=\"center\">2/10</td></tr><tr><td>Kabelkoffer Luidsprekerset Extra</td><td align=\"center\">50</td><td align=\"center\">40</td><td align=\"center\">20</td><td align=\"center\">8</td><td align=\"center\">Gesloten vervoersmiddel</td><td align=\"center\">Nee</td><td align=\"center\">2/10</td></tr></table>"
+            }
+          ]
+        }
+      ],
+      "ItemAttachments": [
+        {
+          "ItemAttachmentID": 1079,
+          "Ranking": 20,
+          "FileName": "Bose Pro S1 Handleiding.pdf",
+          "ContentType": ".pdf",
+          "FileSize": 1871282,
+          "FullFileName": "Bose Pro S1 Handleiding.pdf",
+          "AttachmentUrl": "https://provincievlaamsbrabant.rentmagic.net/Uploads/Item/Bose Pro S1 Handleiding.pdf",
+          "AttachmentUri": "/Uploads/Item/Bose%20Pro%20S1%20Handleiding.pdf"
+        },
+        {
+          "ItemAttachmentID": 1080,
+          "Ranking": 10,
+          "FileName": "Accu-luidspreker inclusief microfoon en bluetooth-module-handleiding verkort.pdf",
+          "ContentType": ".pdf",
+          "FileSize": 1135624,
+          "FullFileName": "Accu-luidspreker inclusief microfoon en bluetooth-module-handleiding verkort.pdf",
+          "AttachmentUrl": "https://provincievlaamsbrabant.rentmagic.net/Uploads/Item/Accu-luidspreker inclusief microfoon en bluetooth-module-handleiding verkort.pdf",
+          "AttachmentUri": "/Uploads/Item/Accu-luidspreker%20inclusief%20microfoon%20en%20bluetooth-module-handleiding%20verkort.pdf"
+        },
+        {
+          "ItemAttachmentID": 1192,
+          "Ranking": null,
+          "FileName": "Bose S1 Pro + Handleiding",
+          "ContentType": ".pdf",
+          "FileSize": 1039814,
+          "FullFileName": "Bose S1 Pro + Handleiding.pdf",
+          "AttachmentUrl": "https://provincievlaamsbrabant.rentmagic.net/Uploads/Item/Bose S1 Pro + Handleiding.pdf",
+          "AttachmentUri": "/Uploads/Item/Bose%20S1%20Pro%20+%20Handleiding.pdf"
+        }
+      ],
+      "PeriodPrices": []
+    }
+  ],
+  "Index": 1,
+  "Size": 3,
+  "Total": 3
+}

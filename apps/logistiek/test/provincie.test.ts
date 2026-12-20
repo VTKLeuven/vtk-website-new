@@ -87,6 +87,13 @@ describe('parseItem', () => {
       maxReservationDays: null,
       imageUrl: 'https://provincievlaamsbrabant.rentmagic.net/api/v2/shop/items/201001/image/i1',
       itemUrl: 'https://uitleendienst.vlaamsbrabant.be/product/details/walkietalkie-set-van-4',
+      description: null,
+      imageSources: [
+        'https://provincievlaamsbrabant.rentmagic.net/api/v2/shop/items/201001/image/i1',
+        'https://provincievlaamsbrabant.rentmagic.net/api/v2/shop/items/201001/image/i2',
+      ],
+      properties: [],
+      attachments: [],
     });
   });
 

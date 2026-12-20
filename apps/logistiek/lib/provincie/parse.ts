@@ -7,6 +7,7 @@
  * heeft, wordt `null` of valt weg, nooit een crash halfweg de nacht. Zie
  * docs/provincie-uitleendienst.md voor de vorm van elk antwoord.
  */
+import { htmlTableRows, htmlToLine, htmlToText } from './html';
 
 /** De API van RentMagic: daar komt de JSON vandaan, en de foto's. */
 export const RENTMAGIC_ORIGIN = 'https://provincievlaamsbrabant.rentmagic.net';
@@ -53,7 +54,44 @@ export type ParsedProvincieItem = {
   maxReservationDays: number | null;
   imageUrl: string | null;
   itemUrl: string;
+  /** `LongDescription` als platte tekst (`html.ts`). */
+  description: string | null;
+  /** `Images`: absolute URL's bij RentMagic, in hun volgorde, zonder dubbels. */
+  imageSources: string[];
+  properties: ProvincieProperty[];
+  attachments: ProvincieAttachment[];
 };
+
+/**
+ * Een eigenschap uit `Properties`, zoals ze in `ProvincieItem.properties` staat.
+ *
+ * `value` blijft getypeerd: een boolean wordt pas bij het tonen "Ja" of "Yes",
+ * een getal pas dan "6" of "2,5". `group` is het onderdeel van een set (de
+ * eerste kolom van hun tabel), `null` voor een gewoon artikel.
+ */
+export type ProvincieProperty = {
+  group: string | null;
+  name: string;
+  value: string | number | boolean;
+};
+
+/**
+ * Een handleiding of fiche uit `ItemAttachments`. `url` wijst naar het bestand
+ * bij RentMagic zelf, gecodeerd (`AttachmentUri`); we kopiëren geen pdf's.
+ */
+export type ProvincieAttachment = {
+  id: string;
+  /** De bestandsnaam zonder extensie, om te tonen. */
+  label: string;
+  fileName: string;
+  sizeBytes: number | null;
+  url: string;
+};
+
+/** Meer foto's dan dit per artikel nemen we niet over; een set had er bij het bouwen tien. */
+export const MAX_IMAGES_PER_ITEM = 24;
+const MAX_PROPERTIES_PER_ITEM = 80;
+const MAX_ATTACHMENTS_PER_ITEM = 20;
 
 type Json = Record<string, unknown>;
 
@@ -222,8 +260,7 @@ export function parseItem(
   const maxPerCustomer = int(raw.MaxPerCustomer);
   const maxReservationDays = int(raw.MaxReservationDays);
 
-  const images = Array.isArray(raw.Images) ? raw.Images : [];
-  const firstImage = images.map(text).find((value): value is string => value !== null) ?? null;
+  const imageSources = parseImageSources(raw.Images);
 
   return {
     rentMagicId,
@@ -239,9 +276,139 @@ export function parseItem(
     periodPrices: periodPrices(raw.PeriodPrices),
     maxPerCustomer: maxPerCustomer && maxPerCustomer > 0 ? maxPerCustomer : null,
     maxReservationDays: maxReservationDays && maxReservationDays > 0 ? maxReservationDays : null,
-    imageUrl: firstImage ? absoluteRentMagicUrl(firstImage) : null,
+    imageUrl: imageSources[0] ?? null,
     itemUrl: shopItemUrl({ slug, rentMagicId }),
+    description: htmlToText(raw.LongDescription),
+    imageSources,
+    properties: parseProperties(raw.Properties),
+    attachments: parseAttachments(raw.ItemAttachments),
   };
+}
+
+/**
+ * `Images`: paden bij RentMagic, als absolute URL. Wat naar een ander domein
+ * wijst, valt weg (we halen enkel bij RentMagic zelf op), net als een dubbel.
+ * Een set noemt eerst haar eigen foto en dan die van haar onderdelen, onder
+ * het ID van dat onderdeel.
+ */
+export function parseImageSources(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const sources: string[] = [];
+  for (const entry of value) {
+    const path = typeof entry === 'string' ? entry.trim() : null;
+    const url = path ? absoluteRentMagicUrl(path) : null;
+    if (url && !sources.includes(url)) sources.push(url);
+    if (sources.length >= MAX_IMAGES_PER_ITEM) break;
+  }
+  return sources;
+}
+
+/** "Ja", "nee", "True": een tekst die eigenlijk een boolean is (de tabel van een set). */
+function booleanText(value: string): boolean | null {
+  const folded = value.trim().toLowerCase();
+  if (folded === 'ja' || folded === 'true' || folded === 'yes') return true;
+  if (folded === 'nee' || folded === 'false' || folded === 'no') return false;
+  return null;
+}
+
+function propertyValue(row: Json): string | number | boolean | null {
+  const value = row.Value;
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'string') {
+    const line = htmlToLine(value);
+    if (!line) return null;
+    return booleanText(line) ?? line;
+  }
+  // Geen `Value`: dan de eerste naam uit `Values`, als tekst.
+  const first = Array.isArray(row.Values) && isObject(row.Values[0]) ? row.Values[0].Name : null;
+  const line = htmlToLine(first);
+  return line ? (booleanText(line) ?? line) : null;
+}
+
+/**
+ * Een set zet haar eigenschappen niet per eigenschap maar als één HTML-tabel
+ * zonder naam: een rij per onderdeel, een kolom per eigenschap. Elke cel wordt
+ * een eigenschap van dat onderdeel (`group`).
+ */
+function tableProperties(html: string): ProvincieProperty[] {
+  const [header, ...rows] = htmlTableRows(html);
+  if (!header || header.length < 2) return [];
+  return rows.flatMap((cells) => {
+    const group = cells[0] || null;
+    return header.slice(1).flatMap((name, index): ProvincieProperty[] => {
+      const cell = cells[index + 1] ?? '';
+      if (!name || !cell) return [];
+      return [{ group, name, value: booleanText(cell) ?? cell }];
+    });
+  });
+}
+
+/** `Properties`, in de volgorde van `Ranking` (zonder ranking achteraan). */
+export function parseProperties(value: unknown): ProvincieProperty[] {
+  if (!Array.isArray(value)) return [];
+  const ranked = value.flatMap((row, index) => {
+    if (!isObject(row)) return [];
+    const name = htmlToLine(row.PropertyDefinition, 120);
+    let properties: ProvincieProperty[];
+    if (!name) {
+      // Zonder naam enkel de tabel van een set; al de rest heeft geen label.
+      properties = typeof row.Value === 'string' && /<table\b/i.test(row.Value) ? tableProperties(row.Value) : [];
+    } else {
+      const parsed = propertyValue(row);
+      properties = parsed === null ? [] : [{ group: null, name, value: parsed }];
+    }
+    const ranking = int(row.Ranking);
+    return properties.length > 0 ? [{ ranking, index, properties }] : [];
+  });
+  ranked.sort((a, b) => (a.ranking ?? Infinity) - (b.ranking ?? Infinity) || a.index - b.index);
+  return ranked.flatMap((entry) => entry.properties).slice(0, MAX_PROPERTIES_PER_ITEM);
+}
+
+/**
+ * Een link naar een bestand bij RentMagic, en enkel daar: http(s), op hun eigen
+ * domein. `AttachmentUri` is al gecodeerd ("Handleiding%20fabrikant.pdf");
+ * `AttachmentUrl` heeft spaties en is de terugval.
+ */
+export function attachmentUrl(row: { AttachmentUri?: unknown; AttachmentUrl?: unknown }): string | null {
+  for (const candidate of [row.AttachmentUri, row.AttachmentUrl]) {
+    if (typeof candidate !== 'string' || candidate.trim() === '') continue;
+    try {
+      const url = new URL(candidate.trim(), RENTMAGIC_ORIGIN);
+      if ((url.protocol === 'https:' || url.protocol === 'http:') && url.origin === RENTMAGIC_ORIGIN) {
+        return url.toString();
+      }
+    } catch {
+      // Geen geldige URL: probeer de volgende.
+    }
+  }
+  return null;
+}
+
+/** `ItemAttachments`, in de volgorde van `Ranking`, zonder dubbele link. */
+export function parseAttachments(value: unknown): ProvincieAttachment[] {
+  if (!Array.isArray(value)) return [];
+  const ranked = value.flatMap((row, index) => {
+    if (!isObject(row)) return [];
+    const url = attachmentUrl(row);
+    const fileName = htmlToLine(row.FileName, 200) ?? htmlToLine(row.FullFileName, 200);
+    if (!url || !fileName) return [];
+    const size = int(row.FileSize);
+    const attachment: ProvincieAttachment = {
+      id: text(row.ItemAttachmentID) ?? url,
+      label: fileName.replace(/\.(pdf|docx?|xlsx?|pptx?|odt|txt|jpe?g|png|zip)$/i, '').trim() || fileName,
+      fileName,
+      sizeBytes: size !== null && size > 0 ? size : null,
+      url,
+    };
+    return [{ ranking: int(row.Ranking), index, attachment }];
+  });
+  ranked.sort((a, b) => (a.ranking ?? Infinity) - (b.ranking ?? Infinity) || a.index - b.index);
+  const seen = new Set<string>();
+  return ranked
+    .map((entry) => entry.attachment)
+    .filter((attachment) => !seen.has(attachment.url) && Boolean(seen.add(attachment.url)))
+    .slice(0, MAX_ATTACHMENTS_PER_ITEM);
 }
 
 /** Wat de balie in een periode heeft, live opgevraagd en nooit bewaard. */
