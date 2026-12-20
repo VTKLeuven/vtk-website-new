@@ -420,6 +420,61 @@ de same-origin `publicUrl`.
   `scripts/collectengo-poll.ts` (de mailbox één keer nakijken:
   `npm run collectengo:poll -w @vtk/logistiek`).
 
+## Printbladen
+
+Drie bladen gaan naar de printer: de klaarzetlijst per aanvraag
+(`/beheer/aanvragen/[id]/print`), dezelfde lijsten voor een hele dag
+(`/beheer/aanvragen/print?datum=`), en de materiaallijst per evenement
+(`/beheer/evenementen/[id]/print`, liggend). De week als PDF (M15,
+`/api/beheer/materiaallijsten?week=`) tekent de klaarzetlijst opnieuw met
+`pdf-lib`. Sinds december 2026 (M27) hebben ze allemaal dezelfde vorm.
+
+- **Drie lagen, elk één keer.** Wat er op een blad staat:
+  `materialListSheet` in `lib/material-list.ts` (welke lijnen, welke
+  aantallen, wat afgewezen is valt weg). Hoe het gegroepeerd en geschikt wordt:
+  `lib/material-list-layout.ts` (de secties loods, depot, flesserke en
+  Collect&Go, de gegevens bovenaan, de kolombreedtes in `SHEET_MM`). Hoe het
+  getekend wordt: `app/beheer/aanvragen/print-parts.tsx` + `print-checks.tsx`
+  met de klassen `sheet-*` in `app/design/print.css` voor de browser, en
+  `lib/material-list-pdf.ts` voor de PDF. Verander je een maat, doe het in
+  `SHEET_MM` en kijk beide bladen na.
+- **Kolommen van links naar rechts**: aantal, naam, plaats (de plank in de
+  loods, de balie van het depot, de categorie bij Collect&Go), een brede kolom
+  Notities, en tegen de rechterrand de vakjes Klaar, Mee en Terug (M16).
+  Notities toont de nota van het lid en die van het team met klein `LID` of
+  `LOGI` ervoor; zonder nota staat er een stippellijn voor de pen.
+- **Geen kop en voet van de browser.** Het blad gebruikt een benoemde pagina
+  (`@page sheet`, liggend `@page sheet-landscape`) zonder marge: Chrome en
+  Firefox zetten titel en adres in die marge, en laten ze weg wanneer er geen
+  is. De witruimte is de padding van het blad, op elke pagina opnieuw dankzij
+  `box-decoration-break: clone`. Andere pagina's die iemand afdrukt, houden de
+  gewone `@page` met 14 mm.
+- **Lange lijsten**: de kolomkoppen staan op elke pagina opnieuw (`thead`), een
+  regel breekt nooit over twee bladen, en handtekeningvelden en voetregel
+  blijven samen. Past de lijst op één blad, dan staan de handtekeningen
+  onderaan; anders meteen na de laatste regel. Elk volgend blad van een
+  dagafdruk begint op een nieuwe pagina.
+- **Paginanummers enkel in de PDF.** De PDF zet op elke pagina het kenmerk
+  (`Aanvraag` + de laatste acht tekens van de id), het tijdstip van afdrukken en
+  "Blad x van y", en op een volgend blad een smalle kop met de titel. In de
+  browser kan dat niet: zonder paginamarge zijn er geen margevakken voor
+  `counter(page)`, dus daar staan kenmerk en tijdstip enkel onderaan het blad.
+- **Inkt op wit, ook op een donker scherm.** De kleuren zijn `--sheet-*` in
+  `app/design/theme.css`, die bewust niet omkeren; de PDF tekent dezelfde
+  tinten. Het enige accent is de gele lijn onder de titel, die op een
+  zwart-witprinter lichtgrijs wordt. Het logo is een vectorpad
+  (`lib/vtk-logo.ts`, overgenomen uit `design/vtk-logo.svg`): de PNG uit de kop
+  is lichtgrijs voor op navy.
+- **De PDF gebruikt Helvetica**, de browser Inter. Een teken buiten WinAnsi
+  (een emoji in een evenementnaam) valt in de PDF weg in plaats van de PDF te
+  breken.
+- Testen: `test/material-list.test.ts` leest de tekst en de positie van elk
+  stuk tekst uit de PDF (kolomvolgorde, nota's in de kolom Notities, "Blad x van
+  y", kolomkoppen op elk blad). Het blad in de browser kijk je na met
+  `page.pdf({ format: 'A4', preferCSSPageSize: true })` in Playwright; render
+  de PDF van `pdf-lib` met Ghostscript, want `pdftoppm` heeft hier geen
+  vette Helvetica en toont alles mager.
+
 ## Env & infra
 
 - `LOGISTIEK_PUBLIC_URL`, `LOGISTIEK_PAYMENT_PROVIDER`, `LOGISTIEK_MAIL_FROM`,

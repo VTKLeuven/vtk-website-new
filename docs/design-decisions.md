@@ -16486,14 +16486,49 @@ klaarzetlijsten van een week in één keer, om in de loods af te drukken.
 - **Niet automatisch naar de printer.** De PDF opent in de browser en daar is
   printen één klik; een netwerkprinter in de loods is een ander project.
 - **Getekend met `pdf-lib`, niet door een headless browser.** Chromium in de
-  image is zwaar. De opmaak bestaat daardoor twee keer (`print-sheet.tsx` en
-  `lib/material-list-pdf.ts`), maar de inhoud één keer: beide lezen
-  `materialListSheet` in `lib/material-list.ts`. Een regel die op het ene blad
-  komt of verdwijnt, doet dat ook op het andere. Met de vakjes Klaar, Mee en
-  Terug (M16), Klaar al aangevinkt wanneer de lijn klaargezet is.
+  image is zwaar. De tekening bestaat daardoor twee keer (`print-parts.tsx` en
+  `lib/material-list-pdf.ts`), maar de inhoud en de vorm één keer: beide lezen
+  `materialListSheet` in `lib/material-list.ts` en de secties, kolommen en
+  maten uit `lib/material-list-layout.ts`. Een regel die op het ene blad komt
+  of verdwijnt, doet dat ook op het andere. Met de vakjes Klaar, Mee en Terug
+  (M16), Klaar al aangevinkt wanneer de lijn klaargezet is.
 - Een eigen `Setting`-rij (`logistiek.weekDownload`) en geen veld in
   `logistiek.settings`: dat blok wordt bij elke opslag van "Algemeen" in zijn
   geheel overschreven.
+
+### De printbladen opnieuw vormgegeven (M27)
+
+Op vraag van Maxime (20 december 2026): de bladen zagen eruit als een
+standaardtabel, met de vakjes links en de URL en de paginatitel van de browser
+erop. Wat beslist is:
+
+- **De vakjes staan rechts, met een brede kolom Notities ervoor.** Per regel van
+  links naar rechts: aantal, naam, plaats, Notities, en dan Klaar, Mee en Terug
+  tegen de rand. Je leest een regel zoals je hem klaarzet en vinkt aan de rand
+  af; vooraan stonden de vakjes tussen de marge en het aantal in de weg.
+- **Notities toont wat er al is, en anders plaats voor de pen.** De nota van het
+  lid en die van het team staan in die kolom, elk met klein `LID` of `LOGI`
+  ervoor (vroeger cursief onder de naam, het team als "Logi: ..."). Zonder nota
+  staat er een stippellijn. Elke regel is minstens 8,5 mm hoog, de vakjes 5 mm.
+- **Gegroepeerd per soort.** Loods, depot van de provincie, flesserke en elke
+  Collect&Go-bestelling hebben een eigen kleine kop; het depot staat niet meer
+  als "(depot provincie)" achter de naam tussen het loodsmateriaal.
+- **De nota's van de aanvraag staan bovenaan**, in de strook met gegevens, en
+  niet meer onder de tabel: je leest ze voor je begint klaar te zetten.
+- **Geen kop en voet van de browser.** Het blad heeft een benoemde pagina
+  zonder marge (`@page sheet`); Chrome en Firefox drukken hun titel en adres in
+  die marge en laten ze dan weg. Enkel voor de printbladen: een andere pagina
+  die iemand afdrukt, houdt haar marge. Daardoor zijn er in de browser geen
+  paginanummers (die staan ook in de marge); de PDF van de week heeft ze wel,
+  per aanvraag ("Blad 2 van 3").
+- **VTK-stijl, maar voor een printer in de loods.** Inkt op wit, haarlijnen
+  die een goedkope laserprinter nog haalt, het logo in inkt, en als enige
+  kleur de gele lijn onder de titel zoals onder een kop op de site. Die wordt in
+  zwart-wit lichtgrijs, en niets hangt eraan. Op een donker scherm blijft het
+  blad wit: het is een voorvertoning van het papier.
+- **Een kort kenmerk onderaan** (`Aanvraag` en de laatste acht tekens van de
+  id, zoals het ordernummer van een betaling) en het tijdstip van afdrukken: het
+  scherm blijft de waarheid, en zo zie je welke versie het papier is.
 
 ## Eén weekoverzicht van aanvragen en krapte (uitleendienst)
 

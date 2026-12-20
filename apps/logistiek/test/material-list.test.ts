@@ -11,6 +11,7 @@ import {
   type MaterialListReservation,
 } from '@/lib/material-list';
 import { buildWeekDownload, materialListsPdf } from '@/lib/material-list-pdf';
+import { keepNumbersTogether, sheetFactRows, sheetSections } from '@/lib/material-list-layout';
 
 const day = (value: string) => new Date(`${value}T00:00:00.000Z`);
 
@@ -78,9 +79,13 @@ describe('materialListRows', () => {
     expect(rows.material.map((row) => row.name)).toEqual(['Statafel', 'Tap']);
     expect(rows.material[0]).toEqual({
       id: 'l1',
+      source: 'loods',
       quantity: 4,
       name: 'Statafel',
-      notes: ['met hoes', 'Logi: twee hoezen kapot'],
+      notes: [
+        { by: 'lid', text: 'met hoes' },
+        { by: 'logi', text: 'twee hoezen kapot' },
+      ],
       location: 'Rek B · 3',
       prepared: true,
     });
@@ -93,10 +98,69 @@ describe('materialListSheet', () => {
   it('zet enkel de ingevulde gegevens op het blad', () => {
     const sheet = materialListSheet(reservation());
     expect(sheet.title).toBe('Cantus');
-    expect(sheet.pickup).toMatch(/^Afhalen .*\(namiddag\)$/);
+    expect(sheet.reference).toBe('R1');
+    // Het label (Afhalen, Terugbrengen) zet het blad erbij.
+    expect(sheet.pickup).toMatch(/^di 22 december 2026 \(namiddag\)$/);
+    expect(sheet.returns).toBe('wo 23 december 2026');
     expect(sheet.facts.map((fact) => fact.label)).toEqual(['Namens', 'Aanvrager', 'Locatie', 'Contact']);
     expect(sheet.facts[0].value).toBe('Cultuur');
     expect(sheet.notes).toEqual([{ label: 'Nota van het lid', text: 'Achteraan in de loods' }]);
+  });
+});
+
+/** Een lijn uit het depot van de provincie (D14). */
+function depotLine(id: string, itemName: string, warehouse: string | null, lineStatus: 'APPROVED' | 'REJECTED' = 'APPROVED') {
+  return { id, itemName, quantity: 1, note: null, adminNote: warehouse ? null : 'nog te kiezen', lineStatus, warehouse };
+}
+
+describe('sheetSections (M27)', () => {
+  it('groepeert loods, depot, flesserke en Collect&Go, elk onder een eigen kop', () => {
+    const sheet = materialListSheet(
+      reservation({
+        depotLines: [depotLine('d1', 'Podiumelement', 'Leuven'), depotLine('d2', 'Nadarhek', null), depotLine('d3', 'Tent', 'Asse', 'REJECTED')],
+        collectEnGoOrders: [cgOrder('o1', '40288042', [['Chips', 10, null]])],
+      })
+    );
+    const sections = sheetSections(sheet);
+    expect(sections.map((section) => section.title)).toEqual([
+      'Materiaal uit de loods',
+      'Depot van de provincie',
+      'Flesserke',
+      'Collect&Go',
+    ]);
+    expect(sections.map((section) => section.checks)).toEqual(['all', 'all', 'unopened', 'noReturn']);
+    // Het depot onder zijn eigen kop: geen "(depot provincie)" meer achter de naam, de balie als plaats.
+    expect(sections[1].rows).toEqual([
+      { id: 'd1', quantity: '1×', name: 'Podiumelement', detail: 'Balie Leuven', notes: [], prepared: false },
+      { id: 'd2', quantity: '1×', name: 'Nadarhek', detail: null, notes: [{ by: 'logi', text: 'nog te kiezen' }], prepared: false },
+    ]);
+    expect(sections[0].rows[0]).toMatchObject({ quantity: '4×', detail: 'Rek B · 3', prepared: true });
+    expect(sections[3].caption).toBe('Bestelling 40288042');
+  });
+
+  it('laat een lege sectie weg, ook als kop', () => {
+    const sheet = materialListSheet(reservation({ lines: [], flesserkeLines: [{ id: 'f1', itemName: 'Cava', quantity: 6 }] }));
+    expect(sheetSections(sheet).map((section) => section.key)).toEqual(['flesserke']);
+  });
+});
+
+describe('sheetFactRows (M27)', () => {
+  it('zet afhalen en terugbrengen vooraan, in rijen van vier, en de nota over de hele breedte', () => {
+    const rows = sheetFactRows(materialListSheet(reservation()));
+    expect(rows.map((row) => row.map((fact) => fact.label))).toEqual([
+      ['Afhalen', 'Terugbrengen', 'Namens', 'Aanvrager'],
+      ['Locatie', 'Contact'],
+      ['Nota van het lid'],
+    ]);
+    // De laatste cel van een onvolledige rij loopt door tot de rand.
+    expect(rows[1].map((fact) => fact.span)).toEqual([1, 3]);
+    expect(rows[2][0]).toMatchObject({ span: 4, note: true, value: 'Achteraan in de loods' });
+    // Een telefoonnummer breekt niet midden in de cijfers.
+    expect(rows[1][1].value).toBe('0470\u00a012\u00a034\u00a056');
+  });
+
+  it('houdt enkel cijfers samen', () => {
+    expect(keepNumbersTogether('Rek 2 · 3 stuks, 0470 12 34 56')).toBe('Rek 2 · 3 stuks, 0470\u00a012\u00a034\u00a056');
   });
 });
 
@@ -214,9 +278,22 @@ describe('PDF en zip van de week', () => {
     expect(both.getPageCount()).toBeGreaterThanOrEqual(3);
   });
 
+  it('nummert de bladen per aanvraag, met een kop en de kolomkoppen op elk volgend blad', async () => {
+    const pdf = await materialListsPdf(sheets, 'x', new Date('2026-12-20T13:05:00.000Z'));
+    const pages = (await PDFDocument.load(pdf)).getPageCount();
+    const text = pdfText(pdf);
+    expect(text).toContain('Blad 1 van 1');
+    expect(text).toContain(`Blad ${pages - 1} van ${pages - 1}`);
+    expect(text).toContain('Afgedrukt 20/12/2026 14:05');
+    expect(text).toContain('Aanvraag LONG');
+    expect(text).toContain('(vervolg)');
+    // Op elk blad van de lange lijst opnieuw de kolomkoppen.
+    expect(text.split('\n').filter((line) => line === 'NOTITIES').length).toBeGreaterThanOrEqual(pages);
+  });
+
   it('tekent de kolommen Klaar, Mee en Terug en de regels uit materialListRows', async () => {
     const text = pdfText(await materialListsPdf([sheets[0]], 'x'));
-    for (const word of ['Klaar', 'Mee', 'Terug', '(ongeopend)', 'Statafel', 'Logi: twee hoezen kapot', 'Rek B · 3', 'Cava']) {
+    for (const word of ['KLAAR', 'MEE', 'TERUG', 'ongeopend', 'NOTITIES', 'Statafel', 'twee hoezen kapot', 'Rek B · 3', 'Cava']) {
       expect(text).toContain(word);
     }
     // Wat niet toegekend is, staat ook in de PDF niet.
@@ -232,9 +309,43 @@ describe('PDF en zip van de week', () => {
       })
     );
     const text = pdfText(await materialListsPdf([sheet], 'x'));
-    for (const word of ['Collect&Go:', 'Bestelling 40288042', 'Product', 'Categorie', 'Chips paprika', '10×', '0,5 kg', 'Dranken']) {
+    for (const word of ['Collect&Go', 'Bestelling 40288042', 'PRODUCT', 'CATEGORIE', 'Chips paprika', '10×', '0,5 kg', 'Dranken']) {
       expect(text).toContain(word);
     }
+  });
+
+  it('zet het item links, dan Notities, dan de vakjes tegen de rechterrand (M27)', async () => {
+    const runs = pdfRuns(await materialListsPdf([sheets[0]], 'x'));
+    const head = (label: string) => {
+      const run = runs.find((candidate) => candidate.text === label);
+      expect(run, label).toBeDefined();
+      return run!;
+    };
+    const order = ['AANTAL', 'MATERIAAL', 'PLAATS', 'NOTITIES', 'KLAAR', 'MEE', 'TERUG'].map(head);
+    // Allemaal op dezelfde kopregel, en van links naar rechts in die volgorde.
+    expect(new Set(order.map((run) => run.y.toFixed(1))).size).toBe(1);
+    for (let index = 1; index < order.length; index += 1) {
+      expect(order[index].x).toBeGreaterThan(order[index - 1].x);
+    }
+    // Terug is de laatste kolom (13 mm) voor de rechtermarge (14 mm) van een A4 van 595 punt.
+    const mm = 72 / 25.4;
+    expect(595.28 - 14 * mm - head('TERUG').x).toBeLessThan(13 * mm);
+    // De nota staat in de kolom Notities, met wie ze schreef ervoor.
+    const notesX = head('NOTITIES').x;
+    for (const [label, text] of [
+      ['LID', 'met hoes'],
+      ['LOGI', 'twee hoezen kapot'],
+    ]) {
+      const by = head(label);
+      const note = head(text);
+      expect(by.x).toBeGreaterThanOrEqual(notesX - 0.01);
+      expect(note.x).toBeGreaterThan(by.x);
+      expect(note.x).toBeLessThan(head('KLAAR').x);
+      expect(note.y).toBeCloseTo(by.y, 1);
+    }
+    // De naam staat links van de nota, op dezelfde regel als het aantal.
+    expect(head('Statafel').x).toBeLessThan(notesX);
+    expect(head('4×').y).toBeCloseTo(head('Statafel').y, 1);
   });
 
   it('PDF: één bestand met alle lijsten', async () => {
@@ -270,8 +381,15 @@ describe('PDF en zip van de week', () => {
 
 /** De tekst van alle content streams: pdf-lib schrijft ze gecomprimeerd, als hex. */
 function pdfText(bytes: Uint8Array): string {
+  return pdfRuns(bytes)
+    .map((run) => run.text)
+    .join('\n');
+}
+
+/** Elk stuk tekst met zijn plaats op de pagina (`1 0 0 1 x y Tm` van pdf-lib). */
+function pdfRuns(bytes: Uint8Array): Array<{ text: string; x: number; y: number }> {
   const raw = Buffer.from(bytes).toString('latin1');
-  const out: string[] = [];
+  const out: Array<{ text: string; x: number; y: number }> = [];
   const re = /stream\r?\n/g;
   let match: RegExpExecArray | null;
   while ((match = re.exec(raw))) {
@@ -279,12 +397,12 @@ function pdfText(bytes: Uint8Array): string {
     const end = raw.indexOf('endstream', start);
     try {
       const content = Buffer.from(unzlibSync(bytes.subarray(start, end))).toString('latin1');
-      for (const hex of content.matchAll(/<([0-9A-Fa-f]+)> Tj/g)) {
-        out.push(Buffer.from(hex[1], 'hex').toString('latin1'));
+      for (const run of content.matchAll(/1 0 0 1 (-?[\d.]+) (-?[\d.]+) Tm\s*<([0-9A-Fa-f]+)> Tj/g)) {
+        out.push({ x: Number(run[1]), y: Number(run[2]), text: Buffer.from(run[3], 'hex').toString('latin1') });
       }
     } catch {
       // Geen content stream (een font of een objectstroom).
     }
   }
-  return out.join('\n');
+  return out;
 }

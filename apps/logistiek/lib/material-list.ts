@@ -143,13 +143,29 @@ export const materialListSelect = {
   },
 } as const;
 
+/**
+ * Een nota bij een regel, met wie ze schreef: het lid of het team (Logi). Het
+ * blad zet dat er klein voor, in de kolom Notities (M27).
+ */
+export type SheetNote = { by: 'lid' | 'logi'; text: string };
+
+/** De nota van het lid en die van het team bij één lijn, in die volgorde. */
+export function lineNotes(note: string | null, adminNote: string | null): SheetNote[] {
+  const notes: SheetNote[] = [];
+  if (note) notes.push({ by: 'lid', text: note });
+  if (adminNote) notes.push({ by: 'logi', text: adminNote });
+  return notes;
+}
+
 export type MaterialRow = {
   id: string;
+  /** Uit de loods, of uit het depot van de provincie (D14): elk een eigen kop op het blad. */
+  source: 'loods' | 'depot';
   quantity: number;
   name: string;
-  /** Nota van het lid en die van het team ("Logi: ..."), in die volgorde. */
-  notes: string[];
-  /** Rek en plank, of null wanneer het item geen vaste plaats heeft. */
+  /** Nota van het lid en die van het team, in die volgorde. */
+  notes: SheetNote[];
+  /** Rek en plank, bij het depot de balie; null wanneer dat er niet is. */
   location: string | null;
   /** Al digitaal klaargezet: Klaar staat dan aangevinkt. */
   prepared: boolean;
@@ -169,7 +185,10 @@ export type CollectGoSheetOrder = {
 
 export type MaterialListSheet = {
   id: string;
+  /** Kort kenmerk onderaan het blad: de laatste acht tekens van de id, in hoofdletters. */
+  reference: string;
   title: string;
+  /** "di 22 december 2026 (namiddag)": het label (Afhalen, Terugbrengen) zet het blad erbij. */
   pickup: string;
   returns: string;
   facts: Array<{ label: string; value: string }>;
@@ -198,27 +217,25 @@ export function materialListRows(reservation: MaterialListReservation): {
   return {
     material: reservation.lines
       .filter((line) => line.lineStatus !== 'REJECTED')
-      .map((line) => ({
+      .map((line): MaterialRow => ({
         id: line.id,
+        source: 'loods',
         quantity: line.quantity,
         name: line.itemName,
-        notes: [line.note, line.adminNote ? `Logi: ${line.adminNote}` : null].filter(
-          (note): note is string => Boolean(note)
-        ),
+        notes: lineNotes(line.note, line.adminNote),
         location: itemLocation(line.item),
         prepared: line.preparedAt !== null,
       }))
       .concat(
         (reservation.depotLines ?? [])
           .filter((line) => line.lineStatus !== 'REJECTED')
-          .map((line) => ({
+          .map((line): MaterialRow => ({
             id: line.id,
+            source: 'depot',
             quantity: line.quantity,
-            name: `${line.itemName} (depot provincie)`,
-            notes: [line.note, line.adminNote ? `Logi: ${line.adminNote}` : null].filter(
-              (note): note is string => Boolean(note)
-            ),
-            location: line.warehouse ? `Provincie, balie ${line.warehouse}` : 'Provincie',
+            name: line.itemName,
+            notes: lineNotes(line.note, line.adminNote),
+            location: line.warehouse ? `Balie ${line.warehouse}` : null,
             prepared: false,
           }))
       ),
@@ -282,9 +299,10 @@ export function materialListSheet(reservation: MaterialListReservation): Materia
 
   return {
     id: reservation.id,
+    reference: reservation.id.slice(-8).toUpperCase(),
     title: reservation.eventName,
-    pickup: `Afhalen ${formatDateWithPart(reservation.pickupDate, reservation.pickupPart)}`,
-    returns: `Terug ${formatDateWithPart(reservation.returnDate, reservation.returnPart)}`,
+    pickup: formatDateWithPart(reservation.pickupDate, reservation.pickupPart),
+    returns: formatDateWithPart(reservation.returnDate, reservation.returnPart),
     facts,
     ...materialListRows(reservation),
     collectGo: collectGoSheetOrders(reservation.collectEnGoOrders),
