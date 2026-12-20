@@ -15977,3 +15977,46 @@ veranderen zodra de sheet opduikt.
   gereserveerd is tegenover de voorraad. Rood is daar zeldzaam, want het
   indienen houdt dat al tegen; het gebeurt wanneer de voorraad intussen
   gecorrigeerd werd.
+
+## De catalogus van de provincie (uitleendienst)
+
+M24 deel A uit de meeting van december 2026, beslissingen D6 en D8. "Het depot"
+is de provinciale uitleendienst van Vlaams-Brabant, met balies in Leuven,
+Bekkevoort en Asse. Hun shop draait op RentMagic en leest een publieke JSON-API.
+De techniek staat in `docs/provincie-uitleendienst.md`.
+
+- **Automatisch lezen mag, rustig en zonder aanmelden** (D8, Maxime op 20
+  december 2026). Eén keer per nacht, tussen 2 en 6 uur, en nooit binnen 20 uur
+  na een geslaagde ronde, ook niet met de knop "Nu bijwerken". Na een mislukte
+  poging wacht de site een uur. Een eigen `User-Agent`
+  (`VTK-uitleendienst-catalogus/1.0`) zonder naam of adres van iemand, een pauze
+  van anderhalve seconde tussen twee aanvragen. Een ronde is een zestiental
+  aanvragen.
+- **Het account van VTK bij de provincie blijft buiten de site** (D6). Geen
+  wachtwoord in de code, een env-var of een instelling, en de site meldt zich
+  nergens aan. Een bestelling invullen (deel B) is niet gebouwd en wacht op de
+  netwerkopname.
+- **Foto's linken we, we kopiëren ze niet.** `ProvincieItem.imageUrl` wijst naar
+  RentMagic, en de CSP laat dat ene domein toe voor afbeeldingen. In de bucket
+  komt niets: het zijn hun foto's, ze veranderen met hun catalogus, en een kopie
+  zou bij hen niet meer weggaan wanneer zij ze weghalen. De foto staat enkel in
+  het beheer, zonder referrer.
+- **Wat verdwijnt, wordt gemarkeerd en niet gewist.** Een artikel dat een
+  volledige ronde niet meer terugbrengt, krijgt `missingSince` en blijft staan,
+  met zijn koppelingen. Komt het terug, dan valt de markering weg. Een ronde die
+  meer dan de helft van de catalogus mist, markeert niets: dat is eerder een
+  storing bij hen dan een uitverkoop. Een ronde die halfweg faalt, schrijft
+  niets weg.
+- **Een lid ziet enkel de hint**, en enkel bij een item dat het team koppelde in
+  `/beheer/provincie`: "Ook te lenen bij de provincie (Leuven, Bekkevoort,
+  Asse)" met de balies die het artikel hebben en een link naar hun pagina. Geen
+  prijs en geen voorraad op die regel: wij kennen hun voorraad niet.
+- **Beschikbaarheid enkel op vraag, live, en nergens bewaard.** De provincie
+  geeft zonder aanmelden per balie en per periode terug of een artikel vrij is.
+  "Beschikbaar van ... tot ...?" vraagt dat op het moment dat een lid op
+  "Nakijken" drukt; het cijfer dat de shop geeft, is afgetopt op het maximum per
+  klant, en zo staat het er ook ("tot 12 stuks"), niet als hun voorraad. Een
+  gewone bezoek aan de pagina vraagt niets aan de provincie.
+- **Koppelen is veel-op-veel en meteen.** Onze walkietalkies passen bij hun set
+  en bij hun oortjes. Een koppeling weghalen vraagt geen bevestiging: ze is met
+  één klik terug te leggen.

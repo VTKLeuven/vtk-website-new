@@ -60,6 +60,7 @@ Daarvoor heette de publieke bezettingspagina "Transportplanning",
 | Flesserke › Aanvragen | Beheer: flesserke-aanvragen beslissen (M4); een gemengde aanvraag staat ook bij materiaal | `/beheer/flesserke/aanvragen` |
 | Ritaanvragen | Beheer: ritten beslissen en opvolgen | `/beheer/vervoer` |
 | Transportplanning | Beheer: de week per voertuig, met chauffeurs en beheeracties | `/beheer/vervoer/week` |
+| Provincie | Beheer: de catalogus van de provinciale uitleendienst, en welk artikel bij welk item van ons hoort | `/beheer/provincie` |
 
 Sinds december 2026 (M12 uit de meeting) heten de publieke bezetting en de
 weekplanning van het team allebei "Transportplanning": voor Logistiek is het één
@@ -114,6 +115,7 @@ Nederlands. Drie plekken, elk met een eigen reden (N3 uit de audit van november
 | `UitleenFeedToken` | Abonneerbare `.ics`-feed op de planning (`TEAM` of `DRIVER`). Enkel de sha256 staat opgeslagen; `revokedAt` in plaats van verwijderen. |
 | `UitleenFlesserkeCategory` / `UitleenFlesserkeItem` / `UitleenFlesserkeLine` | Verbruiksstock (vervaldatum, merk, Colruyt-link). Lijnen hangen aan `UitleenReservation`. Gereserveerd (lijnen van aanvragen in `REQUESTED`, `APPROVED` of `PICKED_UP`) en beschikbaar (voorraad min gereserveerd) worden berekend, nooit opgeslagen; `returnedQuantity` legt het verbruik vast, en pas dan zakt de voorraad. |
 | `CollectEnGoOrder` / `...Line` / `CollectEnGoProductMatch` | Een uitgelezen Collect&Go-bevestigingsmail, klaar om als ladingen in de flesserke-voorraad te zetten. Lijnen bewaren aantal, prijs, leeggoed en de notitie van de besteller ("Acti - livecantus"); `...ProductMatch` onthoudt naar welk item een Colruyt-product ging. Zie "Collect&Go-import" hieronder. |
+| `ProvincieItem` / `ProvincieItemMatch` | De publieke catalogus van de provinciale uitleendienst (RentMagic), elke nacht gelezen (M24). `missingSince` in plaats van wissen, de foto als link. `...Match` koppelt een artikel aan een `UitleenItem`, veel-op-veel. Zie `docs/provincie-uitleendienst.md`. |
 | `UitleenPayment` / `UitleenPaymentWebhook` | Spiegel van `TicketPayment`; `provider` vrije string; precies één van `reservationId`/`transportBookingId`. |
 
 ## Een veld toevoegen aan een rit
@@ -320,7 +322,8 @@ de same-origin `publicUrl`.
 
 - **Leden**: `app/page.tsx` (hub), `app/materiaal/` (catalogus met zoek/filter,
   gedeeld `reservation-form.tsx` incl. flesserke-sectie, `event-fields.tsx`,
-  detailpagina `[id]` met set-inhoud + "vaak samen aangevraagd"), `app/vervoer/`
+  detailpagina `[id]` met set-inhoud + "vaak samen aangevraagd" + de hint over
+  de provincie in `provincie-hint.tsx`), `app/vervoer/`
   (voertuigkeuze), `app/reservaties/` (overzicht + detail + edit), `app/ritten/`
   ("Mijn ritten" voor een chauffeur; link in de header en een banner op de hub,
   enkel voor wie chauffeur is of nog een rit heeft staan). `ritten/beschikbaarheid`
@@ -365,14 +368,17 @@ de same-origin `publicUrl`.
   `materiaal/` (inventaris +
   set-editor + foto-upload), `flesserke/` (stockscherm met inline voorraad +
   vervaldatum-highlight), `collectengo/` (klaarstaande Collect&Go-mails +
-  importscherm per bestelling), `kalender/` (lijst per dag, en `?weergave=week`: de week met krapte uit `lib/stock-window.ts`, dezelfde telling als het goedkeuren en het conflictpaneel), `statistieken/` (wie reed wanneer,
+  importscherm per bestelling), `provincie/` (de catalogus van de provinciale
+  uitleendienst, filters, en "Koppel aan ons item" in `link-dialog.tsx`; zie
+  `docs/provincie-uitleendienst.md`), `kalender/` (lijst per dag, en `?weergave=week`: de week met krapte uit `lib/stock-window.ts`, dezelfde telling als het goedkeuren en het conflictpaneel), `statistieken/` (wie reed wanneer,
   hoelang en voor wie; zie hieronder), `instellingen/` (voertuigtarieven +
   huurprijs-toggle, en het icoon per voertuig).
 - **Actions**: `app/actions/uitleen.ts` (leden), `app/actions/beheer/` (team, per
   domein: inventaris, evenementen, sjablonen, aanvragen, terugdraaien, vervoer,
   chauffeurs, instellingen, agendafeed, flesserke; `app/actions/beheer.ts` geeft
   ze enkel door), `app/actions/collectengo.ts` (mails ophalen, plakken,
-  importeren). Wat een lid indient, gaat eerst langs `lib/action-input.ts`
+  importeren), `app/actions/provincie.ts` ("Nu bijwerken", koppelen, en de live
+  vraag "Beschikbaar van ... tot ...?" voor leden). Wat een lid indient, gaat eerst langs `lib/action-input.ts`
   (gewone JSON, niet te diep, geen reuzentekst) en `lib/request-limits.ts`
   (de plafonds per lid; zie `docs/design-decisions.md`).
 - **Lib**: `lib/uitleen.ts` (helpers), `lib/uitleen-server/` (queries +
@@ -385,6 +391,9 @@ de same-origin `publicUrl`.
   `lib/runtime-config.ts`, `lib/storage.ts`, `lib/session.ts`,
   `lib/collectengo/` (`parse.ts` + `match.ts` zijn puur en getest; `imap.ts`,
   `store.ts`, `server.ts` en `eml.ts` doen de rest),
+  `lib/provincie/` (`parse.ts`, `schedule.ts` en `availability.ts` zijn puur en
+  getest; `fetch.ts` doet de aanvragen naar RentMagic, `sync.ts` het slot, de
+  status en het wegschrijven, `server.ts` de queries),
   `lib/calendar/` (`ics.ts` is een **kopie** van `apps/web/lib/calendar/ics.ts`;
   `feed-token.ts` en `transport-feed.ts` bouwen de privéfeed).
 - **Scripts**: `scripts/import-inventaris.ts` (materiaal + flesserke uit de xlsx),
@@ -413,7 +422,7 @@ de same-origin `publicUrl`.
   starten uit de omgeving, niet bij de Docker-build. Laadt de app ooit iets van
   een nieuw domein (een script, een `fetch`, een afbeelding), zet dat domein dan
   in `lib/csp.ts`; anders weigert de browser het op productie zonder dat de
-  server er iets van merkt.
+  server er iets van merkt. De foto's van de provincie (M24) staan er zo in.
 - De stijlen staan per schermfamilie in `app/design/*.css`, ingeladen vanuit
   `app/globals.css` in een vaste volgorde; afronding, bedieningshoogte en de twee
   eigen breekpunten staan als tokens in `app/design/theme.css` ("Vorm en maat").
