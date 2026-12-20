@@ -105,6 +105,11 @@ export async function cleanupE2E(since: Date, options: { onlyCatalog?: boolean }
     });
   }
 
+  // Sjablonen van de specs (naam met `E2E `): hun lijnen houden de E2E-items en
+  // de artikels van de provincie vast. Ook na een onderbroken run, dus ook bij
+  // `onlyCatalog`; de lijnen gaan mee met het sjabloon.
+  await prisma.uitleenRequestTemplate.deleteMany({ where: { name: OURS, createdById: { in: TEST_USERS } } });
+
   // Items waaraan nog lijnen hangen (van een vroegere, onderbroken run) gaan
   // pas weg als die lijnen weg zijn; een cascade staat er niet op.
   const items = await prisma.uitleenItem.findMany({ where: { name: { startsWith: `${TAG} ` } }, select: { id: true } });
