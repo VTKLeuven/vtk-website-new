@@ -35,7 +35,7 @@ function matchesSearch(row: ProvincieCatalogueRow, needle: string): boolean {
 function Prices({ row }: { row: ProvincieCatalogueRow }) {
   if (row.periodPrices.length === 0) return <span className="text-vtk-muted">Niet vermeld</span>;
   return (
-    <ul className="grid gap-0.5">
+    <ul className="space-y-0.5">
       {row.periodPrices.map((price) => (
         <li key={price.period} className="whitespace-nowrap tabular-nums">
           <span className="text-vtk-muted">{price.label}</span> {formatEuro(price.cents)}
