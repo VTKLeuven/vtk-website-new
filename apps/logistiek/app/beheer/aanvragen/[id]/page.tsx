@@ -1,5 +1,5 @@
 import Link from '@vtk/ui/link';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { prisma } from '@vtk/db';
 import {
   markDepositReturnedAction,
@@ -66,6 +66,7 @@ import { noteItemOptions } from '@/lib/reservation-notes';
 import { reservationNotesFor } from '@/lib/uitleen-server/opmerkingen';
 import { CollectGoOrderLines } from '@/components/collectgo-order-lines';
 import { collectGoOrdersForReservation } from '@/lib/collectgo-link';
+import { flesserkeRequestHref, isFlesserkeOnly } from '@/lib/request-href';
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -86,6 +87,9 @@ export default async function BeheerAanvraagDetailPage({
   const [{ id }, { lijst }] = await Promise.all([params, searchParams]);
   const reservation = await adminReservation(id);
   if (!reservation) notFound();
+  // Een aanvraag met enkel flesserke heeft een eigen pagina onder Flesserke
+  // (M26). Oude links (mails, meldingen, bladwijzers) komen hier nog uit.
+  if (isFlesserkeOnly(reservation)) redirect(flesserkeRequestHref(reservation.id));
 
   // Opmerkingen (M18): het team leest ze allemaal.
   const notes = await reservationNotesFor(reservation.id, { viewer: 'team', userId: session.user.id });

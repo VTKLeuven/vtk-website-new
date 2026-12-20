@@ -25,6 +25,8 @@ import {
 } from '@/lib/uitleen-server';
 import { LogisticsIcon } from '@/components/logistics-icon';
 import { EventEditor } from './event-editor';
+import { holdsStock } from '@/lib/flesserke-decision';
+import { beheerRequestHref } from '@/lib/request-href';
 
 /** De hoofdsite, om terug te linken naar het kalenderevenement (E1). */
 const MAIN_URL = process.env.VTK_MAIN_URL || 'https://vtk.be';
@@ -207,7 +209,7 @@ function EventCard({ event }: { event: AdminEvent }) {
               {flesserke.map((reservation) => (
                 <li key={reservation.id} className="text-sm">
                   <Link
-                    href={`/beheer/aanvragen/${reservation.id}`}
+                    href={beheerRequestHref(reservation)}
                     className="flex flex-wrap items-center gap-2 hover:underline"
                   >
                     <ReservationStatusBadge status={reservation.status} />
@@ -215,7 +217,9 @@ function EventCard({ event }: { event: AdminEvent }) {
                   </Link>
                   <p className="text-vtk-muted">
                     {formatDateOnly(reservation.pickupDate)} ·{' '}
+                    {/* Wat meegaat (M26): een geweigerde lijn niet. */}
                     {reservation.flesserkeLines
+                      .filter(holdsStock)
                       .map((line) => `${line.quantity}× ${line.itemName}`)
                       .join(', ')}
                   </p>

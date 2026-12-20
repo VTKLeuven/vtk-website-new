@@ -7,6 +7,7 @@ import type {
   UitleenTransportNoteVisibility,
 } from '@prisma/client';
 import type { LogistiekLocale } from './i18n-shared';
+import { memberFlesserkeLines, type GrantedLine } from './flesserke-decision';
 
 /**
  * De soorten aanvragen die elk hun eigen meldingsadres(sen) hebben (M1).
@@ -1411,7 +1412,7 @@ export function eventRequestLines(
     reservations: ReadonlyArray<{
       status: UitleenReservationStatus;
       lines: ReadonlyArray<{ quantity: number }>;
-      flesserkeLines: ReadonlyArray<{ quantity: number }>;
+      flesserkeLines: ReadonlyArray<GrantedLine>;
     }>;
     transport: ReadonlyArray<{
       status: UitleenTransportBookingStatus;
@@ -1434,12 +1435,15 @@ export function eventRequestLines(
       (reservation) =>
         `${en ? 'Equipment' : 'Materiaal'}: ${pieces(total(reservation.lines))}, ${reservationStatusLabel(reservation.status, locale)}`
     );
+  // Wat het lid ziet (M26): zolang de aanvraag open staat wat het vroeg, daarna
+  // wat toegekend is.
   const drinks = event.reservations
     .filter((reservation) => reservation.flesserkeLines.length > 0)
-    .map(
-      (reservation) =>
-        `Flesserke: ${pieces(total(reservation.flesserkeLines))}, ${reservationStatusLabel(reservation.status, locale)}`
-    );
+    .map((reservation) => {
+      const { granted } = memberFlesserkeLines(reservation.status, reservation.flesserkeLines);
+      const count = granted.reduce((sum, line) => sum + line.shown, 0);
+      return `Flesserke: ${pieces(count)}, ${reservationStatusLabel(reservation.status, locale)}`;
+    });
   const trips = event.transport.map((booking) => {
     const leg =
       booking.tripLeg === 'HEEN'

@@ -22,6 +22,7 @@ describe("mailPreviews", () => {
     const group = mailPreviewGroups().find((entry) => entry.id === "uitleendienst");
     expect(group?.mails.map((mail) => mail.id)).toEqual([
       "uitleen-materiaal-beslist",
+      "uitleen-flesserke-beslist",
       "uitleen-materiaal-afgewezen",
       "uitleen-rit-beslist",
       "uitleen-rit-doorgegeven",
@@ -30,6 +31,10 @@ describe("mailPreviews", () => {
       "uitleen-team-geannuleerd",
       "uitleen-team-aangepast",
     ]);
+    // M26: een flesserke-aanvraag die per lijn beslist werd, uit dezelfde template.
+    const drinks = group!.mails.find((mail) => mail.id === "uitleen-flesserke-beslist")!;
+    expect(drinks.text).toContain("Flesserke:\n- 4 x Bak Jupiler (6 gevraagd | meer is er niet voor die dag)");
+    expect(drinks.text).toContain("Niet toegekend:\n- 10 x Chips paprika (vervalt voor de cantus)");
     // M21: de aanpassing komt uit dezelfde template als de bundel, met een eigen kopje.
     const changed = group!.mails.find((mail) => mail.id === "uitleen-team-aangepast")!;
     expect(changed.subject).toBe("VTK Logistiek: materiaalaanvraag aangepast, Voorbeeldgala");

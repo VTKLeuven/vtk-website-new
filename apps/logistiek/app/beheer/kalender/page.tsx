@@ -28,6 +28,7 @@ import {
   type CalendarKind,
   type ContentKind,
 } from './kalender-kinds';
+import { beheerRequestHref } from '@/lib/request-href';
 
 export const metadata = { title: 'Kalender' };
 
@@ -185,7 +186,7 @@ export default async function BeheerKalenderPage({
         reservation.status === 'APPROVED' && grantedOf(reservation).length > 0
           ? prepareProgress(reservation.lines)
           : null,
-      href: `/beheer/aanvragen/${reservation.id}`,
+      href: beheerRequestHref(reservation),
     });
   }
   for (const reservation of agenda.returns) {
@@ -198,7 +199,7 @@ export default async function BeheerKalenderPage({
         ...reservation.flesserkeLines,
       ])}`,
       content: contentKind({ ...reservation, lines: grantedOf(reservation) }),
-      href: `/beheer/aanvragen/${reservation.id}`,
+      href: beheerRequestHref(reservation),
     });
   }
   for (const booking of agenda.vanBookings) {

@@ -161,7 +161,12 @@ export function reservationDecisionMail(input: {
   pickupDate: string;
   returnDate: string;
   lines: ReservationMailLine[];
-  flesserkeLines?: Array<{ quantity: number; name: string }>;
+  /**
+   * Het flesserke, met de beslissing per lijn (M26): wat toegekend is staat
+   * bij de rest, een geweigerde lijn onder "Niet toegekend", en een ander
+   * aantal dan gevraagd met "6 gevraagd" erbij, zoals bij materiaal.
+   */
+  flesserkeLines?: ReservationMailLine[];
   /** De reden (bij een afwijzing) of wat er veranderde (bij een wijziging). */
   detail?: string | null;
   /**
@@ -195,13 +200,19 @@ export function reservationDecisionMail(input: {
     const notes = [asked, line.note, line.adminNote].filter(Boolean).join(' | ');
     return `- ${line.quantity} x ${line.name}${notes ? ` (${notes})` : ''}`;
   };
-  const granted = input.lines.filter((line) => !line.refused);
-  const refused = input.lines.filter((line) => line.refused);
-  const items = [...granted.map(lineText), ...(input.flesserkeLines ?? []).map(lineText)].join('\n');
+  const flesserke = input.flesserkeLines ?? [];
+  const granted = [...input.lines, ...flesserke].filter((line) => !line.refused);
+  const refused = [...input.lines, ...flesserke].filter((line) => line.refused);
+  const items = granted.map(lineText).join('\n');
   const refusedBlock =
     refused.length > 0
       ? `\n\n${nl ? 'Niet toegekend:' : 'Not granted:'}\n${refused
-          .map((line) => `- ${line.quantity} x ${line.name}${line.adminNote ? ` (${line.adminNote})` : ''}`)
+          // Wat het lid vroeg: een lijn die eerst verlaagd en dan geweigerd
+          // werd, kreeg niet "2", ze kreeg niets van de 6.
+          .map(
+            (line) =>
+              `- ${line.requestedQuantity ?? line.quantity} x ${line.name}${line.adminNote ? ` (${line.adminNote})` : ''}`
+          )
           .join('\n')}`
       : '';
 
@@ -209,7 +220,10 @@ export function reservationDecisionMail(input: {
     greeting(input.recipientName, locale),
     words.lead,
     `${nl ? 'Aanvraag' : 'Request'}: ${input.requestName}\n${nl ? 'Periode' : 'Period'}: ${input.pickupDate} - ${input.returnDate}`,
-    items ? `${nl ? 'Materiaal' : 'Items'}:\n${items}${refusedBlock}` : refusedBlock.trim() || null,
+    // Een aanvraag met enkel flesserke heet ook zo in de mail.
+    items
+      ? `${input.lines.length === 0 && flesserke.length > 0 ? (nl ? 'Flesserke' : 'Drinks') : nl ? 'Materiaal' : 'Items'}:\n${items}${refusedBlock}`
+      : refusedBlock.trim() || null,
     detailBlock(input.detail, input.event, locale),
     teamNote ? `${nl ? 'Nota van Logistiek:' : 'Note from Logistics:'} ${teamNote}` : null,
     memberFooter('reservation', locale, input.baseUrl),
@@ -397,11 +411,17 @@ export function reservationRequestSummary(input: {
   delivery: boolean;
   memberNote?: string | null;
   baseUrl: string;
+  /**
+   * Het pad van de aanvraag in het beheer. Een aanvraag met enkel flesserke
+   * heeft er een eigen (M26, `/beheer/flesserke/aanvragen/<id>`); zonder pad
+   * gaat de link naar `/beheer/aanvragen/<id>`, en die stuurt door.
+   */
+  path?: string;
   /** Gezet voor een aanvraag die de aanvrager annuleerde. */
   cancelled?: CancelledFacts;
 }): UitleenDigestEntry {
   const items = input.lines.map((line) => `- ${line.quantity} x ${line.name}`).join('\n');
-  const url = `${input.baseUrl}/beheer/aanvragen/${input.id}`;
+  const url = `${input.baseUrl}${input.path ?? `/beheer/aanvragen/${input.id}`}`;
   return {
     title: input.requestName,
     text: joinBlocks([

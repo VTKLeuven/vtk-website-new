@@ -14,6 +14,7 @@ import {
   type NoteInput,
 } from '@/lib/reservation-notes';
 import type { ActionResult } from '@/app/actions/uitleen';
+import { flesserkeRequestHref } from '@/lib/request-href';
 
 /**
  * Opmerkingen bij een aanvraag (M18): het team op de detailpagina en in het
@@ -53,6 +54,8 @@ async function noteReservation(session: SessionLike, reservationId: string) {
 
 function revalidateNotes(reservationId: string) {
   revalidatePath(`/beheer/aanvragen/${reservationId}`);
+  // Een aanvraag met enkel flesserke heeft een eigen pagina (M26).
+  revalidatePath(flesserkeRequestHref(reservationId));
   revalidatePath(`/reservaties/${reservationId}`);
 }
 

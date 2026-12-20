@@ -5,6 +5,7 @@ import { reservationKindWhere } from './aanvragen';
 import { eventsInRange } from './evenementen';
 import { flesserkeReserved } from './flesserke';
 import { SHORTAGE_STATUSES, flesserkeWeekShortages, weekShortages } from '@/lib/stock-window';
+import { HOLDING_FLESSERKE_LINE } from '@/lib/flesserke-decision';
 
 /**
  * Wat de startpagina van een lid toont (C1): zijn openstaande aanvragen en ritten,
@@ -137,7 +138,9 @@ export async function adminAgenda(from: Date, to: Date) {
     lines: true,
     // Voor de kalender moet zichtbaar zijn of het om materiaal, flesserke of
     // allebei gaat (F3); dat blijkt enkel uit welke lijnen er zijn.
-    flesserkeLines: { select: { id: true, quantity: true, itemName: true } },
+    // Wat meegaat (M26); een aanvraag met enkel geweigerde lijnen staat hier
+    // niet als afhaling, want ze is dan afgewezen.
+    flesserkeLines: { where: HOLDING_FLESSERKE_LINE, select: { id: true, quantity: true, itemName: true } },
     user: { select: { name: true } },
     group: { select: { nameNl: true } },
   } satisfies Prisma.UitleenReservationInclude;
@@ -192,7 +195,12 @@ export async function weekOverview(monday: Date, sunday: Date) {
     group: { select: { nameNl: true } },
     user: { select: { name: true } },
     lines: { select: { itemId: true, itemName: true, quantity: true, lineStatus: true } },
-    flesserkeLines: { select: { flesserkeItemId: true, itemName: true, quantity: true } },
+    // Een geweigerde lijn (M26) vraagt niets van de voorraad, ook niet op een
+    // aanvraag die nog open staat.
+    flesserkeLines: {
+      where: HOLDING_FLESSERKE_LINE,
+      select: { flesserkeItemId: true, itemName: true, quantity: true },
+    },
   } satisfies Prisma.UitleenReservationSelect;
 
   const reservations = await prisma.uitleenReservation.findMany({

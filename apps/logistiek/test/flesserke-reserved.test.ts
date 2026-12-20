@@ -15,7 +15,14 @@ const {
  * `where` van de echte query toepast op een handvol lijnen, zodat de test de
  * filter zelf nakijkt en niet enkel dat er een query vertrok.
  */
-type Line = { reservationId: string; status: string; flesserkeItemId: string; quantity: number };
+type Line = {
+  reservationId: string;
+  status: string;
+  flesserkeItemId: string;
+  quantity: number;
+  /** Sinds M26; een lijn zonder telt als niet geweigerd, zoals na de migratie. */
+  lineStatus?: 'REQUESTED' | 'APPROVED' | 'REJECTED';
+};
 
 function fakeTx(lines: Line[], items: Array<{ id: string; name: string; quantity: number }> = []) {
   return {
@@ -23,9 +30,13 @@ function fakeTx(lines: Line[], items: Array<{ id: string; name: string; quantity
       findMany: async ({
         where,
       }: {
-        where: { reservation: { status: { in: string[] }; id?: { not: string } } };
+        where: {
+          lineStatus?: { not: string };
+          reservation: { status: { in: string[] }; id?: { not: string } };
+        };
       }) =>
         lines
+          .filter((line) => !where.lineStatus || (line.lineStatus ?? 'REQUESTED') !== where.lineStatus.not)
           .filter((line) => where.reservation.status.in.includes(line.status))
           .filter((line) => !where.reservation.id || line.reservationId !== where.reservation.id.not)
           .map(({ flesserkeItemId, quantity }) => ({ flesserkeItemId, quantity })),
@@ -53,6 +64,26 @@ describe('flesserkeReserved', () => {
     const reserved = await flesserkeReserved(fakeTx(LINES));
     expect(reserved.get('cola')).toBe(4 + 3 + 2);
     expect(reserved.get('chips')).toBe(1);
+  });
+
+  it('skips a rejected line, also on a request that is still open (M26)', async () => {
+    const reserved = await flesserkeReserved(
+      fakeTx([
+        ...LINES,
+        { reservationId: 'r-open', status: 'REQUESTED', flesserkeItemId: 'cola', quantity: 30, lineStatus: 'REJECTED' },
+        { reservationId: 'r-open', status: 'REQUESTED', flesserkeItemId: 'chips', quantity: 2, lineStatus: 'APPROVED' },
+      ])
+    );
+    expect(reserved.get('cola')).toBe(4 + 3 + 2);
+    expect(reserved.get('chips')).toBe(1 + 2);
+  });
+
+  it('counts a lowered line with its new amount: the lowered part is free again (M26)', async () => {
+    // Gevraagd 10, toegekend 6: `quantity` is 6, en dat is wat vastligt.
+    const reserved = await flesserkeReserved(
+      fakeTx([{ reservationId: 'r-open', status: 'REQUESTED', flesserkeItemId: 'cola', quantity: 6, lineStatus: 'REQUESTED' }])
+    );
+    expect(reserved.get('cola')).toBe(6);
   });
 
   it('leaves out the request that is being edited', async () => {

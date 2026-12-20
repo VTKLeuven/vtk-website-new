@@ -66,6 +66,8 @@ describe('describeLink', () => {
   it('noemt de materiaallijst van een aanvraag een aanvraag', () => {
     expect(describeLink('/beheer/aanvragen/abc')).toEqual({ kind: 'request', label: 'Aanvraag' });
     expect(describeLink('/beheer/aanvragen/abc', 'en').label).toBe('Request');
+    // Een flesserke-aanvraag heeft een eigen adres (M26).
+    expect(describeLink('/beheer/flesserke/aanvragen/abc')).toEqual({ kind: 'request', label: 'Aanvraag' });
   });
 
   it('noemt een bestand bij zijn naam als die kort is, anders bij zijn soort', () => {

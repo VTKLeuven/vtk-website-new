@@ -9,6 +9,7 @@ import {
   startOfWeek,
   toDateInputValue,
 } from '@/lib/uitleen';
+import { HOLDING_FLESSERKE_LINE } from '@/lib/flesserke-decision';
 
 /**
  * Wat er op een materiaallijst staat, één keer (M15 uit de meeting van december
@@ -118,7 +119,9 @@ export const materialListSelect = {
     },
     orderBy: { itemName: 'asc' as const },
   },
+  // Wat meegaat (M26): een geweigerde lijn niet, en het toegekende aantal.
   flesserkeLines: {
+    where: HOLDING_FLESSERKE_LINE,
     select: { id: true, itemName: true, quantity: true },
     orderBy: { itemName: 'asc' as const },
   },

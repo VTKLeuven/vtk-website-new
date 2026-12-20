@@ -26,6 +26,7 @@ npm run test:e2e -w @vtk/logistiek -- e2e/03-ambiguiteit.spec.ts
 | `02-team-behandelt` | Alice (Logistiek) | goedkeuren met een lijn "op", afwijzen als dubbel, een botsing oplossen door te verzetten, een aantal aanpassen, klaarzetten/afgehaald/teruggebracht met flesserke, een rit met chauffeur, een overlap met "Toch goedkeuren" |
 | `03-ambiguiteit` | beide | per formulier, op 1280x800 en 390x844: namen van velden, dubbele namen, verplichte velden, fout bij leeg verzenden, axe (WCAG 2.2 AA) |
 | `06-collectgo-achteraf` | Carol (post Sport) | het Collect&Go-nummer achteraf doorgeven op Mijn evenementen bij een afgehaalde aanvraag, herladen, de aanvraag zelf met het veld en de bevestiging bij wissen, een evenement met twee aanvragen (M29) |
+| `07-flesserke-beslissen` | Alice, Carol | een flesserke-aanvraag per lijn beslissen (goedkeuren, aantal verlagen, weigeren met een nota), herladen halverwege, Bevestigen; Carol ziet tot dan niets veranderen |
 
 `03-ambiguiteit` zet wat nu echt onduidelijk is als `test.fail()` in de tabel
 `KNOWN`, met de reden. Los je het op, dan wordt die test rood: haal de regel uit

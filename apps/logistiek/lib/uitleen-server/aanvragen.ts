@@ -30,7 +30,13 @@ export async function myReservations(userId: string, groupIds: string[] = []) {
       lines: true,
       // Om materiaal en flesserke uit elkaar te houden in het overzicht: een
       // aanvraag kan allebei bevatten.
-      flesserkeLines: { select: { id: true, quantity: true, itemName: true } },
+      // Met de beslissing per lijn (M26): het lid ziet wat het vroeg zolang de
+      // aanvraag open staat, en wat toegekend is zodra ze bevestigd is
+      // (`memberFlesserkeLines`).
+      flesserkeLines: {
+        orderBy: { itemName: 'asc' },
+        select: { id: true, quantity: true, requestedQuantity: true, lineStatus: true, itemName: true },
+      },
       // Het depot van de provincie (D14) heeft een eigen kopje.
       depotLines: {
         orderBy: { itemName: 'asc' },
@@ -154,7 +160,12 @@ const adminReservationInclude = {
     include: { item: { select: { quantity: true, active: true } } },
     orderBy: { itemName: 'asc' as const },
   },
-  flesserkeLines: { include: { item: { select: { quantity: true } } } },
+  flesserkeLines: {
+    include: { item: { select: { quantity: true } } },
+    // Vaste volgorde: een lijn die afgevinkt of aangepast wordt (M26), mag in
+    // de lijst niet van plaats verspringen.
+    orderBy: { itemName: 'asc' as const },
+  },
   // Het depot van de provincie (D14): weinig kolommen, de lijst toont enkel
   // het aantal en de status.
   depotLines: {

@@ -1,0 +1,173 @@
+/* Een flesserke-aanvraag per lijn beslissen (M26,
+   `app/beheer/flesserke/aanvragen/[id]/decision-board.tsx`).
+
+   Eén rij per product, als een tabel over de volledige breedte van de kaart:
+   product, gevraagd, toegekend, voorraad en beslissing. Een besliste rij krijgt
+   een zacht vlak en een rechte statuslijn links; de rij is niet afgerond, het
+   is een tabelrij en geen kaart in een kaart. De kleur draagt nooit alleen de
+   betekenis: het woord (Goedgekeurd, Geweigerd, Open) en het ingedrukte icoon
+   staan er altijd bij.
+
+   De indeling volgt de breedte van de kaart, niet van het scherm, zoals de
+   flesserke-lijst (`.logistics-stock-section`). */
+
+.flk-board {
+  container-type: inline-size;
+}
+
+.flk-head,
+.flk-row-main {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.7fr) 76px 176px minmax(120px, 0.9fr) 216px;
+  gap: 16px;
+  align-items: center;
+}
+
+.flk-head {
+  padding: 0 14px 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.flk-rows {
+  border-top: 1px solid var(--line);
+}
+
+.flk-row {
+  /* Ankert de verborgen labels op de rij en niet op de pagina. */
+  position: relative;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+  transition: background-color 160ms ease;
+}
+
+.flk-row[data-state='APPROVED'] {
+  background: var(--success-soft);
+  box-shadow: inset 3px 0 0 var(--success);
+}
+
+.flk-row[data-state='REJECTED'] {
+  background: var(--danger-soft);
+  box-shadow: inset 3px 0 0 var(--danger);
+}
+
+.flk-cell {
+  min-width: 0;
+}
+
+.flk-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.flk-decide {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* De nota en de stand van het bewaren, onder het product en de getallen. */
+.flk-row-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  margin-top: 8px;
+  padding-left: 52px;
+}
+
+/* De kolomkoppen staan op een brede kaart boven de rijen en zijn
+   `aria-hidden`; het label per waarde blijft voor een screenreader staan en
+   komt op een smalle kaart in beeld (U10). */
+.flk-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* De verdeling over de lijnen: een rechte balk in drie stukken. De chips ernaast
+   zeggen het in woorden; de balk is er enkel voor het oog. */
+.flk-meter {
+  display: flex;
+  max-width: 28rem;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--paper-2);
+}
+
+.flk-meter > span {
+  display: block;
+  height: 100%;
+  transition: width 200ms ease;
+}
+
+.flk-meter > [data-part='approved'] {
+  background: var(--success);
+}
+
+.flk-meter > [data-part='rejected'] {
+  background: var(--danger);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flk-row,
+  .flk-meter > span {
+    transition: none;
+  }
+}
+
+@container (max-width: 820px) {
+  .flk-head {
+    display: none;
+  }
+
+  .flk-row-main {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 14px;
+  }
+
+  .flk-cell[data-col='product'],
+  .flk-decide {
+    grid-column: 1 / -1;
+  }
+
+  .flk-decide {
+    justify-content: flex-start;
+  }
+
+  .flk-row-foot {
+    grid-template-columns: minmax(0, 1fr);
+    padding-left: 0;
+  }
+
+  .flk-label {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+    display: block;
+    margin-bottom: 3px;
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .flk-cell[data-col='product'] .flk-label {
+    display: none;
+  }
+
+  .flk-cell[data-col='requested'] {
+    text-align: left;
+  }
+}

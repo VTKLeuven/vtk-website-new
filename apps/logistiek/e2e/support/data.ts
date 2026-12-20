@@ -204,7 +204,15 @@ export async function createMemberRequest(input: {
         create: (input.flesserke ?? []).map((line) => {
           const item = fitems.find((entry) => entry.name === line.item);
           if (!item) throw new Error(`Onbekend E2E-flesserke: ${line.item}`);
-          return { flesserkeItemId: item.id, itemName: item.name, quantity: line.quantity };
+          // Zoals de app ze bewaart (M26): wat gevraagd is, en goedgekeurd
+          // wanneer de aanvraag dat al is.
+          return {
+            flesserkeItemId: item.id,
+            itemName: item.name,
+            quantity: line.quantity,
+            requestedQuantity: line.quantity,
+            lineStatus: input.status === 'APPROVED' ? ('APPROVED' as const) : ('REQUESTED' as const),
+          };
         }),
       },
     },

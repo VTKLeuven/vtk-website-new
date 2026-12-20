@@ -12,6 +12,7 @@ import { weekOverview, type WeekReservation } from '@/lib/uitleen-server';
 import { WeekDownloadButton } from '@/components/week-download-button';
 import { LogisticsIcon } from '@/components/logistics-icon';
 import { CONTENT_DOTS, CONTENT_LABELS, contentKind } from './kalender-kinds';
+import { beheerRequestHref } from '@/lib/request-href';
 
 /**
  * De weekweergave van `/beheer/kalender` (M19, M22): elke aanvraag als balk van
@@ -102,7 +103,7 @@ function RequestBar({
       style={{ '--bar-start': start, '--bar-end': end } as React.CSSProperties}
     >
       <Link
-        href={`/beheer/aanvragen/${reservation.id}`}
+        href={beheerRequestHref(reservation)}
         className={`grid gap-0.5 rounded-[10px] border px-2.5 py-1.5 text-xs leading-5 transition hover:border-vtk-navy/60 ${
           open
             ? 'border-dashed border-vtk-navy/50 bg-vtk-surface'
@@ -458,7 +459,7 @@ function ShortageRow({
             <tr key={reservation.id} className="border-t border-vtk-navy/10 align-top">
               <td className="py-1 pr-3">
                 <Link
-                  href={`/beheer/aanvragen/${reservation.id}`}
+                  href={beheerRequestHref(reservation)}
                   className="font-medium text-vtk-ink underline decoration-vtk-yellow underline-offset-4"
                 >
                   {requesterLabel(reservation)}
@@ -487,7 +488,7 @@ function ShortageRow({
         {requests.map(({ reservation, quantity, open }) => (
           <li key={reservation.id} className="border-t border-vtk-navy/10 pt-2">
             <Link
-              href={`/beheer/aanvragen/${reservation.id}`}
+              href={beheerRequestHref(reservation)}
               className="font-medium text-vtk-ink underline decoration-vtk-yellow underline-offset-4"
             >
               {requesterLabel(reservation)}

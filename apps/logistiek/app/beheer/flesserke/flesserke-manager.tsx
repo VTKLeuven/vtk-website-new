@@ -24,6 +24,9 @@ import {
   formatDateOnly,
 } from '@/lib/uitleen';
 import type { AdminFlesserkeItem } from '@/lib/uitleen-server';
+// Een aanvraag die flesserke vasthoudt, opent onder Flesserke › Aanvragen (M26);
+// een oude gemengde aanvraag stuurt die pagina door naar het materiaal.
+import { flesserkeRequestHref } from '@/lib/request-href';
 
 type FlesserkeSortKey = 'name' | 'category' | 'expiry';
 
@@ -102,7 +105,7 @@ function HolderList({ item, compact = false }: { item: AdminFlesserkeItem; compa
           {item.holders.map((holder) => (
             <li key={holder.reservationId} className="border-t border-vtk-navy/10 pt-2 text-sm">
               <Link
-                href={`/beheer/aanvragen/${holder.reservationId}`}
+                href={flesserkeRequestHref(holder.reservationId)}
                 className="font-medium text-vtk-ink underline decoration-vtk-navy/25 underline-offset-2 hover:decoration-vtk-navy"
               >
                 {holder.eventName}
@@ -149,7 +152,7 @@ function HolderList({ item, compact = false }: { item: AdminFlesserkeItem; compa
             <tr key={holder.reservationId} className="border-b border-vtk-navy/5 last:border-b-0">
               <td className="py-1.5 pr-3">
                 <Link
-                  href={`/beheer/aanvragen/${holder.reservationId}`}
+                  href={flesserkeRequestHref(holder.reservationId)}
                   className="font-medium text-vtk-ink underline decoration-vtk-navy/25 underline-offset-2 hover:decoration-vtk-navy"
                 >
                   {holder.eventName}

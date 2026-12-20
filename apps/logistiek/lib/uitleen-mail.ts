@@ -33,6 +33,8 @@ import {
 } from './uitleen-server';
 import type { LogistiekLocale } from './i18n-shared';
 import { logistiekBaseUrl } from './payments';
+import { memberFlesserkeLines } from './flesserke-decision';
+import { beheerRequestHref } from './request-href';
 import {
   digestPlan,
   instantRecipients,
@@ -186,7 +188,11 @@ export async function notifyReservation(
             lineStatus: true,
           },
         },
-        flesserkeLines: { select: { itemName: true, quantity: true } },
+        flesserkeLines: {
+          orderBy: { itemName: 'asc' },
+          select: { itemName: true, quantity: true, requestedQuantity: true, adminNote: true, lineStatus: true },
+        },
+        status: true,
         depotLines: {
           select: {
             itemName: true,
@@ -200,6 +206,11 @@ export async function notifyReservation(
       },
     });
     if (!reservation) return;
+    // Het flesserke zoals het lid het ziet (M26): zolang de aanvraag open staat
+    // wat het vroeg, zonder de lijnen die het team al afvinkte of weigerde. Zo
+    // verraadt ook een mail "aangepast" niets van een beslissing die nog niet
+    // bevestigd is.
+    const flesserke = memberFlesserkeLines(reservation.status, reservation.flesserkeLines);
     if (!shouldNotifyReservation(reservation, options)) return;
 
     const recipient = recipientOf(reservation.user, reservation.notifyEmail);
@@ -229,10 +240,20 @@ export async function notifyReservation(
         adminNote: line.adminNote,
         refused: line.lineStatus === 'REJECTED',
       })),
-      flesserkeLines: reservation.flesserkeLines.map((line) => ({
-        quantity: line.quantity,
-        name: line.itemName,
-      })),
+      flesserkeLines: [
+        ...flesserke.granted.map((line) => ({
+          quantity: line.shown,
+          requestedQuantity: flesserke.decided ? line.requestedQuantity : null,
+          name: line.itemName,
+          adminNote: flesserke.decided ? line.adminNote : null,
+        })),
+        ...flesserke.refused.map((line) => ({
+          quantity: line.shown,
+          name: line.itemName,
+          adminNote: line.adminNote,
+          refused: true,
+        })),
+      ],
       detail: reason,
       // Bij een goedkeuring is `note` de betaalzin; de nota die het team bij het
       // goedkeuren voor het lid schreef, staat op de aanvraag zelf (B3).
@@ -837,6 +858,8 @@ async function reservationSummary(id: string, cancelled: boolean): Promise<Uitle
     delivery: reservation.delivery,
     memberNote: reservation.memberNote,
     baseUrl: logistiekBaseUrl(),
+    // Een aanvraag met enkel flesserke heeft een eigen pagina in het beheer (M26).
+    path: beheerRequestHref({ id, ...reservation }),
     cancelled: cancelled ? { wasApproved: wasApproved(reservation) } : undefined,
   });
 }

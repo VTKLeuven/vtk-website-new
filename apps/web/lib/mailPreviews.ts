@@ -1587,6 +1587,25 @@ function uitleendienstPreviews(): MailPreview[] {
     teamNote: "Afhalen kan tussen 18u en 19u.",
     baseUrl: LOGISTIEK_URL,
   });
+  // Een flesserke-aanvraag die per lijn beslist werd (M26): een lager aantal,
+  // een geweigerde lijn, en een nota bij een lijn.
+  const flesserkeApproved = reservationDecisionMail({
+    locale: "nl",
+    recipientName: "Wannes",
+    event: "APPROVED",
+    requestName: "Voorbeeldcantus",
+    pickupDate: "do 8 okt. 2026",
+    returnDate: "vr 9 okt. 2026",
+    lines: [],
+    flesserkeLines: [
+      { quantity: 4, requestedQuantity: 6, name: "Bak Jupiler", adminNote: "meer is er niet voor die dag" },
+      { quantity: 2, name: "Bak cola" },
+      { quantity: 10, name: "Chips paprika", adminNote: "vervalt voor de cantus", refused: true },
+    ],
+    detail: null,
+    teamNote: "Afhalen in de kelder vanaf 17u.",
+    baseUrl: LOGISTIEK_URL,
+  });
   const rejected = reservationDecisionMail({
     locale: "nl",
     recipientName: "Wannes",
@@ -1648,6 +1667,19 @@ function uitleendienstPreviews(): MailPreview[] {
       file: LOGISTIEK_FILE,
       ...approved,
       notes: decisionNotes,
+    },
+    {
+      id: "uitleen-flesserke-beslist",
+      title: "Flesserke-aanvraag goedgekeurd, per lijn beslist",
+      when: "Zodra Logistiek op Bevestigen klikt bij een flesserke-aanvraag waarvan minstens één lijn meegaat. Elke lijn afgevinkt, geweigerd of met een ander aantal, en pas dan deze ene mail.",
+      to: "Wie de aanvraag indiende",
+      file: LOGISTIEK_FILE,
+      ...flesserkeApproved,
+      notes: [
+        "Dezelfde template als bij materiaal; zonder materiaallijnen heet het blok \"Flesserke\".",
+        "Wat het team per lijn afvinkte, weigerde of aanpaste, ziet het lid pas na Bevestigen: tot dan vertrekt er niets.",
+        "Een geweigerde lijn staat onder \"Niet toegekend\", met wat er gevraagd was en de nota van Logistiek.",
+      ],
     },
     {
       id: "uitleen-materiaal-afgewezen",

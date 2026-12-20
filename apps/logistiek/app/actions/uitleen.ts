@@ -50,6 +50,7 @@ import { buildTransportBookings, type TransportFormInput } from '@/lib/transport
 import { expireOpenPayments, logistiekBaseUrl, paymentGateway } from '@/lib/payments';
 import { runSerializable } from '@/lib/tx';
 import { carryMemberEdit } from '@/lib/line-grant';
+import { carryFlesserkeMemberEdit, holdsStock } from '@/lib/flesserke-decision';
 import { planDepotMemberEdit } from '@/lib/depot';
 import { checkTemplateDepotLines, mergeTemplateLines } from '@/lib/request-template';
 import { parseCollectGoOrderField } from '@/lib/collectgo-order';
@@ -567,13 +568,23 @@ async function editFlesserkeReservationActionImpl(
     // artikels van de provincie laten staan naast materiaal van VTK.
     const existing = await tx.uitleenReservation.findFirst({
       where: { id: reservationId, userId: session.user.id, depotLines: { none: {} } },
-      select: { status: true },
+      select: {
+        status: true,
+        flesserkeLines: {
+          select: { flesserkeItemId: true, quantity: true, requestedQuantity: true, lineStatus: true, adminNote: true },
+        },
+      },
     });
     if (!existing) return 'NOT_FOUND' as const;
     if (existing.status !== 'REQUESTED') return 'LOCKED' as const;
+    // Het team kan al lijnen afgevinkt, geweigerd of aangepast hebben (M26).
+    // Een product waarvan het lid het gevraagde aantal niet wijzigde, houdt
+    // dat; een ander aantal of een nieuw product is een nieuwe vraag. Dezelfde
+    // regels als een materiaallijn (`carryMemberEdit`).
+    const lineCreates = carryFlesserkeMemberEdit(existing.flesserkeLines, built.flesserkeLineCreates);
     // De eigen aanvraag telt niet mee: wat ze al vasthield, komt bij het
-    // bewerken vrij voor haarzelf (M3).
-    const shortage = await checkFlesserkeStock(tx, built.flesserkeLineCreates, {
+    // bewerken vrij voor haarzelf (M3). Een geweigerde lijn houdt niets vast.
+    const shortage = await checkFlesserkeStock(tx, lineCreates.filter(holdsStock), {
       excludeReservationId: reservationId,
     });
     if (shortage) return shortage;
@@ -583,7 +594,7 @@ async function editFlesserkeReservationActionImpl(
       data: {
         ...built.scalars,
         ...(orderNumber.value !== undefined ? { collectGoOrderNumber: orderNumber.value } : {}),
-        flesserkeLines: { create: built.flesserkeLineCreates },
+        flesserkeLines: { create: lineCreates },
       },
     });
     if (orderNumber.value !== undefined) {

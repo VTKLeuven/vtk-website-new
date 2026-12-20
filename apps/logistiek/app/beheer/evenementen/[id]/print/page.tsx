@@ -14,6 +14,7 @@ import { PrintButton } from '../../../aanvragen/print-button';
 import { SheetFacts, SheetFooter, SheetMasthead, SheetTable } from '../../../aanvragen/print-parts';
 import { manageTitle } from '@/lib/page-title';
 import { prisma } from '@vtk/db';
+import { holdsStock } from '@/lib/flesserke-decision';
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -67,7 +68,8 @@ export default async function EvenementPrintPage({
 
   const drinkLines = event.reservations
     .flatMap((reservation) =>
-      reservation.flesserkeLines.map((line) => ({ ...line, requester: reservation.user.name }))
+      // Wat meegaat (M26): een geweigerde lijn hoort niet op het blad.
+      reservation.flesserkeLines.filter(holdsStock).map((line) => ({ ...line, requester: reservation.user.name }))
     )
     .sort((a, b) => a.itemName.localeCompare(b.itemName, 'nl'));
 
