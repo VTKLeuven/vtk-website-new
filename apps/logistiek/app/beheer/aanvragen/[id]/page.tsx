@@ -432,7 +432,7 @@ export default async function BeheerAanvraagDetailPage({
               lijst met vinkjes erbij; ze twee keer tonen leest als twee lijsten. */}
           {reservation.lines.length > 0 && !preparable ? (
             <>
-              <h3 className="mt-6 text-sm font-semibold text-vtk-ink">Materiaal</h3>
+              <h3 className="mt-6 text-sm font-semibold text-vtk-ink">{isDepot ? 'Uit de loods' : 'Materiaal'}</h3>
               {/* Per lijn beslissen en een nota van het team achterlaten (M1, M3).
                   Enkel zolang de aanvraag nog loopt: na het terugbrengen is de
                   lijst geschiedenis. */}

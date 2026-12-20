@@ -1017,8 +1017,24 @@ export function ReservationForm({
                 required
                 errorId={errorId}
               />
-              {lastMinuteDays !== undefined ? (
+              {/* Last minute gaat over de loods; enkel depot zegt "kort dag". */}
+              {lastMinuteDays !== undefined && !(loodsCart.length === 0 && depotCart.length > 0) ? (
                 <LastMinuteNotice pickupDate={pickupDate} days={lastMinuteDays} locale={locale} />
+              ) : null}
+              {/* Drie weken op voorhand voor het depot (D14): een waarschuwing,
+                  geen blokkade, bij de datum waar ze over gaat. Dezelfde
+                  berekening als "Kort dag" in het beheer. */}
+              {depotCart.length > 0 && mode === 'member' ? (
+                depotShortDays !== null ? (
+                  <p
+                    role="status"
+                    className="rounded-lg border border-vtk-yellow bg-vtk-yellow/20 px-3 py-2 text-xs leading-5 text-vtk-ink"
+                  >
+                    {t.shortNotice(depotShortDays)}
+                  </p>
+                ) : !pickupDate ? (
+                  <p className="text-xs leading-5 text-vtk-muted">{t.leadTime}</p>
+                ) : null
               ) : null}
               <label className="grid gap-1 text-sm">
                 <span className="font-medium text-vtk-ink">{en ? 'Extra info (optional)' : 'Extra info (optioneel)'}</span>
@@ -1087,20 +1103,6 @@ export function ReservationForm({
                   </ul>
                   {lockedDepotLines.length > 0 && lockedDepotNote ? (
                     <p className="mt-1.5 text-xs leading-5 text-vtk-muted">{lockedDepotNote}</p>
-                  ) : null}
-                  {/* Drie weken op voorhand (D14): een waarschuwing, geen
-                      blokkade. Dezelfde berekening als "Kort dag" in het beheer. */}
-                  {depotCart.length > 0 && mode === 'member' ? (
-                    depotShortDays !== null ? (
-                      <p
-                        role="status"
-                        className="mt-2 rounded-lg border border-vtk-yellow bg-vtk-yellow/20 px-3 py-2 text-xs leading-5 text-vtk-ink"
-                      >
-                        {t.shortNotice(depotShortDays)}
-                      </p>
-                    ) : !pickupDate ? (
-                      <p className="mt-2 text-xs leading-5 text-vtk-muted">{t.leadTime}</p>
-                    ) : null
                   ) : null}
                 </div>
               ) : null}
