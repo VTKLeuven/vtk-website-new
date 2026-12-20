@@ -121,12 +121,14 @@ export async function fetchCatalogue(options: ClientOptions = {}): Promise<Catal
   const seen = new Map<string, ParsedProvincieItem>();
   for (const top of tops) {
     let fetched = 0;
+    let expected: number | null = null;
     for (let page = 1; page <= MAX_PAGES_PER_CATEGORY; page += 1) {
       // `index` telt pagina's vanaf 1 (niet de rij); `size` is de paginagrootte.
       const { items, total } = parseItemsPage(
         await client.getJson('/api/v3/shop/items', { category: top.id, size: PAGE_SIZE, index: page })
       );
       fetched += items.length;
+      expected = total;
       for (const raw of items) {
         const item = parseItem(raw, { topCategoryId: top.id, categories: byId, warehouses });
         // De eerste hoofdcategorie wint: "Laatste nieuwe artikelen" komt
@@ -134,6 +136,12 @@ export async function fetchCatalogue(options: ClientOptions = {}): Promise<Catal
         if (item && !seen.has(item.rentMagicId)) seen.set(item.rentMagicId, item);
       }
       if (items.length < PAGE_SIZE || total === null || fetched >= total) break;
+    }
+    // Een kortere pagina dan gevraagd, of het plafond van pagina's: dan stopt de
+    // lus terwijl er nog artikels zijn. Dat is een halve categorie, en die geven
+    // we niet door.
+    if (expected !== null && fetched < expected) {
+      throw new ProvincieFetchError(`Categorie ${top.id}: ${fetched} van ${expected} artikels gelezen`, null);
     }
   }
 

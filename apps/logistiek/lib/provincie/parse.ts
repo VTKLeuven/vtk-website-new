@@ -273,9 +273,25 @@ export function missingPlan(input: {
   presentIds: readonly string[];
   /** Wat de sync zonet vond. */
   seenIds: ReadonlySet<string>;
+  /**
+   * De hoofdcategorie van wat aanwezig is, en de hoofdcategorieën die zonet
+   * minstens één artikel gaven. Een categorie die gisteren artikels had en nu
+   * leeg terugkomt, is eerder een antwoord dat misliep dan een lege kast: haar
+   * artikels blijven staan, en de sync heet verdacht.
+   */
+  categoryOf?: ReadonlyMap<string, number | null>;
+  seenCategories?: ReadonlySet<number>;
 }): { markMissing: string[]; suspicious: boolean } {
   const gone = input.presentIds.filter((id) => !input.seenIds.has(id));
   const suspicious =
     input.presentIds.length > 0 && (input.seenIds.size === 0 || gone.length > input.presentIds.length / 2);
-  return { markMissing: suspicious ? [] : gone, suspicious };
+  if (suspicious) return { markMissing: [], suspicious };
+  const { categoryOf, seenCategories } = input;
+  if (!categoryOf || !seenCategories) return { markMissing: gone, suspicious: false };
+  const emptied = (id: string) => {
+    const category = categoryOf.get(id);
+    return category != null && !seenCategories.has(category);
+  };
+  const markMissing = gone.filter((id) => !emptied(id));
+  return { markMissing, suspicious: markMissing.length < gone.length };
 }

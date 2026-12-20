@@ -100,7 +100,7 @@ function itemData(item: ParsedProvincieItem) {
 export async function storeCatalogue(items: ParsedProvincieItem[], now: Date, scope?: { idPrefix: string }) {
   const existing = await prisma.provincieItem.findMany({
     where: scope ? { rentMagicId: { startsWith: scope.idPrefix } } : undefined,
-    select: { rentMagicId: true, missingSince: true },
+    select: { rentMagicId: true, missingSince: true, categoryId: true },
   });
   const known = new Map(existing.map((row) => [row.rentMagicId, row]));
 
@@ -120,6 +120,8 @@ export async function storeCatalogue(items: ParsedProvincieItem[], now: Date, sc
   const plan = missingPlan({
     presentIds: existing.filter((row) => row.missingSince === null).map((row) => row.rentMagicId),
     seenIds: new Set(items.map((item) => item.rentMagicId)),
+    categoryOf: new Map(existing.map((row) => [row.rentMagicId, row.categoryId])),
+    seenCategories: new Set(items.flatMap((item) => (item.categoryId == null ? [] : [item.categoryId]))),
   });
   const { count: missing } =
     plan.markMissing.length > 0
