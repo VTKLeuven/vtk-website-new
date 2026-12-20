@@ -44,7 +44,7 @@ export function ConfirmActionButton({
   action: () => Promise<ActionResult>;
   successMessage: string;
   dialogTitle?: string;
-  dialogDescription?: string;
+  dialogDescription?: ReactNode;
   confirm?: boolean;
   destructive?: boolean;
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger';

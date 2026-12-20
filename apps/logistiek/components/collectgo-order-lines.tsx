@@ -157,22 +157,24 @@ function UnlinkButton({
   // `unlinkCollectGoOrderAction`).
   const eventGoes = order.event && order.event.id === team.eventId ? order.event.name : null;
   const numberGoes = sameOrderNumber(orderNumber, number);
-  const gone = [
-    `Weg: de koppeling met deze aanvraag, en de producten van bestelling ${number} op haar materiaallijst`,
-    eventGoes ? ` en op die van het evenement ${eventGoes}` : '',
-    '.',
-    numberGoes
-      ? ` Ook het ordernummer ${number} gaat uit de aanvraag, zodat de bestelling niet opnieuw koppelt bij het volgende opslaan of de volgende mail; de aanvrager ziet dat het nummer weg is en kan het juiste intikken.`
-      : '',
-  ].join('');
-  const stays = ' Blijft: de bestelling zelf, met haar producten, in Beheer › Collect&Go.';
   return (
     <ConfirmActionButton
       label="Ontkoppelen"
       srLabel={`Ontkoppelen: bestelling ${number}`}
       confirmLabel="Ontkoppelen"
       dialogTitle={`Bestelling ${number} ontkoppelen?`}
-      dialogDescription={gone + stays}
+      dialogDescription={
+        <>
+          <p>
+            Weg: de koppeling met deze aanvraag, en de producten van bestelling {number} op haar materiaallijst
+            {eventGoes ? ` en op die van het evenement ${eventGoes}` : ''}.
+            {numberGoes
+              ? ` Ook het ordernummer ${number} gaat uit de aanvraag, zodat de bestelling niet opnieuw koppelt bij het volgende opslaan of de volgende mail. De aanvrager ziet dat het nummer weg is en kan het juiste intikken.`
+              : ''}
+          </p>
+          <p className="mt-2">Blijft: de bestelling zelf, met haar producten, in Beheer › Collect&amp;Go.</p>
+        </>
+      }
       successMessage="Bestelling ontkoppeld."
       destructive
       icon={<LogisticsIcon name="unlink" className="h-4 w-4" />}
