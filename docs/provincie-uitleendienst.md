@@ -251,6 +251,12 @@ een lege beschrijving en lege lijsten; de eerste sync daarna vult ze.
 - **Een set-ID heeft spaties** ("SET LS ACCU-1") en staat zo in het pad van
   haar foto. `new URL()` codeert ze als `%20`; die gecodeerde URL is de bron.
   In de key komt nooit een spatie, `%` of `.`: zie `imageKeyFor`.
+- **Een deploy breekt een lange ronde af.** De foto's lopen in `after()` van de
+  maintenance-route; bij het stoppen wacht Next op die callback, maar Docker
+  niet lang. Er gaat niets verloren: wat al in de bucket staat, heeft zijn rij,
+  het slot vervalt na 15 minuten, en omdat de status pas op het einde
+  geschreven wordt, start de nacht daarna (of de volgende) een nieuwe ronde
+  die enkel ophaalt wat nog ontbreekt.
 - **Een omleiding is een storing.** Elke aanvraag gaat met `redirect: 'error'`:
   we praten enkel met RentMagic. Een foto die ergens anders heen stuurt, stopt
   dus de ronde, en de volgende ronde probeert het opnieuw.
