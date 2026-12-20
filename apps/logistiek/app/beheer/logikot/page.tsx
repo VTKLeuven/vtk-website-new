@@ -229,14 +229,16 @@ function DaySection({ day, undecided }: { day: Day; undecided: Undecided }) {
                       href={`/beheer/logikot/evenement/${group.eventId}?dag=${day.key}`}
                       label="Openen: alle aanvragen samen"
                       srLabel={`Openen: alle aanvragen van ${group.name} samen`}
-                      icon="checklist"
-                    />
+                    >
+                      <LogisticsIcon name="checklist" className="h-[18px] w-[18px]" />
+                    </IconLink>
                     <IconLink
                       href={`/beheer/logikot/print?evenement=${group.eventId}&dag=${day.key}`}
                       label="Afdrukken: alle aanvragen"
                       srLabel={`Afdrukken: alle aanvragen van ${group.name}`}
-                      icon="print"
-                    />
+                    >
+                      <LogisticsIcon name="print" className="h-[18px] w-[18px]" />
+                    </IconLink>
                   </div>
                 ) : null}
               </div>
@@ -304,14 +306,16 @@ function RequestItem({ request }: { request: LogikotRequestView }) {
             href={`/beheer/logikot/${request.id}`}
             label="Openen: klaarzetten en meegeven"
             srLabel={`Openen: ${request.eventName}, ${request.requester}`}
-            icon="checklist"
-          />
+          >
+            <LogisticsIcon name="checklist" className="h-[18px] w-[18px]" />
+          </IconLink>
           <IconLink
             href={`/beheer/aanvragen/${request.id}/print`}
             label="Afdrukken"
             srLabel={`Afdrukken: ${request.eventName}, ${request.requester}`}
-            icon="print"
-          />
+          >
+            <LogisticsIcon name="print" className="h-[18px] w-[18px]" />
+          </IconLink>
         </div>
       </div>
 
