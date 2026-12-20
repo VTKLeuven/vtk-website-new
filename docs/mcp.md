@@ -93,6 +93,20 @@ Read-only:
   `module_access`, `vault_metadata`, `urenloop_app`, `mailing_lists`) hebben geen
   `id`- of `search`-filter en antwoorden `FILTER_NOT_SUPPORTED` in plaats van
   stilzwijgend alles terug te geven; blader daar met `limit` en `offset`;
+- `study_report` leest de studietijd (Blokken) van het OAuth-lid **zelf**:
+  over een periode (`day`, `week`, `month`, `year` = het werkingsjaar van de
+  app, 1 september t/m 31 augustus, `custom` met `from`/`to`, of `forever`)
+  komen totalen (netto en pauzes), de tijd per dag met het dagdoel, per
+  ISO-week met het weekdoel, de huidige reeks, de tijd per vak, en per
+  studiebeurt de start, het einde, de duur, de pauzes, het vak, het gebouw
+  met modus, `endedReason`, of het slot aanstond en of de keer nog loopt.
+  De tool wordt alleen
+  geregistreerd voor een OAuth-principal en leest altijd `principal.userId`;
+  er is geen `member`-filter en een statisch serviceaccount kent de tool niet,
+  ook niet met `MCP_PERMISSIONS="*"`. Studietijd is persoonsgegeven: deze tool
+  zit bewust niet in `app_read` en in geen enkele OAuth-read-allowlist, en
+  `system_list_capabilities` toont onder `studyReport` of de tool voor deze
+  principal beschikbaar is;
 - de bestaande kalender- en site-readtools blijven als handige, getypeerde
   aliases bestaan wanneer de serviceaccount het betrokken domein mag lezen.
 

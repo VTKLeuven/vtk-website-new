@@ -44,10 +44,16 @@ import {
   MCP_READ_RESOURCES,
   type McpAdminReadInput,
 } from "@/lib/mcp/read";
+import {
+  canReadStudyReport,
+  studyReport,
+  type McpStudyReportInput,
+} from "@/lib/mcp/studyReport";
 
 export const MCP_READ_TOOL_NAMES = [
   "system_list_capabilities",
   "app_read",
+  "study_report",
   "calendar_list_events",
   "calendar_get_event",
   "calendar_list_categories",
@@ -145,6 +151,32 @@ const appReadSchema = schema<McpAdminReadInput>({
     offset: { type: "integer", minimum: 0, maximum: 100000, default: 0 },
   },
   required: ["resource"],
+  additionalProperties: false,
+});
+
+const studyReportSchema = schema<McpStudyReportInput>({
+  type: "object",
+  properties: {
+    period: {
+      type: "string",
+      enum: ["day", "week", "month", "year", "custom", "forever"],
+      description:
+        "day = vandaag, week = deze week (ma t/m zo), month = deze kalendermaand, year = dit werkingsjaar (1 september t/m 31 augustus, zoals in de app), custom = een zelfde gekozen periode (max 366 dagen), forever = vanaf de eerste sessie tot nu. Alle grenzen vallen samen met Brussel-tijd.",
+    },
+    from: {
+      type: "string",
+      pattern: "^\\d{4}-\\d{2}-\\d{2}$",
+      description: "Alleen bij period custom: de eerste dag (yyyy-mm-dd), inclusief.",
+    },
+    to: {
+      type: "string",
+      pattern: "^\\d{4}-\\d{2}-\\d{2}$",
+      description: "Alleen bij period custom: de laatste dag (yyyy-mm-dd), inclusief.",
+    },
+    limit: { type: "integer", minimum: 1, maximum: 200, default: 100, description: "Hoeveel studiebeurten per keer; blader met offset. De dagtotalen en vaktotalen zijn altijd volledig." },
+    offset: { type: "integer", minimum: 0, maximum: 100_000, default: 0 },
+  },
+  required: ["period"],
   additionalProperties: false,
 });
 
@@ -283,6 +315,9 @@ function createServer(context: McpRequestContext): McpServer {
       ...listMcpCapabilities(principal),
       readResources,
       createKinds,
+      // Studietijd is persoonlijk: de tool bestaat alleen voor het OAuth-lid
+      // zelf en leest dan alleen zijn eigen tijd.
+      studyReport: canReadStudyReport(principal),
     })),
   );
 
@@ -295,6 +330,17 @@ function createServer(context: McpRequestContext): McpServer {
       annotations: readAnnotations,
     },
     (input) => runTool(() => adminRead(principal, input)),
+  );
+
+  if (canReadStudyReport(principal)) server.registerTool(
+    "study_report",
+    {
+      title: "Eigen studietijd lezen (Blokken)",
+      description: "Leest de studietijd van het eigen lid over een dag, week, maand, werkingsjaar (1 september t/m 31 augustus), een eigen periode of alles: totalen, tijd per dag met het dagdoel, per ISO-week met het weekdoel, de huidige reeks, tijd per vak, en per studiebeurt de start, het einde, de duur, de pauzes, het vak, het gebouw met modus, hoe de keer eindigde en of het slot aanstond. Read-only, altijd persoonlijk, en alleen beschikbaar via OAuth.",
+      inputSchema: studyReportSchema,
+      annotations: readAnnotations,
+    },
+    (input) => runTool(() => studyReport(principal, input)),
   );
 
   if (canReadMcpResource(principal, "calendar")) server.registerTool(

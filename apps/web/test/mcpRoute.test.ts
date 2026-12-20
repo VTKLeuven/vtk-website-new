@@ -100,7 +100,11 @@ describe("POST /api/mcp", () => {
     );
     expect(listed.status).toBe(200);
     const payload = await rpcPayload(listed);
-    expect(payload.result.tools.map((tool: { name: string }) => tool.name)).toEqual(MCP_TOOL_NAMES);
+    // `study_report` bestaat alleen voor het OAuth-lid zelf: studietijd is
+    // persoonsgegeven en een statisch serviceaccount kent die tool niet.
+    expect(payload.result.tools.map((tool: { name: string }) => tool.name)).toEqual(
+      MCP_TOOL_NAMES.filter((name) => name !== "study_report"),
+    );
     for (const tool of payload.result.tools) {
       expect(tool.annotations.destructiveHint).toBe(false);
     }
@@ -161,6 +165,7 @@ describe("POST /api/mcp", () => {
     const toolNames = listedPayload.result.tools.map((tool: { name: string }) => tool.name);
     expect(toolNames).toContain("app_read");
     expect(toolNames).toContain("calendar_list_events");
+    expect(toolNames).toContain("study_report");
     expect(toolNames).not.toContain("app_create");
     expect(toolNames).not.toContain("calendar_create_event");
 
