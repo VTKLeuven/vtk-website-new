@@ -3,11 +3,9 @@
 import { useId, useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@vtk/ui';
-import type { UitleenPricingMode } from '@prisma/client';
 import { createVanBookingAction } from '@/app/actions/uitleen';
-import { formatDateTime, formatEuro, formatPriceCents, transportPriceCents } from '@/lib/uitleen';
+import { formatDateTime, MAX_HELPERS } from '@/lib/uitleen';
 import { useFormDraft } from '@/lib/use-form-draft';
-import { MAX_HELPERS } from '@/lib/uitleen';
 import { EventPicker, type SelectableEvent } from '@/components/event-picker';
 import { QuarterDateTime } from '@/components/quarter-datetime';
 import {
@@ -20,7 +18,7 @@ import {
 import type { RequesterOption } from '@/app/materiaal/event-fields';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
 
-type VehicleOption = { id: string; name: string; pricingMode: UitleenPricingMode; rateCents: number };
+type VehicleOption = { id: string; name: string };
 
 export function VanRequestForm({
   locale,
@@ -157,59 +155,6 @@ export function VanRequestForm({
     setReturnEndAt(saved.returnEndAt);
     setNote(saved.note);
   }
-
-  // Prijsindicatie: som over de gekozen voertuigen, en bij heen en terug over
-  // beide ritten. Ze worden apart aangerekend, want het voertuig staat er
-  // tussenin niet op. Zit er een per-km-voertuig bij, dan is het totaal pas na de
-  // rit gekend en zeggen we dat ook.
-  const estimate = useMemo(() => {
-    if (chosen.length === 0) return { label: '-', tbd: false };
-    const window = (from: string, to: string): { start: Date; end: Date } | null => {
-      const start = new Date(from);
-      const end = new Date(to);
-      if (!from || !to || Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {
-        return null;
-      }
-      return { start, end };
-    };
-    const windows: Array<{ start: Date; end: Date }> = [];
-    for (const entry of [
-      window(startAt, endAt),
-      ...(roundTrip ? [window(returnStartAt, returnEndAt)] : []),
-    ]) {
-      if (!entry) return { label: '-', tbd: false };
-      windows.push(entry);
-    }
-
-    const perKm = chosen.filter((v) => v.pricingMode === 'PER_KM');
-    const fixed = chosen.filter((v) => v.pricingMode !== 'PER_KM');
-    const total = fixed.reduce(
-      (sum, v) =>
-        sum +
-        windows.reduce(
-          (legs, entry) =>
-            legs +
-            // Null betekent "pas na de rit gekend", en dat kan hier niet: de
-            // per-km-voertuigen zitten in `perKm` en niet in `fixed`.
-            (transportPriceCents({
-              pricingMode: v.pricingMode,
-              rateCents: v.rateCents,
-              startAt: entry.start,
-              endAt: entry.end,
-            }) ?? 0),
-          0
-        ),
-      0
-    );
-    if (perKm.length === 0) return { label: formatPriceCents(total), tbd: false };
-    const kmPart = perKm
-      .map((v) => `${formatEuro(v.rateCents)} ${en ? 'per km' : 'per km'} (${v.name})`)
-      .join(' + ');
-    return {
-      label: fixed.length > 0 ? `${formatPriceCents(total)} + ${kmPart}` : kmPart,
-      tbd: true,
-    };
-  }, [chosen, startAt, endAt, roundTrip, returnStartAt, returnEndAt, en]);
 
   function submit() {
     setError(null);
@@ -617,19 +562,6 @@ export function VanRequestForm({
           />
         </label>
       </div>
-
-      <p className="mt-4 text-sm text-vtk-body">
-        {en ? 'Estimated price:' : 'Geschatte prijs:'} <strong className="text-vtk-ink">{estimate.label}</strong>{' '}
-        <span className="text-vtk-muted">
-          {estimate.tbd
-            ? en
-              ? '(distance entered after the trip)'
-              : '(kilometers na de rit)'
-            : en
-              ? '(final after approval)'
-              : '(definitief bij goedkeuring)'}
-        </span>
-      </p>
 
       {error ? (
         <p id={errorId} role="alert" className="mt-4 rounded-lg border border-vtk-danger-line bg-vtk-danger-soft px-3 py-2 text-sm text-vtk-danger">
