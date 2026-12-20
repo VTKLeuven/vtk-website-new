@@ -1,4 +1,5 @@
 import type { UitleenRequesterType } from '@prisma/client';
+import { collectGoQuantityLabel, latestCollectGoOrders } from '@/lib/collectgo-order';
 import {
   DAY_PARTS,
   formatDateTime,
@@ -16,7 +17,8 @@ import {
  * Dezelfde lijst bestaat twee keer: als afdruk in de browser (`print-sheet.tsx`)
  * en als PDF voor de hele week (`material-list-pdf.ts`). Beide lezen hun rijen
  * uit `materialListSheet`, zodat een regel die op het ene blad verschijnt, ook
- * op het andere staat. Puur en zonder databank: ook bruikbaar in een test.
+ * op het andere staat; dat geldt ook voor de producten van Collect&Go (M10).
+ * Puur en zonder databank: ook bruikbaar in een test.
  */
 
 export type MaterialListReservation = {
@@ -49,6 +51,24 @@ export type MaterialListReservation = {
     item: { locationShelf: string | null; locationRack: string | null };
   }>;
   flesserkeLines: Array<{ id: string; itemName: string; quantity: number }>;
+  /**
+   * De Collect&Go-bestellingen die aan deze aanvraag hangen (M10), van nieuw
+   * naar oud. Enkel wat gekoppeld is: een ordernummer waarvan de mail nog niet
+   * binnen is, staat niet op het blad.
+   */
+  collectEnGoOrders: Array<{
+    id: string;
+    reservationNumber: string;
+    pickupFrom: Date | null;
+    lines: Array<{
+      id: string;
+      category: string | null;
+      productName: string;
+      quantity: number;
+      quantityText: string | null;
+      unit: 'PIECE' | 'WEIGHT';
+    }>;
+  }>;
 };
 
 /** Wat beide printroutes en de weekdownload per aanvraag nodig hebben. */
@@ -88,6 +108,21 @@ export const materialListSelect = {
     select: { id: true, itemName: true, quantity: true },
     orderBy: { itemName: 'asc' as const },
   },
+  // Dezelfde bestellingen als `collectGoOrdersForReservation` op het scherm;
+  // `collectGoSheetOrders` ontdubbelt ze op dezelfde manier.
+  collectEnGoOrders: {
+    where: { status: { not: 'IGNORED' as const } },
+    orderBy: { receivedAt: 'desc' as const },
+    select: {
+      id: true,
+      reservationNumber: true,
+      pickupFrom: true,
+      lines: {
+        orderBy: { sortIndex: 'asc' as const },
+        select: { id: true, category: true, productName: true, quantity: true, quantityText: true, unit: true },
+      },
+    },
+  },
 } as const;
 
 export type MaterialRow = {
@@ -104,6 +139,16 @@ export type MaterialRow = {
 
 export type FlesserkeRow = { id: string; quantity: number; name: string };
 
+/** Een product van Collect&Go: het aantal als tekst, want het kan ook "1,2 kg" zijn. */
+export type CollectGoRow = { id: string; quantity: string; name: string; category: string | null };
+
+export type CollectGoSheetOrder = {
+  id: string;
+  /** "Bestelling 40288042, afhalen ma 21/12 16:00" */
+  label: string;
+  rows: CollectGoRow[];
+};
+
 export type MaterialListSheet = {
   id: string;
   title: string;
@@ -112,6 +157,8 @@ export type MaterialListSheet = {
   facts: Array<{ label: string; value: string }>;
   material: MaterialRow[];
   flesserke: FlesserkeRow[];
+  /** Onder een eigen kop: geen voorraad van Logistiek, dus ook geen flesserke (M10). */
+  collectGo: CollectGoSheetOrder[];
   notes: Array<{ label: string; text: string }>;
 };
 
@@ -151,6 +198,36 @@ export function materialListRows(reservation: MaterialListReservation): {
   };
 }
 
+/**
+ * De Collect&Go-producten van een aanvraag (M10), per bestelling. Bij een
+ * tweede mail voor hetzelfde nummer enkel de nieuwste (`latestCollectGoOrders`),
+ * zoals op het scherm. Geen gekoppelde bestelling: een lege lijst, en dan staat
+ * er ook geen kop.
+ */
+export function collectGoSheetOrders(
+  orders: MaterialListReservation['collectEnGoOrders']
+): CollectGoSheetOrder[] {
+  // Een mail zonder producten (de parser vond niets) geeft niets om klaar te
+  // zetten; het scherm meldt dat wel, het blad aan het rek niet.
+  return latestCollectGoOrders(orders)
+    .filter((order) => order.lines.length > 0)
+    .map((order) => ({
+      id: order.id,
+      label: [
+        `Bestelling ${order.reservationNumber}`,
+        order.pickupFrom ? `afhalen ${formatDateTime(order.pickupFrom)}` : null,
+      ]
+        .filter(Boolean)
+        .join(', '),
+      rows: order.lines.map((line) => ({
+        id: line.id,
+        quantity: collectGoQuantityLabel(line),
+        name: line.productName,
+        category: line.category,
+      })),
+    }));
+}
+
 /** Het hele blad: kop, gegevens, regels en nota's. */
 export function materialListSheet(reservation: MaterialListReservation): MaterialListSheet {
   const facts: Array<{ label: string; value: string }> = [
@@ -178,6 +255,7 @@ export function materialListSheet(reservation: MaterialListReservation): Materia
     returns: `Terug ${formatDateWithPart(reservation.returnDate, reservation.returnPart)}`,
     facts,
     ...materialListRows(reservation),
+    collectGo: collectGoSheetOrders(reservation.collectEnGoOrders),
     notes,
   };
 }

@@ -2,6 +2,7 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf
 import { zipSync } from 'fflate';
 import {
   safeFileName,
+  type CollectGoSheetOrder,
   type MaterialListSheet,
   type WeekDownloadFormat,
 } from '@/lib/material-list';
@@ -215,20 +216,23 @@ class SheetWriter {
     }
   }
 
-  private tableHead(kind: 'material' | 'flesserke') {
+  private tableHead(kind: 'material' | 'flesserke' | 'collectgo') {
     const { bold, regular } = this.fonts;
     this.ensure(40);
     const base = this.y - 10;
     this.text('Klaar', COL.klaar, base, 7.5, bold);
     this.text('Mee', COL.mee + 1, base, 7.5, bold);
-    this.text('Terug', COL.terug, base, 7.5, bold);
+    // Collect&Go komt niet terug in een rek: enkel Klaar en Mee (M10).
+    if (kind !== 'collectgo') this.text('Terug', COL.terug, base, 7.5, bold);
     if (kind === 'flesserke') {
       this.text('(ongeopend)', COL.terug + 22, base, 7.5, regular, MUTED);
     }
     const shift = kind === 'flesserke' ? COL.flesserkeShift : 0;
     this.rightText('Aantal', COL.qtyRight + shift, base, 9, bold);
-    this.text(kind === 'material' ? 'Materiaal' : 'Flesserke', COL.name + shift, base, 9, bold);
+    const title = { material: 'Materiaal', flesserke: 'Flesserke', collectgo: 'Product' }[kind];
+    this.text(title, COL.name + shift, base, 9, bold);
     if (kind === 'material') this.text('Plaats', COL.location, base, 9, bold);
+    if (kind === 'collectgo') this.text('Categorie', COL.location, base, 9, bold);
     this.y -= 15;
     this.hline(this.y, RULE, 0.8);
   }
@@ -293,6 +297,42 @@ class SheetWriter {
     }
   }
 
+  /**
+   * Eén bestelling van Collect&Go (M10), onder een eigen kop en los van het
+   * flesserke: de producten tellen niet als voorraad. Dezelfde rijen als op de
+   * afdruk in de browser (`collectGoSheetOrders`).
+   */
+  private collectGoTable(order: CollectGoSheetOrder) {
+    const { regular, bold } = this.fonts;
+    const nameWidth = COL.location - COL.name - 10;
+    this.y -= 14;
+    // De kop en minstens één regel samen: geen kop alleen onderaan een blad.
+    this.ensure(56);
+    const label = 'Collect&Go: ';
+    const labelWidth = bold.widthOfTextAtSize(label, 9.5);
+    this.text(label, 0, this.y - 10, 9.5, bold);
+    const caption = fitLine(this.clean(order.label), regular, 9.5, CONTENT_WIDTH - labelWidth);
+    this.text(caption, labelWidth, this.y - 10, 9.5, regular, MUTED);
+    this.y -= 14;
+    this.tableHead('collectgo');
+    for (const row of order.rows) {
+      const nameLines = wrap(this.clean(row.name), regular, 10, nameWidth);
+      const categoryLines = row.category ? wrap(this.clean(row.category), regular, 8.5, 86) : [];
+      const height = Math.max(nameLines.length * 12.5, categoryLines.length * 10.5, 14) + 8;
+      this.ensure(height, () => this.tableHead('collectgo'));
+      const top = this.y - 5;
+      this.box(COL.klaar + 8, top);
+      this.box(COL.mee + 6, top);
+      this.rightText(row.quantity, COL.qtyRight, top - 9, 10, bold);
+      nameLines.forEach((line, index) => this.text(line, COL.name, top - 9 - index * 12.5, 10));
+      categoryLines.forEach((line, index) =>
+        this.text(line, COL.location, top - 9 - index * 10.5, 8.5, regular, MUTED)
+      );
+      this.y -= height;
+      this.hline(this.y);
+    }
+  }
+
   private notes() {
     const { regular, bold } = this.fonts;
     if (this.sheet.notes.length > 0) this.y -= 8;
@@ -335,6 +375,7 @@ class SheetWriter {
     this.facts();
     if (this.sheet.material.length > 0) this.materialTable();
     if (this.sheet.flesserke.length > 0) this.flesserkeTable();
+    for (const order of this.sheet.collectGo) this.collectGoTable(order);
     this.notes();
     this.signatures();
   }

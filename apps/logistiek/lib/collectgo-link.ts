@@ -2,7 +2,7 @@ import 'server-only';
 
 import { prisma } from '@vtk/db';
 import type { Prisma } from '@prisma/client';
-import { normalizeCollectGoOrderNumber, orderNumberKey } from './collectgo-order';
+import { latestCollectGoOrders, normalizeCollectGoOrderNumber, orderNumberKey } from './collectgo-order';
 
 /**
  * Een aanvraag en een Collect&Go-bestelmail samenbrengen op het ordernummer (M10).
@@ -137,8 +137,10 @@ export type ReservationCollectGoOrder = {
 
 /**
  * De bestellingen bij een aanvraag, met hun producten, voor de detailpagina en
- * de materiaallijst. Bij een tweede mail voor hetzelfde nummer (een wijziging)
- * telt enkel de nieuwste: de vorige lijst klopt niet meer.
+ * het overzicht van het lid. Bij een tweede mail voor hetzelfde nummer (een
+ * wijziging) telt enkel de nieuwste: de vorige lijst klopt niet meer. De
+ * materiaallijst haalt dezelfde bestellingen op via `materialListSelect` en
+ * ontdubbelt met dezelfde `latestCollectGoOrders`.
  */
 export async function collectGoOrdersForReservation(reservationId: string): Promise<ReservationCollectGoOrder[]> {
   const orders = await prisma.collectEnGoOrder.findMany({
@@ -155,11 +157,5 @@ export async function collectGoOrdersForReservation(reservationId: string): Prom
       },
     },
   });
-  const seen = new Set<string>();
-  return orders.filter((order) => {
-    const key = orderNumberKey(order.reservationNumber);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+  return latestCollectGoOrders(orders);
 }

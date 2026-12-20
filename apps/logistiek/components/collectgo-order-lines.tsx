@@ -1,5 +1,6 @@
 import Link from '@vtk/ui/link';
 import type { ReservationCollectGoOrder } from '@/lib/collectgo-link';
+import { collectGoQuantityLabel } from '@/lib/collectgo-order';
 import { formatDateTime } from '@/lib/uitleen';
 
 /**
@@ -65,9 +66,7 @@ export function CollectGoOrderLines({
                 {order.lines.map((line) => (
                   <li key={line.id} className="flex items-baseline justify-between gap-4 py-2 text-vtk-ink">
                     <span className="min-w-0">
-                      <span className="tabular-nums">
-                        {line.unit === 'WEIGHT' && line.quantityText ? line.quantityText : `${line.quantity}×`}
-                      </span>{' '}
+                      <span className="tabular-nums">{collectGoQuantityLabel(line)}</span>{' '}
                       {line.productName}
                     </span>
                     {line.category ? <span className="shrink-0 text-xs text-vtk-muted">{line.category}</span> : null}

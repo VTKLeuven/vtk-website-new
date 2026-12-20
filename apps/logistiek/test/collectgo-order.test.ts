@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  collectGoQuantityLabel,
+  latestCollectGoOrders,
   normalizeCollectGoOrderNumber,
   orderNumberKey,
   parseCollectGoOrderField,
@@ -58,5 +60,24 @@ describe('parseCollectGoOrderField', () => {
 
   it('bewaart de cijfers', () => {
     expect(parseCollectGoOrderField('40 288 042')).toEqual({ ok: true, value: '40288042' });
+  });
+});
+
+describe('latestCollectGoOrders', () => {
+  it('houdt per ordernummer enkel de nieuwste mail, ook met voorloopnullen', () => {
+    const orders = [
+      { id: 'nieuw', reservationNumber: '040288042' },
+      { id: 'ander', reservationNumber: '51111111' },
+      { id: 'oud', reservationNumber: '40288042' },
+    ];
+    expect(latestCollectGoOrders(orders).map((order) => order.id)).toEqual(['nieuw', 'ander']);
+  });
+});
+
+describe('collectGoQuantityLabel', () => {
+  it('toont stuks als aantal en gewicht zoals de mail het zegt', () => {
+    expect(collectGoQuantityLabel({ quantity: 3, quantityText: null, unit: 'PIECE' })).toBe('3×');
+    expect(collectGoQuantityLabel({ quantity: 1, quantityText: '1,2 kg', unit: 'WEIGHT' })).toBe('1,2 kg');
+    expect(collectGoQuantityLabel({ quantity: 2, quantityText: null, unit: 'WEIGHT' })).toBe('2×');
   });
 });

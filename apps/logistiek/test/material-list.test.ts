@@ -3,6 +3,7 @@ import { PDFDocument } from 'pdf-lib';
 import { unzipSync, unzlibSync } from 'fflate';
 import {
   compareByPickup,
+  collectGoSheetOrders,
   materialListRows,
   materialListSheet,
   safeFileName,
@@ -66,6 +67,7 @@ function reservation(overrides: Partial<MaterialListReservation> = {}): Material
       },
     ],
     flesserkeLines: [{ id: 'f1', itemName: 'Cava', quantity: 6 }],
+    collectEnGoOrders: [],
     ...overrides,
   };
 }
@@ -95,6 +97,61 @@ describe('materialListSheet', () => {
     expect(sheet.facts.map((fact) => fact.label)).toEqual(['Namens', 'Aanvrager', 'Locatie', 'Contact']);
     expect(sheet.facts[0].value).toBe('Cultuur');
     expect(sheet.notes).toEqual([{ label: 'Nota van het lid', text: 'Achteraan in de loods' }]);
+  });
+});
+
+/** Een bestelmail van Collect&Go; `receivedAt` bepaalt de volgorde, nieuwste eerst. */
+function cgOrder(id: string, reservationNumber: string, lines: Array<[string, number, string | null]>) {
+  return {
+    id,
+    reservationNumber,
+    pickupFrom: null,
+    lines: lines.map(([productName, quantity, quantityText], index) => ({
+      id: `${id}-${index}`,
+      category: index === 0 ? 'Dranken' : null,
+      productName,
+      quantity,
+      quantityText,
+      unit: quantityText ? ('WEIGHT' as const) : ('PIECE' as const),
+    })),
+  };
+}
+
+describe('collectGoSheetOrders', () => {
+  it('zonder gekoppelde bestelling: niets, dus ook geen kop', () => {
+    expect(materialListSheet(reservation()).collectGo).toEqual([]);
+  });
+
+  it('enkel de nieuwste mail per ordernummer, met aantallen en categorie', () => {
+    const orders = collectGoSheetOrders([
+      cgOrder('nieuw', '40288042', [
+        ['Cola 1,5 l', 6, null],
+        ['Kaas', 1, '0,5 kg'],
+      ]),
+      cgOrder('oud', '040288042', [['Cola 1,5 l', 2, null]]),
+    ]);
+    expect(orders).toEqual([
+      {
+        id: 'nieuw',
+        label: 'Bestelling 40288042',
+        rows: [
+          { id: 'nieuw-0', quantity: '6×', name: 'Cola 1,5 l', category: 'Dranken' },
+          { id: 'nieuw-1', quantity: '0,5 kg', name: 'Kaas', category: null },
+        ],
+      },
+    ]);
+  });
+
+  it('een mail zonder producten komt niet op het blad', () => {
+    expect(collectGoSheetOrders([cgOrder('leeg', '40288042', [])])).toEqual([]);
+  });
+
+  it('staat los van het flesserke: het telt niet als voorraad', () => {
+    const sheet = materialListSheet(
+      reservation({ collectEnGoOrders: [cgOrder('o1', '40288042', [['Chips', 10, null]])] })
+    );
+    expect(sheet.flesserke).toEqual([{ id: 'f1', quantity: 6, name: 'Cava' }]);
+    expect(sheet.collectGo.flatMap((order) => order.rows.map((row) => row.name))).toEqual(['Chips']);
   });
 });
 
@@ -164,6 +221,20 @@ describe('PDF en zip van de week', () => {
     }
     // Wat niet toegekend is, staat ook in de PDF niet.
     expect(text).not.toContain('Bar');
+    // Zonder gekoppelde bestelling geen kop Collect&Go.
+    expect(text).not.toContain('Collect&Go');
+  });
+
+  it('tekent de producten van Collect&Go onder een eigen kop', async () => {
+    const sheet = materialListSheet(
+      reservation({
+        collectEnGoOrders: [cgOrder('o1', '40288042', [['Chips paprika', 10, null], ['Kaas', 1, '0,5 kg']])],
+      })
+    );
+    const text = pdfText(await materialListsPdf([sheet], 'x'));
+    for (const word of ['Collect&Go:', 'Bestelling 40288042', 'Product', 'Categorie', 'Chips paprika', '10×', '0,5 kg', 'Dranken']) {
+      expect(text).toContain(word);
+    }
   });
 
   it('PDF: één bestand met alle lijsten', async () => {

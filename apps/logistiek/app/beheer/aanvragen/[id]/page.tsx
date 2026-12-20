@@ -61,6 +61,8 @@ import { manageTitle } from '@/lib/page-title';
 import { ReservationNotes } from '@/components/reservation-notes';
 import { noteItemOptions } from '@/lib/reservation-notes';
 import { reservationNotesFor } from '@/lib/uitleen-server/opmerkingen';
+import { CollectGoOrderLines } from '@/components/collectgo-order-lines';
+import { collectGoOrdersForReservation } from '@/lib/collectgo-link';
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -99,6 +101,12 @@ export default async function BeheerAanvraagDetailPage({
     reservation.status === 'REQUESTED' ? await reservationConflicts(reservation.id) : [];
 
   const events = await selectableEvents();
+
+  // M10: de bestelling bij Collect&Go die de aanvrager meegaf. Enkel opzoeken
+  // wanneer er een nummer is: zonder nummer wordt er niets gekoppeld.
+  const collectGoOrders = reservation.collectGoOrderNumber
+    ? await collectGoOrdersForReservation(reservation.id)
+    : [];
 
   // Enkel bij een gevraagde levering: de voertuigen zijn er alleen om het
   // ritformulier te vullen, en die query is voor elke andere aanvraag verspild.
@@ -512,6 +520,16 @@ export default async function BeheerAanvraagDetailPage({
               </ul>
             </>
           ) : null}
+
+          {/* Een eigen kop, los van Flesserke: wat de post zelf bij Collect&Go
+              bestelde, is geen voorraad van Logistiek (M10). Zonder ordernummer
+              staat hier niets. */}
+          <CollectGoOrderLines
+            orderNumber={reservation.collectGoOrderNumber}
+            orders={collectGoOrders}
+            locale="nl"
+            manageLinks
+          />
 
           {reservation.memberNote ? (
             <p className="mt-4 rounded-lg bg-vtk-paper px-4 py-3 text-sm text-vtk-body">

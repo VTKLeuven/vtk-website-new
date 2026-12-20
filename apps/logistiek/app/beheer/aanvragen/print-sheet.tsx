@@ -102,6 +102,35 @@ export function PrintSheet({ reservation }: { reservation: PrintSheetReservation
         </table>
       ) : null}
 
+      {/* Collect&Go (M10): wat de post zelf bestelde, onder een eigen kop en
+          los van het flesserke, want het telt niet als voorraad. Zonder
+          gekoppelde bestelling staat hier niets, ook geen lege kop. */}
+      {sheet.collectGo.map((order) => (
+        <table key={order.id} className="mt-4 w-full border-collapse text-sm">
+          <caption className="pb-1 text-left text-xs text-vtk-muted">
+            <span className="font-semibold text-vtk-ink">Collect&amp;Go:</span> {order.label}
+          </caption>
+          <thead>
+            <tr className="border-b border-vtk-navy/20 text-left">
+              <CheckHeads th="py-1.5" noReturn />
+              <th className="w-14 py-1.5 text-right font-semibold">Aantal</th>
+              <th className="py-1.5 pl-4 font-semibold">Product</th>
+              <th className="w-28 py-1.5 font-semibold">Categorie</th>
+            </tr>
+          </thead>
+          <tbody>
+            {order.rows.map((line) => (
+              <tr key={line.id} className="border-b border-vtk-navy/10 align-top">
+                <CheckCells td="py-2" noReturn />
+                <td className="py-2 text-right tabular-nums whitespace-nowrap">{line.quantity}</td>
+                <td className="py-2 pl-4">{line.name}</td>
+                <td className="py-2 text-xs text-vtk-body">{line.category ?? ''}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ))}
+
       {sheet.notes.map((note, index) => (
         <p key={note.label} className={`${index === 0 ? 'mt-4' : 'mt-1'} text-sm`}>
           <span className="font-semibold">{note.label}: </span>

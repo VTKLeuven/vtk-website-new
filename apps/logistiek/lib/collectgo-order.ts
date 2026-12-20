@@ -54,3 +54,27 @@ export function parseCollectGoOrderField(raw: unknown, locale: LogistiekLocale =
   const value = normalizeCollectGoOrderNumber(raw);
   return value ? { ok: true, value } : { ok: false, error: MESSAGES[locale] };
 }
+
+/**
+ * Eén bestelling per ordernummer: bij een tweede mail voor hetzelfde nummer
+ * (een wijziging) telt enkel de nieuwste, want de vorige lijst klopt niet meer.
+ * Verwacht de bestellingen van nieuw naar oud, zoals de queries ze ophalen.
+ */
+export function latestCollectGoOrders<T extends { reservationNumber: string }>(newestFirst: T[]): T[] {
+  const seen = new Set<string>();
+  return newestFirst.filter((order) => {
+    const key = orderNumberKey(order.reservationNumber);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** "3×", of bij een product op gewicht wat de mail zegt ("1,2 kg"). */
+export function collectGoQuantityLabel(line: {
+  quantity: number;
+  quantityText: string | null;
+  unit: 'PIECE' | 'WEIGHT';
+}): string {
+  return line.unit === 'WEIGHT' && line.quantityText ? line.quantityText : `${line.quantity}×`;
+}
