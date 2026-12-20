@@ -8,6 +8,7 @@ import { saveError, saveOk, type SaveState } from '@vtk/ui/save-state';
 import { describeReservationChanges, parseDateOnly } from '@/lib/uitleen';
 import { notifyReservation } from '@/lib/uitleen-mail';
 import {
+  checkFlesserkeStock,
   flesserkeReserved,
   reservedQuantities,
   reservationConflicts,
@@ -16,6 +17,7 @@ import {
 import { buildReservationData, type ReservationFormInput } from '@/lib/reservation-form';
 import { carryLineDecisions } from '@/lib/line-grant';
 import { runSerializable } from '@/lib/tx';
+import { FORM_MESSAGES } from '@/lib/form-messages';
 import type { ActionResult } from '@/app/actions/uitleen';
 import { BLOCKING_PAYMENT_STATUSES, revalidateBeheer } from './shared';
 
@@ -29,6 +31,8 @@ import { BLOCKING_PAYMENT_STATUSES, revalidateBeheer } from './shared';
 // 1. Een stap die voorraad opnieuw inneemt (teruggebracht terugdraaien) doet dat
 //    in dezelfde Serializable-transactie als de gewone flow, met dezelfde
 //    voorraadcheck. Voorraad vrijgeven (goedkeuring terugdraaien) is altijd veilig.
+//    Let op: sinds M3 houdt een flesserke-aanvraag haar flessen al vast vanaf
+//    "aangevraagd", dus een afwijzing terugdraaien neemt voorraad opnieuw in.
 // 2. Een geslaagde online betaling draai je hier niet terug: dat vraagt een
 //    terugbetaling bij de provider. De actie weigert en zegt dat ook.
 // 3. Elke terugdraaiing komt in de historiek, anders verdwijnt net het feit dat
@@ -59,10 +63,29 @@ export async function reopenReservationAction(reservationId: string): Promise<Ac
     };
   }
 
-  await prisma.uitleenReservation.update({
-    where: { id: reservationId },
-    data: { status: 'REQUESTED', paymentMode: null, decidedAt: null, decidedById: null },
+  const shortage = await runSerializable(async (tx) => {
+    // Een afgewezen aanvraag hield niets vast; terug op "aangevraagd" houdt ze
+    // haar flessen weer vast (M3). Past dat niet meer, dan blijft ze afgewezen.
+    if (reservation.status === 'REJECTED') {
+      const lines = await tx.uitleenFlesserkeLine.findMany({
+        where: { reservationId },
+        select: { flesserkeItemId: true, itemName: true, quantity: true },
+      });
+      const missing = await checkFlesserkeStock(tx, lines, { excludeReservationId: reservationId });
+      if (missing) return missing;
+    }
+    await tx.uitleenReservation.update({
+      where: { id: reservationId },
+      data: { status: 'REQUESTED', paymentMode: null, decidedAt: null, decidedById: null },
+    });
+    return null;
   });
+  if (shortage) {
+    return {
+      ok: false,
+      error: `${FORM_MESSAGES.nl.flesserkeAvailable(shortage.itemName, shortage.available)} De afwijzing blijft staan.`,
+    };
+  }
   await writeAudit(prisma, { reservationId }, {
     kind: 'STATUS_CHANGED',
     fromStatus: reservation.status,

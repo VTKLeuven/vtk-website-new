@@ -93,6 +93,7 @@ const {
   adminEditFlesserkeReservationAction,
   adminEditReservationAction,
   previewShiftAction,
+  reopenReservationAction,
   shiftReservationDatesAction,
 } = await import('@/app/actions/beheer/terugdraaien');
 const { adminFlesserke, getFlesserkeCatalog } = await import('@/lib/uitleen-server');
@@ -1094,6 +1095,48 @@ describe('TEST Galabal flesserke: reserveren bij het aanvragen, verbruiken, de o
     const item = await prisma.uitleenFlesserkeItem.findUniqueOrThrow({ where: { id: ids.cola } });
     expect(item.quantity).toBe(10);
     expect((await prisma.uitleenFlesserkeLine.findUniqueOrThrow({ where: { id: line.id } })).returnedQuantity).toBe(3);
+  });
+
+  // Nu: 10 in de kast, 7 vast bij de cantus, dus 3 vrij.
+  it('een afwijzing terugdraaien kan niet als haar flessen intussen aan een ander gingen', async () => {
+    const first = `TEST BBQ flesserke bis ${tag}`;
+    const second = `TEST BBQ flesserke ter ${tag}`;
+    as('werkgroep');
+    expect(
+      (await createFlesserkeReservationAction({
+        ...materialRequest(first, null, []),
+        requesterName: 'Werkgroep BBQ',
+        flesserkeLines: [{ itemId: ids.cola, quantity: 3 }],
+      })).ok
+    ).toBe(true);
+    as('team');
+    const rejected = await reservationByEvent(first);
+    expect(
+      (await rejectReservationAction({ status: 'idle' }, form({ reservationId: rejected.id, adminNote: 'Verkeerde datum.' })))
+        .status
+    ).toBe('success');
+
+    as('werkgroep');
+    expect(
+      (await createFlesserkeReservationAction({
+        ...materialRequest(second, null, []),
+        requesterName: 'Werkgroep BBQ',
+        flesserkeLines: [{ itemId: ids.cola, quantity: 3 }],
+      })).ok
+    ).toBe(true);
+
+    as('team');
+    const refused = await reopenReservationAction(rejected.id);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.error).toContain('De afwijzing blijft staan');
+    expect((await reservationByEvent(first)).status).toBe('REJECTED');
+
+    // Gaat de tweede weg, dan kan de eerste wel terug.
+    as('werkgroep');
+    expect((await cancelReservationAction((await reservationByEvent(second)).id)).ok).toBe(true);
+    as('team');
+    expect((await reopenReservationAction(rejected.id)).ok).toBe(true);
+    expect((await reservationByEvent(first)).status).toBe('REQUESTED');
   });
 });
 
