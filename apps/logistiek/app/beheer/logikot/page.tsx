@@ -190,20 +190,23 @@ function DaySection({ day, undecided }: { day: Day; undecided: Undecided }) {
       </div>
 
       {open ? (
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-vtk-warn">
-          <LogisticsIcon name="alert" className="h-4 w-4 shrink-0" />
-          {open.total} {open.total === 1 ? 'aanvraag voor deze dag is' : 'aanvragen voor deze dag zijn'} nog niet
-          beslist en {open.total === 1 ? 'staat' : 'staan'} hier niet bij:
-          {open.total > open.flesserkeOnly ? (
-            <Link href="/beheer/aanvragen" className="font-semibold underline underline-offset-4">
-              Materiaalaanvragen
-            </Link>
-          ) : null}
-          {open.flesserkeOnly > 0 ? (
-            <Link href="/beheer/flesserke/aanvragen" className="font-semibold underline underline-offset-4">
-              Flesserke-aanvragen
-            </Link>
-          ) : null}
+        <p className="grid grid-cols-[1rem_minmax(0,1fr)] items-start gap-2 text-sm text-vtk-warn">
+          <LogisticsIcon name="alert" className="mt-0.5 h-4 w-4" />
+          <span>
+            {open.total} {open.total === 1 ? 'aanvraag voor deze dag is' : 'aanvragen voor deze dag zijn'} nog niet
+            beslist en {open.total === 1 ? 'staat' : 'staan'} hier niet bij:{' '}
+            {open.total > open.flesserkeOnly ? (
+              <Link href="/beheer/aanvragen" className="font-semibold underline underline-offset-4">
+                Materiaalaanvragen
+              </Link>
+            ) : null}
+            {open.total > open.flesserkeOnly && open.flesserkeOnly > 0 ? ', ' : null}
+            {open.flesserkeOnly > 0 ? (
+              <Link href="/beheer/flesserke/aanvragen" className="font-semibold underline underline-offset-4">
+                Flesserke-aanvragen
+              </Link>
+            ) : null}
+          </span>
         </p>
       ) : null}
 
@@ -268,7 +271,7 @@ function RequestItem({ request }: { request: LogikotRequestView }) {
   const pickedUp = request.pickedUpLabel !== null;
   return (
     <li className="grid gap-2 px-4 py-3">
-      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+      <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <Link
             href={`/beheer/logikot/${request.id}`}

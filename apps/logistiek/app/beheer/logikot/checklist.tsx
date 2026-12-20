@@ -203,12 +203,15 @@ export function LogikotChecklist({
   useWakeLock();
 
   // De keuze in het adres, zodat herladen of terug ze niet vergeet. Zonder
-  // navigatie: `replaceState` laat de router van Next met rust.
+  // navigatie: Next neemt een kale `replaceState` over in zijn router. Geef er
+  // niet `history.state` aan mee: daarin staat de eigen markering van Next,
+  // en dan slaat de router de sync over en zet hij na de eerstvolgende
+  // server action het oude adres terug.
   function setMode(next: LogikotCheck) {
     setModeState(next);
     const url = new URL(window.location.href);
     url.searchParams.set('modus', next);
-    window.history.replaceState(window.history.state, '', url);
+    window.history.replaceState(null, '', url);
   }
 
   function run(change: Change, call: () => Promise<ActionResult>, showSuccess: boolean) {
@@ -323,12 +326,13 @@ export function LogikotChecklist({
         </p>
       </div>
 
-      {optimistic.map((request) => (
+      {optimistic.map((request, index) => (
         <RequestBlock
           key={request.id}
           request={request}
           mode={mode}
           showHead={multiple}
+          separated={index > 0}
           onToggle={(line) => toggle(request, line)}
           onTickAll={() => tickAll(request)}
         />
@@ -341,12 +345,14 @@ function RequestBlock({
   request,
   mode,
   showHead,
+  separated,
   onToggle,
   onTickAll,
 }: {
   request: ChecklistRequest;
   mode: LogikotCheck;
   showHead: boolean;
+  separated: boolean;
   onToggle: (line: LogikotLineView) => void;
   onTickAll: () => void;
 }) {
@@ -356,7 +362,10 @@ function RequestBlock({
   const remaining = lines.filter((line) => !line[mode].done).length;
 
   return (
-    <section aria-labelledby={headingId} className="grid gap-3">
+    <section
+      aria-labelledby={headingId}
+      className={`grid gap-3 ${separated ? 'mt-3 border-t-2 border-vtk-navy/15 pt-5' : ''}`}
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h3 id={headingId} className={showHead ? 'text-base font-semibold text-vtk-ink' : 'sr-only'}>
           {request.requester}

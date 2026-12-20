@@ -13,7 +13,7 @@ export function AutoPrint() {
     let cancelled = false;
     const url = new URL(window.location.href);
     url.searchParams.delete('afdrukken');
-    window.history.replaceState(window.history.state, '', url);
+    window.history.replaceState(null, '', url);
     void document.fonts.ready.then(() => {
       if (!cancelled) window.requestAnimationFrame(() => window.print());
     });
