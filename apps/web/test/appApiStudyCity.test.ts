@@ -91,6 +91,19 @@ describe("een pomodoro", () => {
     expect(pomodoroPosition(pomodoro(), after(40))).toBe(10 * 60);
   });
 
+  it("telt door voorbij het werkblok wanneer je zelf pauze neemt (intake #43)", () => {
+    const manual = pomodoro({ manualBreaks: true });
+    // Geen pauze na 25 minuten: de tijd telt door, en de ronde duurt al 40 minuten.
+    expect(netSeconds(manual, after(40))).toBe(40 * 60);
+    expect(pomodoroPosition(manual, after(40))).toBe(40 * 60);
+    // Na een pauze van tien minuten (op slot, dus zonder marge) begint de ronde opnieuw.
+    const resumed = pomodoro({ manualBreaks: true, pausedSeconds: 10 * 60, cycleOffset: -40 * 60 });
+    expect(netSeconds(resumed, after(50))).toBe(40 * 60);
+    expect(pomodoroPosition(resumed, after(50))).toBe(0);
+    expect(pomodoroPosition(resumed, after(62))).toBe(12 * 60);
+    expect(netSeconds(resumed, after(62))).toBe(52 * 60);
+  });
+
   it("geeft geen tijd voor een pauze die je oversloeg", () => {
     // Na 26 minuten overgeslagen: vier minuten pauze minder.
     const skipped = pomodoro({ cycleSkip: 4 * 60 });

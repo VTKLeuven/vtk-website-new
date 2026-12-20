@@ -721,7 +721,8 @@ async function groupStates(
       const live = open ? isLive(open, now) : false;
       // De pauze van een pomodoro is ook pauze; die volgt uit de klok.
       const position = open ? pomodoroPosition(open, now) : null;
-      const resting = Boolean(open?.pausedAt) || (position !== null && position >= (open?.focusSeconds ?? 0));
+      const resting =
+        Boolean(open?.pausedAt) || (position !== null && !open?.manualBreaks && position >= (open?.focusSeconds ?? 0));
       // Wie nu zit, zie je altijd; in de totalen telt enkel wat mag meetellen.
       const counted = theirs.filter((session) => countsOnBoard(session, lockFrom));
 

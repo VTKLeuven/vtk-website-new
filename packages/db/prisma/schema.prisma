@@ -9280,6 +9280,10 @@ model StudySession {
   /// Pauzes die het lid oversloeg, in seconden: de cyclus schuift daarmee op, de
   /// gewerkte tijd niet.
   cycleSkip    Int     @default(0)
+  /// Pomodoro waar je zelf pauze neemt (20 december 2026, intake #43): na een werkblok
+  /// telt de tijd door tot je op pauze drukt, zoals een timer. `cycleOffset` is dan waar
+  /// de lopende ronde begon (negatief), en hervatten begint een nieuwe ronde.
+  manualBreaks Boolean @default(false)
   /// Het grote bouwwerk waar deze sessie voor telt (sleutel uit `STUDY_LANDMARKS`).
   landmark     String?
 

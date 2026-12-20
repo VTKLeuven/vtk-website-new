@@ -146,7 +146,7 @@ export function longestStretch(rows: StudySessionRow[], now: Date): number {
   if (sittingPauses(rows, now) === null) return net;
   const longest = Math.max(0, ...sittingSpans(rows, now).map(([from, to]) => Math.round((to - from) / 1000)));
   const focus = rows[0].focusSeconds;
-  const cap = focus && rows.every((row) => row.cycleSkip === 0) ? focus : Infinity;
+  const cap = focus && rows.every((row) => row.cycleSkip === 0 && !row.manualBreaks) ? focus : Infinity;
   return Math.min(net, longest, cap);
 }
 
@@ -158,7 +158,8 @@ export function longestStretch(rows: StudySessionRow[], now: Date): number {
 export const STUDY_SWITCH_GRACE_MS = 4 * 60 * 1000;
 
 /** Een pomodoro die zijn pauzes nam: die heeft er zelf, en sluit dus nooit aan. */
-const takesBreaks = (rows: StudySessionRow[]) => Boolean(rows[0].focusSeconds) && rows.every((row) => row.cycleSkip === 0);
+const takesBreaks = (rows: StudySessionRow[]) =>
+  Boolean(rows[0].focusSeconds) && rows.every((row) => row.cycleSkip === 0 && !row.manualBreaks);
 
 /**
  * Het langste stuk zonder pauze over al deze keren (december 2026). Begin je binnen

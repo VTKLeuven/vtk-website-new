@@ -164,6 +164,8 @@ export type StudySessionRow = {
   breakSeconds: number | null;
   cycleOffset: number;
   cycleSkip: number;
+  /** Een pomodoro waar je zelf pauze neemt; zie `cycles`. Ontbreekt in een test of een smalle `select`. */
+  manualBreaks?: boolean;
   landmark: string | null;
   /** Het gekozen gebouw, nodig om lopende gebouwen langer dan drie uur niet te vroeg af te breken. */
   build?: { building: string; mode: string; minutes?: number | null } | null;
@@ -185,7 +187,7 @@ function activeAt(session: StudySessionRow, at: Date): number {
 function focusedAt(session: StudySessionRow, at: Date): number {
   let seconds = activeAt(session, at);
   const { focusSeconds: focus, breakSeconds: rest, cycleOffset } = session;
-  if (focus && rest !== null) {
+  if (focus && rest !== null && cycles(session)) {
     seconds =
       focusedIn(cycleOffset + session.cycleSkip + seconds, focus, rest) - focusedIn(cycleOffset, focus, rest);
   }
@@ -242,7 +244,7 @@ function awayLimit(session: StudySessionRow): Date {
     const needed = Math.max(0, target - focusedAt(session, session.lastSeenAt));
     if (needed > 0) {
       let wall = needed;
-      if (session.focusSeconds && session.breakSeconds !== null) {
+      if (session.focusSeconds && session.breakSeconds !== null && cycles(session)) {
         const cycle = session.focusSeconds + session.breakSeconds;
         const pos = (session.cycleOffset + session.cycleSkip + activeAt(session, session.lastSeenAt)) % cycle;
         wall = wallSecondsForFocus(needed, pos, session.focusSeconds, session.breakSeconds);
@@ -267,8 +269,19 @@ function activeSeconds(session: StudySessionRow, now: Date): number {
  */
 export function pomodoroPosition(session: StudySessionRow, now: Date): number | null {
   if (!session.focusSeconds || session.breakSeconds === null) return null;
+  // Zelf pauze nemen: hoelang de lopende ronde al duurt, zonder modulo.
+  if (!cycles(session)) return Math.max(0, session.cycleOffset + activeSeconds(session, now));
   const at = session.cycleOffset + session.cycleSkip + activeSeconds(session, now);
   return at % (session.focusSeconds + session.breakSeconds);
+}
+
+/**
+ * Of de pomodoro van deze rij zelf pauzeert (de gewone vorm). Met `manualBreaks` (20 december
+ * 2026, intake #43: "ik studeer soms iets langer door dan de 50 minuten") neem je de pauze
+ * zelf met de pauzeknop, en telt de tijd zoals bij een timer. Er is dan geen cyclus.
+ */
+function cycles(session: StudySessionRow): boolean {
+  return !session.manualBreaks;
 }
 
 /** Hoeveel er in de eerste `at` seconden van een pomodoro gewerkt is. */
@@ -289,7 +302,7 @@ export function netSeconds(session: StudySessionRow, now: Date): number {
 
   let seconds = activeSeconds(session, now);
   const { focusSeconds: focus, breakSeconds: rest, cycleOffset } = session;
-  if (focus && rest !== null) {
+  if (focus && rest !== null && cycles(session)) {
     seconds =
       focusedIn(cycleOffset + session.cycleSkip + seconds, focus, rest) - focusedIn(cycleOffset, focus, rest);
   }
@@ -776,6 +789,7 @@ async function splitSession(
         landmark: session.landmark,
         focusSeconds: session.focusSeconds,
         breakSeconds: session.breakSeconds,
+        manualBreaks: session.manualBreaks ?? false,
         cycleOffset: position === null ? 0 : Math.round(position),
       },
     }),
@@ -847,7 +861,12 @@ export async function activeBuild(session: StudySessionRow, now: Date) {
     pomodoro:
       position === null
         ? null
-        : { focusSeconds: session.focusSeconds ?? 0, restSeconds: session.breakSeconds ?? 0, position: Math.round(position) },
+        : {
+            focusSeconds: session.focusSeconds ?? 0,
+            restSeconds: session.breakSeconds ?? 0,
+            position: Math.round(position),
+            manual: session.manualBreaks ?? false,
+          },
   };
 }
 
@@ -897,6 +916,8 @@ export async function startStudySession(
     mode?: AppStudyMode;
     building?: string;
     pomodoro?: number;
+    /** Bij een pomodoro: de pauze zelf nemen (intake #43). */
+    manualBreaks?: boolean;
     tasks?: AppStudyTask[];
     /** De duur die de app bij het gebouw toonde (sinds 18 december 2026). */
     minutes?: number;
@@ -941,6 +962,7 @@ export async function startStudySession(
           landmark: await activeLandmark(userId, now),
           focusSeconds: pomodoro ? pomodoro.focus * 60 : null,
           breakSeconds: pomodoro ? pomodoro.rest * 60 : null,
+          manualBreaks: pomodoro ? (input.manualBreaks ?? false) : false,
         },
       },
     },
@@ -1015,21 +1037,28 @@ export async function updateStudySession(
       return;
     }
     const paused = (now.getTime() - session.pausedAt.getTime()) / 1000;
+    const pausedSeconds = session.pausedSeconds + Math.max(0, Math.round(paused - pauseGrace(session)));
+    // Wie zelf pauze neemt, begint na het hervatten een nieuwe ronde: de positie is dan 0.
+    const round =
+      session.focusSeconds && !cycles(session)
+        ? { cycleOffset: -Math.round(Math.max(0, (now.getTime() - session.startedAt.getTime()) / 1000 - pausedSeconds)) }
+        : {};
     await prisma.studySession.update({
       where: { id: session.id },
       data: {
         ...text,
         lastSeenAt: now,
         pausedAt: null,
-        pausedSeconds:
-          session.pausedSeconds + Math.max(0, Math.round(paused - pauseGrace(session))),
+        pausedSeconds,
         pauses: closePause(session, now),
+        ...round,
       },
     });
     return;
   }
 
-  const position = input.action === "skipBreak" ? pomodoroPosition(session, now) : null;
+  // Wie zelf pauze neemt, heeft geen pauze om over te slaan.
+  const position = input.action === "skipBreak" && cycles(session) ? pomodoroPosition(session, now) : null;
   const focus = session.focusSeconds ?? 0;
   const skipped =
     position !== null && position >= focus

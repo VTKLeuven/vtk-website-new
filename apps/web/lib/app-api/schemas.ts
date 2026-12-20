@@ -142,6 +142,8 @@ export const appStudyStartSchema = z.object({
     .optional(),
   /** De index in `STUDY_POMODOROS`. */
   pomodoro: z.number().int().min(0).max(STUDY_POMODOROS.length - 1).optional(),
+  /** Bij een pomodoro: de pauze zelf nemen in plaats van na elk werkblok (intake #43). */
+  manualBreaks: z.boolean().optional(),
   /**
    * De duur die de app bij het gebouw toonde (sinds 18 december 2026). Zonder is het een oudere
    * app, die de duur van voor die dag toont (`studyStartMinutes`).

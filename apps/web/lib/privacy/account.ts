@@ -370,6 +370,7 @@ async function exportAppData(userId: string) {
         locked: true,
         focusSeconds: true,
         breakSeconds: true,
+        manualBreaks: true,
         landmark: true,
       },
       orderBy: { startedAt: "asc" },

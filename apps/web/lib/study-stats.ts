@@ -100,6 +100,7 @@ export async function loadStudyStats(range: StudyRange, now = new Date()) {
           breakSeconds: true,
           cycleOffset: true,
           cycleSkip: true,
+          manualBreaks: true,
           landmark: true,
           endedReason: true,
           build: { select: { building: true, mode: true } },
