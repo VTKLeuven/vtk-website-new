@@ -64,7 +64,10 @@ Niet bewaard: `LongDescription` (HTML), `Properties`, `ItemAttachments`
   elke minuut aangeroepen door `logistiek-worker`) start de sync na haar
   antwoord met `after()`. `schedule.ts` beslist: enkel tussen 2 en 6 uur
   Brusselse tijd, niet binnen 20 uur na een geslaagde ronde, niet binnen een uur
-  na een mislukte. De knop "Nu bijwerken" volgt dezelfde twee regels, op elk uur.
+  na een mislukte. De knop "Nu bijwerken" (D10) mag op elk uur van de dag,
+  zodra de laatste ronde (geslaagd of mislukt, nacht of knop) minstens een uur
+  geleden is; het scherm zegt vanaf wanneer. Een geslaagde ronde met de knop
+  telt voor de nacht mee: die wacht daarna haar 20 uur.
 - **Eén tegelijk**: een lease in `Setting` (`logistiek.provincieSync.lock`), net
   als `withConnectionLock` voor Collect&Go op vtk.be, en geen advisory lock
   (Prisma neemt per query een andere verbinding uit de pool). Ze vervalt na 15
@@ -137,7 +140,7 @@ Niet bewaard: `LongDescription` (HTML), `Properties`, `ItemAttachments`
 1. `make up && make db`, dan `npm run dev -w @vtk/logistiek` (met
    `LOGISTIEK_TEST_LOGIN=open`) en een testlogin met `logistiek.manage`.
 2. `/beheer/provincie` en "Nu bijwerken": dat leest de echte catalogus (een
-   halve minuut). Daarna kan het 20 uur niet opnieuw; wis lokaal de rij
+   halve minuut). Daarna kan het een uur niet opnieuw; wis lokaal de rij
    `logistiek.provincieSync` in `Setting` om het toch te doen, en doe dat niet
    vaker dan nodig.
 3. Koppel een artikel aan een item en open `/materiaal/<id>` van dat item.

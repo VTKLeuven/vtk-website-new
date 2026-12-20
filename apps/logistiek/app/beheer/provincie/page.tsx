@@ -32,8 +32,8 @@ export default async function BeheerProvinciePage() {
       <SyncStatus
         state={state}
         running={running}
-        canRun={mayRunNow(state, now)}
-        nextAt={nextAllowedAt(state)}
+        canRun={mayRunNow(state, now, 'knop')}
+        nextAt={nextAllowedAt(state, 'knop')}
         present={rows.filter((row) => row.missingSince === null).length}
         linked={rows.filter((row) => row.matches.length > 0).length}
       />

@@ -89,8 +89,8 @@ export function SyncStatus({
           <>
             <dt className="text-vtk-muted">Opnieuw bijwerken</dt>
             <dd className="text-vtk-body">
-              Kan vanaf {DATE_TIME.format(nextAt)}. We lezen hun catalogus hoogstens één keer per dag, ook met de knop;
-              de nachtronde loopt tussen 2 en 6 uur.
+              Kan vanaf {DATE_TIME.format(nextAt)}. Met de knop lezen we hun catalogus hoogstens één keer per uur; de
+              nachtronde loopt vanzelf tussen 2 en 6 uur, en niet binnen 20 uur na een geslaagde ronde.
             </dd>
           </>
         ) : null}

@@ -4,7 +4,14 @@ import { randomUUID } from 'node:crypto';
 import { prisma } from '@vtk/db';
 import { fetchCatalogue, type ClientOptions } from './fetch';
 import { missingPlan, type ParsedProvincieItem } from './parse';
-import { mayRunNow, nextAllowedAt, readSyncState, shouldRunNightly, type ProvincieSyncState } from './schedule';
+import {
+  mayRunNow,
+  nextAllowedAt,
+  readSyncState,
+  shouldRunNightly,
+  type ProvincieSyncState,
+  type ProvincieSyncTrigger,
+} from './schedule';
 
 /** De uitkomst van de laatste poging; op /beheer/provincie getoond. */
 export const SYNC_STATE_KEY = 'logistiek.provincieSync';
@@ -137,24 +144,25 @@ export async function storeCatalogue(items: ParsedProvincieItem[], now: Date, sc
 /**
  * Eén sync, als het mag.
  *
- * - `nacht`: enkel tussen 2 en 6 uur, en binnen de regels van `schedule.ts`.
- * - `knop`: elk uur van de dag, binnen dezelfde regels.
+ * - `nacht`: enkel tussen 2 en 6 uur, niet binnen 20 uur na een geslaagde ronde
+ *   en niet binnen het uur na een mislukte (`schedule.ts`).
+ * - `knop`: elk uur van de dag, zodra de laatste ronde een uur geleden is (D10).
  *
  * Een fout van de provincie gooit niet: die komt in de Setting en op het scherm.
  */
 export async function runProvincieSync(
-  trigger: 'nacht' | 'knop',
+  trigger: ProvincieSyncTrigger,
   options: { now?: Date; client?: ClientOptions } = {}
 ): Promise<ProvincieSyncOutcome> {
   const now = options.now ?? new Date();
   const before = await readProvincieSyncState();
   if (trigger === 'nacht' && !shouldRunNightly(before, now)) return { status: 'not-now' };
-  if (!mayRunNow(before, now)) return { status: 'too-soon', nextAt: nextAllowedAt(before) };
+  if (!mayRunNow(before, now, trigger)) return { status: 'too-soon', nextAt: nextAllowedAt(before, trigger) };
 
   const locked = await withSyncLock(async (): Promise<ProvincieSyncOutcome> => {
     // Opnieuw lezen binnen het slot: wie net voor ons klaar was, telt mee.
     const current = await readProvincieSyncState();
-    if (!mayRunNow(current, now)) return { status: 'too-soon', nextAt: nextAllowedAt(current) };
+    if (!mayRunNow(current, now, trigger)) return { status: 'too-soon', nextAt: nextAllowedAt(current, trigger) };
 
     const started = Date.now();
     try {

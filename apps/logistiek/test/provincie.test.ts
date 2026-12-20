@@ -14,6 +14,7 @@ import {
 } from '@/lib/provincie/parse';
 import { PAGE_SIZE, USER_AGENT, fetchCatalogue, fetchStock, type FetchLike } from '@/lib/provincie/fetch';
 import {
+  MANUAL_INTERVAL_MS,
   MIN_INTERVAL_MS,
   RETRY_AFTER_FAILURE_MS,
   brusselsHour,
@@ -370,9 +371,11 @@ describe('schedule', () => {
   it('mag meteen wanneer er nog nooit gesynct is', () => {
     expect(nextAllowedAt({})).toBeNull();
     expect(mayRunNow({}, at('2026-12-20T12:00:00Z'))).toBe(true);
+    expect(nextAllowedAt({}, 'knop')).toBeNull();
+    expect(mayRunNow({}, at('2026-12-20T12:00:00Z'), 'knop')).toBe(true);
   });
 
-  it('wacht 20 uur na een geslaagde sync', () => {
+  it('wacht met de nachtronde 20 uur na een geslaagde sync', () => {
     const state = { lastSuccessAt: '2026-12-20T02:00:00Z', lastAttemptAt: '2026-12-20T02:00:00Z', ok: true };
     expect(nextAllowedAt(state)?.getTime()).toBe(Date.parse('2026-12-20T02:00:00Z') + MIN_INTERVAL_MS);
     expect(mayRunNow(state, at('2026-12-20T21:59:00Z'))).toBe(false);
@@ -382,6 +385,27 @@ describe('schedule', () => {
   it('wacht een uur na een mislukte poging, ook als de vorige geslaagde lang geleden is', () => {
     const state = { lastSuccessAt: '2026-12-01T02:00:00Z', lastAttemptAt: '2026-12-20T02:00:00Z', ok: false };
     expect(nextAllowedAt(state)?.getTime()).toBe(Date.parse('2026-12-20T02:00:00Z') + RETRY_AFTER_FAILURE_MS);
+  });
+
+  it('laat de knop een uur na de laatste ronde opnieuw toe, geslaagd of niet (D10)', () => {
+    expect(MANUAL_INTERVAL_MS).toBe(60 * 60 * 1000);
+    const success = { lastSuccessAt: '2026-12-20T02:00:00Z', lastAttemptAt: '2026-12-20T02:00:00Z', ok: true };
+    expect(nextAllowedAt(success, 'knop')?.toISOString()).toBe('2026-12-20T03:00:00.000Z');
+    expect(mayRunNow(success, at('2026-12-20T02:59:00Z'), 'knop')).toBe(false);
+    expect(mayRunNow(success, at('2026-12-20T03:00:00Z'), 'knop')).toBe(true);
+    // De nachtronde houdt haar 20 uur.
+    expect(mayRunNow(success, at('2026-12-20T03:00:00Z'))).toBe(false);
+
+    const failed = { lastSuccessAt: '2026-12-01T02:00:00Z', lastAttemptAt: '2026-12-20T10:15:00Z', ok: false };
+    expect(nextAllowedAt(failed, 'knop')?.toISOString()).toBe('2026-12-20T11:15:00.000Z');
+    expect(mayRunNow(failed, at('2026-12-20T11:00:00Z'), 'knop')).toBe(false);
+    expect(mayRunNow(failed, at('2026-12-20T11:15:00Z'), 'knop')).toBe(true);
+  });
+
+  it('telt voor de knop ook een geslaagde ronde zonder lastAttemptAt', () => {
+    expect(nextAllowedAt({ lastSuccessAt: '2026-12-20T09:00:00Z', ok: true }, 'knop')?.toISOString()).toBe(
+      '2026-12-20T10:00:00.000Z'
+    );
   });
 
   it('loopt de nachtronde enkel tussen 2 en 6 uur Brusselse tijd', () => {

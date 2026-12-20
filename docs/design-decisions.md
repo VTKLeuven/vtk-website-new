@@ -15985,15 +15985,18 @@ veranderen zodra de sheet opduikt.
 
 ## De catalogus van de provincie (uitleendienst)
 
-M24 deel A uit de meeting van december 2026, beslissingen D6 en D8. "Het depot"
+M24 deel A uit de meeting van december 2026, beslissingen D6, D8, D10 en D11. "Het depot"
 is de provinciale uitleendienst van Vlaams-Brabant, met balies in Leuven,
 Bekkevoort en Asse. Hun shop draait op RentMagic en leest een publieke JSON-API.
 De techniek staat in `docs/provincie-uitleendienst.md`.
 
 - **Automatisch lezen mag, rustig en zonder aanmelden** (D8, Maxime op 20
   december 2026). Eén keer per nacht, tussen 2 en 6 uur, en nooit binnen 20 uur
-  na een geslaagde ronde, ook niet met de knop "Nu bijwerken". Na een mislukte
-  poging wacht de site een uur. Een eigen `User-Agent`
+  na een geslaagde ronde. Na een mislukte poging wacht de nacht een uur.
+- **"Nu bijwerken" mag één keer per uur** (D10, Maxime op 20 december 2026).
+  De knop telt vanaf de laatste ronde, geslaagd of mislukt, nacht of knop; de
+  nachtronde houdt haar 20 uur. Eerder volgde de knop de regels van de nacht,
+  en kon het team na een geslaagde ronde 20 uur lang niets bijwerken. Een eigen `User-Agent`
   (`VTK-uitleendienst-catalogus/1.0`) zonder naam of adres van iemand, een pauze
   van anderhalve seconde tussen twee aanvragen. Een ronde is een zestiental
   aanvragen.

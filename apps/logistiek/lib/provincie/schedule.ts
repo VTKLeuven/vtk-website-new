@@ -2,20 +2,26 @@
  * Wanneer de catalogus van de provincie gelezen mag worden. Puur, zodat de
  * regels getest zijn zonder klok of database.
  *
- * Twee regels, allebei uit beleefdheid tegenover een API die niet van ons is
- * (D8: "rustig, één keer per nacht"):
+ * De nachtronde, uit beleefdheid tegenover een API die niet van ons is (D8:
+ * "rustig, één keer per nacht"):
  *
- * - na een geslaagde sync niet opnieuw binnen 20 uur, ook niet met de knop;
+ * - enkel tussen 2 en 6 uur Brusselse tijd;
+ * - na een geslaagde sync niet opnieuw binnen 20 uur (ook niet na een
+ *   geslaagde ronde met de knop);
  * - na een mislukte niet opnieuw binnen het uur. Zonder die regel probeert de
  *   maintenance-route, die elke minuut loopt, het elke minuut opnieuw zolang hun
  *   API plat ligt.
  *
- * De nachtronde loopt enkel tussen 2 en 6 uur Brusselse tijd; de knop mag de
- * hele dag, binnen dezelfde twee regels.
+ * De knop "Nu bijwerken" (D10): op elk uur van de dag, zodra de laatste ronde
+ * (geslaagd of mislukt, nacht of knop) minstens een uur geleden is.
  */
 
 export const MIN_INTERVAL_MS = 20 * 60 * 60 * 1000;
 export const RETRY_AFTER_FAILURE_MS = 60 * 60 * 1000;
+/** De knop: hoogstens één ronde per uur (D10). */
+export const MANUAL_INTERVAL_MS = 60 * 60 * 1000;
+
+export type ProvincieSyncTrigger = 'nacht' | 'knop';
 export const NIGHT_START_HOUR = 2;
 export const NIGHT_END_HOUR = 6;
 
@@ -25,7 +31,7 @@ export type ProvincieSyncState = {
   lastSuccessAt?: string;
   /** Uitkomst van de laatste poging. */
   ok?: boolean;
-  trigger?: 'nacht' | 'knop';
+  trigger?: ProvincieSyncTrigger;
   error?: string | null;
   categories?: number;
   items?: number;
@@ -46,8 +52,14 @@ function time(value: string | undefined): number | null {
   return Number.isNaN(parsed) ? null : parsed;
 }
 
-/** Vanaf wanneer een nieuwe sync mag; `null` = nu meteen. */
-export function nextAllowedAt(state: ProvincieSyncState): Date | null {
+/** Vanaf wanneer een nieuwe sync mag; `null` = nu meteen. Zonder `trigger` de nachtronde. */
+export function nextAllowedAt(state: ProvincieSyncState, trigger: ProvincieSyncTrigger = 'nacht'): Date | null {
+  if (trigger === 'knop') {
+    // De laatste ronde, wat haar uitkomst ook was. `lastAttemptAt` staat er bij
+    // elke ronde; `lastSuccessAt` enkel voor een Setting van vóór dat veld.
+    const last = [time(state.lastAttemptAt), time(state.lastSuccessAt)].filter((value): value is number => value !== null);
+    return last.length === 0 ? null : new Date(Math.max(...last) + MANUAL_INTERVAL_MS);
+  }
   const candidates: number[] = [];
   const success = time(state.lastSuccessAt);
   if (success !== null) candidates.push(success + MIN_INTERVAL_MS);
@@ -57,8 +69,8 @@ export function nextAllowedAt(state: ProvincieSyncState): Date | null {
   return new Date(Math.max(...candidates));
 }
 
-export function mayRunNow(state: ProvincieSyncState, now: Date): boolean {
-  const next = nextAllowedAt(state);
+export function mayRunNow(state: ProvincieSyncState, now: Date, trigger: ProvincieSyncTrigger = 'nacht'): boolean {
+  const next = nextAllowedAt(state, trigger);
   return next === null || next.getTime() <= now.getTime();
 }
 
