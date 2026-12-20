@@ -281,6 +281,7 @@ export function FlesserkeForm({
             <select
               value={activeCategory}
               onChange={(e) => setActiveCategory(e.target.value)}
+              aria-label={en ? 'Filter by category' : 'Filter op categorie'}
               className="h-10 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink"
             >
               <option value="all">{en ? 'All categories' : 'Alle categorieën'}</option>
