@@ -9,6 +9,7 @@ import { Input, Select } from '@vtk/ui';
 import { formatEuro } from '@/lib/uitleen';
 import type { ProvincieCatalogueRow } from '@/lib/provincie/server';
 import { brandAndModel } from '@/lib/provincie/parse';
+import { mediaUrl } from '@/lib/photo-url';
 import { LinkDialog, type MatchableItem } from './link-dialog';
 
 type Linked = 'all' | 'linked' | 'unlinked';
@@ -47,15 +48,17 @@ function Prices({ row }: { row: ProvincieCatalogueRow }) {
 }
 
 function Thumb({ row }: { row: ProvincieCatalogueRow }) {
-  if (!row.imageUrl) {
+  // De kopie in onze bucket; zolang die er niet is, de foto bij de provincie.
+  const src = row.coverKey ? mediaUrl(row.coverKey) : row.imageUrl;
+  if (!src) {
     return <div aria-hidden className="h-12 w-12 rounded-lg border border-vtk-navy/10 bg-vtk-paper-2" />;
   }
   return (
-    // De foto blijft bij de provincie: een link, geen kopie in onze bucket.
-    // Geen referrer, zodat hun server niet ziet vanop welke beheerpagina het komt.
+    // Geen referrer, zodat hun server niet ziet vanop welke beheerpagina het
+    // komt (enkel van belang voor de terugval naar RentMagic).
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={row.imageUrl}
+      src={src}
       alt=""
       width={48}
       height={48}

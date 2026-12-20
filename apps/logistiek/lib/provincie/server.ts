@@ -82,30 +82,26 @@ export async function provincieCoversFor(
 
 /** Voor /beheer/provincie: hoeveel foto's de catalogus noemt, en hoeveel er al in de bucket staan. */
 export async function provincieImageStats() {
-  const [items, storedCount] = await Promise.all([
+  const [items, unreferenced] = await Promise.all([
     prisma.provincieItem.findMany({ where: { missingSince: null }, select: { imageSources: true } }),
-    prisma.provincieImage.count({ where: { unreferencedSince: null } }),
+    prisma.provincieImage.count({ where: { unreferencedSince: { not: null } } }),
   ]);
   const referenced = referencedSources(items.map((item) => item.imageSources));
-  const stored = referenced.length === 0 ? 0 : await prisma.provincieImage.count({ where: { source: { in: referenced } } });
+  const stored = await storedImageKeys(items);
   return {
     /** Verschillende foto's die de aanwezige artikels noemen. */
     referenced: referenced.length,
     /** Daarvan met een kopie in onze bucket. */
-    stored,
-    /** Nog op te halen bij de volgende ronde. */
-    pending: referenced.length - stored,
+    stored: stored.size,
+    /** Nog op te halen bij een volgende ronde. */
+    pending: referenced.length - stored.size,
     /** Kopieën die niets meer noemt; ze gaan na een week weg. */
-    unreferenced: (await prisma.provincieImage.count()) - storedCount,
-    /** Artikels die nog geen enkele kopie hebben (en dus de foto bij RentMagic tonen). */
-    itemsWithoutCopy: items.length === 0 ? 0 : await countItemsWithoutCopy(items),
+    unreferenced,
+    /** Artikels met foto's maar nog zonder één kopie: die tonen de foto bij RentMagic. */
+    itemsWithoutCopy: items.filter(
+      (item) => item.imageSources.length > 0 && !item.imageSources.some((source) => stored.has(source))
+    ).length,
   };
-}
-
-async function countItemsWithoutCopy(items: ReadonlyArray<{ imageSources: string[] }>): Promise<number> {
-  const stored = await storedImageKeys(items);
-  return items.filter((item) => item.imageSources.length > 0 && !item.imageSources.some((source) => stored.has(source)))
-    .length;
 }
 
 /** De hele catalogus voor /beheer/provincie: een paar honderd rijen, gefilterd in de browser. */
