@@ -268,6 +268,47 @@ export function digestPlan(kind: NotifyKind, notices: PendingNotice[], members: 
 }
 
 /**
+ * De mails van een bundel versturen, en zeggen welke gebeurtenissen de volgende
+ * ronde opnieuw moeten (M21).
+ *
+ * Eén gebeurtenis zit vaak in meer dan één mail: teamleden met een andere
+ * inhoud krijgen elk hun eigen mail. Vroeger bleef een gebeurtenis open zodra
+ * één van die mails mislukte, en dan kreeg wie haar wél ontving ze een uur later
+ * opnieuw. Per ontvanger bijhouden wat hij al kreeg, vraagt een tabel die er
+ * niet is; daarom telt een gebeurtenis als verstuurd zodra **één** mail met haar
+ * erin vertrok. Wie in een mislukte mail stond, krijgt ze dan niet nog eens:
+ * zijn adres staat in `failedTo`, en de oproeper zet dat in het log, zodat het
+ * team ziet wie er iets miste.
+ *
+ * `send` geeft `true` (vertrokken), `false` (mislukt) of `null` (er was niets
+ * te versturen, bv. de aanvraag is weg) terug. Een gebeurtenis die enkel in een
+ * mislukte mail zat, blijft open voor de volgende ronde.
+ */
+export async function sendDigestPlans(
+  plans: DigestMail[],
+  send: (plan: DigestMail) => Promise<boolean | null>
+): Promise<{ retry: Set<string>; sentAny: boolean; failedTo: string[] }> {
+  const delivered = new Set<string>();
+  const failed = new Set<string>();
+  const failedTo: string[] = [];
+  let sentAny = false;
+  for (const plan of plans) {
+    const outcome = await send(plan);
+    if (outcome === null) continue;
+    const ids = [...plan.NEW, ...plan.CHANGED, ...plan.CANCELLED];
+    if (outcome) {
+      sentAny = true;
+      for (const id of ids) delivered.add(id);
+    } else {
+      failedTo.push(...plan.to);
+      for (const id of ids) failed.add(id);
+    }
+  }
+  const retry = new Set([...failed].filter((id) => !delivered.has(id)));
+  return { retry, sentAny, failedTo };
+}
+
+/**
  * Eén regel per teamlid voor de kop van het dichtgeklapte blok: per soort wat
  * er komt, en "niets" voor een soort die stil blijft.
  */

@@ -37,6 +37,7 @@ import {
   digestPlan,
   instantRecipients,
   listRecipients,
+  sendDigestPlans,
   type NotifyEvent,
   type PendingNotice,
   type TeamRecipient,
@@ -1141,20 +1142,23 @@ async function sendPersonalDigests(now: Date): Promise<void> {
       }));
       const requestOf = new Map(rows.map((row) => [row.id, row.requestId]));
 
-      // Een rij die in een mislukte mail zat, blijft open voor de volgende tick.
-      const failed = new Set<string>();
-      let sentAny = false;
-      for (const plan of digestPlan(kind, pending, members)) {
-        const mail = await noticeMail(kind, plan, requestOf);
-        if (!mail) continue;
-        if (await deliverTo(plan.to, mail)) {
-          sentAny = true;
-        } else {
-          for (const id of [...plan.NEW, ...plan.CHANGED, ...plan.CANCELLED]) failed.add(id);
+      // Een rij die enkel in mislukte mails zat, blijft open voor de volgende
+      // tick. Zat ze ook in een mail die wel vertrok, dan is ze verstuurd: wie
+      // ze kreeg, krijgt ze niet nog eens, en wie ze miste, staat in het log
+      // (`sendDigestPlans`; per ontvanger bijhouden vraagt een tabel).
+      const { retry, sentAny, failedTo } = await sendDigestPlans(
+        digestPlan(kind, pending, members),
+        async (plan) => {
+          const mail = await noticeMail(kind, plan, requestOf);
+          if (!mail) return null;
+          return deliverTo(plan.to, mail);
         }
+      );
+      if (failedTo.length > 0) {
+        console.error(`[uitleen-mail] bundel ${kind} niet aangekomen bij: ${failedTo.join(', ')}`);
       }
 
-      const done = rows.map((row) => row.id).filter((id) => !failed.has(id));
+      const done = rows.map((row) => row.id).filter((id) => !retry.has(id));
       await prisma.uitleenTeamNotice.updateMany({
         where: { id: { in: done }, digestAt: null },
         data: { digestAt: now },

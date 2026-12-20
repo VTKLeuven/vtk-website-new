@@ -6,6 +6,8 @@ import {
   instantRecipients,
   listRecipients,
   parseChoices,
+  sendDigestPlans,
+  type DigestMail,
   type KindChoices,
   type PendingNotice,
   type TeamRecipient,
@@ -215,5 +217,46 @@ describe('formulier en samenvatting', () => {
     expect(parseChoices((name) => (name === 'materiaal-NEW' ? null : values[name]))).toBeNull();
 
     expect(choicesSummary(parsed!)).toBe('Materiaal: niets; Flesserke: niets; Transport: nieuw meteen');
+  });
+});
+
+describe('sendDigestPlans', () => {
+  // Twee teamleden met een andere inhoud: n1 zit in beide mails, n2 enkel in
+  // die van Bart. De mail naar Bart mislukt.
+  const plans: DigestMail[] = [
+    { to: ['an@vtk.be'], NEW: ['n1'], CHANGED: [], CANCELLED: [] },
+    { to: ['bart@vtk.be'], NEW: ['n1', 'n2'], CHANGED: [], CANCELLED: [] },
+  ];
+  const fakeSender = (fails: string[]) => {
+    const sent: string[] = [];
+    const send = async (plan: DigestMail) => {
+      if (fails.includes(plan.to[0])) return false;
+      sent.push(plan.to[0]);
+      return true;
+    };
+    return { sent, send };
+  };
+
+  it('een gebeurtenis die bij één ontvanger aankwam, gaat niet nog eens naar hem', async () => {
+    const { sent, send } = fakeSender(['bart@vtk.be']);
+    const result = await sendDigestPlans(plans, send);
+    expect(sent).toEqual(['an@vtk.be']);
+    expect(result.sentAny).toBe(true);
+    // n1 staat afgevinkt: An kreeg haar, en een volgende ronde stuurt ze An niet
+    // opnieuw. Enkel n2, die nergens aankwam, blijft open.
+    expect([...result.retry]).toEqual(['n2']);
+    expect(result.failedTo).toEqual(['bart@vtk.be']);
+  });
+
+  it('mislukt alles, dan blijft alles open', async () => {
+    const { send } = fakeSender(['an@vtk.be', 'bart@vtk.be']);
+    const result = await sendDigestPlans(plans, send);
+    expect(result.sentAny).toBe(false);
+    expect([...result.retry].sort()).toEqual(['n1', 'n2']);
+  });
+
+  it('een mail zonder inhoud telt niet als mislukt', async () => {
+    const result = await sendDigestPlans(plans, async () => null);
+    expect(result).toEqual({ retry: new Set(), sentAny: false, failedTo: [] });
   });
 });
