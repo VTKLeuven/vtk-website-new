@@ -235,6 +235,41 @@ een lege beschrijving en lege lijsten; de eerste sync daarna vult ze.
     materiaal, met de balie als plaats. Klaarzetten per lijn (en "Nog klaar te
     zetten") telt ze niet: wat Logistiek ophaalt, zet ze niet uit het rek
     klaar.
+  - **Sjablonen met materiaal uit het depot**: een sjabloon bewaart naast de
+    lijnen uit de loods ook `UitleenRequestTemplateDepotLine`s (naar
+    `ProvincieItem`, `Restrict`). Drie plekken schrijven ze, en elk kijkt ze
+    na op de server (`checkTemplateDepotLines` in `lib/request-template.ts`,
+    met `templateDepotArticles`, dat enkel naam, maximum en `missingSince`
+    leest en dus geen prijzen):
+    - Beheer › Sjablonen: de editor heeft dezelfde keuze Loods of Depot als
+      `/materiaal`, als knoppen (de editor staat open in de pagina en een
+      herladen sluit hem, dus geen `?bron=`), met dezelfde kaarten; het
+      detailvenster van een artikel opent in een nieuw tabblad, zodat het
+      sjabloon niet verloren gaat. Een verdwenen artikel weigert de server
+      met zijn naam (de editor toont enkel wat er is, dus dat is een oud
+      tabblad). Een sjabloon dat er een bevat, zegt dat in de lijst en in de
+      editor, en verliest het bij het opslaan.
+    - "Bewaar als sjabloon" op een aanvraag: de depotlijnen met het aantal dat
+      er nu staat, zoals de loods. Een verdwenen artikel valt weg en de melding
+      noemt het; enkel als er dan niets overblijft, bewaart ze niets.
+    - "Sjabloon maken" uit het mandje op `/materiaal`: de depotlijnen uit
+      "Jouw aanvraag". Een verdwenen artikel weigert de server met zijn naam
+      (het mandje zet er al een knop bij om het weg te halen). Een externe
+      maakt geen sjabloon, ook niet met enkel depotlijnen.
+    Overal wordt een aantal boven `maxPerCustomer` afgetopt en niet geweigerd:
+    het maximum van de provincie verandert met de nachtelijke sync, en
+    toepassen en indienen kijken het opnieuw na. Dubbele artikels worden
+    samengeteld, zoals in de loods.
+  - **Een sjabloon toepassen** (`applyTemplateToCart`): de depotlijnen gaan
+    in de groep "Uit het depot (provincie)", opgeteld bij wat er al stond en
+    afgetopt op het maximum. Een verdwenen of onbekend artikel valt weg, en de
+    melding onder de kiezer zegt welk en waarom. Wie als externe aanvraagt,
+    krijgt de depotlijnen niet, met een zin waarom (D14). "Toch niet" haalt
+    precies weg wat dat sjabloon toevoegde, ook in het depot, en niets anders
+    (`undoAppliedTemplate`). De waarschuwing van drie weken volgt vanzelf, zoals
+    bij elke aanvraag met een depotlijn. De inhoud van een sjabloon staat
+    overal (kiezer, melding, beheer) in de twee groepen van "Jouw aanvraag",
+    met het merkteken "Depot" en zonder prijzen (`template-contents.tsx`).
 - **Een rem op die live vraag** (`lib/provincie/live-limit.ts`): enkel voor een
   artikel dat aan een van onze items hangt, niet voor een externe zolang
   indienen voor externen dicht staat, hoogstens 10 vragen per lid en 60 voor de
