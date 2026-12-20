@@ -66,7 +66,7 @@ export function QuantityInput({
         if (e.key === 'Enter') e.currentTarget.blur();
       }}
       className={`h-9 w-14 shrink-0 rounded-full border border-transparent px-2 text-center text-sm font-semibold tabular-nums focus:border-vtk-navy/25 focus:outline-none disabled:opacity-60 ${
-        // Op geel altijd donkere tekst: `text-vtk-ink` wordt in het donker licht.
+        // Tekst op geel blijft donker, ook in de donkere modus (anders 1,3:1).
         value > 0 ? 'bg-vtk-yellow text-vtk-on-yellow' : 'bg-vtk-paper-2/60 text-vtk-ink'
       } ${className}`}
     />
