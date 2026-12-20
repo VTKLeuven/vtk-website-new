@@ -18,7 +18,9 @@ Vragen: **logistiek@vtk.be**, of bel de groco Logistiek.
   **Collect&Go-ordernummer** in; zodra de bevestigingsmail binnen is, staan de
   producten op je aanvraag en op de materiaallijst in het rek.
 - **Materiaal van de provincie** (uitleendienst Vlaams-Brabant) vraag je aan
-  op de site, onder **Depot**, minstens drie weken op voorhand. Later mag, maar
+  op de site, onder **Materiaal**: kies boven de zoekbalk **Depot**. Het komt
+  in dezelfde aanvraag als je materiaal uit de loods. Vraag minstens drie weken
+  op voorhand aan. Later mag, maar
   dan is het niet zeker dat de provincie het nog heeft. Logistiek bestelt het
   daar en haalt het op; jij haalt het af in de loods op je afhaaldag, zoals
   ander materiaal. Op de pagina van een item staat de knop "Aanvragen via het

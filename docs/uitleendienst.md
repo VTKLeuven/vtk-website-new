@@ -15,10 +15,12 @@ zelf doet staat in `docs/logistiek-ingebruikname.md`.
    **aanvragertype wordt automatisch uit de login afgeleid** (praesidiumlid in een
    post -> INTERN namens die post; anders EXTERN met de eigen naam), server-side
    afgedwongen. Materiaal, vervoer (voertuigkeuze) en flesserke (aparte tab, enkel
-   praesidium) zijn elk een eigen aanvraag/flow, net als het **depot van de
-   provincie** (`/depot`, D14, enkel voor wie bij een post, werkgroep of
-   jaarwerking hoort): een aanvraag met enkel `UitleenDepotLine`s, die
-   Logistiek na het goedkeuren zelf bij de provincie bestelt. Status `REQUESTED`;
+   praesidium) zijn elk een eigen aanvraag/flow. Het **depot van de provincie**
+   (D14) is geen eigen flow maar een tweede bron in `/materiaal` (D15, enkel
+   voor wie bij een post, werkgroep of jaarwerking hoort): boven de zoekbalk
+   kies je Loods of Depot (`?bron=depot`), en wat je uit beide kiest, wordt één
+   aanvraag met `lines` en `UitleenDepotLine`s. Logistiek bestelt de
+   depotlijnen na het goedkeuren zelf bij de provincie. Status `REQUESTED`;
    prijzen/waarborgen gesnapshot. Een lid mag zijn aanvraag bewerken zolang ze
    `REQUESTED` is.
 2. **Beslissen**: het team (`logistiek.manage`) keurt goed of wijst af in
@@ -55,7 +57,8 @@ Daarvoor heette de publieke bezettingspagina "Transportplanning",
 
 | Op het scherm | Wat het is | Adres |
 | --- | --- | --- |
-| Materiaal | De catalogus, en een materiaalaanvraag indienen | `/materiaal` |
+| Materiaal | De catalogus, en een materiaalaanvraag indienen; boven de zoekbalk de bron: Loods of Depot (D15) | `/materiaal`, `/materiaal?bron=depot` |
+| Een artikel uit het depot | Het detailvenster van een artikel van de provincie, zoals dat van een item; `/depot` stuurt door naar `/materiaal?bron=depot` | `/materiaal/depot/<nummer>` |
 | Transport | Een rit aanvragen met de kar, de auto of de bakfiets | `/vervoer` |
 | Mijn aanvragen | Alles wat je aanvroeg: materiaal, flesserke en ritten | `/reservaties` |
 | Transportplanning | Publiek: wanneer een voertuig bezet is (in het beheer: "Ledenweergave") | `/vervoer/planning` |
@@ -118,7 +121,7 @@ Nederlands. Drie plekken, elk met een eigen reden (N3 uit de audit van november
 | `UitleenFeedToken` | Abonneerbare `.ics`-feed op de planning (`TEAM` of `DRIVER`). Enkel de sha256 staat opgeslagen; `revokedAt` in plaats van verwijderen. |
 | `UitleenFlesserkeCategory` / `UitleenFlesserkeItem` / `UitleenFlesserkeLine` | Verbruiksstock (vervaldatum, merk, Colruyt-link). Lijnen hangen aan `UitleenReservation`. Gereserveerd (lijnen van aanvragen in `REQUESTED`, `APPROVED` of `PICKED_UP`) en beschikbaar (voorraad min gereserveerd) worden berekend, nooit opgeslagen; `returnedQuantity` legt het verbruik vast, en pas dan zakt de voorraad. |
 | `CollectEnGoOrder` / `...Line` / `CollectEnGoProductMatch` | Een uitgelezen Collect&Go-bevestigingsmail, klaar om als ladingen in de flesserke-voorraad te zetten. Lijnen bewaren aantal, prijs, leeggoed en de notitie van de besteller ("Acti - livecantus"); `...ProductMatch` onthoudt naar welk item een Colruyt-product ging. Zie "Collect&Go-import" hieronder. |
-| `UitleenDepotLine` | Een artikel uit het depot van de provincie op een aanvraag (D14). Hangt aan `UitleenReservation` zoals een materiaallijn, maar wijst naar een `ProvincieItem` (`Restrict`: een artikel met lijnen wis je niet; de sync wist sowieso niets). Naam en `rentMagicId` als momentopname, `quantity`/`requestedQuantity`/`lineStatus`/`note`/`adminNote` zoals bij materiaal, plus `warehouse` (de balie die Logistiek kiest, een van `ProvincieItem.warehouses`) en `orderedAt`/`orderedById` (het vinkje "Besteld bij de provincie"). Neemt geen voorraad van VTK in; geen prijs. Een depotaanvraag bewerk je niet in het materiaalformulier (lid noch team): per lijn in het beheer, de datums met "Datums verzetten". Zie `docs/provincie-uitleendienst.md`. |
+| `UitleenDepotLine` | Een artikel uit het depot van de provincie op een aanvraag (D14). Hangt aan `UitleenReservation` zoals een materiaallijn, maar wijst naar een `ProvincieItem` (`Restrict`: een artikel met lijnen wis je niet; de sync wist sowieso niets). Naam en `rentMagicId` als momentopname, `quantity`/`requestedQuantity`/`lineStatus`/`note`/`adminNote` zoals bij materiaal, plus `warehouse` (de balie die Logistiek kiest, een van `ProvincieItem.warehouses`) en `orderedAt`/`orderedById` (het vinkje "Besteld bij de provincie"). Neemt geen voorraad van VTK in; geen prijs. Staat in dezelfde aanvraag als de lijnen uit de loods (D15). Het lid bewerkt ze in het materiaalformulier met dezelfde regels als een materiaallijn (`planDepotMemberEdit` in `lib/depot.ts`), behalve een lijn met `orderedAt`: die blijft staan. Het teamformulier laat ze staan; het team stuurt ze per lijn bij in het blok "Uit het depot (provincie)". Zie `docs/provincie-uitleendienst.md`. |
 | `ProvincieItem` / `ProvincieItemMatch` | De publieke catalogus van de provinciale uitleendienst (RentMagic), elke nacht gelezen (M24). `missingSince` in plaats van wissen, de foto als link. `...Match` koppelt een artikel aan een `UitleenItem`, veel-op-veel. Zie `docs/provincie-uitleendienst.md`. |
 | `UitleenPayment` / `UitleenPaymentWebhook` | Spiegel van `TicketPayment`; `provider` vrije string; precies één van `reservationId`/`transportBookingId`. |
 
@@ -327,7 +330,13 @@ de same-origin `publicUrl`.
 - **Leden**: `app/page.tsx` (hub), `app/materiaal/` (catalogus met zoek/filter,
   gedeeld `reservation-form.tsx` incl. flesserke-sectie, `event-fields.tsx`,
   detailpagina `[id]` met set-inhoud + "vaak samen aangevraagd" + de hint over
-  de provincie in `provincie-hint.tsx`), `app/vervoer/`
+  de provincie in `provincie-hint.tsx`). Sinds D15 heeft de catalogus bronnen:
+  `source-switch.tsx` (Loods, Depot, boven de zoekbalk), één kaart voor elke
+  bron (`catalog-entry-card.tsx`) en één detailvenster
+  (`catalog-entry-detail.tsx`, voor `[id]` en voor `depot/[artikel]`), op de
+  vorm `CatalogEntry` uit `lib/catalog-entry.ts`. Een artikel van de provincie
+  krijgt die vorm in `provincieItemToCatalogEntry` (`lib/depot-entry.ts`), een
+  item van de loods in `loodsItemToCatalogEntry`. `app/vervoer/`
   (voertuigkeuze), `app/reservaties/` (overzicht + detail + edit), `app/ritten/`
   ("Mijn ritten" voor een chauffeur; link in de header en een banner op de hub,
   enkel voor wie chauffeur is of nog een rit heeft staan). `ritten/beschikbaarheid`
