@@ -90,7 +90,16 @@ describe('materialListRows', () => {
       prepared: true,
     });
     expect(rows.material[1]).toMatchObject({ notes: [], location: null, prepared: false });
-    expect(rows.flesserke).toEqual([{ id: 'f1', quantity: 6, name: 'Cava' }]);
+    expect(rows.flesserke).toEqual([{ id: 'f1', quantity: 6, name: 'Cava', notes: [] }]);
+  });
+
+  it('zet de nota van Logistiek bij een flesserke-lijn in de kolom Notities (M26)', () => {
+    const rows = materialListRows(
+      reservation({ flesserkeLines: [{ id: 'f1', itemName: 'Cava', quantity: 4, adminNote: 'Nog 4 op voorraad' }] })
+    );
+    expect(rows.flesserke).toEqual([
+      { id: 'f1', quantity: 4, name: 'Cava', notes: [{ by: 'logi', text: 'Nog 4 op voorraad' }] },
+    ]);
   });
 });
 
@@ -214,7 +223,7 @@ describe('collectGoSheetOrders', () => {
     const sheet = materialListSheet(
       reservation({ collectEnGoOrders: [cgOrder('o1', '40288042', [['Chips', 10, null]])] })
     );
-    expect(sheet.flesserke).toEqual([{ id: 'f1', quantity: 6, name: 'Cava' }]);
+    expect(sheet.flesserke).toEqual([{ id: 'f1', quantity: 6, name: 'Cava', notes: [] }]);
     expect(sheet.collectGo.flatMap((order) => order.rows.map((row) => row.name))).toEqual(['Chips']);
   });
 });

@@ -51,7 +51,8 @@ export type MaterialListReservation = {
     preparedAt: Date | null;
     item: { locationShelf: string | null; locationRack: string | null };
   }>;
-  flesserkeLines: Array<{ id: string; itemName: string; quantity: number }>;
+  /** `adminNote`: de nota van Logistiek per lijn (M26); optioneel voor wie een lijst zonder opbouwt (de tests). */
+  flesserkeLines: Array<{ id: string; itemName: string; quantity: number; adminNote?: string | null }>;
   /**
    * Artikels uit het depot van de provincie (D14). Ze staan bij het materiaal,
    * met de balie als plaats: Logistiek haalt ze op en zet ze in de loods klaar.
@@ -122,7 +123,7 @@ export const materialListSelect = {
   // Wat meegaat (M26): een geweigerde lijn niet, en het toegekende aantal.
   flesserkeLines: {
     where: HOLDING_FLESSERKE_LINE,
-    select: { id: true, itemName: true, quantity: true },
+    select: { id: true, itemName: true, quantity: true, adminNote: true },
     orderBy: { itemName: 'asc' as const },
   },
   depotLines: {
@@ -174,7 +175,8 @@ export type MaterialRow = {
   prepared: boolean;
 };
 
-export type FlesserkeRow = { id: string; quantity: number; name: string };
+/** Een flesserke-lijn heeft geen nota van het lid, wel een van Logistiek (M26). */
+export type FlesserkeRow = { id: string; quantity: number; name: string; notes: SheetNote[] };
 
 /** Een product van Collect&Go: het aantal als tekst, want het kan ook "1,2 kg" zijn. */
 export type CollectGoRow = { id: string; quantity: string; name: string; category: string | null };
@@ -246,6 +248,7 @@ export function materialListRows(reservation: MaterialListReservation): {
       id: line.id,
       quantity: line.quantity,
       name: line.itemName,
+      notes: lineNotes(null, line.adminNote ?? null),
     })),
   };
 }

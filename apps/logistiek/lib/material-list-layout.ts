@@ -150,7 +150,7 @@ export function sheetSections(sheet: MaterialListSheet): SheetSection[] {
         quantity: `${row.quantity}×`,
         name: row.name,
         detail: null,
-        notes: [],
+        notes: row.notes,
         prepared: false,
       })),
     });
