@@ -356,7 +356,10 @@ export async function WeekView({ monday }: { monday: Date }) {
                 stock={item.stock}
                 fits={item.fits}
                 note={
-                  !item.fits && item.fitsWithoutOpen
+                  // Enkel zinvol als er iets goedgekeurd is: zonder dat stond hier
+                  // "0 nodig", wat verbergt dat de open aanvragen elk apart al
+                  // te veel kunnen vragen.
+                  !item.fits && item.fitsWithoutOpen && item.requests.some((request) => !request.open)
                     ? `Zonder de open aanvragen ${item.neededApproved} nodig: past wel.`
                     : null
                 }
