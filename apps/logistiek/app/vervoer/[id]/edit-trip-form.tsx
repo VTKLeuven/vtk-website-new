@@ -80,25 +80,27 @@ export function EditTripForm({
           dit formulier in een zijbalk van 340px staat: twee kolommen zijn daar
           honderdvijftig pixels elk, en dan past er geen datumveld meer in. */}
       <div className="grid gap-3">
-        <label className="grid gap-1 text-sm">
+        <div className="grid gap-1 text-sm">
           <span className="font-medium text-vtk-ink">{en ? 'From' : 'Van'}</span>
           <QuarterDateTime
+            dateLabel={en ? 'From' : 'Van'}
             value={values.startAt}
             onChange={(next) => setValues({ ...values, startAt: next })}
             timeLabel={en ? 'Start time' : 'Startuur'}
             className={inputClass}
           />
-        </label>
-        <label className="grid gap-1 text-sm">
+        </div>
+        <div className="grid gap-1 text-sm">
           <span className="font-medium text-vtk-ink">{en ? 'To' : 'Tot'}</span>
           <QuarterDateTime
+            dateLabel={en ? 'To' : 'Tot'}
             value={values.endAt}
             min={values.startAt || undefined}
             onChange={(next) => setValues({ ...values, endAt: next })}
             timeLabel={en ? 'End time' : 'Einduur'}
             className={inputClass}
           />
-        </label>
+        </div>
         <label className="grid gap-1 text-sm">
           <span className="font-medium text-vtk-ink">
             {en ? 'What is the trip for?' : 'Waarvoor dient de rit?'}

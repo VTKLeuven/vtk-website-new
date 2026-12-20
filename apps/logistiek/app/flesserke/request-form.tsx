@@ -10,10 +10,10 @@ import {
 } from '@/app/actions/uitleen';
 import { adminEditFlesserkeReservationAction } from '@/app/actions/beheer';
 import { FlesserkeItemName } from '@/components/flesserke-item-name';
-import { DayPartSelect } from '@/components/day-part-select';
+import { DateWithDayPart } from '@/components/day-part-select';
 import { EventPicker, type SelectableEvent } from '@/components/event-picker';
 import { useFormDraft } from '@/lib/use-form-draft';
-import { fieldClass, firstMissing, focusField, type MissingField } from '@/lib/required-fields';
+import { firstMissing, focusField, type MissingField } from '@/lib/required-fields';
 import { formatContentAmount, formatDateTime } from '@/lib/uitleen';
 import { LastMinuteNotice } from '@/components/last-minute-notice';
 import { QuantityInput } from '@/components/quantity-input';
@@ -405,31 +405,17 @@ export function FlesserkeForm({
         >
           <h2 className="text-lg font-semibold tracking-tight text-vtk-ink">{en ? 'Your request' : 'Jouw aanvraag'}</h2>
           <div className="mt-4 grid gap-3">
-            <label className="grid gap-1 text-sm">
-              <span className="font-medium text-vtk-ink">
-                {en ? 'Ready by' : 'Klaarzetten tegen'}
-              </span>
-              <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-                <input
-                  type="date"
-                  value={pickupDate}
-                  onChange={(e) => setPickupDate(e.target.value)}
-                  data-field="pickupDate"
-                  aria-invalid={missing?.name === 'pickupDate'}
-                  className={fieldClass(
-                    'h-10 min-w-0 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-vtk-ink',
-                    'pickupDate',
-                    missing
-                  )}
-                />
-                <DayPartSelect
-                  value={pickupPart}
-                  onChange={setPickupPart}
-                  locale={locale}
-                  label={en ? 'Part of day' : 'Dagdeel'}
-                />
-              </div>
-            </label>
+            <DateWithDayPart
+              label={en ? 'Ready by' : 'Klaarzetten tegen'}
+              date={pickupDate}
+              onDateChange={setPickupDate}
+              dayPart={pickupPart}
+              onDayPartChange={setPickupPart}
+              dayPartLabel={en ? 'Part of day' : 'Dagdeel'}
+              locale={locale}
+              dataField="pickupDate"
+              invalid={missing?.name === 'pickupDate'}
+            />
             {/* Flesserke is verbruiksgoed: wat geopend is, komt niet terug. Enkel
                 het gesloten deel gaat terug naar de kelder, en meestal dezelfde
                 dag; vandaar de default en het optionele karakter. */}

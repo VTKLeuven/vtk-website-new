@@ -1,5 +1,6 @@
 'use client';
 
+import { useId } from 'react';
 import { DAY_PARTS, dayPartLabel } from '@/lib/uitleen';
 import type { LogistiekLocale } from '@/lib/i18n-shared';
 
@@ -40,5 +41,63 @@ export function DayPartSelect({
         </option>
       ))}
     </select>
+  );
+}
+
+const DATE_CLASS = 'h-10 min-w-0 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-vtk-ink';
+
+/**
+ * Een datum met het dagdeel ernaast, zoals "Afhalen op" en "Klaarzetten tegen".
+ *
+ * Het opschrift is een `<label for>` op de datum alleen (U1). Het omvatte eerst
+ * de datum én de keuzelijst, en dan las een screenreader de datum voor als
+ * "Afhalen op Dagdeel?": de waarde van de keuzelijst lekte in de naam. De
+ * keuzelijst heeft haar eigen naam via `dayPartLabel`.
+ */
+export function DateWithDayPart({
+  label,
+  date,
+  onDateChange,
+  min,
+  dayPart,
+  onDayPartChange,
+  dayPartLabel: partLabel,
+  locale,
+  dataField,
+  invalid = false,
+}: {
+  label: string;
+  date: string;
+  onDateChange: (next: string) => void;
+  min?: string;
+  dayPart: string;
+  onDayPartChange: (next: string) => void;
+  /** Toegankelijke naam van de keuzelijst ("Dagdeel afhalen"). */
+  dayPartLabel: string;
+  locale: LogistiekLocale;
+  /** Waar `focusField` naartoe springt wanneer de datum ontbreekt. */
+  dataField?: string;
+  invalid?: boolean;
+}) {
+  const id = useId();
+  return (
+    <div className="grid gap-1 text-sm">
+      <label htmlFor={id} className="font-medium text-vtk-ink">
+        {label}
+      </label>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+        <input
+          id={id}
+          type="date"
+          value={date}
+          min={min || undefined}
+          onChange={(e) => onDateChange(e.target.value)}
+          data-field={dataField}
+          aria-invalid={invalid || undefined}
+          className={invalid ? `${DATE_CLASS} border-vtk-danger! ring-1 ring-vtk-danger` : DATE_CLASS}
+        />
+        <DayPartSelect value={dayPart} onChange={onDayPartChange} locale={locale} label={partLabel} />
+      </div>
+    </div>
   );
 }

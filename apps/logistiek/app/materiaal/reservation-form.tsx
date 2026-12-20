@@ -14,11 +14,10 @@ import type { RequestTemplate } from '@/lib/uitleen-server';
 import { chargesRequester, formatDateTime, formatEuro } from '@/lib/uitleen';
 import type { CatalogCategory } from '@/lib/uitleen-server';
 import { CategoryThumb } from '@/components/category-thumb';
-import { DayPartSelect } from '@/components/day-part-select';
+import { DateWithDayPart } from '@/components/day-part-select';
 import { EventPicker, type SelectableEvent } from '@/components/event-picker';
 import { useFormDraft } from '@/lib/use-form-draft';
 import {
-  fieldClass,
   firstMissing,
   focusField,
   type MissingField,
@@ -962,55 +961,29 @@ export function ReservationForm({
               {/* Dagdeel naast de datum: "dinsdagnamiddag" stond tot nu toe in een
                   mail. Het is een afspraak tussen mensen, geen boekingseenheid; de
                   voorraad blijft op hele dagen rekenen. */}
-              <label className="grid gap-1 text-sm">
-                <span className="font-medium text-vtk-ink">
-                  {en ? 'Collect on' : 'Afhalen op'}
-                </span>
-                <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-                  <input
-                    type="date"
-                    value={pickupDate}
-                    onChange={(e) => setPickupDate(e.target.value)}
-                    data-field="pickupDate"
-                    aria-invalid={missing?.name === 'pickupDate'}
-                    className={fieldClass(
-                      'h-10 min-w-0 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-vtk-ink',
-                      'pickupDate',
-                      missing
-                    )}
-                  />
-                  <DayPartSelect
-                    value={pickupPart}
-                    onChange={setPickupPart}
-                    locale={locale}
-                    label={en ? 'Part of day for collecting' : 'Dagdeel afhalen'}
-                  />
-                </div>
-              </label>
-              <label className="grid gap-1 text-sm">
-                <span className="font-medium text-vtk-ink">{en ? 'Return on' : 'Terugbrengen op'}</span>
-                <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-                  <input
-                    type="date"
-                    value={returnDate}
-                    min={pickupDate || undefined}
-                    onChange={(e) => setReturnDate(e.target.value)}
-                    data-field="returnDate"
-                    aria-invalid={missing?.name === 'returnDate'}
-                    className={fieldClass(
-                      'h-10 min-w-0 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-vtk-ink',
-                      'returnDate',
-                      missing
-                    )}
-                  />
-                  <DayPartSelect
-                    value={returnPart}
-                    onChange={setReturnPart}
-                    locale={locale}
-                    label={en ? 'Part of day for returning' : 'Dagdeel terugbrengen'}
-                  />
-                </div>
-              </label>
+              <DateWithDayPart
+                label={en ? 'Collect on' : 'Afhalen op'}
+                date={pickupDate}
+                onDateChange={setPickupDate}
+                dayPart={pickupPart}
+                onDayPartChange={setPickupPart}
+                dayPartLabel={en ? 'Part of day for collecting' : 'Dagdeel afhalen'}
+                locale={locale}
+                dataField="pickupDate"
+                invalid={missing?.name === 'pickupDate'}
+              />
+              <DateWithDayPart
+                label={en ? 'Return on' : 'Terugbrengen op'}
+                date={returnDate}
+                min={pickupDate}
+                onDateChange={setReturnDate}
+                dayPart={returnPart}
+                onDayPartChange={setReturnPart}
+                dayPartLabel={en ? 'Part of day for returning' : 'Dagdeel terugbrengen'}
+                locale={locale}
+                dataField="returnDate"
+                invalid={missing?.name === 'returnDate'}
+              />
               {lastMinuteDays !== undefined ? (
                 <LastMinuteNotice pickupDate={pickupDate} days={lastMinuteDays} locale={locale} />
               ) : null}

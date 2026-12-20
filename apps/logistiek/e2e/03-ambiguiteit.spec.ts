@@ -113,8 +113,6 @@ const VIEWPORTS = [
 const KNOWN: Record<string, string> = {
   // Lid: materiaal
   'lid-materiaal:naam': 'De keuzelijst om op categorie te filteren (naast "Zoek materiaal...") heeft geen label.',
-  'lid-materiaal:lek':
-    'Eén <label> omvat de datum en de keuzelijst van het dagdeel: de datum heet "Afhalen op Dagdeel?" en "Terugbrengen op Dagdeel?".',
   'lid-materiaal:verplicht':
     'Evenement / activiteit, Afhalen op en Terugbrengen op zijn verplicht, maar hebben geen required of aria-required.',
   'lid-materiaal:leeg':
@@ -123,13 +121,11 @@ const KNOWN: Record<string, string> = {
     'axe: de foto van elke categoriekaart is een link zonder tekst (link-name, 4x) en de categoriefilter heeft geen naam (select-name).',
   // Lid: flesserke
   'lid-flesserke:naam': 'De keuzelijst om op categorie te filteren heeft geen label.',
-  'lid-flesserke:lek': 'Eén <label> omvat datum en dagdeel: de datum heet "Klaarzetten tegen Dagdeel?".',
   'lid-flesserke:verplicht': 'Evenement / activiteit en Klaarzetten tegen hebben geen required of aria-required.',
   'lid-flesserke:leeg':
     'Leeg indienen toont "Geef je activiteit een naam." maar wijst het veld niet aan (geen aria-invalid, focus blijft op de knop).',
   'lid-flesserke:axe': 'axe: de categoriefilter heeft geen naam (select-name).',
   // Lid: vervoer
-  'lid-vervoer:lek': 'Eén <label> omvat datum en uur: de datums heten "Van --:--" en "Tot --:--".',
   'lid-vervoer:verplicht': 'Van, Startuur, Tot, Einduur en "Waarvoor dient de rit?" hebben geen required of aria-required.',
 };
 

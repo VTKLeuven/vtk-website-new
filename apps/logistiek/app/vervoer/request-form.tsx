@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, useTransition } from 'react';
+import { useId, useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@vtk/ui';
 import type { UitleenPricingMode } from '@prisma/client';
@@ -37,6 +37,7 @@ export function VanRequestForm({
   events?: SelectableEvent[];
 }) {
   const en = locale === 'en';
+  const fieldId = useId();
   const router = useRouter();
   // Meerkeuze: een verhuis met de kar én de auto is één vraag. De eerste staat
   // aangevinkt, zodat de gewone aanvraag (één voertuig) even snel blijft.
@@ -394,13 +395,14 @@ export function VanRequestForm({
       </fieldset>
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <label className="grid gap-1 text-sm">
+        <div className="grid gap-1 text-sm">
           <span className="font-medium text-vtk-ink">
             {en ? 'From' : 'Van'}
           </span>
           {/* Ritten worden op het kwartier gepland en de server weigert een ander
               tijdstip, dus staan er ook enkel kwartieren in de lijst. */}
           <QuarterDateTime
+            dateLabel={en ? 'From' : 'Van'}
             value={startAt}
             onChange={setStartAt}
             dataField="startAt"
@@ -408,12 +410,13 @@ export function VanRequestForm({
             invalid={missing?.name === 'startAt'}
             className={fieldClass(inputClass, 'startAt', missing)}
           />
-        </label>
-        <label className="grid gap-1 text-sm">
+        </div>
+        <div className="grid gap-1 text-sm">
           <span className="font-medium text-vtk-ink">
             {en ? 'Until' : 'Tot'}
           </span>
           <QuarterDateTime
+            dateLabel={en ? 'Until' : 'Tot'}
             value={endAt}
             min={startAt || undefined}
             onChange={setEndAt}
@@ -422,7 +425,7 @@ export function VanRequestForm({
             invalid={missing?.name === 'endAt'}
             className={fieldClass(inputClass, 'endAt', missing)}
           />
-        </label>
+        </div>
         <label className="flex items-center gap-2 text-sm sm:col-span-2">
           <input
             type="checkbox"
@@ -436,9 +439,10 @@ export function VanRequestForm({
         </label>
         {roundTrip ? (
           <>
-            <label className="grid gap-1 text-sm">
+            <div className="grid gap-1 text-sm">
               <span className="font-medium text-vtk-ink">{en ? 'Back: from' : 'Terug: van'}</span>
               <QuarterDateTime
+                dateLabel={en ? 'Back: from' : 'Terug: van'}
                 value={returnStartAt}
                 dataField="returnStartAt"
                 timeLabel={en ? 'Return start time' : 'Startuur terugrit'}
@@ -446,10 +450,11 @@ export function VanRequestForm({
                 onChange={setReturnStartAt}
                 className={inputClass}
               />
-            </label>
-            <label className="grid gap-1 text-sm">
+            </div>
+            <div className="grid gap-1 text-sm">
               <span className="font-medium text-vtk-ink">{en ? 'Back: until' : 'Terug: tot'}</span>
               <QuarterDateTime
+                dateLabel={en ? 'Back: until' : 'Terug: tot'}
                 value={returnEndAt}
                 dataField="returnEndAt"
                 timeLabel={en ? 'Return end time' : 'Einduur terugrit'}
@@ -457,7 +462,7 @@ export function VanRequestForm({
                 onChange={setReturnEndAt}
                 className={inputClass}
               />
-            </label>
+            </div>
             <p className="text-xs text-vtk-muted sm:col-span-2">
               {en
                 ? 'The vehicle is free in between, so this becomes two trips in one request. Logistics decides on both at once.'
