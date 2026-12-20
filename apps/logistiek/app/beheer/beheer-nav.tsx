@@ -14,8 +14,15 @@ const nodes: AdminNavNode[] = [
     item: { key: 'events', href: '/beheer/evenementen', label: 'Evenementen' },
   },
   {
-    type: 'item',
-    item: { key: 'requests', href: '/beheer/aanvragen', label: 'Materiaalaanvragen' },
+    // Zoals Flesserke (M26): wie het vraagt en wat er is, onder één kop. De
+    // adressen blijven wat ze waren; enkel de zijbalk groepeert ze.
+    type: 'group',
+    key: 'material',
+    label: 'Materiaal',
+    items: [
+      { key: 'requests', href: '/beheer/aanvragen', label: 'Aanvragen' },
+      { key: 'inventory', href: '/beheer/materiaal', label: 'Inventaris' },
+    ],
   },
   {
     // exact: /beheer/vervoer/week (Transportplanning) heeft zijn eigen
@@ -48,7 +55,6 @@ const nodes: AdminNavNode[] = [
     key: 'other',
     label: 'Overig',
     items: [
-      { key: 'inventory', href: '/beheer/materiaal', label: 'Inventaris' },
       { key: 'templates', href: '/beheer/sjablonen', label: 'Sjablonen' },
       { key: 'drivers', href: '/beheer/chauffeurs', label: 'Chauffeurs' },
       { key: 'stats', href: '/beheer/statistieken', label: 'Statistieken' },
@@ -76,6 +82,7 @@ const nodes: AdminNavNode[] = [
 // naast zijn buur hetzelfde is, is geen icoon meer maar een opvulling.
 const icons = {
   overview: <LogisticsIcon name="dashboard" className="h-4 w-4 shrink-0" />,
+  material: <LogisticsIcon name="material" className="h-4 w-4 shrink-0" />,
   requests: <LogisticsIcon name="request" className="h-4 w-4 shrink-0" />,
   events: <LogisticsIcon name="event" className="h-4 w-4 shrink-0" />,
   inventory: <LogisticsIcon name="material" className="h-4 w-4 shrink-0" />,
