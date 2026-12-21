@@ -336,6 +336,7 @@ async function exportAppData(userId: string) {
     gameScores,
     gameDuels,
     friendships,
+    friendRequests,
     friendLessons,
     personalItems,
     pushDevices,
@@ -448,6 +449,16 @@ async function exportAppData(userId: string) {
         userB: { select: { name: true } },
       },
     }),
+    prisma.planningFriendRequest.findMany({
+      where: { OR: [{ fromId: userId }, { toId: userId }] },
+      select: {
+        fromId: true,
+        createdAt: true,
+        declinedAt: true,
+        from: { select: { name: true } },
+        to: { select: { name: true } },
+      },
+    }),
     prisma.planningFriendLesson.findMany({
       ...own,
       select: { course: true, weekday: true, start: true, location: true, weekly: true, createdAt: true },
@@ -506,6 +517,11 @@ async function exportAppData(userId: string) {
     friends: friendships.map((friendship) => ({
       name: (friendship.userAId === userId ? friendship.userB : friendship.userA).name,
       since: friendship.createdAt,
+    })),
+    friendRequests: friendRequests.map(({ fromId, from, to, ...request }) => ({
+      ...request,
+      direction: fromId === userId ? "sent" : "received",
+      with: (fromId === userId ? to : from).name,
     })),
     planning: { personalItems, friendLessons },
     devices: { installs, pushDevices, notificationPreferences },
@@ -695,6 +711,7 @@ export async function eraseUserData(userId: string) {
       // De lessen die vrienden van dit lid overnamen, gaan mee met de vriendschap.
       await tx.planningFriendLesson.deleteMany({ where: { userId } });
       await tx.planningFriendship.deleteMany({ where: { OR: [{ userAId: userId }, { userBId: userId }] } });
+      await tx.planningFriendRequest.deleteMany({ where: { OR: [{ fromId: userId }, { toId: userId }] } });
       await tx.planningPersonalItem.deleteMany({ where: { userId } });
       await tx.appPushDevice.deleteMany({ where: { userId } });
       await tx.appNotificationPreference.deleteMany({ where: { userId } });

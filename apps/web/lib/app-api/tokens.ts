@@ -30,6 +30,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 const PASS_PREFIX = "vtkpas1";
 const FAK_PREFIX = "vtkfak1";
 const FRIEND_PREFIX = "vtkvr1";
+/** Een lid uit een zoekopdracht. Wordt nooit getoond of gescand, dus niet in `scanKind.ts`. */
+const FRIEND_REF_PREFIX = "vtkvz1";
 
 /** Hoe lang een pas geldig is. Kort genoeg dat een screenshot niets meer doet. */
 export const PASS_TTL_SECONDS = 120;
@@ -114,6 +116,18 @@ export function createFriendToken(userId: string, expiresAt: Date): string {
 
 export function verifyFriendToken(rawToken: string, now = new Date()): PassVerification {
   return verifyUserToken(FRIEND_PREFIX, rawToken, now);
+}
+
+/**
+ * Wie je vond bij het zoeken op naam: daarmee stuur je een verzoek. Een eigen prefix,
+ * zodat dit nooit als vriendencode leest; die maakt meteen vrienden, dit vraagt het.
+ */
+export function createFriendRefToken(userId: string, expiresAt: Date): string {
+  return createUserToken(FRIEND_REF_PREFIX, userId, expiresAt);
+}
+
+export function verifyFriendRefToken(rawToken: string, now = new Date()): PassVerification {
+  return verifyUserToken(FRIEND_REF_PREFIX, rawToken, now);
 }
 
 // ── De code naast de kaartlezer ──────────────────────────────────────────────

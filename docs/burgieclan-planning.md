@@ -91,8 +91,9 @@ als bij Burgieclan, dus de app vraagt nooit twee keer.
 
 ## Vrienden
 
-Twee leden die elkaars QR-code scanden of elkaars vriendenlink bevestigden
-(`vtk.be/vriend/<code>`, `PlanningFriendLink`), zien elkaars lessen in de app, en
+Twee leden die elkaars QR-code scanden, elkaars vriendenlink bevestigden
+(`vtk.be/vriend/<code>`, `PlanningFriendLink`) of een verzoek na zoeken op naam
+aanvaardden (`PlanningFriendRequest`), zien elkaars lessen in de app, en
 kunnen een les van de ander in hun eigen planning zetten. Burgieclan weet daar niets van:
 vtk.be bewaart wie vrienden zijn (`PlanningFriendship`) en welke lessen iemand
 overnam (`PlanningFriendLesson`), en haalt het rooster van de vriend op met een

@@ -415,6 +415,8 @@ export const appPlanningOperationSchema = z.discriminatedUnion("op", [
 
 /** De inhoud van een gescande vriendencode. */
 export const appFriendAddSchema = z.object({ code: z.string().trim().min(1).max(500) });
+export const appFriendRequestSchema = z.object({ ref: z.string().trim().min(1).max(500) });
+export const appFriendAnswerSchema = z.object({ accept: z.boolean() });
 
 export const appPlanningSubscriptionSchema = z.object({ icsUrl: z.string().trim().min(1).max(1000) });
 

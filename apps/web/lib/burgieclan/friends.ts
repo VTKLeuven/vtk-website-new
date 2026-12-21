@@ -7,7 +7,10 @@ import { prisma } from "@vtk/db";
 
 import type {
   AppFriend,
+  AppFriendCandidate,
   AppFriendError,
+  AppFriendRequest,
+  AppFriends,
   AppFriendInvite,
   AppFriendLink,
   AppFriendSession,
@@ -16,7 +19,9 @@ import type {
   AppPlanningOperation,
   AppPlanningSession,
 } from "@/lib/app-api/contract";
-import { verifyFriendToken } from "@/lib/app-api/tokens";
+import { usersWantingTopic } from "@/lib/app-api/notificationPrefs";
+import { sendPushToUsers } from "@/lib/app-api/push";
+import { createFriendRefToken, verifyFriendRefToken, verifyFriendToken } from "@/lib/app-api/tokens";
 import { siteUrl } from "@/lib/seo";
 
 /**
@@ -155,17 +160,221 @@ export async function addFriend(userId: string, code: string): Promise<AppFriend
   if (friendId === userId) throw new FriendCodeError("OWN_CODE");
   const friend = await prisma.user.findUnique({ where: { id: friendId }, select: { name: true } });
   if (!friend) throw new FriendCodeError("CODE_INVALID");
+  return befriend(userId, friendId, friend.name);
+}
 
+/**
+ * Maakt twee leden vrienden (of geeft de vriendschap die er al is). Verzoeken tussen
+ * hen hebben dan geen zin meer en gaan weg, in beide richtingen.
+ */
+async function befriend(userId: string, friendId: string, friendName: string): Promise<AppFriend> {
   const [userAId, userBId] = [userId, friendId].sort();
   const pair = { userAId_userBId: { userAId, userBId } };
   const existing = await prisma.planningFriendship.findUnique({ where: pair, select: { id: true } });
-  if (existing) return { id: existing.id, name: friend.name };
-  if ((await prisma.planningFriendship.count({ where: mine(userId) })) >= MAX_FRIENDS) {
+  if (!existing && (await prisma.planningFriendship.count({ where: mine(userId) })) >= MAX_FRIENDS) {
     throw new FriendCodeError("TOO_MANY_FRIENDS");
   }
   // Een upsert: twee vrienden die elkaar tegelijk scannen, maken er samen één.
-  const row = await prisma.planningFriendship.upsert({ where: pair, create: { userAId, userBId }, update: {} });
-  return { id: row.id, name: friend.name };
+  const row = existing ?? (await prisma.planningFriendship.upsert({ where: pair, create: { userAId, userBId }, update: {} }));
+  await prisma.planningFriendRequest.deleteMany({ where: between(userId, friendId) });
+  return { id: row.id, name: friendName };
+}
+
+const between = (a: string, b: string) => ({
+  OR: [
+    { fromId: a, toId: b },
+    { fromId: b, toId: a },
+  ],
+});
+
+// ── Zoeken op naam en verzoeken ──────────────────────────────────────────────
+//
+// Wie je niet naast je hebt en niet in een groepschat zit, zoek je op naam. Dat
+// maakt nog geen vrienden: de ander moet aanvaarden, want vrienden zien elkaars
+// lessen met uur en lokaal. Een account-id gaat daarbij nooit naar de app; een
+// zoekresultaat draagt een ondertekende `ref` die na een uur vervalt.
+
+/** Minstens zoveel letters, anders is een zoekopdracht een lijst van iedereen. */
+export const FRIEND_SEARCH_MIN = 3;
+const SEARCH_LIMIT = 20;
+const REF_TTL_MS = 60 * 60 * 1000;
+/** Zoveel verzoeken mogen tegelijk openstaan, zodat niemand iedereen kan bestoken. */
+const MAX_OPEN_REQUESTS = 30;
+
+const searchable = { active: true, deletedAt: null, onboardedAt: { not: null } } satisfies Prisma.UserWhereInput;
+
+/** Leden waarvan elk woord van de zoekopdracht in de naam staat, met hoe je tot hen staat. */
+export async function searchFriendCandidates(
+  userId: string,
+  query: string,
+  now = new Date(),
+): Promise<AppFriendCandidate[]> {
+  const words = query.trim().split(/\s+/).filter(Boolean).slice(0, 4);
+  if (words.join("").length < FRIEND_SEARCH_MIN) return [];
+  const users = await prisma.user.findMany({
+    where: {
+      ...searchable,
+      id: { not: userId },
+      AND: words.map((word) => ({ name: { contains: word, mode: "insensitive" as const } })),
+    },
+    select: { id: true, name: true },
+    orderBy: { name: "asc" },
+    take: SEARCH_LIMIT,
+  });
+  if (users.length === 0) return [];
+
+  const ids = users.map((user) => user.id);
+  const [friendships, requests] = await Promise.all([
+    prisma.planningFriendship.findMany({
+      where: { AND: [mine(userId), { OR: [{ userAId: { in: ids } }, { userBId: { in: ids } }] }] },
+      select: { userAId: true, userBId: true },
+    }),
+    prisma.planningFriendRequest.findMany({
+      where: {
+        OR: [
+          { fromId: userId, toId: { in: ids } },
+          { toId: userId, fromId: { in: ids }, declinedAt: null },
+        ],
+      },
+      select: { id: true, fromId: true, toId: true },
+    }),
+  ]);
+  const friends = new Set(friendships.map((row) => (row.userAId === userId ? row.userBId : row.userAId)));
+  const sent = new Set(requests.filter((row) => row.fromId === userId).map((row) => row.toId));
+  const received = new Map(requests.filter((row) => row.toId === userId).map((row) => [row.fromId, row.id]));
+  const expiresAt = new Date(now.getTime() + REF_TTL_MS);
+
+  return users.map((user): AppFriendCandidate => {
+    const ref = createFriendRefToken(user.id, expiresAt);
+    if (friends.has(user.id)) return { ref, name: user.name, status: "friend" };
+    const requestId = received.get(user.id);
+    if (requestId) return { ref, name: user.name, status: "received", requestId };
+    return { ref, name: user.name, status: sent.has(user.id) ? "sent" : "none" };
+  });
+}
+
+/** Je verzoeken: wat op jouw antwoord wacht, en wat jij stuurde. */
+export async function listFriendRequests(
+  userId: string,
+): Promise<{ incoming: AppFriendRequest[]; outgoing: AppFriendRequest[] }> {
+  const [incoming, outgoing] = await Promise.all([
+    prisma.planningFriendRequest.findMany({
+      where: { toId: userId, declinedAt: null, from: { deletedAt: null } },
+      select: { id: true, createdAt: true, from: { select: { name: true } } },
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.planningFriendRequest.findMany({
+      where: { fromId: userId, to: { deletedAt: null } },
+      select: { id: true, createdAt: true, to: { select: { name: true } } },
+      orderBy: { createdAt: "desc" },
+    }),
+  ]);
+  return {
+    incoming: incoming.map((row) => ({ id: row.id, name: row.from.name, createdAt: row.createdAt.toISOString() })),
+    outgoing: outgoing.map((row) => ({ id: row.id, name: row.to.name, createdAt: row.createdAt.toISOString() })),
+  };
+}
+
+/** Wat elke route onder `/vrienden` teruggeeft: je vrienden en je verzoeken. */
+export async function friendsPayload(userId: string, added?: AppFriend): Promise<AppFriends> {
+  const [friends, requests] = await Promise.all([listFriends(userId), listFriendRequests(userId)]);
+  return { friends, ...requests, ...(added ? { added } : {}) };
+}
+
+/**
+ * Een verzoek sturen aan wie je vond. Vroeg die jou al (ook als je dat weigerde),
+ * dan zijn jullie meteen vrienden en geeft dit die vriend terug; anders `null`.
+ */
+export async function sendFriendRequest(userId: string, ref: string, now = new Date()): Promise<AppFriend | null> {
+  const verified = verifyFriendRefToken(ref, now);
+  if (!verified.ok) throw new FriendCodeError(verified.reason === "PASS_EXPIRED" ? "CODE_EXPIRED" : "CODE_INVALID");
+  const targetId = verified.userId;
+  if (targetId === userId) throw new FriendCodeError("OWN_CODE");
+  const [target, me] = await Promise.all([
+    prisma.user.findFirst({ where: { id: targetId, ...searchable }, select: { name: true } }),
+    prisma.user.findUnique({ where: { id: userId }, select: { name: true } }),
+  ]);
+  if (!target || !me) throw new FriendCodeError("CODE_INVALID");
+
+  const [userAId, userBId] = [userId, targetId].sort();
+  const friendship = await prisma.planningFriendship.findUnique({
+    where: { userAId_userBId: { userAId, userBId } },
+    select: { id: true },
+  });
+  if (friendship) return { id: friendship.id, name: target.name };
+
+  const reverse = await prisma.planningFriendRequest.findUnique({
+    where: { fromId_toId: { fromId: targetId, toId: userId } },
+    select: { id: true },
+  });
+  if (reverse) {
+    const added = await befriend(userId, targetId, target.name);
+    await notifyAccepted(targetId, me.name);
+    return added;
+  }
+
+  const existing = await prisma.planningFriendRequest.findUnique({
+    where: { fromId_toId: { fromId: userId, toId: targetId } },
+    select: { id: true },
+  });
+  if (existing) return null;
+  if ((await prisma.planningFriendship.count({ where: mine(userId) })) >= MAX_FRIENDS) {
+    throw new FriendCodeError("TOO_MANY_FRIENDS");
+  }
+  if ((await prisma.planningFriendRequest.count({ where: { fromId: userId } })) >= MAX_OPEN_REQUESTS) {
+    throw new FriendCodeError("TOO_MANY_REQUESTS");
+  }
+  try {
+    await prisma.planningFriendRequest.create({ data: { fromId: userId, toId: targetId, createdAt: now } });
+  } catch (error) {
+    // Twee keer tegelijk gedrukt: het verzoek staat er al, en één melding volstaat.
+    if ((error as { code?: string }).code === "P2002") return null;
+    throw error;
+  }
+  const wanting = await usersWantingTopic([targetId], "friend.request");
+  await sendPushToUsers(wanting, (locale) =>
+    locale === "en"
+      ? { title: `${me.name} wants to be your friend`, body: "Accept to see each other's classes.", path: "/vrienden" }
+      : { title: `${me.name} wil je vriend worden`, body: "Aanvaard om elkaars lessen te zien.", path: "/vrienden" },
+  );
+  return null;
+}
+
+async function notifyAccepted(userId: string, friendName: string): Promise<void> {
+  const wanting = await usersWantingTopic([userId], "friend.request");
+  await sendPushToUsers(wanting, (locale) =>
+    locale === "en"
+      ? { title: `${friendName} is now your friend`, body: "You now see each other's classes.", path: "/vrienden" }
+      : { title: `${friendName} is nu je vriend`, body: "Jullie zien nu elkaars lessen.", path: "/vrienden" },
+  );
+}
+
+/** Een verzoek aan jou aanvaarden (dan zijn jullie vrienden) of weigeren. */
+export async function answerFriendRequest(
+  userId: string,
+  requestId: string,
+  accept: boolean,
+  now = new Date(),
+): Promise<AppFriend | null> {
+  const row = await prisma.planningFriendRequest.findFirst({
+    where: { id: requestId, toId: userId, declinedAt: null, from: { deletedAt: null } },
+    select: { fromId: true, from: { select: { name: true } } },
+  });
+  if (!row) throw new FriendCodeError("REQUEST_NOT_FOUND");
+  if (!accept) {
+    await prisma.planningFriendRequest.updateMany({ where: { id: requestId, toId: userId }, data: { declinedAt: now } });
+    return null;
+  }
+  const added = await befriend(userId, row.fromId, row.from.name);
+  const me = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
+  if (me) await notifyAccepted(row.fromId, me.name);
+  return added;
+}
+
+/** Je eigen verzoek intrekken. */
+export async function withdrawFriendRequest(userId: string, requestId: string): Promise<void> {
+  const { count } = await prisma.planningFriendRequest.deleteMany({ where: { id: requestId, fromId: userId } });
+  if (count === 0) throw new FriendCodeError("REQUEST_NOT_FOUND");
 }
 
 /** Stopt het in beide richtingen; de lessen die jullie van elkaar overnamen, gaan mee weg. */

@@ -740,6 +740,22 @@ vorige uit. `uitnodiging` zegt van wie een link is; bevestigen is `POST /vriende
 diezelfde code. **Openen alleen maakt geen vrienden**: je deelt er je eigen rooster
 mee, en een chatapp opent elke link voor zijn voorvertoning.
 
+### `GET /api/app/v1/vrienden/zoek?q=`, `POST /vrienden/verzoeken`, `POST`/`DELETE /vrienden/verzoeken/[id]`
+
+Vrienden worden zonder dat je elkaar ziet (december 2026): zoek een lid op naam en
+stuur een verzoek; **pas wie aanvaardt, wordt vriend** (`PlanningFriendRequest`). `zoek`
+geeft hoogstens twintig leden (actief, onboard, elk woord in de naam, vanaf drie
+letters) met hoe je tot hen staat (`friend`, `sent`, `received` met `requestId`, of
+`none`) en een `ref` (`vtkvz1.`, ondertekend, een uur geldig): een account-id gaat nooit
+naar de app. `POST /vrienden/verzoeken` met `{ ref }` stuurt het verzoek, met een
+pushbericht (`friend.request`); vroeg die ander jou al, ook als je dat weigerde, dan
+zijn jullie meteen vrienden (`added`). Hoogstens dertig verzoeken staan tegelijk open
+(`TOO_MANY_REQUESTS`). `POST /vrienden/verzoeken/[id]` met `{ accept }` aanvaardt of
+weigert een verzoek aan jou; weigeren zegt de afzender niets, voor hem blijft het
+verstuurd, zodat hij niet opnieuw kan aandringen. `DELETE` trekt je eigen verzoek in.
+Elke route onder `/vrienden` geeft je verzoeken mee in `AppFriends` (`incoming`,
+`outgoing`). Vrienden worden langs een code of link ruimt de verzoeken tussen beiden op.
+
 ### `GET /api/app/v1/vrienden/[id]/rooster`
 
 De lessen van een vriend (`AppFriendSession`), zonder wat hij verborg en zonder

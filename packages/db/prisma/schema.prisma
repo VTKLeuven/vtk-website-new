@@ -867,6 +867,8 @@ model User {
   studyExams              StudyExam[]                 @relation("StudyExamUser")
   studyExamWishesSent     StudyExamWish[]             @relation("StudyExamWishFrom")
   planningFriendLink      PlanningFriendLink?         @relation("PlanningFriendLinkUser")
+  planningFriendRequestsSent     PlanningFriendRequest[] @relation("PlanningFriendRequestFrom")
+  planningFriendRequestsReceived PlanningFriendRequest[] @relation("PlanningFriendRequestTo")
 
   fakbarEvenings        FakbarEvening[]        @relation("FakbarHoofdtapper")
   photoTakedownsHandled PhotoTakedownRequest[] @relation("PhotoTakedownHandler")
@@ -9192,6 +9194,25 @@ model PlanningFriendLink {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 
   user User @relation("PlanningFriendLinkUser", fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// Een vriendschapsverzoek: iemand zocht een lid op naam en vroeg om vrienden te
+/// worden. Pas als de ontvanger aanvaardt, wordt het een `PlanningFriendship`
+/// (`lib/burgieclan/friends.ts`). Vraagt de ontvanger zelf ook, dan zijn ze meteen
+/// vrienden. Weigeren zet `declinedAt`: de ontvanger ziet het dan niet meer, de
+/// afzender ziet het nog als verstuurd, zodat hij niet opnieuw kan aandringen.
+model PlanningFriendRequest {
+  id         String    @id @default(cuid())
+  fromId     String
+  toId       String
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  declinedAt DateTime? @db.Timestamptz(3)
+
+  from User @relation("PlanningFriendRequestFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  to   User @relation("PlanningFriendRequestTo", fields: [toId], references: [id], onDelete: Cascade)
+
+  @@unique([fromId, toId])
+  @@index([toId])
 }
 
 /// Een les uit het rooster van een vriend die een lid in zijn eigen planning zette

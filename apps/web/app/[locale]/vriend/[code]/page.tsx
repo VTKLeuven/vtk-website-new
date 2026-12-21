@@ -22,6 +22,9 @@ const PROBLEMS: Record<AppFriendError, { nl: string; en: string }> = {
   CODE_EXPIRED: { nl: "Deze link is vervallen. Vraag een nieuwe.", en: "This link has expired. Ask for a new one." },
   OWN_CODE: { nl: "Dit is je eigen link. Stuur hem naar je vrienden.", en: "This is your own link. Send it to your friends." },
   TOO_MANY_FRIENDS: { nl: "Je hebt het maximum aantal vrienden.", en: "You have reached the maximum number of friends." },
+  // Enkel bij verzoeken in de app; een link geeft ze niet.
+  TOO_MANY_REQUESTS: { nl: "Je hebt te veel open verzoeken.", en: "You have too many open requests." },
+  REQUEST_NOT_FOUND: { nl: "Dat verzoek bestaat niet meer.", en: "That request no longer exists." },
 };
 
 const PRIMARY = "rounded-full bg-[color:var(--ink)] px-6 py-3 font-semibold text-[color:var(--paper)]";

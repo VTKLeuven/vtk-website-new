@@ -2,23 +2,46 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 const db = vi.hoisted(() => ({
-  planningFriendship: { findFirst: vi.fn(), findUnique: vi.fn(), count: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() },
+  planningFriendship: { findFirst: vi.fn(), findUnique: vi.fn(), findMany: vi.fn(), count: vi.fn(), upsert: vi.fn(), deleteMany: vi.fn() },
   planningFriendLesson: { findMany: vi.fn(), updateMany: vi.fn(), findFirst: vi.fn(), count: vi.fn(), create: vi.fn() },
-  user: { findUnique: vi.fn() },
+  planningFriendRequest: {
+    findUnique: vi.fn(),
+    findFirst: vi.fn(),
+    findMany: vi.fn(),
+    count: vi.fn(),
+    create: vi.fn(),
+    updateMany: vi.fn(),
+    deleteMany: vi.fn(),
+  },
+  user: { findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn() },
 }));
 vi.mock("@vtk/db", () => ({ prisma: db }));
+const push = vi.hoisted(() => ({ sendPushToUsers: vi.fn(), usersWantingTopic: vi.fn() }));
+vi.mock("@/lib/app-api/push", () => ({ sendPushToUsers: push.sendPushToUsers }));
+vi.mock("@/lib/app-api/notificationPrefs", () => ({ usersWantingTopic: push.usersWantingTopic }));
 
 import type { AppFriendSession } from "@/lib/app-api/contract";
-import { createFriendToken, createPassToken, verifyFriendToken, verifyPassToken } from "@/lib/app-api/tokens";
+import {
+  createFriendRefToken,
+  createFriendToken,
+  createPassToken,
+  verifyFriendRefToken,
+  verifyFriendToken,
+  verifyPassToken,
+} from "@/lib/app-api/tokens";
 import {
   addFriend,
+  answerFriendRequest,
   applyFriendOperation,
   friendLessons,
   FriendNotFound,
   friendTimetable,
   LessonNotFound,
   matchingSessions,
+  searchFriendCandidates,
+  sendFriendRequest,
   weekdayOf,
+  withdrawFriendRequest,
 } from "@/lib/burgieclan/friends";
 
 const soon = () => new Date(Date.now() + 60_000);
@@ -45,6 +68,7 @@ const friendship = { id: "f1", userAId: "ada", userBId: "bob", userA: { id: "ada
 
 beforeEach(() => {
   vi.resetAllMocks();
+  push.usersWantingTopic.mockImplementation(async (ids: string[]) => ids);
 });
 
 describe("de vriendencode", () => {
@@ -168,5 +192,115 @@ describe("een les van een vriend", () => {
     const load = vi.fn();
     await friendLessons("ada", load);
     expect(load).not.toHaveBeenCalled();
+  });
+});
+
+describe("zoeken op naam en verzoeken", () => {
+  it("een zoekresultaat is geen vriendencode, en omgekeerd", () => {
+    expect(verifyFriendRefToken(createFriendRefToken("ada", soon()))).toEqual({ ok: true, userId: "ada" });
+    expect(verifyFriendToken(createFriendRefToken("ada", soon()))).toEqual({ ok: false, reason: "PASS_INVALID" });
+    expect(verifyFriendRefToken(createFriendToken("ada", soon()))).toEqual({ ok: false, reason: "PASS_INVALID" });
+  });
+
+  it("zoekt niets met minder dan drie letters", async () => {
+    expect(await searchFriendCandidates("bob", " a d ")).toEqual([]);
+    expect(db.user.findMany).not.toHaveBeenCalled();
+  });
+
+  it("zegt hoe je tot elk resultaat staat, zonder account-id", async () => {
+    db.user.findMany.mockResolvedValue([
+      { id: "ada", name: "Ada Peeters" },
+      { id: "cas", name: "Cas Peeters" },
+      { id: "dirk", name: "Dirk Peeters" },
+      { id: "eva", name: "Eva Peeters" },
+    ]);
+    db.planningFriendship.findMany.mockResolvedValue([{ userAId: "ada", userBId: "bob" }]);
+    db.planningFriendRequest.findMany.mockResolvedValue([
+      { id: "r1", fromId: "bob", toId: "cas" },
+      { id: "r2", fromId: "dirk", toId: "bob" },
+    ]);
+    const results = await searchFriendCandidates("bob", "peeters");
+    expect(results.map(({ name, status, requestId }) => ({ name, status, requestId }))).toEqual([
+      { name: "Ada Peeters", status: "friend", requestId: undefined },
+      { name: "Cas Peeters", status: "sent", requestId: undefined },
+      { name: "Dirk Peeters", status: "received", requestId: "r2" },
+      { name: "Eva Peeters", status: "none", requestId: undefined },
+    ]);
+    expect(JSON.stringify(results)).not.toContain('"eva"');
+    expect(verifyFriendRefToken(results[3].ref)).toEqual({ ok: true, userId: "eva" });
+  });
+
+  it("een verzoek maakt nog geen vrienden, en meldt het de ander", async () => {
+    db.user.findFirst.mockResolvedValue({ name: "Ada" });
+    db.user.findUnique.mockResolvedValue({ name: "Bob" });
+    db.planningFriendship.findUnique.mockResolvedValue(null);
+    db.planningFriendRequest.findUnique.mockResolvedValue(null);
+    db.planningFriendship.count.mockResolvedValue(0);
+    db.planningFriendRequest.count.mockResolvedValue(0);
+    expect(await sendFriendRequest("bob", createFriendRefToken("ada", soon()))).toBeNull();
+    expect(db.planningFriendRequest.create).toHaveBeenCalledWith({ data: expect.objectContaining({ fromId: "bob", toId: "ada" }) });
+    expect(db.planningFriendship.upsert).not.toHaveBeenCalled();
+    expect(push.sendPushToUsers).toHaveBeenCalledWith(["ada"], expect.any(Function));
+  });
+
+  it("vroeg de ander jou al, dan zijn jullie meteen vrienden", async () => {
+    db.user.findFirst.mockResolvedValue({ name: "Ada" });
+    db.user.findUnique.mockResolvedValue({ name: "Bob" });
+    db.planningFriendship.findUnique.mockResolvedValue(null);
+    db.planningFriendRequest.findUnique.mockResolvedValueOnce({ id: "r1" });
+    db.planningFriendship.count.mockResolvedValue(0);
+    db.planningFriendship.upsert.mockResolvedValue({ id: "f1" });
+    expect(await sendFriendRequest("bob", createFriendRefToken("ada", soon()))).toEqual({ id: "f1", name: "Ada" });
+    expect(db.planningFriendRequest.create).not.toHaveBeenCalled();
+    expect(db.planningFriendRequest.deleteMany).toHaveBeenCalled();
+  });
+
+  it("weigert je eigen naam, een verlopen resultaat en te veel open verzoeken", async () => {
+    await expect(sendFriendRequest("ada", createFriendRefToken("ada", soon()))).rejects.toMatchObject({ code: "OWN_CODE" });
+    await expect(sendFriendRequest("bob", createFriendRefToken("ada", new Date(Date.now() - 1000)))).rejects.toMatchObject({
+      code: "CODE_EXPIRED",
+    });
+    await expect(sendFriendRequest("bob", createFriendToken("ada", soon()))).rejects.toMatchObject({ code: "CODE_INVALID" });
+    db.user.findFirst.mockResolvedValue({ name: "Ada" });
+    db.user.findUnique.mockResolvedValue({ name: "Bob" });
+    db.planningFriendship.findUnique.mockResolvedValue(null);
+    db.planningFriendRequest.findUnique.mockResolvedValue(null);
+    db.planningFriendship.count.mockResolvedValue(0);
+    db.planningFriendRequest.count.mockResolvedValue(30);
+    await expect(sendFriendRequest("bob", createFriendRefToken("ada", soon()))).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
+    expect(db.planningFriendRequest.create).not.toHaveBeenCalled();
+  });
+
+  it("enkel de ontvanger aanvaardt, en dan zijn jullie vrienden", async () => {
+    db.planningFriendRequest.findFirst.mockResolvedValue(null);
+    await expect(answerFriendRequest("eve", "r1", true)).rejects.toMatchObject({ code: "REQUEST_NOT_FOUND" });
+    expect(db.planningFriendRequest.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ id: "r1", toId: "eve", declinedAt: null }) }),
+    );
+
+    db.planningFriendRequest.findFirst.mockResolvedValue({ fromId: "bob", from: { name: "Bob" } });
+    db.planningFriendship.findUnique.mockResolvedValue(null);
+    db.planningFriendship.count.mockResolvedValue(0);
+    db.planningFriendship.upsert.mockResolvedValue({ id: "f1" });
+    db.user.findUnique.mockResolvedValue({ name: "Ada" });
+    expect(await answerFriendRequest("ada", "r1", true)).toEqual({ id: "f1", name: "Bob" });
+    expect(db.planningFriendship.upsert.mock.calls[0][0].create).toEqual({ userAId: "ada", userBId: "bob" });
+    expect(push.sendPushToUsers).toHaveBeenCalledWith(["bob"], expect.any(Function));
+  });
+
+  it("weigeren maakt geen vrienden en zegt de afzender niets", async () => {
+    db.planningFriendRequest.findFirst.mockResolvedValue({ fromId: "bob", from: { name: "Bob" } });
+    expect(await answerFriendRequest("ada", "r1", false)).toBeNull();
+    expect(db.planningFriendRequest.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: "r1", toId: "ada" }, data: { declinedAt: expect.any(Date) } }),
+    );
+    expect(db.planningFriendship.upsert).not.toHaveBeenCalled();
+    expect(push.sendPushToUsers).not.toHaveBeenCalled();
+  });
+
+  it("intrekken kan enkel voor je eigen verzoek", async () => {
+    db.planningFriendRequest.deleteMany.mockResolvedValue({ count: 0 });
+    await expect(withdrawFriendRequest("eve", "r1")).rejects.toMatchObject({ code: "REQUEST_NOT_FOUND" });
+    expect(db.planningFriendRequest.deleteMany).toHaveBeenCalledWith({ where: { id: "r1", fromId: "eve" } });
   });
 });
