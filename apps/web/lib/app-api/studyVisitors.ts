@@ -17,7 +17,7 @@ import { brusselsYMD, ymdKey } from "@/lib/brussels";
 /**
  * De easter eggs van het eiland (december 2026): een paar bekende gezichten per dag.
  * Welke, volgt uit het lid en de datum, dus er valt niets bij te verdienen door het
- * scherm opnieuw te openen. Na zes dagen liep iedereen een keer langs.
+ * scherm opnieuw te openen. Na zeven dagen liep iedereen een keer langs.
  */
 
 export class StudyVisitorError extends Error {

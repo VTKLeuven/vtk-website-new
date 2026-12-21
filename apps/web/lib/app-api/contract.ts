@@ -1554,13 +1554,15 @@ export type AppAbilities = {
  * Op 18 december 2026 kwamen er 25 bij en ging alles maal 4/3, met de Universiteitshal
  * op 8 uur als langste. Een gebouw van daarvoor houdt zijn oude duur
  * (`STUDY_BUILDINGS_BEFORE_2026_12_18`); een nieuw onthoudt de zijne in `minutes`. Op 20
- * december 2026 kwam Thomas Morus erbij, het kotcomplex aan de Tervuursevest.
+ * december 2026 kwam Thomas Morus erbij, het kotcomplex aan de Tervuursevest, en op 21
+ * december De Nijl, het standbeeld van Fathi van de kebabzaak.
  */
 export const STUDY_BUILDINGS = [
   { key: "bos", minutes: 15 },
   { key: "fonske", minutes: 20 },
   { key: "kot", minutes: 35 },
   { key: "waaiberg", minutes: 45 },
+  { key: "nijl", minutes: 50 },
   { key: "alma3", minutes: 55 },
   { key: "cba", minutes: 60 },
   { key: "kruidtuin", minutes: 65 },
@@ -2751,6 +2753,7 @@ export const STUDY_VISITORS = [
   "duif",
   "frietkot",
   "rosbeiaard",
+  "fathi",
 ] as const;
 export type AppStudyVisitorKey = (typeof STUDY_VISITORS)[number];
 export const STUDY_VISITORS_PER_DAY = 2;
