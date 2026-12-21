@@ -22,7 +22,20 @@ export function periodStart(period: Period, now: Date): Date | null {
   return null;
 }
 
-export function PeriodNav({ period, href, nl, now }: { period: Period; href: string; nl: boolean; now: Date }) {
+export function PeriodNav({
+  period,
+  href,
+  nl,
+  now,
+  updatedAt,
+}: {
+  period: Period;
+  href: string;
+  nl: boolean;
+  now: Date;
+  /** Wanneer de cijfers berekend werden (lib/appAdminCache.ts); ze kunnen tot tien minuten oud zijn. */
+  updatedAt?: Date;
+}) {
   const t = (dutch: string, english: string) => (nl ? dutch : english);
   const year = currentWorkingYear(now);
   const periods: Array<{ key: Period; label: string }> = [
@@ -48,6 +61,12 @@ export function PeriodNav({ period, href, nl, now }: { period: Period; href: str
           {option.label}
         </Link>
       ))}
+      {updatedAt ? (
+        <span className="ml-auto self-center text-xs tabular-nums text-vtk-muted">
+          {t("Berekend om", "Computed at")}{" "}
+          {updatedAt.toLocaleTimeString(nl ? "nl-BE" : "en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Brussels" })}
+        </span>
+      ) : null}
     </nav>
   );
 }

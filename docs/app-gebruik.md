@@ -101,6 +101,13 @@ dus daar toont het beheer enkel wat uit de app kwam.
 Alle dagen zijn dagen in Brussel. De cijfers beginnen op de dag van de eerste
 installatie; een periode die vroeger begint, wordt ingekort.
 
+Statistieken, Blokken en Wie heeft de app komen uit een cache in het geheugen
+van de server (`lib/appAdminCache.ts`): een minuut vers, en tot tien minuten oud
+getoond terwijl op de achtergrond een nieuwe berekening loopt. Naast de periode
+staat wanneer de cijfers berekend werden. Wie een van de drie opent, laat
+meteen de twee andere voorrekenen, zodat wisselen niet meer op het rekenwerk
+wacht. Wat ouder is dan tien minuten, wordt nooit getoond: dan wacht de pagina.
+
 ## Leden met de app per dag
 
 Een lid heeft de app vanaf zijn eerste sessie waarin hij ingelogd was

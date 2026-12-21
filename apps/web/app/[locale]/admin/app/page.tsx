@@ -20,7 +20,8 @@ import {
 import type { Locale } from "@vtk/i18n";
 import { hasLocale } from "@/lib/locale";
 import { getCurrentSession, requirePermission } from "@/lib/session";
-import { loadAppUsageStats, COHORT_WEEKS, type ChannelStats } from "@/lib/app-usage-stats";
+import { COHORT_WEEKS, type AppUsageStats, type ChannelStats } from "@/lib/app-usage-stats";
+import { appUsageStatsCache, warmAppAdmin } from "@/lib/appAdminCache";
 import { screenLabel, tabLabel } from "@/lib/app-usage-labels";
 import { publicRequestHost } from "@/lib/requestHost";
 import { shortlinkDisplayHost } from "@/lib/shortlinks";
@@ -77,9 +78,11 @@ export default async function AdminApp({
   const t = (dutch: string, english: string) => (nl ? dutch : english);
 
   const period = periodFrom((await searchParams).periode);
-  const now = new Date();
+  // Uit het geheugen wanneer iemand in de laatste minuten keek; `now` is dan het
+  // moment van berekenen, zodat de periode klopt met de cijfers.
+  const { value: stats, computedAt: now } = await appUsageStatsCache.get(period);
+  warmAppAdmin("stats", period, locale);
   const from = periodStart(period, now);
-  const stats = await loadAppUsageStats({ from, to: now }, now);
   const shortHost = shortlinkDisplayHost(publicRequestHost(await headers(), "on.vtk.be"));
 
   const n = (value: number) => formatNumber(value, locale);
@@ -111,7 +114,7 @@ export default async function AdminApp({
         )}
       </p>
 
-      <PeriodNav period={period} href={`${base}/admin/app`} nl={nl} now={now} />
+      <PeriodNav period={period} href={`${base}/admin/app`} nl={nl} now={now} updatedAt={now} />
 
       {stats ? (
         <div className="ticket-admin space-y-5">{statsBody(stats)}</div>
@@ -126,7 +129,7 @@ export default async function AdminApp({
     </div>
   );
 
-  function statsBody(s: NonNullable<Awaited<ReturnType<typeof loadAppUsageStats>>>) {
+  function statsBody(s: NonNullable<AppUsageStats>) {
     const weekly = s.unit === "week";
     const keyFormat = weekly ? "week" : "day";
     const perLabel = weekly ? t("per week", "per week") : t("per dag", "per day");

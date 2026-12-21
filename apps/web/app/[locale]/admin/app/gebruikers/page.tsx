@@ -10,7 +10,6 @@ import {
   filterAppUsers,
   formatStudySeconds,
   isEveryAccount,
-  loadAppUsers,
   parsePopulation,
   parseSort,
   parseStatus,
@@ -18,6 +17,7 @@ import {
   type AppUserSort,
   type AppUserStatus,
 } from "@/lib/app-users";
+import { appUsersCache, warmAppAdmin } from "@/lib/appAdminCache";
 import { LinkedRow } from "@/components/ui/LinkedRow";
 import { AdminMetric } from "@/components/ticketing/admin/AdminMetric";
 import { formatNumber, formatPercent } from "@/components/ticketing/admin/format";
@@ -56,7 +56,8 @@ export default async function AdminAppUsers({
   const sort = parseSort(filters.sorteer, population);
   const query = (filters.zoek ?? "").trim().slice(0, 100);
 
-  const everyone = await loadAppUsers(population, locale, now);
+  const { value: everyone } = await appUsersCache.get(population, locale);
+  warmAppAdmin("users", "30d", locale);
   const totals = appUserTotals(everyone, now);
   const rows = filterAppUsers(everyone, status, query, sort);
 

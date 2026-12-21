@@ -21,7 +21,8 @@ import type { Locale } from "@vtk/i18n";
 import { hasLocale } from "@/lib/locale";
 import { requirePermission } from "@/lib/session";
 import { brusselsDay } from "@/lib/app-usage-series";
-import { loadStudyStats, SUBJECT_MIN_MEMBERS, type StudyStats } from "@/lib/study-stats";
+import { SUBJECT_MIN_MEMBERS, type StudyStats } from "@/lib/study-stats";
+import { studyStatsCache, warmAppAdmin } from "@/lib/appAdminCache";
 import { DailyChart } from "@/components/admin/DailyChart";
 import { AdminMetric } from "@/components/ticketing/admin/AdminMetric";
 import { formatNumber, formatPercent } from "@/components/ticketing/admin/format";
@@ -54,9 +55,11 @@ export default async function AdminAppBlokken({
   const t = (dutch: string, english: string) => (nl ? dutch : english);
 
   const period = periodFrom((await searchParams).periode);
-  const now = new Date();
+  // Uit het geheugen wanneer iemand in de laatste minuten keek; `now` is dan het
+  // moment van berekenen, zodat "studeert nu" en de periode bij de cijfers horen.
+  const { value: stats, computedAt: now } = await studyStatsCache.get(period);
+  warmAppAdmin("study", period, locale);
   const requestedFrom = periodStart(period, now);
-  const stats = await loadStudyStats({ from: requestedFrom, to: now }, now);
 
   return (
     <div className="space-y-6">
@@ -66,7 +69,7 @@ export default async function AdminAppBlokken({
           "How Blokken is used: how many members study at once, how much and when, in which way, and what happens around studying. Totals only: who studied how much is shown nowhere, just as the app has no VTK-wide leaderboard.",
         )}
       </p>
-      <PeriodNav period={period} href={`${base}/admin/app/blokken`} nl={nl} now={now} />
+      <PeriodNav period={period} href={`${base}/admin/app/blokken`} nl={nl} now={now} updatedAt={now} />
       {stats ? (
         <div className="ticket-admin space-y-5">{body(stats)}</div>
       ) : (
