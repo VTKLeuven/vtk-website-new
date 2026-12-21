@@ -97,6 +97,17 @@ describe("studyGroupCity", () => {
     expect(city.builds.some((entry) => entry.id === `b${STUDY_GROUP_CITY_MAX + 9}`)).toBe(false);
   });
 
+  it("stuurt met alle elk gebouw, voor de archipel", async () => {
+    const done = Array.from({ length: STUDY_GROUP_CITY_MAX + 10 }, (_, index) =>
+      build(`b${index}`, { startedAt: new Date(NOW.getTime() - (index + 1) * 60_000) }),
+    );
+    findBuilds.mockResolvedValue(done);
+    const city = await studyGroupCity("a", "g", "week", 0, "nl", NOW, true);
+    expect(city.total).toBe(STUDY_GROUP_CITY_MAX + 10);
+    expect(city.builds).toHaveLength(STUDY_GROUP_CITY_MAX + 10);
+    expect(city.builds[0]?.id).toBe(`b${STUDY_GROUP_CITY_MAX + 9}`);
+  });
+
   it("de periode begint bij het semester of de blok en kent geen terug", async () => {
     findBuilds.mockResolvedValue([]);
     const city = await studyGroupCity("a", "g", "periode", 3, "nl", NOW);

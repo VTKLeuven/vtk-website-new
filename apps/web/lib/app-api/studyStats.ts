@@ -3,6 +3,7 @@ import "server-only";
 import { prisma } from "@vtk/db";
 
 import {
+  STUDY_GROUP_CITY_ALL,
   STUDY_GROUP_CITY_MAX,
   STUDY_SITTING_BUCKETS,
   stopwatchBuilding,
@@ -433,6 +434,8 @@ export async function studyGroupCity(
   requestedBack: number,
   locale: AppLocale,
   now: Date = new Date(),
+  /** Elk gebouw, voor de archipel van een nieuwere app; anders een eiland vol. */
+  all = false,
 ): Promise<AppStudyGroupCity> {
   const group = await groupForHistory(userId, groupId, locale);
   const back = period === "periode" ? 0 : requestedBack;
@@ -461,7 +464,7 @@ export async function studyGroupCity(
         OR: [{ startedAt: { gte, lt } }, ...(back === 0 ? [{ endedAt: null }] : [])],
       },
       orderBy: { startedAt: "desc" },
-      take: 2000,
+      take: STUDY_GROUP_CITY_ALL,
       select: { id: true, userId: true, building: true, mode: true, startedAt: true, endedAt: true, seconds: true, completed: true },
     }),
     lockedBuildingsFor(group.members),
@@ -497,7 +500,7 @@ export async function studyGroupCity(
   const done = builds
     .filter((entry) => !entry.build.live)
     .sort((a, b) => b.at - a.at)
-    .slice(0, Math.max(0, STUDY_GROUP_CITY_MAX - live.length));
+    .slice(0, Math.max(0, (all ? STUDY_GROUP_CITY_ALL : STUDY_GROUP_CITY_MAX) - live.length));
   return {
     ...empty,
     total: builds.length,

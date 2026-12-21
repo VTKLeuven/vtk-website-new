@@ -253,6 +253,8 @@ export const appStudyBoardSchema = z.object({
 export const appStudyGroupCitySchema = z.object({
   periode: z.enum(["dag", "week", "maand", "periode"]),
   terug: z.coerce.number().int().min(0).max(400),
+  /** Elk gebouw, voor de archipel (21 december 2026); zonder hoogstens `STUDY_GROUP_CITY_MAX`. */
+  alle: z.enum(["0", "1"]).optional(),
 });
 
 /** Een keer gaan zitten inkorten: de nieuwe netto duur, minstens een minuut. */

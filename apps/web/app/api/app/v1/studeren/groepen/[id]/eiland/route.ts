@@ -9,14 +9,20 @@ import { studyGroupCity } from "@/lib/app-api/studyStats";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** Wat de groep bouwde: `?periode=dag|week|maand|periode&terug=1` is de vorige dag, week of maand. */
+/**
+ * Wat de groep bouwde: `?periode=dag|week|maand|periode&terug=1` is de vorige dag, week of maand.
+ * `&alle=1` stuurt elk gebouw (tot `STUDY_GROUP_CITY_ALL`), voor de archipel.
+ */
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     const session = await requireStudyMember(request);
     const { id } = await context.params;
     const params = new URL(request.url).searchParams;
-    const { periode, terug } = appStudyGroupCitySchema.parse({ periode: "dag", terug: 0, ...Object.fromEntries(params) });
-    return appJson(request, await studyGroupCity(session.user.id, id, periode, terug, appLocaleFrom(params.get("locale"))));
+    const { periode, terug, alle } = appStudyGroupCitySchema.parse({ periode: "dag", terug: 0, ...Object.fromEntries(params) });
+    return appJson(
+      request,
+      await studyGroupCity(session.user.id, id, periode, terug, appLocaleFrom(params.get("locale")), new Date(), alle === "1"),
+    );
   } catch (error) {
     if (error instanceof StudyGroupError) return appError(request, error.code, 404);
     return appErrorResponse(request, error);
