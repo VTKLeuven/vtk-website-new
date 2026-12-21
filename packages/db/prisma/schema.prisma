@@ -824,51 +824,52 @@ model User {
   theokotDishwashesCreated  TheokotDishwash[]          @relation("TheokotDishwashCreatedBy")
   theokotDishwashesWashed   TheokotDishwash[]          @relation("TheokotDishwashWashedBy")
 
-  appPushDevices          AppPushDevice[]             @relation("AppPushDeviceUser")
-  appNotificationPrefs    AppNotificationPreference[] @relation("AppNotificationPrefUser")
-  appInstalls             AppInstall[]                @relation("AppInstallUser")
-  appSessions             AppSession[]                @relation("AppSessionUser")
-  appActions              AppAction[]                 @relation("AppActionUser")
-  planningPersonal        PlanningPersonalItem[]      @relation("PlanningPersonalUser")
-  planningFriendsA        PlanningFriendship[]        @relation("PlanningFriendshipA")
-  planningFriendsB        PlanningFriendship[]        @relation("PlanningFriendshipB")
-  planningFriendLessons   PlanningFriendLesson[]      @relation("PlanningFriendLessonUser")
-  spelQuizAttempts        SpelQuizAttempt[]           @relation("SpelQuizAttemptUser")
-  spelScores              SpelScore[]                 @relation("SpelScoreUser")
-  spelAttempts            SpelAttempt[]               @relation("SpelAttemptUser")
-  spelDuelsSent           SpelDuel[]                  @relation("SpelDuelChallenger")
-  spelDuelsReceived       SpelDuel[]                  @relation("SpelDuelOpponent")
+  appPushDevices                 AppPushDevice[]             @relation("AppPushDeviceUser")
+  appNotificationPrefs           AppNotificationPreference[] @relation("AppNotificationPrefUser")
+  appInstalls                    AppInstall[]                @relation("AppInstallUser")
+  appSessions                    AppSession[]                @relation("AppSessionUser")
+  appActions                     AppAction[]                 @relation("AppActionUser")
+  planningPersonal               PlanningPersonalItem[]      @relation("PlanningPersonalUser")
+  planningFriendsA               PlanningFriendship[]        @relation("PlanningFriendshipA")
+  planningFriendsB               PlanningFriendship[]        @relation("PlanningFriendshipB")
+  planningFriendLessons          PlanningFriendLesson[]      @relation("PlanningFriendLessonUser")
+  spelQuizAttempts               SpelQuizAttempt[]           @relation("SpelQuizAttemptUser")
+  spelAlmadles                   SpelAlmadle[]               @relation("SpelAlmadleUser")
+  spelScores                     SpelScore[]                 @relation("SpelScoreUser")
+  spelAttempts                   SpelAttempt[]               @relation("SpelAttemptUser")
+  spelDuelsSent                  SpelDuel[]                  @relation("SpelDuelChallenger")
+  spelDuelsReceived              SpelDuel[]                  @relation("SpelDuelOpponent")
   /// De weergave die iemand koos op een beheerscherm met meer dan één weergave.
-  viewPreferences         UserViewPreference[]
-  calendarInterests       CalendarEventInterest[]     @relation("CalendarInterestUser")
-  calendarSignupMails     CalendarEventSignupMail[]   @relation("CalendarSignupMailUser")
-  calendarWeekMails       CalendarWeekMail[]          @relation("CalendarWeekMailUser")
-  calendarCategoryFollows CalendarCategoryFollow[]    @relation("CalendarFollowUser")
-  shiftRewardRedemptions  ShiftRewardRedemption[]     @relation("ShiftRewardRedemptionUser")
-  shiftRewardsProcessed   ShiftRewardRedemption[]     @relation("ShiftRewardRedemptionProcessedBy")
-  studySessions           StudySession[]              @relation("StudySessionUser")
-  studyGroupsOwned        StudyGroup[]                @relation("StudyGroupOwner")
-  studyGroupMemberships   StudyGroupMember[]          @relation("StudyGroupMemberUser")
-  studyProfile            StudyProfile?               @relation("StudyProfileUser")
-  studyBuilds             StudyBuild[]                @relation("StudyBuildUser")
-  studyItems              StudyItem[]                 @relation("StudyItemUser")
-  studyFreeDays           StudyFreeDay[]              @relation("StudyFreeDayUser")
-  studyAchievements       StudyAchievement[]          @relation("StudyAchievementUser")
-  studyVisitorFinds       StudyVisitorFind[]          @relation("StudyVisitorFindUser")
-  studyNudgesSent         StudyNudge[]                @relation("StudyNudgeFrom")
-  studyNudgesReceived     StudyNudge[]                @relation("StudyNudgeTo")
-  studyPauseReplies       StudyPauseReply[]
-  studyCouple             StudyCouple?                @relation("StudyCoupleUser")
-  studyCouplePartners     StudyCouple[]               @relation("StudyCouplePartner")
-  studyKringSash          StudyKringSash?             @relation("StudyKringSashUser")
-  almaRatings             AlmaRating[]
-  studyNotesSent          StudyNote[]                 @relation("StudyNoteFrom")
-  studyNotesReceived      StudyNote[]                 @relation("StudyNoteTo")
-  studyExams              StudyExam[]                 @relation("StudyExamUser")
-  studyExamWishesSent     StudyExamWish[]             @relation("StudyExamWishFrom")
-  planningFriendLink      PlanningFriendLink?         @relation("PlanningFriendLinkUser")
-  planningFriendRequestsSent     PlanningFriendRequest[] @relation("PlanningFriendRequestFrom")
-  planningFriendRequestsReceived PlanningFriendRequest[] @relation("PlanningFriendRequestTo")
+  viewPreferences                UserViewPreference[]
+  calendarInterests              CalendarEventInterest[]     @relation("CalendarInterestUser")
+  calendarSignupMails            CalendarEventSignupMail[]   @relation("CalendarSignupMailUser")
+  calendarWeekMails              CalendarWeekMail[]          @relation("CalendarWeekMailUser")
+  calendarCategoryFollows        CalendarCategoryFollow[]    @relation("CalendarFollowUser")
+  shiftRewardRedemptions         ShiftRewardRedemption[]     @relation("ShiftRewardRedemptionUser")
+  shiftRewardsProcessed          ShiftRewardRedemption[]     @relation("ShiftRewardRedemptionProcessedBy")
+  studySessions                  StudySession[]              @relation("StudySessionUser")
+  studyGroupsOwned               StudyGroup[]                @relation("StudyGroupOwner")
+  studyGroupMemberships          StudyGroupMember[]          @relation("StudyGroupMemberUser")
+  studyProfile                   StudyProfile?               @relation("StudyProfileUser")
+  studyBuilds                    StudyBuild[]                @relation("StudyBuildUser")
+  studyItems                     StudyItem[]                 @relation("StudyItemUser")
+  studyFreeDays                  StudyFreeDay[]              @relation("StudyFreeDayUser")
+  studyAchievements              StudyAchievement[]          @relation("StudyAchievementUser")
+  studyVisitorFinds              StudyVisitorFind[]          @relation("StudyVisitorFindUser")
+  studyNudgesSent                StudyNudge[]                @relation("StudyNudgeFrom")
+  studyNudgesReceived            StudyNudge[]                @relation("StudyNudgeTo")
+  studyPauseReplies              StudyPauseReply[]
+  studyCouple                    StudyCouple?                @relation("StudyCoupleUser")
+  studyCouplePartners            StudyCouple[]               @relation("StudyCouplePartner")
+  studyKringSash                 StudyKringSash?             @relation("StudyKringSashUser")
+  almaRatings                    AlmaRating[]
+  studyNotesSent                 StudyNote[]                 @relation("StudyNoteFrom")
+  studyNotesReceived             StudyNote[]                 @relation("StudyNoteTo")
+  studyExams                     StudyExam[]                 @relation("StudyExamUser")
+  studyExamWishesSent            StudyExamWish[]             @relation("StudyExamWishFrom")
+  planningFriendLink             PlanningFriendLink?         @relation("PlanningFriendLinkUser")
+  planningFriendRequestsSent     PlanningFriendRequest[]     @relation("PlanningFriendRequestFrom")
+  planningFriendRequestsReceived PlanningFriendRequest[]     @relation("PlanningFriendRequestTo")
 
   fakbarEvenings        FakbarEvening[]        @relation("FakbarHoofdtapper")
   photoTakedownsHandled PhotoTakedownRequest[] @relation("PhotoTakedownHandler")
@@ -9274,6 +9275,27 @@ model SpelQuizAttempt {
   finishedAt  DateTime? @db.Timestamptz(3)
 
   user User @relation("SpelQuizAttemptUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@index([date])
+}
+
+/// Almadle in de app voor één lid op één dag (`lib/spel/almadle.ts`, 21 december
+/// 2026): de ranglijst van wie het gerecht het snelst raadde. Het spel zelf draait
+/// op almadle.be; hier staat enkel wanneer je het opende (`startedAt`, `null` als
+/// die vraag niet aankwam), wanneer je klaar was, hoeveel beurten en of je het raadde.
+model SpelAlmadle {
+  id         String    @id @default(cuid())
+  userId     String
+  /// "YYYY-MM-DD", Brussel: het gerecht van die dag.
+  date       String
+  startedAt  DateTime? @db.Timestamptz(3)
+  finishedAt DateTime? @db.Timestamptz(3)
+  guesses    Int?
+  won        Boolean?
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+
+  user User @relation("SpelAlmadleUser", fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, date])
   @@index([date])

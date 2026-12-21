@@ -897,6 +897,19 @@ welke mogelijkheid juist was en waarom. Een uur na het starten sluit de quiz en
 tellen open vragen als fout (`QUIZ_CLOSED`). De ranglijst sorteert op aantal
 juist, dan op hoelang je erover deed.
 
+### `GET`/`POST /api/app/v1/spel/almadle` en `POST /spel/almadle/start`
+
+Een ranglijst voor Almadle (21 december 2026, `lib/spel/almadle.ts`, tabel
+`SpelAlmadle`): wie van jou en je vrienden (dezelfde als bij de spelletjes) het
+gerecht van vandaag het snelst raadde. Het spel zelf blijft op almadle.be; hier
+staat enkel de tijd en het aantal beurten. De app meldt `POST /start` met `{ date }`
+zodra je het spel van die dag opent (de klok loopt vanaf de eerste keer, op de
+server), en `POST` met `{ date, guesses, won }` aan het einde; enkel het eerste
+einde telt. De ranglijst toont wie het raadde, snelst eerst en bij gelijke tijd
+minder beurten (`score` is het aantal beurten). Kwam de start niet aan, of eindigde
+je meer dan een dag na het openen, dan heb je geen tijd en sta je achteraan. Enkel
+vandaag en gisteren (rond middernacht) kunnen; de rest is `ALMADLE_CLOSED`.
+
 ### `POST /api/app/v1/spel/scores`, `GET /spel/scores/[spel]` en `POST /spel/scores/[spel]/start`
 
 Een score van een spel uit `APP_GAMES`. Het contract zegt per spel of meer of
