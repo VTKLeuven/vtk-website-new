@@ -70,8 +70,9 @@ const eventInclude = {
           note: true,
           adminNote: true,
           lineStatus: true,
-          // Vinkt Klaar al aan op het afdrukbare blad (M16).
+          // Vinkt Klaar en Mee al aan op het afdrukbare blad (M16, Logikot M28).
           preparedAt: true,
+          takenAt: true,
           // `volumeLiters` voor de ladingberekening, de plaats voor het
           // afdrukbare blad per evenement (E4).
           item: {
@@ -82,7 +83,30 @@ const eventInclude = {
       // Met de beslissing per lijn (M26): het beheer toont wat meegaat, het lid
       // wat het vroeg zolang de aanvraag open staat (`memberFlesserkeLines`).
       flesserkeLines: {
-        select: { id: true, quantity: true, requestedQuantity: true, lineStatus: true, itemName: true },
+        select: {
+          id: true,
+          quantity: true,
+          requestedQuantity: true,
+          lineStatus: true,
+          itemName: true,
+          adminNote: true,
+          preparedAt: true,
+          takenAt: true,
+        },
+      },
+      // Het depot van de provincie (D14), voor het afdrukbare blad per evenement.
+      depotLines: {
+        select: {
+          id: true,
+          quantity: true,
+          itemName: true,
+          note: true,
+          adminNote: true,
+          lineStatus: true,
+          warehouse: true,
+          preparedAt: true,
+          takenAt: true,
+        },
       },
     },
   },

@@ -10,6 +10,7 @@ import {
   toDateInputValue,
 } from '@/lib/uitleen';
 import { HOLDING_FLESSERKE_LINE } from '@/lib/flesserke-decision';
+import { isPickedUp } from '@/lib/logikot';
 
 /**
  * Wat er op een materiaallijst staat, één keer (M15 uit de meeting van december
@@ -24,6 +25,8 @@ import { HOLDING_FLESSERKE_LINE } from '@/lib/flesserke-decision';
 
 export type MaterialListReservation = {
   id: string;
+  /** Afgehaald of terug: dan staat alles op Klaar en Mee, zoals in Logikot. Optioneel voor de tests. */
+  status?: string;
   eventName: string;
   eventLocation: string | null;
   eventStart: Date | null;
@@ -49,16 +52,24 @@ export type MaterialListReservation = {
     adminNote: string | null;
     lineStatus: 'REQUESTED' | 'APPROVED' | 'REJECTED';
     preparedAt: Date | null;
+    /** Mee in Logikot (M28); optioneel voor de tests. */
+    takenAt?: Date | null;
     item: { locationShelf: string | null; locationRack: string | null };
   }>;
-  /** `adminNote`: de nota van Logistiek per lijn (M26); optioneel voor wie een lijst zonder opbouwt (de tests). */
-  flesserkeLines: Array<{ id: string; itemName: string; quantity: number; adminNote?: string | null }>;
+  /**
+   * `adminNote`: de nota van Logistiek per lijn (M26); `preparedAt` en
+   * `takenAt`: Klaar en Mee in Logikot (M28). Optioneel voor wie een lijst
+   * zonder opbouwt (de tests).
+   */
+  flesserkeLines: Array<
+    LineChecks & { id: string; itemName: string; quantity: number; adminNote?: string | null }
+  >;
   /**
    * Artikels uit het depot van de provincie (D14). Ze staan bij het materiaal,
    * met de balie als plaats: Logistiek haalt ze op en zet ze in de loods klaar.
    * Optioneel voor wie een lijst zonder depot opbouwt (de tests).
    */
-  depotLines?: Array<{
+  depotLines?: Array<LineChecks & {
     id: string;
     itemName: string;
     quantity: number;
@@ -87,9 +98,24 @@ export type MaterialListReservation = {
   }>;
 };
 
+/** Klaar en Mee van één lijn in de databank (Logikot, M28). */
+export type LineChecks = { preparedAt?: Date | null; takenAt?: Date | null };
+
+/**
+ * Welke vakjes op het blad al aangevinkt staan: dezelfde regel als Logikot op
+ * het scherm (`effectiveChecks` in `lib/logikot.ts`). Mee is aangetikt, of de
+ * aanvraag is al afgehaald; Klaar is aangetikt, of de lijn is al Mee. Voor de
+ * loods, het depot en het flesserke; Collect&Go heeft geen vinkjes per lijn.
+ */
+export function sheetLineChecks(line: LineChecks, status: string | undefined): { prepared: boolean; taken: boolean } {
+  const taken = Boolean(line.takenAt) || (status !== undefined && isPickedUp(status));
+  return { prepared: Boolean(line.preparedAt) || taken, taken };
+}
+
 /** Wat beide printroutes en de weekdownload per aanvraag nodig hebben. */
 export const materialListSelect = {
   id: true,
+  status: true,
   eventName: true,
   eventLocation: true,
   eventStart: true,
@@ -116,6 +142,7 @@ export const materialListSelect = {
       adminNote: true,
       lineStatus: true,
       preparedAt: true,
+      takenAt: true,
       item: { select: { locationShelf: true, locationRack: true } },
     },
     orderBy: { itemName: 'asc' as const },
@@ -123,11 +150,21 @@ export const materialListSelect = {
   // Wat meegaat (M26): een geweigerde lijn niet, en het toegekende aantal.
   flesserkeLines: {
     where: HOLDING_FLESSERKE_LINE,
-    select: { id: true, itemName: true, quantity: true, adminNote: true },
+    select: { id: true, itemName: true, quantity: true, adminNote: true, preparedAt: true, takenAt: true },
     orderBy: { itemName: 'asc' as const },
   },
   depotLines: {
-    select: { id: true, itemName: true, quantity: true, note: true, adminNote: true, lineStatus: true, warehouse: true },
+    select: {
+      id: true,
+      itemName: true,
+      quantity: true,
+      note: true,
+      adminNote: true,
+      lineStatus: true,
+      warehouse: true,
+      preparedAt: true,
+      takenAt: true,
+    },
     orderBy: { itemName: 'asc' as const },
   },
   // Dezelfde bestellingen als `collectGoOrdersForReservation` op het scherm;
@@ -173,10 +210,19 @@ export type MaterialRow = {
   location: string | null;
   /** Al digitaal klaargezet: Klaar staat dan aangevinkt. */
   prepared: boolean;
+  /** Al digitaal meegegeven (of afgehaald): Mee staat dan aangevinkt. */
+  taken: boolean;
 };
 
 /** Een flesserke-lijn heeft geen nota van het lid, wel een van Logistiek (M26). */
-export type FlesserkeRow = { id: string; quantity: number; name: string; notes: SheetNote[] };
+export type FlesserkeRow = {
+  id: string;
+  quantity: number;
+  name: string;
+  notes: SheetNote[];
+  prepared: boolean;
+  taken: boolean;
+};
 
 /** Een product van Collect&Go: het aantal als tekst, want het kan ook "1,2 kg" zijn. */
 export type CollectGoRow = { id: string; quantity: string; name: string; category: string | null };
@@ -229,7 +275,7 @@ export function materialListRows(reservation: MaterialListReservation): {
         name: line.itemName,
         notes: lineNotes(line.note, line.adminNote),
         location: itemLocation(line.item),
-        prepared: line.preparedAt !== null,
+        ...sheetLineChecks(line, reservation.status),
       }))
       .concat(
         (reservation.depotLines ?? [])
@@ -241,7 +287,7 @@ export function materialListRows(reservation: MaterialListReservation): {
             name: line.itemName,
             notes: lineNotes(line.note, line.adminNote),
             location: line.warehouse ? `Balie ${line.warehouse}` : null,
-            prepared: false,
+            ...sheetLineChecks(line, reservation.status),
           }))
       ),
     flesserke: reservation.flesserkeLines.map((line) => ({
@@ -249,6 +295,7 @@ export function materialListRows(reservation: MaterialListReservation): {
       quantity: line.quantity,
       name: line.itemName,
       notes: lineNotes(null, line.adminNote ?? null),
+      ...sheetLineChecks(line, reservation.status),
     })),
   };
 }

@@ -73,6 +73,7 @@ export function PrintSheet({
           rows={section.rows.map((row) => ({
             id: row.id,
             prepared: row.prepared,
+            taken: row.taken,
             notes: row.notes,
             cells: {
               quantity: row.quantity,

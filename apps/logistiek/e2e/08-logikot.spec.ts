@@ -16,7 +16,10 @@ const RUN = Date.now().toString(36).slice(-5);
 const EVENT = `E2E Logikot ${RUN}`;
 const LOODS = `E2E Logikot loods ${RUN}`;
 const DRANK = `E2E Logikot drank ${RUN}`;
+const GEMENGD = `E2E Logikot gemengd ${RUN}`;
+const TENT = { id: `e2e-logikot-tent-${RUN}`, rentMagicId: `E2EL${RUN}`, name: `E2E Logikot tent ${RUN}` };
 let loodsId = '';
+let gemengdId = '';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -43,12 +46,65 @@ test.beforeAll(async () => {
     flesserke: [{ item: FLESSERKE.cola, quantity: 12 }],
   });
   await db().uitleenReservation.updateMany({ where: { id: { in: [loodsId, drank] } }, data: { eventId: event.id } });
+
+  // Een aanvraag met de drie soorten lijnen, voor het printblad: van elke soort
+  // één lijn Klaar en één Mee (en dus ook Klaar); bij de loods en het depot
+  // ook één met nog niets.
+  await db().provincieItem.create({
+    data: {
+      id: TENT.id,
+      rentMagicId: TENT.rentMagicId,
+      name: TENT.name,
+      warehouses: ['Leuven'],
+      periodPrices: [],
+      itemUrl: 'https://example.invalid/e2e-logikot-tent',
+      lastSeenAt: new Date(),
+    },
+  });
+  gemengdId = await createMemberRequest({
+    eventName: GEMENGD,
+    pickupInDays: 1,
+    returnInDays: 2,
+    status: 'APPROVED',
+    lines: [
+      { item: ITEMS.statafel, quantity: 2 },
+      { item: ITEMS.kabel, quantity: 1 },
+      { item: ITEMS.tap, quantity: 1 },
+    ],
+    flesserke: [
+      { item: FLESSERKE.cola, quantity: 6 },
+      { item: FLESSERKE.chips, quantity: 6 },
+    ],
+  });
+  const klaar = { preparedAt: new Date(), preparedById: 'test-user-logistiek' };
+  const mee = { ...klaar, takenAt: new Date(), takenById: 'test-user-logistiek' };
+  for (const [name, data] of [[ITEMS.statafel, klaar], [ITEMS.kabel, mee]] as const) {
+    await db().uitleenReservationLine.updateMany({ where: { reservationId: gemengdId, itemName: name }, data });
+  }
+  for (const [name, data] of [[FLESSERKE.cola, klaar], [FLESSERKE.chips, mee]] as const) {
+    await db().uitleenFlesserkeLine.updateMany({ where: { reservationId: gemengdId, itemName: name }, data });
+  }
+  await db().uitleenDepotLine.createMany({
+    data: [
+      { quantity: 1, warehouse: 'Leuven', ...klaar },
+      { quantity: 2, warehouse: 'Leuven', ...mee },
+      { quantity: 3, warehouse: 'Leuven' },
+    ].map((line) => ({
+      ...line,
+      reservationId: gemengdId,
+      provincieItemId: TENT.id,
+      itemName: `${TENT.name} ${line.quantity}`,
+      rentMagicId: TENT.rentMagicId,
+      lineStatus: 'APPROVED' as const,
+    })),
+  });
 });
 
 test.afterAll(async () => {
   if (process.env.E2E_KEEP === '1') return;
-  await db().uitleenReservation.deleteMany({ where: { eventName: { in: [LOODS, DRANK] } } });
+  await db().uitleenReservation.deleteMany({ where: { eventName: { in: [LOODS, DRANK, GEMENGD] } } });
   await db().uitleenEvent.deleteMany({ where: { name: EVENT } });
+  await db().provincieItem.deleteMany({ where: { id: TENT.id } });
 });
 
 test('de week toont de aanvraag onder vandaag en onder haar evenement', async ({ page }) => {
@@ -111,4 +167,42 @@ test.describe('op een telefoon', () => {
     expect(taken).toEqual([ITEMS.kabel, ITEMS.statafel].sort());
     expect(lines.every((line) => !line.takenAt || line.takenById === 'test-user-logistiek')).toBe(true);
   });
+});
+
+test('het printblad vinkt Klaar en Mee aan voor de loods, het depot en het flesserke', async ({ page }) => {
+  await loginAs(page, 'logistiek');
+  await page.goto(`/beheer/aanvragen/${gemengdId}/print`);
+  const sheet = page.locator('article.print-sheet');
+  const section = (title: string) => sheet.locator('section.sheet-section').filter({ has: page.getByRole('heading', { name: title }) });
+  // Per sectie: hoeveel regels, en hoeveel vakjes Klaar en Mee al aangevinkt staan.
+  for (const [title, rows] of [
+    ['Materiaal uit de loods', 3],
+    ['Depot van de provincie', 3],
+    ['Flesserke', 2],
+  ] as const) {
+    await expect(section(title).locator('tbody tr')).toHaveCount(rows);
+    await expect(section(title).getByText('klaargezet', { exact: true })).toHaveCount(2);
+    await expect(section(title).getByText('meegegeven', { exact: true })).toHaveCount(1);
+  }
+  await page.screenshot({ path: shot('logikot-printblad'), fullPage: true });
+});
+
+test('het blad per evenement vinkt ook het depot en het flesserke aan', async ({ page }) => {
+  const event = await db().uitleenEvent.findFirstOrThrow({ where: { name: EVENT }, select: { id: true } });
+  await db().uitleenReservation.update({ where: { id: gemengdId }, data: { eventId: event.id } });
+  await loginAs(page, 'logistiek');
+  await page.goto(`/beheer/evenementen/${event.id}/print`);
+  const sheet = page.locator('article.print-sheet');
+  const section = (title: string) => sheet.locator('section.sheet-section').filter({ has: page.getByRole('heading', { name: title }) });
+  // Het depot staat nu ook op dit blad; het flesserke telt de cola van de
+  // andere aanvraag mee, zonder vinkjes.
+  for (const [title, rows] of [
+    ['Depot van de provincie', 3],
+    ['Flesserke', 3],
+  ] as const) {
+    await expect(section(title).locator('tbody tr')).toHaveCount(rows);
+    await expect(section(title).getByText('klaargezet', { exact: true })).toHaveCount(2);
+    await expect(section(title).getByText('meegegeven', { exact: true })).toHaveCount(1);
+  }
+  await page.screenshot({ path: shot('logikot-printblad-evenement'), fullPage: true });
 });

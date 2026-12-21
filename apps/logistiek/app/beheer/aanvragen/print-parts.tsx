@@ -121,6 +121,7 @@ export type SheetTableRow = {
   cells: Record<string, ReactNode>;
   notes?: SheetNote[];
   prepared?: boolean;
+  taken?: boolean;
 };
 
 /**
@@ -188,7 +189,7 @@ export function SheetTable({
                 </td>
               ))}
               {notes ? <NotesCell notes={row.notes ?? []} /> : null}
-              {checks ? <CheckCells checks={checks} prepared={row.prepared} /> : null}
+              {checks ? <CheckCells checks={checks} prepared={row.prepared} taken={row.taken} /> : null}
             </tr>
           ))}
         </tbody>

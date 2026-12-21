@@ -88,9 +88,10 @@ describe('materialListRows', () => {
       ],
       location: 'Rek B · 3',
       prepared: true,
+      taken: false,
     });
-    expect(rows.material[1]).toMatchObject({ notes: [], location: null, prepared: false });
-    expect(rows.flesserke).toEqual([{ id: 'f1', quantity: 6, name: 'Cava', notes: [] }]);
+    expect(rows.material[1]).toMatchObject({ notes: [], location: null, prepared: false, taken: false });
+    expect(rows.flesserke).toEqual([{ id: 'f1', quantity: 6, name: 'Cava', notes: [], prepared: false, taken: false }]);
   });
 
   it('zet de nota van Logistiek bij een flesserke-lijn in de kolom Notities (M26)', () => {
@@ -98,8 +99,76 @@ describe('materialListRows', () => {
       reservation({ flesserkeLines: [{ id: 'f1', itemName: 'Cava', quantity: 4, adminNote: 'Nog 4 op voorraad' }] })
     );
     expect(rows.flesserke).toEqual([
-      { id: 'f1', quantity: 4, name: 'Cava', notes: [{ by: 'logi', text: 'Nog 4 op voorraad' }] },
+      {
+        id: 'f1',
+        quantity: 4,
+        name: 'Cava',
+        notes: [{ by: 'logi', text: 'Nog 4 op voorraad' }],
+        prepared: false,
+        taken: false,
+      },
     ]);
+  });
+
+  it('vinkt Klaar en Mee aan zoals in Logikot, ook bij het depot en het flesserke (M28)', () => {
+    const rows = materialListRows(
+      reservation({
+        lines: [
+          {
+            id: 'l1',
+            itemName: 'Statafel',
+            quantity: 4,
+            note: null,
+            adminNote: null,
+            lineStatus: 'APPROVED',
+            preparedAt: day('2026-12-21'),
+            takenAt: day('2026-12-22'),
+            item: { locationShelf: null, locationRack: null },
+          },
+        ],
+        depotLines: [
+          { ...depotLine('d1', 'Podiumelement', 'Leuven'), preparedAt: day('2026-12-21') },
+          // Mee zonder Klaar: Klaar staat dan ook aan, zoals op het scherm.
+          { ...depotLine('d2', 'Nadarhek', 'Leuven'), takenAt: day('2026-12-22') },
+          depotLine('d3', 'Tent', 'Asse'),
+        ],
+        flesserkeLines: [
+          { id: 'f1', itemName: 'Cava', quantity: 6, preparedAt: day('2026-12-21') },
+          { id: 'f2', itemName: 'Pils', quantity: 24, takenAt: day('2026-12-22') },
+          { id: 'f3', itemName: 'Cola', quantity: 12 },
+        ],
+      })
+    );
+    const ticks = (row: { id: string; prepared: boolean; taken: boolean }) => [row.id, row.prepared, row.taken];
+    expect(rows.material.map(ticks)).toEqual([
+      ['l1', true, true],
+      ['d1', true, false],
+      ['d2', true, true],
+      ['d3', false, false],
+    ]);
+    expect(rows.flesserke.map(ticks)).toEqual([
+      ['f1', true, false],
+      ['f2', true, true],
+      ['f3', false, false],
+    ]);
+  });
+
+  it('een afgehaalde aanvraag staat helemaal op Klaar en Mee, ook zonder vinkjes', () => {
+    const sheet = materialListSheet(
+      reservation({
+        status: 'PICKED_UP',
+        depotLines: [depotLine('d1', 'Podiumelement', 'Leuven')],
+        collectEnGoOrders: [cgOrder('o1', '40288042', [['Chips', 10, null]])],
+      })
+    );
+    const sections = sheetSections(sheet);
+    const rows = sections.filter((section) => section.key !== 'collectgo-o1').flatMap((section) => section.rows);
+    expect(rows.every((row) => row.prepared && row.taken)).toBe(true);
+    // Collect&Go heeft geen vinkjes per lijn: daar blijft het voor de pen.
+    expect(sections.find((section) => section.key === 'collectgo-o1')?.rows[0]).toMatchObject({
+      prepared: false,
+      taken: false,
+    });
   });
 });
 
@@ -140,8 +209,16 @@ describe('sheetSections (M27)', () => {
     expect(sections.map((section) => section.checks)).toEqual(['all', 'all', 'unopened', 'noReturn']);
     // Het depot onder zijn eigen kop: geen "(depot provincie)" meer achter de naam, de balie als plaats.
     expect(sections[1].rows).toEqual([
-      { id: 'd1', quantity: '1×', name: 'Podiumelement', detail: 'Balie Leuven', notes: [], prepared: false },
-      { id: 'd2', quantity: '1×', name: 'Nadarhek', detail: null, notes: [{ by: 'logi', text: 'nog te kiezen' }], prepared: false },
+      { id: 'd1', quantity: '1×', name: 'Podiumelement', detail: 'Balie Leuven', notes: [], prepared: false, taken: false },
+      {
+        id: 'd2',
+        quantity: '1×',
+        name: 'Nadarhek',
+        detail: null,
+        notes: [{ by: 'logi', text: 'nog te kiezen' }],
+        prepared: false,
+        taken: false,
+      },
     ]);
     expect(sections[0].rows[0]).toMatchObject({ quantity: '4×', detail: 'Rek B · 3', prepared: true });
     expect(sections[3].caption).toBe('Bestelling 40288042');
@@ -223,7 +300,7 @@ describe('collectGoSheetOrders', () => {
     const sheet = materialListSheet(
       reservation({ collectEnGoOrders: [cgOrder('o1', '40288042', [['Chips', 10, null]])] })
     );
-    expect(sheet.flesserke).toEqual([{ id: 'f1', quantity: 6, name: 'Cava', notes: [] }]);
+    expect(sheet.flesserke).toEqual([{ id: 'f1', quantity: 6, name: 'Cava', notes: [], prepared: false, taken: false }]);
     expect(sheet.collectGo.flatMap((order) => order.rows.map((row) => row.name))).toEqual(['Chips']);
   });
 });

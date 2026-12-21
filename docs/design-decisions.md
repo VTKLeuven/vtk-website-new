@@ -16565,7 +16565,10 @@ klaarzetlijsten van een week in één keer, om in de loods af te drukken.
   `materialListSheet` in `lib/material-list.ts` en de secties, kolommen en
   maten uit `lib/material-list-layout.ts`. Een regel die op het ene blad komt
   of verdwijnt, doet dat ook op het andere. Met de vakjes Klaar, Mee en Terug
-  (M16), Klaar al aangevinkt wanneer de lijn klaargezet is.
+  (M16). Klaar en Mee staan al aangevinkt zoals in Logikot (M28,
+  `sheetLineChecks`), voor de loods, het depot en het flesserke: wat op de
+  telefoon afgetikt is, hoeft op papier niet nog eens. Een afgehaalde aanvraag
+  staat helemaal op Klaar en Mee. Terug en Collect&Go blijven voor de pen.
 - Een eigen `Setting`-rij (`logistiek.weekDownload`) en geen veld in
   `logistiek.settings`: dat blok wordt bij elke opslag van "Algemeen" in zijn
   geheel overschreven.

@@ -7,8 +7,10 @@ import { CHECK_LABELS, columnPercent, SHEET_MM, type SheetChecks } from '@/lib/m
  * links naar rechts en vinkt aan de rand af.
  *
  * Op papier, met de pen: het blad hangt aan het rek en gaat mee in de kar.
- * Enkel Klaar bestaat ook digitaal (`preparedAt`) en staat al aangevinkt wanneer
- * de lijn op het scherm klaargezet is; Mee en Terug komen niet in de database.
+ * Klaar en Mee bestaan ook digitaal (Logikot, M28: `preparedAt` en `takenAt`)
+ * en staan al aangevinkt wanneer de lijn op het scherm afgetikt is, voor de
+ * loods, het depot en het flesserke (`sheetLineChecks`). Terug komt niet in de
+ * database.
  *
  * Bij flesserke telt het team bij het terugbrengen hoeveel er ongeopend
  * terugkomt, want enkel het verschil is verbruikt. Daarom krijgt Terug daar
@@ -69,8 +71,16 @@ export function CheckHeads({ checks }: { checks: SheetChecks }) {
   );
 }
 
-/** De vakjes van één regel. `prepared` vinkt Klaar aan. */
-export function CheckCells({ checks, prepared = false }: { checks: SheetChecks; prepared?: boolean }) {
+/** De vakjes van één regel. `prepared` vinkt Klaar aan, `taken` Mee. */
+export function CheckCells({
+  checks,
+  prepared = false,
+  taken = false,
+}: {
+  checks: SheetChecks;
+  prepared?: boolean;
+  taken?: boolean;
+}) {
   return (
     <>
       <td className="sheet-check sheet-check-first">
@@ -78,7 +88,8 @@ export function CheckCells({ checks, prepared = false }: { checks: SheetChecks; 
         {prepared ? <span className="sr-only">klaargezet</span> : null}
       </td>
       <td className="sheet-check">
-        <CheckBox />
+        <CheckBox checked={taken} />
+        {taken ? <span className="sr-only">meegegeven</span> : null}
       </td>
       {checks === 'noReturn' ? null : checks === 'unopened' ? (
         <td className="sheet-check sheet-check-unopened">

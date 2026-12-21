@@ -78,6 +78,8 @@ export type SheetSectionRow = {
   notes: SheetNote[];
   /** Al digitaal klaargezet: Klaar staat dan aangevinkt. */
   prepared: boolean;
+  /** Al digitaal meegegeven: Mee staat dan aangevinkt. */
+  taken: boolean;
 };
 
 export type SheetSection = {
@@ -111,6 +113,7 @@ export function sheetSections(sheet: MaterialListSheet): SheetSection[] {
         detail: row.location,
         notes: row.notes,
         prepared: row.prepared,
+        taken: row.taken,
       }));
 
   const loods = material('loods');
@@ -151,7 +154,8 @@ export function sheetSections(sheet: MaterialListSheet): SheetSection[] {
         name: row.name,
         detail: null,
         notes: row.notes,
-        prepared: false,
+        prepared: row.prepared,
+        taken: row.taken,
       })),
     });
   }
@@ -170,6 +174,7 @@ export function sheetSections(sheet: MaterialListSheet): SheetSection[] {
         detail: row.category,
         notes: [],
         prepared: false,
+        taken: false,
       })),
     });
   }

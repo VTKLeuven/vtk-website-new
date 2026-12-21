@@ -8,7 +8,7 @@ import {
   tripHoursLabel,
 } from '@/lib/uitleen';
 import { adminEvent } from '@/lib/uitleen-server';
-import { lineNotes } from '@/lib/material-list';
+import { lineNotes, sheetLineChecks } from '@/lib/material-list';
 import { factRows, printedAtLabel, SHEET_LANDSCAPE_CONTENT_MM, SHEET_MM } from '@/lib/material-list-layout';
 import { PrintButton } from '../../../aanvragen/print-button';
 import { SheetFacts, SheetFooter, SheetMasthead, SheetTable } from '../../../aanvragen/print-parts';
@@ -52,24 +52,47 @@ export default async function EvenementPrintPage({
   const event = await adminEvent(id);
   if (!event) notFound();
 
+  // Een afgewezen of geannuleerde aanvraag gaat niet mee, net zoals in de
+  // ladingsinschatting (`eventLoad`).
+  const reservations = event.reservations.filter(
+    (reservation) => reservation.status !== 'REJECTED' && reservation.status !== 'CANCELLED'
+  );
+
   // Niet toegekend materiaal (M3) gaat die dag niet mee en hoort dus niet op het
   // blad; op het scherm bij de aanvraag staat het wel, met de reden erbij.
-  const materialLines = event.reservations
+  // Klaar en Mee staan al aangevinkt zoals in Logikot (`sheetLineChecks`).
+  const materialLines = reservations
     .flatMap((reservation) =>
       reservation.lines
         .filter((line) => line.lineStatus !== 'REJECTED')
         .map((line) => ({
           ...line,
+          ...sheetLineChecks(line, reservation.status),
           requester: reservation.user.name,
           pickup: formatDateWithPart(reservation.pickupDate, reservation.pickupPart),
         }))
     )
     .sort((a, b) => a.itemName.localeCompare(b.itemName, 'nl'));
 
-  const drinkLines = event.reservations
+  const depotLines = reservations
+    .flatMap((reservation) =>
+      reservation.depotLines
+        .filter((line) => line.lineStatus !== 'REJECTED')
+        .map((line) => ({
+          ...line,
+          ...sheetLineChecks(line, reservation.status),
+          requester: reservation.user.name,
+          pickup: formatDateWithPart(reservation.pickupDate, reservation.pickupPart),
+        }))
+    )
+    .sort((a, b) => a.itemName.localeCompare(b.itemName, 'nl'));
+
+  const drinkLines = reservations
     .flatMap((reservation) =>
       // Wat meegaat (M26): een geweigerde lijn hoort niet op het blad.
-      reservation.flesserkeLines.filter(holdsStock).map((line) => ({ ...line, requester: reservation.user.name }))
+      reservation.flesserkeLines
+        .filter(holdsStock)
+        .map((line) => ({ ...line, ...sheetLineChecks(line, reservation.status), requester: reservation.user.name }))
     )
     .sort((a, b) => a.itemName.localeCompare(b.itemName, 'nl'));
 
@@ -123,7 +146,8 @@ export default async function EvenementPrintPage({
             ]}
             rows={materialLines.map((line) => ({
               id: line.id,
-              prepared: line.preparedAt !== null,
+              prepared: line.prepared,
+              taken: line.taken,
               notes: lineNotes(line.note, line.adminNote),
               cells: {
                 quantity: `${line.quantity}×`,
@@ -139,6 +163,38 @@ export default async function EvenementPrintPage({
             }))}
           />
         )}
+
+        {depotLines.length > 0 ? (
+          <SheetTable
+            title="Depot van de provincie"
+            checks="all"
+            notesWidth={EVENT_NOTES_MM}
+            contentWidth={SHEET_LANDSCAPE_CONTENT_MM}
+            columns={[
+              quantityColumn,
+              { key: 'name', label: 'Artikel' },
+              { key: 'location', label: 'Plaats', width: SHEET_MM.detail },
+              { key: 'pickup', label: 'Afhalen', width: 52 },
+            ]}
+            rows={depotLines.map((line) => ({
+              id: line.id,
+              prepared: line.prepared,
+              taken: line.taken,
+              notes: lineNotes(line.note, line.adminNote),
+              cells: {
+                quantity: `${line.quantity}×`,
+                name: (
+                  <>
+                    {line.itemName}
+                    <span className="sheet-sub">{line.requester}</span>
+                  </>
+                ),
+                location: line.warehouse ? `Balie ${line.warehouse}` : '',
+                pickup: line.pickup,
+              },
+            }))}
+          />
+        ) : null}
 
         {event.extraItems.length > 0 ? (
           <SheetTable
@@ -173,6 +229,9 @@ export default async function EvenementPrintPage({
             ]}
             rows={drinkLines.map((line) => ({
               id: line.id,
+              prepared: line.prepared,
+              taken: line.taken,
+              notes: lineNotes(null, line.adminNote),
               cells: { quantity: `${line.quantity}×`, name: line.itemName, requester: line.requester },
             }))}
           />

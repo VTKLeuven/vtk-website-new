@@ -266,7 +266,7 @@ class SheetWriter {
     this.page.drawSvgPath(path, { x: LEFT + x, y: top, borderColor: INK, borderWidth: thickness });
   }
 
-  /** Een vakje om aan te kruisen, met een vinkje wanneer het al klaargezet is. */
+  /** Een vakje om aan te kruisen, met een vinkje wanneer het al digitaal afgetikt is. */
   private box(x: number, top: number, checked = false) {
     const size = mm(SHEET_MM.box);
     this.roundedBox(x, top, size, size, mm(0.6), 0.9);
@@ -538,7 +538,9 @@ class SheetWriter {
         this.box(left, boxTop);
         this.hline(boxTop - box, left + box + gap, left + box + gap + line, INK, 0.9);
       } else {
-        this.box(check.x + (check.w - box) / 2, boxTop, index === 0 && row.prepared);
+        // Klaar en Mee zoals in Logikot (`sheetLineChecks`); Terug blijft voor de pen.
+        const checked = (index === 0 && row.prepared) || (index === 1 && row.taken);
+        this.box(check.x + (check.w - box) / 2, boxTop, checked);
       }
     });
     this.vline(columns.checks[0].x, top, bottom);
