@@ -826,6 +826,22 @@ en de zijbalk weg.
 in het deurlogboek, en bij een fout de code van de site (`not_configured`,
 `unreachable`, `pi_error`) als `error`.
 
+### `GET /api/app/v1/beheer/logistiek`
+
+Het beheer van de uitleendienst voor de app (`AppLogisticsAdmin`), enkel met
+`logistiek.manage` (`abilities.logisticsAdmin`): vier knoppen voor het werk in de
+loods, de taken van het overzicht met hun aantal, wat er vandaag buitengaat,
+terugkomt en rijdt, en de zijbalk van logistiek.vtk.be/beheer. Een onderdeel
+opent de app als pagina van logistiek in een WebView; die zet `data-vtk-app` op
+`<html>`, en `apps/logistiek/app/design/app.css` laat dan de kop, de voet en de
+zijbalk weg. Downloaden, afdrukken en teruggaan regelt de app zelf
+(`vtk-app/src/webBridge.ts`).
+
+apps/web kan apps/logistiek niet importeren, dus de tellingen en de agenda staan
+opnieuw in `lib/app-api/logisticsAdmin.ts` en de zijbalk in
+`lib/app-api/logisticsNav.ts`. Verander je het overzicht op logistiek, verander
+het dan ook daar; voor de zijbalk faalt `test/appLogisticsNav.test.ts` vanzelf.
+
 ### `GET /api/app/v1/vervoer?week=YYYY-MM-DD`
 
 De transportplanning van Logistiek voor de week waarin die dag valt

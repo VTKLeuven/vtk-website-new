@@ -4,6 +4,7 @@ import { burgieclanConfig } from "@/lib/burgieclan/client";
 import { cudiConfig } from "@/lib/cudi/client";
 import { canUseAdmin } from "./admin";
 import { canSeeTransport } from "./transport";
+import { canManageLogistics } from "./logisticsAdmin";
 import { getCurrentSession } from "@/lib/session";
 import { hasScannableTicketEvent } from "@/lib/ticketing/authorization";
 import type { AppAbilities } from "./contract";
@@ -39,6 +40,7 @@ export async function appAbilities(): Promise<AppAbilities | null> {
     planning: burgieclanConfig() !== null,
     admin: canUseAdmin(session),
     transport: canSeeTransport(session),
+    logisticsAdmin: canManageLogistics(session),
     cudi: cudiConfig() !== null,
     burgieclan: burgieclanConfig() !== null,
   };

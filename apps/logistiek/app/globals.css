@@ -18,6 +18,8 @@
 @import './design/decision.css';
 @import './design/controls.css';
 @import './design/print.css';
+/* Als laatste: wat hier staat, wint in de app van al de rest. */
+@import './design/app.css';
 
 
 @source "../app";

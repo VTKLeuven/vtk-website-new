@@ -1,0 +1,27 @@
+/*
+ * In de VTK-app. De app opent het beheer in een WebView en zet vóór de pagina
+ * laadt `data-vtk-app` op <html> (zie `screens/web.tsx` in vtk-app). De app
+ * tekent zelf de kop, de terugknop en de lijst van onderdelen (Meer > Beheer
+ * Logistiek), dus de site laat de hare weg: een tweede menu en een voetnoot
+ * onderaan een telefoonscherm maken van een scherm een website.
+ */
+html[data-vtk-app] {
+  /* Wat onder de sitekop bleef plakken (de knoppen van Logikot), plakt nu bovenaan. */
+  --vtk-header-height: 0px;
+}
+
+html[data-vtk-app] .vtk-site-header,
+html[data-vtk-app] .logistics-footer,
+html[data-vtk-app] .logistics-admin-layout > aside {
+  display: none !important;
+}
+
+/* Zonder zijbalk is er één kolom, ook op een tablet. */
+html[data-vtk-app] .logistics-admin-layout {
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 0 !important;
+}
+
+html[data-vtk-app] main.logistics-gutter {
+  padding: 16px 16px 32px;
+}
