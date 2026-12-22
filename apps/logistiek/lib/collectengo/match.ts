@@ -3,11 +3,12 @@
  *
  * Colruyt schrijft "BONI Choco Bubbles 750g"; in onze catalogus staat dat als
  * naam "Choco Bubbles", merk "BONI", inhoud 750 g. Zonder die splitsing vindt
- * een letterlijke vergelijking bijna niets terug en maakt elke import dubbele
- * items aan.
+ * een letterlijke vergelijking bijna niets terug en zou elke gescande code een
+ * dubbel item aanmaken.
  *
- * Alles hier is een **voorstel**: het importscherm laat de keuze altijd zien en
- * het team bevestigt. Zie docs/design-decisions.md.
+ * Alles hier is een **voorstel**: de scanner toont bij een onbekende code waar
+ * elk product van de bestelling zou landen, en het team kiest (M31,
+ * `lib/collectengo/leftover.ts`). Zie docs/design-decisions.md.
  *
  * Puur en zonder database, zodat het in een unit test kan.
  */

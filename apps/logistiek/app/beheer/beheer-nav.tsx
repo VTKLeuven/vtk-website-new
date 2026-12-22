@@ -66,8 +66,8 @@ const nodes: AdminNavNode[] = [
       { key: 'stats', href: '/beheer/statistieken', label: 'Statistieken' },
       // Collect&Go stond onder "Uitleen" en verhuist mee naar Overig: het is
       // net als Sjablonen en Instellingen een incidenteel beheerschermpje
-      // (een bestelling importeren, geen dagelijkse werklijst), niet iets dat
-      // op het hoofdniveau naast Ritten en Flesserke moet staan.
+      // (de binnengekomen bestellingen nakijken, geen dagelijkse werklijst),
+      // niet iets dat op het hoofdniveau naast Ritten en Flesserke moet staan.
       { key: 'collectengo', href: '/beheer/collectengo', label: 'Collect&Go' },
       // De catalogus van de provinciale uitleendienst (M24): naast Collect&Go,
       // want het is net zo een koppeling met een systeem dat niet van ons is.

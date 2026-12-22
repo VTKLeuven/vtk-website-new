@@ -458,13 +458,17 @@ export function FlesserkeManager({
             </p>
             <p>Rood vervalt binnen een maand of is al vervallen.</p>
             <p>Het aantal pas je aan bij de ladingen, achter het potlood.</p>
+            <p>
+              Iets over van de Collect&amp;Go-boodschappen van een evenement? Scan het, met de bestelling erbij: een
+              code die we nog niet kennen, koppel je dan aan een van haar producten.
+            </p>
           </InfoTip>
         }
         note={`${active.length} ${active.length === 1 ? 'item' : 'items'}, samen ${stockCount} ${stockCount === 1 ? 'stuk' : 'stuks'}`}
         actions={
           <>
             <ButtonLink href="/beheer/collectengo" variant="light" icon="basket">
-              Collect&amp;Go inlezen
+              Collect&amp;Go
             </ButtonLink>
             {/* M2: voorraad toevoegen met een scanner (of de streepjescode intikken). */}
             <ButtonLink href="/beheer/flesserke/scannen" variant="light" icon="scan">

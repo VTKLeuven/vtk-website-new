@@ -1531,6 +1531,11 @@ export type AppAbilities = {
    */
   admin?: boolean;
   /**
+   * Het beheer van de uitleendienst (`logistiek.manage`, dezelfde regel als
+   * logistiek.vtk.be/beheer). Optioneel voor een oudere server.
+   */
+  logisticsAdmin?: boolean;
+  /**
    * De transportplanning van Logistiek, met wat elke rit is. Dezelfde laag als
    * op logistiek.vtk.be/vervoer/bezetting: het praesidium, werkgroepen,
    * jaarwerkingen en het team. Een gewone student ziet ze niet.
@@ -3048,6 +3053,13 @@ export type AppStudyGroupBoard = {
   members: { userId: string; seconds: number }[];
   /** Enkel in de praesidiumgroep: het gemiddelde per lid van elke post. */
   posts: { slug: string; averageSeconds: number }[];
+  /**
+   * De vogels van die dag (22 december 2026), enkel bij `periode=dag` en `terug` vanaf 1.
+   * Anders dan bij `AppStudyGroup.birds` is `late` hier wie die dag zelf als laatste stopte,
+   * en `null` zolang die studiedag nog loopt (tot 4:00). Ontbreekt bij een oudere server en
+   * in een groep van een.
+   */
+  birds?: AppStudyBirds;
 };
 
 /**
@@ -4079,6 +4091,53 @@ export type AppAdminDashboard = {
   canOpenDoor: boolean;
   tiles: AppAdminTile[];
   boDue: AppAdminBoDue[];
+  sections: AppAdminSection[];
+};
+
+// -----------------------------------------------------------------------------
+// Beheer van de uitleendienst
+// -----------------------------------------------------------------------------
+
+/** Een regel van het overzicht van logistiek.vtk.be/beheer: een taak met haar aantal. */
+export type AppLogisticsTask = {
+  key: string;
+  label: string;
+  hint: string;
+  count: number;
+  /** De pagina waar je ze afhandelt, absoluut. */
+  url: string;
+  /** Geel gemarkeerd wanneer er iets te doen is. */
+  urgent: boolean;
+};
+
+/** Iets van vandaag: een afhaling, iets dat terugkomt, of een rit. */
+export type AppLogisticsEntry = {
+  key: string;
+  kind: "pickup" | "return" | "ride";
+  title: string;
+  /** De post die het vroeg, of de naam van de aanvrager. */
+  who: string;
+  /** Wat er meegaat, of het voertuig en de chauffeur. */
+  detail: string;
+  url: string;
+};
+
+/** Een grote knop bovenaan voor wat je met een telefoon in de loods doet. */
+export type AppLogisticsShortcut = {
+  key: "scan" | "logikot" | "planning" | "calendar";
+  label: string;
+  url: string;
+};
+
+export type AppLogisticsAdmin = {
+  /** Het overzicht van het beheer op de site. */
+  adminUrl: string;
+  shortcuts: AppLogisticsShortcut[];
+  tasks: AppLogisticsTask[];
+  /** "di 22 december", al gekozen in je taal. */
+  todayLabel: string;
+  today: AppLogisticsEntry[];
+  /** De zijbalk van logistiek.vtk.be/beheer, zonder het overzicht zelf. */
   sections: AppAdminSection[];
 };
 

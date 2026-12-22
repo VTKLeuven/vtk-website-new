@@ -197,6 +197,11 @@ site leest ze op een van twee manieren:
 Zonder een van beide werkt alles nog, maar typt een beheerder bij elke ronde de
 code zelf in, en doet de achtergrondtaak niets.
 
+De uitleendienst leest in dezelfde mailbox de bevestigingen van Collect&Go
+(`apps/logistiek/lib/collectengo/gmail.ts`), met dezelfde koppeling en scope.
+Dat is een ander soort mail (de bestelling, niet de code) en een eigen
+instelling (`collectengo.gmail`); zie `docs/uitleendienst.md`.
+
 ## Vallen waar we in gelopen zijn
 
 - **Elke ronde na een uur is een mail aan Logistiek.** De bevestiging voor de

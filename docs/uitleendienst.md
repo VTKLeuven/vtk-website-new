@@ -172,7 +172,7 @@ Nederlands. Drie plekken, elk met een eigen reden (N3 uit de audit van november
 | `UitleenDriverAvailabilityNote` | Eén vrije nota per chauffeur per week (F4.5), naast de nota per venster. "Die week examens" hoort bij de week en niet bij een uurvak. Leeg maken wist de rij; het team leest ze onder de beschikbaarheidsstrook in de planning. |
 | `UitleenFeedToken` | Abonneerbare `.ics`-feed op de planning (`TEAM` of `DRIVER`). Enkel de sha256 staat opgeslagen; `revokedAt` in plaats van verwijderen. |
 | `UitleenFlesserkeCategory` / `UitleenFlesserkeItem` / `UitleenFlesserkeLine` | Verbruiksstock (vervaldatum, merk, Colruyt-link). Lijnen hangen aan `UitleenReservation`. Gereserveerd (lijnen van aanvragen in `REQUESTED`, `APPROVED` of `PICKED_UP`, behalve een geweigerde lijn) en beschikbaar (voorraad min gereserveerd) worden berekend, nooit opgeslagen; `returnedQuantity` legt het verbruik vast, en pas dan zakt de voorraad. Per lijn sinds M26 ook `lineStatus`, `requestedQuantity` en `adminNote`, met dezelfde betekenis als bij een materiaallijn: `quantity` is wat toegekend is, `requestedQuantity` wat het lid vroeg (`NULL` = gelijk aan `quantity`). Wat voorraad houdt, staat in `HOLDING_FLESSERKE_LINE` (`lib/flesserke-decision.ts`). Sinds M28 ook `preparedAt`/`preparedById` en `takenAt`/`takenById` voor Klaar en Mee in Logikot. |
-| `CollectEnGoOrder` / `...Line` / `CollectEnGoProductMatch` | Een uitgelezen Collect&Go-bevestigingsmail, klaar om als ladingen in de flesserke-voorraad te zetten. Lijnen bewaren aantal, prijs, leeggoed en de notitie van de besteller ("Acti - livecantus"); `...ProductMatch` onthoudt naar welk item een Colruyt-product ging. Zie "Collect&Go-import" hieronder. |
+| `CollectEnGoOrder` / `...Line` / `CollectEnGoProductMatch` | Een uitgelezen Collect&Go-bevestigingsmail: de boodschappen van een evenement, op zijn materiaallijst. Gaat nooit als geheel in de flesserke-voorraad; wat na het evenement over is, wordt gescand (M31). Lijnen bewaren aantal, prijs, leeggoed, de notitie van de besteller ("Acti - livecantus") en, na een scan, het item (`flesserkeItemId`); `...ProductMatch` onthoudt naar welk item een Colruyt-product ging. `status`, `importedAt` en `importedQuantity` zijn van de import van voor M31 en worden niet meer geschreven. Zie "Collect&Go-bestellingen" hieronder. |
 | `UitleenDepotLine` | Een artikel uit het depot van de provincie op een aanvraag (D14). Hangt aan `UitleenReservation` zoals een materiaallijn, maar wijst naar een `ProvincieItem` (`Restrict`: een artikel met lijnen wis je niet; de sync wist sowieso niets). Naam en `rentMagicId` als momentopname, `quantity`/`requestedQuantity`/`lineStatus`/`note`/`adminNote` zoals bij materiaal, plus `warehouse` (de balie die Logistiek kiest, een van `ProvincieItem.warehouses`) en `orderedAt`/`orderedById` (het vinkje "Besteld bij de provincie"), plus `preparedAt`/`preparedById` en `takenAt`/`takenById` voor Klaar en Mee in Logikot (M28). Neemt geen voorraad van VTK in; geen prijs. Staat in dezelfde aanvraag als de lijnen uit de loods (D15). Het lid bewerkt ze in het materiaalformulier met dezelfde regels als een materiaallijn (`planDepotMemberEdit` in `lib/depot.ts`), behalve een lijn met `orderedAt`: die blijft staan. Het teamformulier laat ze staan; het team stuurt ze per lijn bij in het blok "Uit het depot (provincie)". Zie `docs/provincie-uitleendienst.md`. |
 | `ProvincieItem` / `ProvincieItemMatch` | De publieke catalogus van de provinciale uitleendienst (RentMagic), elke nacht gelezen (M24). `missingSince` in plaats van wissen, de foto als link. `...Match` koppelt een artikel aan een `UitleenItem`, veel-op-veel. Zie `docs/provincie-uitleendienst.md`. |
 | `UitleenPayment` / `UitleenPaymentWebhook` | Spiegel van `TicketPayment`; `provider` vrije string; precies één van `reservationId`/`transportBookingId`. |
@@ -451,8 +451,9 @@ de same-origin `publicUrl`.
   gsm-lijst en de doorsnede per post; zie "De chauffeurslijst" hieronder),
   `materiaal/` (inventaris +
   set-editor + foto-upload), `flesserke/` (stockscherm met inline voorraad +
-  vervaldatum-highlight), `collectengo/` (klaarstaande Collect&Go-mails +
-  importscherm per bestelling), `provincie/` (de catalogus van de provinciale
+  vervaldatum-highlight), `collectengo/` (de binnengekomen Collect&Go-mails +
+  een pagina per bestelling, enkel om te lezen), `flesserke/scannen/` (de
+  scanner, met het overschot van een bestelling: `?bestelling=`), `provincie/` (de catalogus van de provinciale
   uitleendienst, filters, en "Koppel aan ons item" in `link-dialog.tsx`; zie
   `docs/provincie-uitleendienst.md`), `kalender/` (lijst per dag, en `?weergave=week`: de week met krapte uit `lib/stock-window.ts`, dezelfde telling als het goedkeuren en het conflictpaneel), `statistieken/` (wie reed wanneer,
   hoelang en voor wie; zie hieronder), `instellingen/` (voertuigtarieven +
@@ -461,7 +462,7 @@ de same-origin `publicUrl`.
   domein: inventaris, evenementen, sjablonen, aanvragen, terugdraaien, vervoer,
   chauffeurs, instellingen, agendafeed, flesserke; `app/actions/beheer.ts` geeft
   ze enkel door), `app/actions/collectengo.ts` (mails ophalen, plakken,
-  importeren), `app/actions/provincie.ts` ("Nu bijwerken", koppelen, en de live
+  aan een evenement hangen, verwijderen), `app/actions/provincie.ts` ("Nu bijwerken", koppelen, en de live
   vraag "Beschikbaar van ... tot ...?" voor leden). Wat een lid indient, gaat eerst langs `lib/action-input.ts`
   (gewone JSON, niet te diep, geen reuzentekst) en `lib/request-limits.ts`
   (de plafonds per lid; zie `docs/design-decisions.md`).
@@ -614,10 +615,13 @@ in `docs/design-decisions.md`, "Logikot".
   `DATABASE_URL` (directe Prisma) + `depends_on: postgres`.
 - `infra/docker/logistiek.Dockerfile` draait `prisma generate`; web blijft
   eigenaar van `migrate deploy`.
-- `COLLECTENGO_IMAP_HOST/PORT/USER/PASSWORD/MAILBOX/FROM` voor de
-  Collect&Go-import; leeg = uit. De `collectengo-worker` in
-  `infra/docker-compose.yml` POST elke vijf minuten naar
-  `/api/uitleen/collectengo` met `LOGISTIEK_MAINTENANCE_SECRET`.
+- De Collect&Go-import leest Gmail met de Google-koppeling van vtk.be
+  (`google.config`, ontsleuteld met `BETTER_AUTH_SECRET`), aangezet in het
+  beheer; of IMAP met `COLLECTENGO_IMAP_HOST/PORT/USER/PASSWORD/MAILBOX`, leeg =
+  uit. `COLLECTENGO_IMAP_FROM` (standaard `collectandgo`) herkent de afzender in
+  beide. De `collectengo-worker` in `infra/docker-compose.yml` POST elke vijf
+  minuten naar `/api/uitleen/collectengo` met `LOGISTIEK_MAINTENANCE_SECRET`,
+  ook zonder IMAP: of Gmail aan staat, staat in de database.
 - Deps `sharp` + `xlsx` toegevoegd: lockfile from scratch regenereren (AGENTS.md).
   Idem voor `imapflow` + `mailparser` (Collect&Go).
 - Dev: `npm run dev -w @vtk/logistiek` (poort 3100, webpack; nooit Turbopack).
@@ -764,21 +768,59 @@ zie je gebeuren, tekst niet. Het team leest ze onder de strook "Wie kan er
 rijden", en niet in de naamkolom ernaast: die is te smal voor een zin, en wie een
 nota schreef zonder iets aan te duiden, heeft daar geen rij.
 
-## Collect&Go-import
+## Collect&Go-bestellingen
 
-Boodschappen voor de kring worden bij Colruyt Collect&Go besteld. De
-bevestigingsmail bevat alle producten, aantallen en prijzen en een
-reservatienummer; die overtypen in `/beheer/flesserke` was een half uur per
-bestelling en leverde dubbele items op.
+Boodschappen voor de kring worden bij Colruyt Collect&Go besteld: elke post
+bestelt zelf, met het gedeelde account op transport@vtk.be (een alias van
+logistiek@vtk.be). De bevestigingsmail bevat alle producten, aantallen en prijzen
+en een reservatienummer. De site leest ze in, hangt ze aan de aanvraag en het
+evenement, en zet de producten op de materiaallijst. **Logistiek zet een
+bestelling nooit in de flesserke-voorraad** (M31, zie `docs/design-decisions.md`):
+de boodschappen zijn voor het evenement. Wat er na het evenement over is, wordt
+gescand, en de bestelling maakt dat scannen snel (stap 4).
 
-1. **Binnenkomen**: `collectengo-worker` POST naar
+1. **Binnenkomen**: `collectengo-worker` POST elke vijf minuten naar
    `app/api/uitleen/collectengo/route.ts` (zelfde bearer-secret als de
-   maintenance-route). Die roept `pollCollectEnGoMailbox()` aan: ongelezen mails
-   **van de Collect&Go-afzender** worden geparsed, bewaard en als gelezen
-   gemarkeerd; andere post in dezelfde mailbox blijft ongemoeid. Staat de
-   IMAP-config niet in de omgeving, dan is alles uit en toont het beheer enkel
-   het plakveld. Vangnet: mail plakken of een `.eml` uploaden op
+   maintenance-route). Die roept `pollCollectEnGo()` (`lib/collectengo/poll.ts`)
+   aan, over elke bron die aan staat. Staat er geen aan, dan antwoordt de route
+   `{"disabled":true}`. Vangnet: mail plakken of een `.eml` uploaden op
    `/beheer/collectengo`.
+   - **Gmail** (`lib/collectengo/gmail.ts`, december 2026), de gewone weg.
+     Iedereen bestelt met het gedeelde account op transport@vtk.be, een alias
+     van de groep logistiek@vtk.be, dus de bevestiging komt ook toe bij het
+     beheerdersaccount van de Google-koppeling (lid van die groep). De site
+     leest daar met het service-account van `google.config` en de scope
+     `gmail.readonly`, dezelfde als de verificatiecode van Xtra op vtk.be
+     (`docs/collectgo.md`). Aanzetten doet het team op `/beheer/collectengo`
+     (`Setting` `collectengo.gmail`: aan, mailbox, vanaf), niet in de omgeving.
+   - **IMAP** (`lib/collectengo/imap.ts`), voor een server zonder Google, met
+     `COLLECTENGO_IMAP_*` in de omgeving. Ongelezen mails van de afzender worden
+     geparsed, bewaard en als gelezen gemarkeerd.
+
+   Vallen bij Gmail:
+   - **Het groepsadres herschrijft de afzender.** Via logistiek@vtk.be staat er
+     `'Collect&Go' via Logistiek <logistiek@vtk.be>` in `From`; het echte adres
+     staat in `Reply-To` of `X-Original-From`, en daar zoekt Gmail niet in. De
+     zoekopdracht is daarom breed (`reservatienummer`, `collectandgo`,
+     `"collect&go"`), en `isCollectEnGoSender` (`gmail-core.ts`) toetst daarna de
+     kopregels. Van een mail die niet van Collect&Go komt, lezen we enkel die
+     kopregels, nooit de inhoud. Een mail die iemand doorstuurde, valt erbuiten:
+     andere Message-ID, dus anders een tweede rij voor dezelfde bestelling.
+   - **Enkel lezen, dus geen "ongelezen" als wachtrij.** Een cursor
+     (`collectengo.gmail.state`, de `internalDate` van de laatst bekeken mail)
+     plus twee minuten overlap, en de unieke Message-ID houdt een mail tegen die
+     twee keer langskomt. De worker en de knop "Nu mails ophalen" tegelijk
+     botsen op die unieke sleutel; dat telt als al gekend.
+   - **Eerst alle kopregels, dan op datum.** Gmail geeft de nieuwste eerst en
+     niet altijd strikt op datum; zonder sorteren kon de cursor voorbij een mail
+     schuiven die nog niet aan de beurt was.
+   - **"Vanaf" bij het aanzetten.** Standaard het moment van aanzetten, zodat
+     wat het team al plakte niet nog eens binnenkomt (een geplakte tekst heeft
+     geen Message-ID). Een andere mailbox of startdatum zet de cursor terug.
+   - **Een mail van Collect&Go die geen bevestiging is** (bv. "staat klaar")
+     schuift de cursor voorbij en komt in een lijst van vijf op het scherm.
+     Een fout bij het ophalen laat de cursor staan: de volgende ronde probeert
+     dezelfde mail opnieuw.
 2. **Parsen** (`lib/collectengo/parse.ts`, puur, getest op de echte mail in
    `test/fixtures/collectengo-mail.txt`). Let op de vier vormen die je niet mag
    missen: een hoeveelheidsregel kan `12 stuk(s)€ 2,69/Kg` of `1,0 Kg€ 1,49/Kg`
@@ -790,11 +832,38 @@ bestelling en leverde dubbele items op.
    gesplitst in merk, naam en inhoud en vergeleken met de catalogus; een eerdere
    keuze (`CollectEnGoProductMatch`) wint altijd. Dezelfde naam met een andere
    inhoud is een voorstel, geen match: 2 L hoort niet bij het item van 1,5 L.
-4. **Importeren**: `/beheer/collectengo/[id]` toont de lijnen per categorie met
-   bestemming, aantal en vervaldatum (de mail bevat geen houdbaarheidsdatums).
-   `importCollectEnGoOrderAction` maakt in één transactie per lijn een
-   `UitleenFlesserkeBatch` (met `syncFlesserkeItemTotals`), onthoudt de keuze en
-   zet de bestelling op `IMPORTED`. Een tweede poging geeft `ALREADY_IMPORTED`.
+4. **Overschot scannen** (M31): `/beheer/collectengo/[id]` toont de bestelling
+   enkel om te lezen (afhaalmoment, aanvraag, evenement, producten met de
+   notitie van de besteller en of er al een streepjescode aan hangt), met
+   "Overschot scannen" naar `/beheer/flesserke/scannen?bestelling=<id>`. Zonder
+   die link kiest de scanner een bestelling uit die van de laatste 60 dagen
+   (`leftoverOrderOptions`, op het afhaalmoment, anders de dag van de mail).
+   - Een **onbekende code** koppel je dan aan een van de producten van de
+     bestelling, als grote knoppen; elke knop zegt waar het product landt
+     (`leftoverTarget` in `lib/collectengo/leftover.ts`): het item van een
+     vorige scan van die lijn, de onthouden keuze, het voorstel van `match.ts`,
+     of een nieuw product met merk, naam en inhoud uit de Colruyt-naam. "Ander
+     product", de hele catalogus en "nieuw product" blijven ernaast.
+   - `addScannedStockAction` maakt de code, de lading en (bij een lijn) de
+     onthouden keuze (`CollectEnGoProductMatch`) en `line.flesserkeItemId` in
+     één transactie. De lading heet "Overschot <evenement of aanvraag>, C&G
+     <nummer>" in plaats van "Gescand". Een lijn die een nieuwe mail intussen
+     verving, geeft `LINE_NOT_FOUND`: de keuze is dan al onthouden via de naam.
+   - Snel invullen staat in `lib/flesserke-scan-entry.ts` (puur, getest):
+     dezelfde code nog eens scannen telt er één bij, ook met de camera (die
+     blijft lopen, een code telt pas opnieuw na 1,2 s uit beeld) en ook wanneer
+     een USB-scanner in het datumveld tikt (herkend aan het tempo); de
+     vervaldatum is zes cijfers (150327), vier cijfers kiezen het eerstvolgende
+     jaar; "Zelfde als vorige" en "Vervalt niet"; Enter voegt toe.
+   - Er is geen import meer: `status`, `importedAt`, `importedById` en
+     `importedQuantity` blijven in de database voor de oude bestellingen, maar
+     niets schrijft ze nog. `storeParsedOrder` vervangt een bestelling met
+     status `NEW` (sinds M31 elke bestelling) wanneer er een nieuwe mail met
+     hetzelfde nummer komt.
+   - Bestellingen blijven staan; er is geen automatische opruiming, want de
+     evenementkaart, de materiaallijst en de koppeling met de aanvraag (M10,
+     M29) lezen ze. Verwijderen kan met de hand, op de lijst of de pagina van de
+     bestelling; wat al gescand werd, blijft in de voorraad.
 5. **Aan een aanvraag** (M10, `lib/collectgo-link.ts`): een bestelling koppelt
    vanzelf aan de aanvraag met hetzelfde ordernummer, bij het opslaan van de
    aanvraag of bij de mail, wat het laatst komt. Het beheer van de aanvraag zegt
@@ -841,5 +910,7 @@ bestelling en leverde dubbele items op.
 3. Betalingen: mock-provider (standaard in dev). Echte Mollie-test: zie
    `docs/ticketing.md` (tunnel), met `LOGISTIEK_PAYMENT_PROVIDER=mollie`.
 4. Collect&Go zonder mailbox: plak de mail uit
-   `apps/logistiek/test/fixtures/collectengo-mail.txt` op `/beheer/collectengo`.
-   Met een echte mailbox: `npm run collectengo:poll -w @vtk/logistiek`.
+   `apps/logistiek/test/fixtures/collectengo-mail.txt` op `/beheer/collectengo`;
+   je komt op de pagina van de bestelling, en "Overschot scannen" opent de
+   scanner met haar producten. Tik een code in het scanveld en Enter, zoals een
+   USB-scanner. Met een echte mailbox: `npm run collectengo:poll -w @vtk/logistiek`.

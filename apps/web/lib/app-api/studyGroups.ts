@@ -39,7 +39,7 @@ import {
   weekStart,
   type StudySessionRow,
 } from "@/lib/app-api/study";
-import { birdsOf, birdsSince } from "@/lib/app-api/studyBirds";
+import { birdsOf, birdsSince, type BirdSession } from "@/lib/app-api/studyBirds";
 import { lockedBuildingsFor, lockedBuildingsOf } from "@/lib/app-api/studyLocks";
 import { openPausesOf } from "@/lib/app-api/studyPauses";
 import { readStudyLook, wornStudyDrawing } from "@/lib/app-api/studyCity";
@@ -682,8 +682,7 @@ async function groupStates(
   // Een lopende vraag om pauze per groep, met wie eraan komt.
   const pauses = await openPausesOf(groups, now);
   const profileOf = new Map(profiles.map((profile) => [profile.userId, profile]));
-  const goalOf = new Map(everyone.map((id) => [id, 240 * 60]));
-  for (const row of goals) goalOf.set(row.userId, row.dailyGoalMinutes * 60);
+  const goalOf = dailyGoals(everyone, goals);
 
   const byUser = new Map<string, typeof sessions>();
   for (const session of sessions) {
@@ -699,18 +698,7 @@ async function groupStates(
     const birds =
       group.members.length > 1
         ? birdsOf(
-            group.members.flatMap(({ userId: memberId }) =>
-              (byUser.get(memberId) ?? [])
-                .filter((session) => countsOnBoard(session, lockFrom))
-                .map((session) => ({
-                  userId: memberId,
-                  buildId: session.buildId,
-                  startedAt: session.startedAt,
-                  // Een vergeten teller die nog niet gesloten is, stopte bij zijn laatste teken.
-                  endedAt: session.endedAt ?? (isLive(session, now) ? null : session.lastSeenAt),
-                  seconds: netSeconds(session, now),
-                })),
-            ),
+            group.members.flatMap(({ userId: memberId }) => toBirdSessions(byUser.get(memberId) ?? [], lockFrom, now)),
             now,
             goalOf,
           )
@@ -785,6 +773,30 @@ async function groupStates(
       breakRequest: pauses.get(group.id) ?? null,
     };
   });
+}
+
+/** De sessies waar de vogels naar kijken: enkel wat meetelt in de ranglijst. */
+export function toBirdSessions(sessions: StudySessionRow[], lockFrom: Date | null, now: Date): BirdSession[] {
+  return sessions
+    .filter((session) => countsOnBoard(session, lockFrom))
+    .map((session) => ({
+      userId: session.userId,
+      buildId: session.buildId,
+      startedAt: session.startedAt,
+      // Een vergeten teller die nog niet gesloten is, stopte bij zijn laatste teken.
+      endedAt: session.endedAt ?? (isLive(session, now) ? null : session.lastSeenAt),
+      seconds: netSeconds(session, now),
+    }));
+}
+
+/** Het dagdoel van elk lid in seconden, voor de zwaluw; zonder profiel geldt de standaard. */
+export function dailyGoals(
+  members: string[],
+  profiles: { userId: string; dailyGoalMinutes: number }[],
+): Map<string, number> {
+  const goals = new Map(members.map((id) => [id, 240 * 60]));
+  for (const row of profiles) goals.set(row.userId, row.dailyGoalMinutes * 60);
+  return goals;
 }
 
 type SessionWithBuild = StudySessionRow & { build: { id: string; building: string; mode: string } | null };

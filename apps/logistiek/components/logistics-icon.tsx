@@ -50,6 +50,7 @@ export type IconName =
   | 'pin'
   | 'person'
   | 'euro'
+  // 'scan' is ook het overschot van een Collect&Go-bestelling scannen (M31).
   | 'scan'
   | 'download'
   | 'upload'

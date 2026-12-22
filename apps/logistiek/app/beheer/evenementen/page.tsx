@@ -24,7 +24,7 @@ import {
   YearNav,
 } from '@/components/kit';
 import { LogisticsIcon, type IconName } from '@/components/logistics-icon';
-import { GroceryStatusBadge, ReservationStatusBadge, VanStatusBadge } from '@/components/status-badge';
+import { ReservationStatusBadge, VanStatusBadge } from '@/components/status-badge';
 import { requireManage } from '@/lib/session';
 import { SortChipLinks, compareText, nextSortDir, type SortDir } from '@/app/beheer/sort';
 import { shortDay, tileDay } from '@/lib/kit-dates';
@@ -96,7 +96,7 @@ function Amount({ icon, count, one, many }: { icon: IconName; count: number; one
 }
 
 /** Eén aanvraag, rit of bestelling in het opengeklapte deel. */
-function Attached({ href, name, status, children }: { href: string; name: string; status: ReactNode; children: ReactNode }) {
+function Attached({ href, name, status, children }: { href: string; name: string; status?: ReactNode; children: ReactNode }) {
   return (
     <li className="grid gap-1">
       <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
@@ -326,11 +326,12 @@ function EventRow({ event, past = false }: { event: AdminEvent; past?: boolean }
           <Block title="Collect&Go" as="h4">
             <ul className="grid gap-3">
               {event.groceryOrders.map((order) => (
+                // Geen status meer (M31): een bestelling wordt nooit
+                // geïmporteerd, dus "klaar om te importeren" zei niets.
                 <Attached
                   key={order.id}
                   href={`/beheer/collectengo/${order.id}`}
-                  name={order.reservationNumber}
-                  status={<GroceryStatusBadge status={order.status} />}
+                  name={`Bestelling ${order.reservationNumber}`}
                 >
                   <span>
                     {order.lines.length} {order.lines.length === 1 ? 'product' : 'producten'}

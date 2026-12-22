@@ -134,7 +134,6 @@ const eventInclude = {
     select: {
       id: true,
       reservationNumber: true,
-      status: true,
       pickupFrom: true,
       pickupPoint: true,
       lines: { select: { productName: true, quantityText: true, quantity: true, unit: true } },

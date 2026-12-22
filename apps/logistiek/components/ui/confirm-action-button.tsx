@@ -26,6 +26,7 @@ export function ConfirmActionButton({
   destructive = false,
   variant = 'ghost',
   icon,
+  redirectTo,
 }: {
   /** Tooltip en aria-label van de knop; geef hier de context mee ("Verwijderen: Career Fair"). */
   label: string;
@@ -48,8 +49,13 @@ export function ConfirmActionButton({
   confirm?: boolean;
   destructive?: boolean;
   /** `primary` is de ene belangrijke knop van een scherm en is groter dan de rest. */
-  variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'dangerOutline';
   icon?: ReactNode;
+  /**
+   * Na een geslaagde actie hierheen in plaats van de pagina te herladen. Voor
+   * verwijderen vanop de pagina van het ding zelf: die bestaat daarna niet meer.
+   */
+  redirectTo?: string;
 }) {
   const router = useRouter();
   const showToast = useToast();
@@ -65,7 +71,8 @@ export function ConfirmActionButton({
       if (result === UNSENT) return;
       if (result.ok) {
         showToast({ message: result.message ?? successMessage, variant: 'success' });
-        router.refresh();
+        if (redirectTo) router.push(redirectTo);
+        else router.refresh();
       } else {
         showToast({ message: result.error, variant: 'error', duration: 0 });
       }

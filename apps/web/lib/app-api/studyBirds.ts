@@ -33,6 +33,9 @@ export type BirdSession = {
   seconds: number;
 };
 
+/** Zoveel ruimer dan een studiedag halen we op: iets meer dan de langste sessie. */
+const SITTING_SPAN_MS = 9 * 60 * 60 * 1000;
+
 /** Het begin van de studiedag waarin dit instant valt. */
 export function studyDayOf(at: Date): YMD {
   const day = brusselsYMD(at);
@@ -104,23 +107,60 @@ function firstToGoal(todays: Sitting[], goals: ReadonlyMap<string, number>): App
   return winner ? { userId: winner.userId, at: winner.at.toISOString() } : null;
 }
 
-/** `goals`: het dagdoel van elk lid in seconden, voor de zwaluw. Zonder valt die weg. */
-export function birdsOf(sessions: BirdSession[], now: Date, goals?: ReadonlyMap<string, number>): AppStudyBirds {
-  const today = studyDayOf(now);
-  const yesterday = ymdKey(shiftYMD(today, -1));
+/** De vogels van studiedag `day`, met de uil van `lateDay` (`null`: nog geen uil). */
+function birdsFor(
+  sessions: BirdSession[],
+  day: YMD,
+  lateDay: YMD | null,
+  now: Date,
+  goals?: ReadonlyMap<string, number>,
+): AppStudyBirds {
   const all = sittings(sessions, now);
-  const earliest = brusselsWallClockMinutes(today, STUDY_BIRD_EARLY_FROM);
-  const isToday = (sitting: Sitting) => ymdKey(studyDayOf(sitting.start)) === ymdKey(today);
+  const earliest = brusselsWallClockMinutes(day, STUDY_BIRD_EARLY_FROM);
+  const on = (wanted: YMD) => (sitting: Sitting) => ymdKey(studyDayOf(sitting.start)) === ymdKey(wanted);
 
-  const early = all.filter((sitting) => isToday(sitting) && sitting.start >= earliest);
-  const late = all.filter((sitting) => ymdKey(studyDayOf(sitting.start)) === yesterday);
+  const early = all.filter((sitting) => on(day)(sitting) && sitting.start >= earliest);
   return {
     early: best(early, (sitting) => sitting.start, false),
-    late: best(late, (sitting) => sitting.end, true),
-    long: longest(all.filter(isToday)),
+    late: lateDay ? best(all.filter(on(lateDay)), (sitting) => sitting.end, true) : null,
+    long: longest(all.filter(on(day))),
     // Voor het dagdoel telt elke minuut, ook een korte keer.
-    ...(goals ? { goal: firstToGoal(sittings(sessions, now, 1).filter(isToday), goals) } : {}),
+    ...(goals ? { goal: firstToGoal(sittings(sessions, now, 1).filter(on(day)), goals) } : {}),
   };
+}
+
+/**
+ * De vogels van nu: die van vandaag, met de uil van gisteren, want die van vandaag is pas
+ * morgen bekend. `goals`: het dagdoel van elk lid in seconden, voor de zwaluw. Zonder valt die weg.
+ */
+export function birdsOf(sessions: BirdSession[], now: Date, goals?: ReadonlyMap<string, number>): AppStudyBirds {
+  const today = studyDayOf(now);
+  return birdsFor(sessions, today, shiftYMD(today, -1), now, goals);
+}
+
+/**
+ * De vogels van een vorige dag, voor wie in de ranglijst terugbladert (22 december 2026; tot
+ * dan stonden daar die van vandaag). Hier is de uil van die dag zelf, en hij is er pas
+ * wanneer die studiedag voorbij is: tussen middernacht en 4:00 loopt gisteren nog.
+ */
+export function birdsOnDay(
+  sessions: BirdSession[],
+  day: YMD,
+  now: Date,
+  goals?: ReadonlyMap<string, number>,
+): AppStudyBirds {
+  const over = ymdKey(studyDayOf(now)) > ymdKey(day);
+  return birdsFor(sessions, day, over ? day : null, now, goals);
+}
+
+/**
+ * Welke sessies `birdsOnDay` nodig heeft: die studiedag, met aan elke kant een keer zitten
+ * extra, zodat de stukken van een geknipte sessie bij elkaar blijven.
+ */
+export function birdDayBounds(day: YMD): { gte: Date; lt: Date } {
+  const from = brusselsWallClockMinutes(day, STUDY_BIRD_DAY_START);
+  const to = brusselsWallClockMinutes(shiftYMD(day, 1), STUDY_BIRD_DAY_START);
+  return { gte: new Date(from.getTime() - SITTING_SPAN_MS), lt: new Date(to.getTime() + SITTING_SPAN_MS) };
 }
 
 /**
@@ -130,5 +170,5 @@ export function birdsOf(sessions: BirdSession[], now: Date, goals?: ReadonlyMap<
  */
 export function birdsSince(now: Date): Date {
   const yesterday = brusselsWallClockMinutes(shiftYMD(studyDayOf(now), -1), STUDY_BIRD_DAY_START);
-  return new Date(yesterday.getTime() - 9 * 60 * 60 * 1000);
+  return new Date(yesterday.getTime() - SITTING_SPAN_MS);
 }

@@ -28,6 +28,7 @@ npm run test:e2e -w @vtk/logistiek -- e2e/03-ambiguiteit.spec.ts
 | `06-collectgo-achteraf` | Carol (post Sport) | het Collect&Go-nummer achteraf doorgeven op Mijn evenementen bij een afgehaalde aanvraag, herladen, de aanvraag zelf met het veld en de bevestiging bij wissen, een evenement met twee aanvragen (M29) |
 | `07-flesserke-beslissen` | Alice, Carol | een flesserke-aanvraag per lijn beslissen (goedkeuren, aantal verlagen, weigeren met een nota), herladen halverwege, Bevestigen; Carol ziet tot dan niets veranderen |
 | `08-logikot` | Alice (Logistiek) | Logikot: een aanvraag onder de juiste dag en het juiste evenement in de week, op een telefoon Mee aantikken, herladen en zien dat het bleef, en Klaar en Mee aangevinkt op het printblad per aanvraag en per evenement, ook voor het depot en het flesserke (M28) |
+| `09-overschot-scannen` | Alice (Logistiek) | het overschot van een Collect&Go-bestelling scannen (M31): de bestelling lezen zonder importknop, "Overschot scannen", een onbekende code aan een product van de bestelling koppelen, dezelfde code nog eens scannen terwijl de focus in het datumveld staat (+1, het veld blijft leeg), de vervaldatum als zes cijfers en Enter, een nieuw product uit de naam in de mail, een gekende code met "Zelfde als vorige", en de lijst zonder status; de scanner is Playwright die de cijfers zonder pauze en een Enter tikt |
 
 `03-ambiguiteit` zet wat nu echt onduidelijk is als `test.fail()` in de tabel
 `KNOWN`, met de reden. Los je het op, dan wordt die test rood: haal de regel uit
