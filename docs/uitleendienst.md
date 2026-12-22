@@ -172,7 +172,7 @@ Nederlands. Drie plekken, elk met een eigen reden (N3 uit de audit van november
 | `UitleenDriverAvailabilityNote` | Eén vrije nota per chauffeur per week (F4.5), naast de nota per venster. "Die week examens" hoort bij de week en niet bij een uurvak. Leeg maken wist de rij; het team leest ze onder de beschikbaarheidsstrook in de planning. |
 | `UitleenFeedToken` | Abonneerbare `.ics`-feed op de planning (`TEAM` of `DRIVER`). Enkel de sha256 staat opgeslagen; `revokedAt` in plaats van verwijderen. |
 | `UitleenFlesserkeCategory` / `UitleenFlesserkeItem` / `UitleenFlesserkeLine` | Verbruiksstock (vervaldatum, merk, Colruyt-link). Lijnen hangen aan `UitleenReservation`. Gereserveerd (lijnen van aanvragen in `REQUESTED`, `APPROVED` of `PICKED_UP`, behalve een geweigerde lijn) en beschikbaar (voorraad min gereserveerd) worden berekend, nooit opgeslagen; `returnedQuantity` legt het verbruik vast, en pas dan zakt de voorraad. Per lijn sinds M26 ook `lineStatus`, `requestedQuantity` en `adminNote`, met dezelfde betekenis als bij een materiaallijn: `quantity` is wat toegekend is, `requestedQuantity` wat het lid vroeg (`NULL` = gelijk aan `quantity`). Wat voorraad houdt, staat in `HOLDING_FLESSERKE_LINE` (`lib/flesserke-decision.ts`). Sinds M28 ook `preparedAt`/`preparedById` en `takenAt`/`takenById` voor Klaar en Mee in Logikot. |
-| `CollectEnGoOrder` / `...Line` / `CollectEnGoProductMatch` | Een uitgelezen Collect&Go-bevestigingsmail, klaar om als ladingen in de flesserke-voorraad te zetten. Lijnen bewaren aantal, prijs, leeggoed en de notitie van de besteller ("Acti - livecantus"); `...ProductMatch` onthoudt naar welk item een Colruyt-product ging. Zie "Collect&Go-import" hieronder. |
+| `CollectEnGoOrder` / `...Line` / `CollectEnGoProductMatch` | Een uitgelezen Collect&Go-bevestigingsmail: de boodschappen van een evenement, op zijn materiaallijst. Gaat nooit als geheel in de flesserke-voorraad; wat na het evenement over is, wordt gescand (M31). Lijnen bewaren aantal, prijs, leeggoed, de notitie van de besteller ("Acti - livecantus") en, na een scan, het item (`flesserkeItemId`); `...ProductMatch` onthoudt naar welk item een Colruyt-product ging. `status`, `importedAt` en `importedQuantity` zijn van de import van voor M31 en worden niet meer geschreven. Zie "Collect&Go-bestellingen" hieronder. |
 | `UitleenDepotLine` | Een artikel uit het depot van de provincie op een aanvraag (D14). Hangt aan `UitleenReservation` zoals een materiaallijn, maar wijst naar een `ProvincieItem` (`Restrict`: een artikel met lijnen wis je niet; de sync wist sowieso niets). Naam en `rentMagicId` als momentopname, `quantity`/`requestedQuantity`/`lineStatus`/`note`/`adminNote` zoals bij materiaal, plus `warehouse` (de balie die Logistiek kiest, een van `ProvincieItem.warehouses`) en `orderedAt`/`orderedById` (het vinkje "Besteld bij de provincie"), plus `preparedAt`/`preparedById` en `takenAt`/`takenById` voor Klaar en Mee in Logikot (M28). Neemt geen voorraad van VTK in; geen prijs. Staat in dezelfde aanvraag als de lijnen uit de loods (D15). Het lid bewerkt ze in het materiaalformulier met dezelfde regels als een materiaallijn (`planDepotMemberEdit` in `lib/depot.ts`), behalve een lijn met `orderedAt`: die blijft staan. Het teamformulier laat ze staan; het team stuurt ze per lijn bij in het blok "Uit het depot (provincie)". Zie `docs/provincie-uitleendienst.md`. |
 | `ProvincieItem` / `ProvincieItemMatch` | De publieke catalogus van de provinciale uitleendienst (RentMagic), elke nacht gelezen (M24). `missingSince` in plaats van wissen, de foto als link. `...Match` koppelt een artikel aan een `UitleenItem`, veel-op-veel. Zie `docs/provincie-uitleendienst.md`. |
 | `UitleenPayment` / `UitleenPaymentWebhook` | Spiegel van `TicketPayment`; `provider` vrije string; precies één van `reservationId`/`transportBookingId`. |
@@ -442,8 +442,9 @@ de same-origin `publicUrl`.
   gsm-lijst en de doorsnede per post; zie "De chauffeurslijst" hieronder),
   `materiaal/` (inventaris +
   set-editor + foto-upload), `flesserke/` (stockscherm met inline voorraad +
-  vervaldatum-highlight), `collectengo/` (klaarstaande Collect&Go-mails +
-  importscherm per bestelling), `provincie/` (de catalogus van de provinciale
+  vervaldatum-highlight), `collectengo/` (de binnengekomen Collect&Go-mails +
+  een pagina per bestelling, enkel om te lezen), `flesserke/scannen/` (de
+  scanner, met het overschot van een bestelling: `?bestelling=`), `provincie/` (de catalogus van de provinciale
   uitleendienst, filters, en "Koppel aan ons item" in `link-dialog.tsx`; zie
   `docs/provincie-uitleendienst.md`), `kalender/` (lijst per dag, en `?weergave=week`: de week met krapte uit `lib/stock-window.ts`, dezelfde telling als het goedkeuren en het conflictpaneel), `statistieken/` (wie reed wanneer,
   hoelang en voor wie; zie hieronder), `instellingen/` (voertuigtarieven +
@@ -452,7 +453,7 @@ de same-origin `publicUrl`.
   domein: inventaris, evenementen, sjablonen, aanvragen, terugdraaien, vervoer,
   chauffeurs, instellingen, agendafeed, flesserke; `app/actions/beheer.ts` geeft
   ze enkel door), `app/actions/collectengo.ts` (mails ophalen, plakken,
-  importeren), `app/actions/provincie.ts` ("Nu bijwerken", koppelen, en de live
+  aan een evenement hangen, verwijderen), `app/actions/provincie.ts` ("Nu bijwerken", koppelen, en de live
   vraag "Beschikbaar van ... tot ...?" voor leden). Wat een lid indient, gaat eerst langs `lib/action-input.ts`
   (gewone JSON, niet te diep, geen reuzentekst) en `lib/request-limits.ts`
   (de plafonds per lid; zie `docs/design-decisions.md`).
@@ -749,12 +750,16 @@ zie je gebeuren, tekst niet. Het team leest ze onder de strook "Wie kan er
 rijden", en niet in de naamkolom ernaast: die is te smal voor een zin, en wie een
 nota schreef zonder iets aan te duiden, heeft daar geen rij.
 
-## Collect&Go-import
+## Collect&Go-bestellingen
 
-Boodschappen voor de kring worden bij Colruyt Collect&Go besteld. De
-bevestigingsmail bevat alle producten, aantallen en prijzen en een
-reservatienummer; die overtypen in `/beheer/flesserke` was een half uur per
-bestelling en leverde dubbele items op.
+Boodschappen voor de kring worden bij Colruyt Collect&Go besteld: elke post
+bestelt zelf, met het gedeelde account op transport@vtk.be (een alias van
+logistiek@vtk.be). De bevestigingsmail bevat alle producten, aantallen en prijzen
+en een reservatienummer. De site leest ze in, hangt ze aan de aanvraag en het
+evenement, en zet de producten op de materiaallijst. **Logistiek zet een
+bestelling nooit in de flesserke-voorraad** (M31, zie `docs/design-decisions.md`):
+de boodschappen zijn voor het evenement. Wat er na het evenement over is, wordt
+gescand, en de bestelling maakt dat scannen snel (stap 4).
 
 1. **Binnenkomen**: `collectengo-worker` POST elke vijf minuten naar
    `app/api/uitleen/collectengo/route.ts` (zelfde bearer-secret als de
@@ -809,11 +814,38 @@ bestelling en leverde dubbele items op.
    gesplitst in merk, naam en inhoud en vergeleken met de catalogus; een eerdere
    keuze (`CollectEnGoProductMatch`) wint altijd. Dezelfde naam met een andere
    inhoud is een voorstel, geen match: 2 L hoort niet bij het item van 1,5 L.
-4. **Importeren**: `/beheer/collectengo/[id]` toont de lijnen per categorie met
-   bestemming, aantal en vervaldatum (de mail bevat geen houdbaarheidsdatums).
-   `importCollectEnGoOrderAction` maakt in één transactie per lijn een
-   `UitleenFlesserkeBatch` (met `syncFlesserkeItemTotals`), onthoudt de keuze en
-   zet de bestelling op `IMPORTED`. Een tweede poging geeft `ALREADY_IMPORTED`.
+4. **Overschot scannen** (M31): `/beheer/collectengo/[id]` toont de bestelling
+   enkel om te lezen (afhaalmoment, aanvraag, evenement, producten met de
+   notitie van de besteller en of er al een streepjescode aan hangt), met
+   "Overschot scannen" naar `/beheer/flesserke/scannen?bestelling=<id>`. Zonder
+   die link kiest de scanner een bestelling uit die van de laatste 60 dagen
+   (`leftoverOrderOptions`, op het afhaalmoment, anders de dag van de mail).
+   - Een **onbekende code** koppel je dan aan een van de producten van de
+     bestelling, als grote knoppen; elke knop zegt waar het product landt
+     (`leftoverTarget` in `lib/collectengo/leftover.ts`): het item van een
+     vorige scan van die lijn, de onthouden keuze, het voorstel van `match.ts`,
+     of een nieuw product met merk, naam en inhoud uit de Colruyt-naam. "Ander
+     product", de hele catalogus en "nieuw product" blijven ernaast.
+   - `addScannedStockAction` maakt de code, de lading en (bij een lijn) de
+     onthouden keuze (`CollectEnGoProductMatch`) en `line.flesserkeItemId` in
+     één transactie. De lading heet "Overschot <evenement of aanvraag>, C&G
+     <nummer>" in plaats van "Gescand". Een lijn die een nieuwe mail intussen
+     verving, geeft `LINE_NOT_FOUND`: de keuze is dan al onthouden via de naam.
+   - Snel invullen staat in `lib/flesserke-scan-entry.ts` (puur, getest):
+     dezelfde code nog eens scannen telt er één bij, ook met de camera (die
+     blijft lopen, een code telt pas opnieuw na 1,2 s uit beeld) en ook wanneer
+     een USB-scanner in het datumveld tikt (herkend aan het tempo); de
+     vervaldatum is zes cijfers (150327), vier cijfers kiezen het eerstvolgende
+     jaar; "Zelfde als vorige" en "Vervalt niet"; Enter voegt toe.
+   - Er is geen import meer: `status`, `importedAt`, `importedById` en
+     `importedQuantity` blijven in de database voor de oude bestellingen, maar
+     niets schrijft ze nog. `storeParsedOrder` vervangt een bestelling met
+     status `NEW` (sinds M31 elke bestelling) wanneer er een nieuwe mail met
+     hetzelfde nummer komt.
+   - Bestellingen blijven staan; er is geen automatische opruiming, want de
+     evenementkaart, de materiaallijst en de koppeling met de aanvraag (M10,
+     M29) lezen ze. Verwijderen kan met de hand, op de lijst of de pagina van de
+     bestelling; wat al gescand werd, blijft in de voorraad.
 5. **Aan een aanvraag** (M10, `lib/collectgo-link.ts`): een bestelling koppelt
    vanzelf aan de aanvraag met hetzelfde ordernummer, bij het opslaan van de
    aanvraag of bij de mail, wat het laatst komt. Het beheer van de aanvraag zegt
@@ -860,5 +892,7 @@ bestelling en leverde dubbele items op.
 3. Betalingen: mock-provider (standaard in dev). Echte Mollie-test: zie
    `docs/ticketing.md` (tunnel), met `LOGISTIEK_PAYMENT_PROVIDER=mollie`.
 4. Collect&Go zonder mailbox: plak de mail uit
-   `apps/logistiek/test/fixtures/collectengo-mail.txt` op `/beheer/collectengo`.
-   Met een echte mailbox: `npm run collectengo:poll -w @vtk/logistiek`.
+   `apps/logistiek/test/fixtures/collectengo-mail.txt` op `/beheer/collectengo`;
+   je komt op de pagina van de bestelling, en "Overschot scannen" opent de
+   scanner met haar producten. Tik een code in het scanveld en Enter, zoals een
+   USB-scanner. Met een echte mailbox: `npm run collectengo:poll -w @vtk/logistiek`.

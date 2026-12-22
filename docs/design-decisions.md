@@ -5752,6 +5752,11 @@ Wat daarbij vastligt:
 
 ### Collect&Go: de mail leest de bestelling, het team beslist waar ze landt
 
+> Sinds 22 december 2026 (M31) wordt een bestelling niet meer geïmporteerd: zie
+> "Logistiek importeert een Collect&Go-bestelling nooit" hieronder. Wat hier over
+> het importscherm staat, is de geschiedenis; de punten over prijzen, de
+> notitie, de koppeling met het evenement en het onthouden van keuzes gelden nog.
+
 Boodschappen voor de kring worden bij Colruyt Collect&Go besteld. De
 bevestigingsmail bevat alles wat de voorraad nodig heeft (product, aantal, prijs,
 reservatienummer), en dat werd tot nu met de hand overgetypt in het
@@ -5781,19 +5786,21 @@ Wat daarbij vastligt:
   van dat evenement belanden, en die lijst is het punt van de koppeling. Ze stond
   echter enkel daar: op `/beheer/evenementen` was niets te merken, dus je moest
   afdrukken om te weten of de koppeling gelukt was. De evenementkaart toont nu een
-  vierde blok met reservatienummer, status, aantal producten en het afhaalmoment.
+  vierde blok met reservatienummer, aantal producten en het afhaalmoment (de
+  status viel weg met M31).
   Enkel wanneer er een bestelling aan hangt, anders dan materiaal, flesserke en
   transport: die drie zijn wat je voor een evenement aanvraagt en horen ook leeg
   vermeld te staan, terwijl boodschappen bij de meeste evenementen niet horen.
 - **De notitie van de besteller gaat mee.** In Collect&Go typt de besteller er
   "Acti - livecantus" of "Ploeg - Cocktailworkshop - Theokot" bij. Dat is het enige
-  spoor van waarvoor iets gekocht is; het staat in het importscherm en in de
-  notitie van de lading.
+  spoor van waarvoor iets gekocht is; het staat op de pagina van de bestelling
+  en bij de producten in de scanner.
 - **Een lijn per gewicht ("1,0 Kg") vraagt een aantal.** Losse groenten worden per
   kilo verkocht en hebben geen stuksaantal. De app zet er een 1 en markeert de
   lijn; ze zelf een aantal laten verzinnen zou een fout zijn die niemand nog ziet.
 - **Een tweede mail met hetzelfde reservatienummer vervangt de eerste, zolang die
-  niet geïmporteerd is.** Wijzigt de bestelling, dan stuurt Collect&Go een nieuwe
+  niet geïmporteerd is** (sinds M31 dus altijd, behalve een oude bestelling die
+  toen nog geïmporteerd werd). Wijzigt de bestelling, dan stuurt Collect&Go een nieuwe
   mail met datzelfde nummer; de oude lijst klopt dan niet meer. Is er al
   geïmporteerd, dan blijft die historiek staan en komt de nieuwe mail ernaast, met
   een waarschuwing in het scherm. Dedupe gebeurt op `Message-ID`, niet op het
@@ -5828,11 +5835,50 @@ Logistiek stuurt ze door.
   aan waar het team het aanzet, en zet Logistiek het zelf aan of uit zonder
   iemand met toegang tot de server.
 - **Vanaf het moment van aanzetten**, tenzij het team een vroegere dag kiest.
-  Wat al geplakt en geïmporteerd was, komt zo niet nog eens binnen; een
+  Wat al geplakt was, komt zo niet nog eens binnen; een
   geplakte tekst heeft geen Message-ID om op te herkennen.
 - **Plakken blijft.** Voor een mail die op een privéadres toekwam, en voor wat
   de site niet als bevestiging herkende (die mails staan in een korte lijst op
   het scherm).
+
+### Logistiek importeert een Collect&Go-bestelling nooit; ze helpt enkel het overschot scannen (22 december 2026)
+
+Op vraag van Maxime (22 december 2026, M31). De bestelmails kwamen net vanzelf
+binnen (Gmail), met een importscherm om een bestelling als ladingen in het
+flesserke te zetten. Maar zo werkt de kring niet: elke post bestelt zelf de
+boodschappen voor haar eigen evenement, en die gaan naar dat evenement, niet
+naar de kast. Logistiek zou dat scherm nooit gebruiken.
+
+- **Geen importscherm, geen status.** `/beheer/collectengo/[id]` is een pagina
+  om te lezen (afhaalmoment, aanvraag, evenement, producten met de notitie van
+  de besteller), en de lijst toont geen "klaar om te importeren" meer. Een status
+  die niemand ooit verandert, is een melding die altijd openstaat. De kolommen
+  `status`, `importedAt` en `importedQuantity` blijven voor de oude rijen: een
+  migratie om ze weg te halen, levert niets op.
+- **Wat over is, wordt gescand, met de bestelling erbij.** Na een evenement
+  gaat het overschot (blikken, chips, kuisgerief) in het flesserke, en dat
+  gebeurt met de scanner, product per product. De bestelling is daar een
+  hulpmiddel: bij een onbekende streepjescode staan haar vijf tot twintig
+  producten klaar als grote knoppen, in plaats van een catalogus van honderden.
+  De keuze wordt onthouden (`CollectEnGoProductMatch`), zodat de volgende
+  bestelling met hetzelfde product het al weet, en de lading heet "Overschot
+  <evenement>, C&G <nummer>" zodat de herkomst in de voorraad blijft.
+- **Aantal en vervaldatum moeten sneller dan met de hand tellen.** Wie twintig
+  blikken wegzet, scant ze gewoon alle twintig: dezelfde code nog eens telt er
+  één bij, ook met de camera, die blijft lopen. De vervaldatum is zes cijfers
+  zonder strepen (150327), met "Zelfde als vorige" voor een bak van dezelfde
+  levering en "Vervalt niet" voor borden en kuisgerief; Enter voegt toe en
+  zet de focus terug op het scanveld. Een USB-scanner die tikt terwijl de focus
+  in het datumveld staat, herkent de site aan het tempo, zodat de code geen
+  datum wordt.
+- **Alleen recente bestellingen in de scanner.** De keuzelijst toont de
+  bestellingen van de laatste 60 dagen; "tijdelijk" betekent hier dat er geen
+  beheer rond een bestelling hangt, niet dat ze verdwijnt.
+- **Geen automatische opruiming.** De evenementkaart, de materiaallijst en de
+  koppeling met de aanvraag (M10, M29) lezen dezelfde bestelling. Wie een
+  bestelling wil weggooien, doet dat met de hand; wat al gescand werd, blijft in
+  de voorraad. Een opruiming na een paar maanden kan later, maar dan moet ze die
+  drie plekken ontzien.
 
 ### Het Collect&Go-nummer kan ook achteraf, door wie het evenement ziet (december 2026)
 
