@@ -8,6 +8,7 @@ import {
   STUDY_SITTING_BUCKETS,
   stopwatchBuilding,
   type AppLocale,
+  type AppStudyBirds,
   type AppStudyCityPeriod,
   type AppStudyGroupBoard,
   type AppStudyGroupBuild,
@@ -39,7 +40,8 @@ import {
   type StudySessionRow,
 } from "@/lib/app-api/study";
 import { cityRange, longestStreak, secondsPerSubject } from "@/lib/app-api/studyCity";
-import { groupForHistory, StudyGroupError, studyPeriod } from "@/lib/app-api/studyGroups";
+import { birdDayBounds, birdsOnDay } from "@/lib/app-api/studyBirds";
+import { dailyGoals, groupForHistory, StudyGroupError, studyPeriod, toBirdSessions } from "@/lib/app-api/studyGroups";
 import { lockedBuildingsFor } from "@/lib/app-api/studyLocks";
 import { brusselsMinutesOfDay, brusselsWallClockMinutes, brusselsYMD, parseYMD, shiftYMD, ymdKey, type YMD } from "@/lib/brussels";
 
@@ -417,7 +419,28 @@ export async function studyGroupBoard(
       slug,
       averageSeconds: Math.round(values.reduce((total, value) => total + value, 0) / values.length),
     })),
+    // De vogels van vandaag staan al in het overzicht (`AppStudyGroup.birds`).
+    ...(period === "dag" && back > 0 && group.members.length > 1 && lt > group.since
+      ? { birds: await groupBirdsOn(group.members, range.from, lockFrom, now) }
+      : {}),
   };
+}
+
+/** De vogels van een groep op een vorige dag. Een studiedag loopt tot 4:00, dus dit haalt ruimer op dan de ranglijst. */
+async function groupBirdsOn(members: string[], day: YMD, lockFrom: Date | null, now: Date): Promise<AppStudyBirds> {
+  const [sessions, profiles] = await Promise.all([
+    prisma.studySession.findMany({
+      where: { userId: { in: members }, startedAt: birdDayBounds(day) },
+      // Een vaste volgorde: bij een gelijke stand wint wie eerst in de lijst staat.
+      orderBy: { startedAt: "desc" },
+      include: STUDY_SESSION_BUILD_INCLUDE,
+    }),
+    prisma.studyProfile.findMany({
+      where: { userId: { in: members } },
+      select: { userId: true, dailyGoalMinutes: true },
+    }),
+  ]);
+  return birdsOnDay(toBirdSessions(sessions, lockFrom, now), day, now, dailyGoals(members, profiles));
 }
 
 /**

@@ -519,11 +519,24 @@ describe('samen blokken als pixelstad', () => {
     expect(stats.allTime).toMatchObject({ seconds: 8 * 3600, days: 2 });
 
     await prisma.studyGroup.update({ where: { id: groupId }, data: { createdAt: new Date('2026-11-25T08:00:00Z') } });
-    const board = (period: 'week' | 'maand', back: number) => studyGroupBoard(lotte, groupId, period, back, 'nl', now);
+    const board = (period: 'dag' | 'week' | 'maand', back: number) => studyGroupBoard(lotte, groupId, period, back, 'nl', now);
     expect(await board('week', 1)).toMatchObject({ from: '2026-11-23', seconds: 9 * 3600, hasOlder: false, posts: [] });
     expect((await board('week', 0)).hasOlder).toBe(true);
     expect((await board('maand', 1)).members).toContainEqual({ userId: daan, seconds: 4 * 3600 });
     expect((await board('maand', 2)).seconds).toBe(0);
+    // Terugbladeren per dag toont de vogels van die dag, niet die van vandaag (22 december 2026).
+    expect(await board('dag', 9)).toMatchObject({
+      from: '2026-11-25',
+      birds: {
+        early: { userId: lotte, at: '2026-11-25T10:00:00.000Z' },
+        late: { userId: lotte, at: '2026-11-25T15:00:00.000Z' },
+        long: { userId: lotte, seconds: 5 * 3600 },
+        goal: { userId: lotte, at: '2026-11-25T14:00:00.000Z' },
+      },
+    });
+    expect((await board('dag', 2)).birds).toEqual({ early: null, late: null, long: null, goal: null });
+    expect((await board('dag', 0)).birds).toBeUndefined();
+    expect((await board('week', 1)).birds).toBeUndefined();
     await expect(studyGroupBoard(noor, groupId, 'week', 1, 'nl', now)).rejects.toThrow('NOT_FOUND');
   });
 

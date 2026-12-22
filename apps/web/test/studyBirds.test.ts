@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
  * geknipte sessie is één keer zitten.
  */
 
-import { birdsOf, studyDayOf, type BirdSession } from "@/lib/app-api/studyBirds";
+import { birdDayBounds, birdsOf, birdsOnDay, studyDayOf, type BirdSession } from "@/lib/app-api/studyBirds";
 
 // December: Brussel is UTC+1.
 const at = (day: number, hhmm: string) => new Date(`2026-12-${String(day).padStart(2, "0")}T${hhmm}:00+01:00`);
@@ -99,5 +99,52 @@ describe("de specht en de zwaluw", () => {
 
   it("laat de zwaluw weg zonder doelen", () => {
     expect(birdsOf([sit("noor", at(9, "08:00"), at(9, "12:00"))], now).goal).toBeUndefined();
+  });
+});
+
+describe("birdsOnDay: de vogels van een vorige dag", () => {
+  const now = at(10, "12:00");
+  const day = (value: number) => ({ year: 2026, month: 12, day: value });
+  const sessions = [
+    // Acht december: Sien vroeg, Jarne tot diep in de nacht.
+    sit("sien", at(8, "07:00"), at(8, "09:00")),
+    sit("jarne", at(9, "02:00"), at(9, "04:50")),
+    // Negen december: Arne vroeg en lang, Lotte het laatst.
+    sit("arne", at(9, "06:30"), at(9, "11:30")),
+    sit("lotte", at(9, "20:00"), at(9, "23:30")),
+    // Vandaag.
+    sit("noor", at(10, "06:05"), at(10, "11:55")),
+  ];
+
+  it("kijkt enkel naar die dag, met de uil van die dag zelf", () => {
+    const goals = new Map([
+      ["arne", 3600],
+      ["lotte", 3600],
+    ]);
+    expect(birdsOnDay(sessions, day(9), now, goals)).toEqual({
+      early: { userId: "arne", at: at(9, "06:30").toISOString() },
+      late: { userId: "lotte", at: at(9, "23:30").toISOString() },
+      long: { userId: "arne", at: at(9, "11:30").toISOString(), seconds: 5 * 3600 },
+      goal: { userId: "arne", at: at(9, "07:30").toISOString() },
+    });
+    const before = birdsOnDay(sessions, day(8), now);
+    expect(before.early?.userId).toBe("sien");
+    expect(before.late).toEqual({ userId: "jarne", at: at(9, "04:50").toISOString() });
+  });
+
+  it("geeft nog geen uil zolang die studiedag loopt", () => {
+    const evening = [sit("lotte", at(9, "20:00"), at(9, "23:30"))];
+    expect(birdsOnDay(evening, day(9), at(10, "01:00")).late).toBeNull();
+    expect(birdsOnDay(evening, day(9), at(10, "04:00")).late?.userId).toBe("lotte");
+  });
+
+  it("is leeg op een dag zonder studeren", () => {
+    expect(birdsOnDay(sessions, day(6), now, new Map())).toEqual({ early: null, late: null, long: null, goal: null });
+  });
+
+  it("haalt ook het stuk van na vier uur op", () => {
+    const { gte, lt } = birdDayBounds(day(8));
+    expect(gte).toEqual(at(7, "19:00"));
+    expect(lt).toEqual(at(9, "13:00"));
   });
 });
