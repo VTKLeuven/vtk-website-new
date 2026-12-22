@@ -193,9 +193,13 @@ services:
 
   # Leest de Collect&Go-bevestigingsmails uit de mailbox en zet ze klaar in
   # /beheer/collectengo. Een eigen worker naast logistiek-worker hierboven: die
-  # draait elke minuut voor de betalingen, en een IMAP-verbinding die blijft
-  # hangen mag die reconciliatie niet meesleuren. Boodschappen worden hoogstens
-  # een paar keer per week besteld, dus vijf minuten is ruim genoeg.
+  # draait elke minuut voor de betalingen, en een mailbox die blijft hangen mag
+  # die reconciliatie niet meesleuren. Boodschappen worden hoogstens een paar
+  # keer per week besteld, dus vijf minuten is ruim genoeg.
+  #
+  # Draait zodra er een maintenance-secret is, ook zonder COLLECTENGO_IMAP_*:
+  # Gmail als bron zet het team aan in het beheer, niet in deze omgeving. Staat
+  # er geen bron aan, dan antwoordt de route met `{"disabled":true}`.
   collectengo-worker:
     logging: *app-logging
     image: curlimages/curl:8.22.0@sha256:58adaa4e8dca9c988bae2aba4ab3434a0bb2da16bbe3f92dec39ec7785166777
@@ -208,8 +212,8 @@ services:
     entrypoint: ['/bin/sh', '-c']
     command:
       - |
-        if [ -z "$${LOGISTIEK_MAINTENANCE_SECRET:-}" ] || [ -z "$${COLLECTENGO_IMAP_HOST:-}" ]; then
-          echo "Collect&Go worker disabled: LOGISTIEK_MAINTENANCE_SECRET or COLLECTENGO_IMAP_HOST is empty"
+        if [ -z "$${LOGISTIEK_MAINTENANCE_SECRET:-}" ]; then
+          echo "Collect&Go worker disabled: LOGISTIEK_MAINTENANCE_SECRET is empty"
           while true; do sleep 3600; done
         fi
         while true; do
@@ -225,7 +229,7 @@ services:
       test:
         - CMD-SHELL
         - >-
-          test -z "$${COLLECTENGO_IMAP_HOST:-}" || test -z "$${LOGISTIEK_MAINTENANCE_SECRET:-}" || (test -f /tmp/collectengo-worker-heartbeat && [ "$$(($$(date +%s) - $$(cat /tmp/collectengo-worker-heartbeat)))" -lt 900 ])
+          test -z "$${LOGISTIEK_MAINTENANCE_SECRET:-}" || (test -f /tmp/collectengo-worker-heartbeat && [ "$$(($$(date +%s) - $$(cat /tmp/collectengo-worker-heartbeat)))" -lt 900 ])
       interval: 60s
       timeout: 5s
       retries: 2

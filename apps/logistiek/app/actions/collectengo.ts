@@ -9,7 +9,10 @@ import { parseCollectEnGoMail } from '@/lib/collectengo/parse';
 import { normalizeProductKey } from '@/lib/collectengo/match';
 import { readMailSource } from '@/lib/collectengo/eml';
 import { storeParsedOrder } from '@/lib/collectengo/store';
-import { pollCollectEnGoMailbox } from '@/lib/collectengo/imap';
+import { pollCollectEnGo } from '@/lib/collectengo/poll';
+import { getGmailSettings, getGmailState, pollCollectEnGoGmail, saveGmailState } from '@/lib/collectengo/gmail';
+import { GMAIL_SETTING_KEY, normalizeMailbox } from '@/lib/collectengo/gmail-core';
+import { startOfBrusselsDay } from '@/lib/week-lanes';
 import { syncFlesserkeItemTotals } from '@/lib/uitleen-server';
 import { sameOrderNumber } from '@/lib/collectgo-order';
 import { writeAudit } from '@/lib/audit';
@@ -27,7 +30,7 @@ function revalidateCollectEnGo(orderId?: string) {
 /** Nu de mailbox nakijken, zonder op de worker te wachten. */
 export async function pollCollectEnGoAction(): Promise<ActionResult> {
   await requireManage();
-  const result = await pollCollectEnGoMailbox();
+  const result = await pollCollectEnGo();
   revalidateCollectEnGo();
 
   if (result.errors.length > 0 && result.created + result.replaced === 0) {
@@ -41,6 +44,68 @@ export async function pollCollectEnGoAction(): Promise<ActionResult> {
     ok: true,
     message: parts.length > 0 ? `Opgehaald: ${parts.join(', ')}.` : 'Geen nieuwe Collect&Go-mails gevonden.',
   };
+}
+
+/**
+ * De Gmail-bron aan- of uitzetten (zie `lib/collectengo/gmail.ts`).
+ *
+ * Een instelling in de database en geen omgevingsvariabele: zo staat ze op de
+ * server waar het team ze aanzet (productie), en niet vanzelf ook op dev, dat
+ * anders dezelfde echte bestellingen in zijn eigen database zou halen.
+ *
+ * "Vanaf" bepaalt welke mails meetellen. Een andere mailbox of startdatum zet
+ * de cursor terug, zodat het nieuwe venster van voren af gelezen wordt; wat al
+ * binnen was, houdt de Message-ID tegen. Na het aanzetten volgt meteen een
+ * ronde, zodat een ontbrekende scope of een verkeerde mailbox meteen op het
+ * scherm staat in plaats van vijf minuten later.
+ */
+export async function saveCollectEnGoGmailAction(_prev: SaveState, formData: FormData): Promise<SaveState> {
+  await requireManage();
+
+  const enabled = formData.get('enabled') === 'on';
+  const mailbox = normalizeMailbox(String(formData.get('mailbox') ?? ''));
+  if (mailbox === null) return saveError('MAILBOX_INVALID');
+
+  const sinceInput = String(formData.get('since') ?? '').trim();
+  let since: Date | null = null;
+  if (sinceInput) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(sinceInput)) return saveError('SINCE_INVALID');
+    const day = new Date(`${sinceInput}T00:00:00.000Z`);
+    if (Number.isNaN(day.getTime())) return saveError('SINCE_INVALID');
+    since = new Date(startOfBrusselsDay(day));
+    if (since.getTime() > Date.now()) return saveError('SINCE_FUTURE');
+  }
+
+  const previous = await getGmailSettings();
+  // Aanzetten zonder datum: vanaf nu. Wat het team al plakte, komt zo niet nog
+  // eens binnen.
+  if (enabled && !since) since = previous.enabled && previous.since ? previous.since : new Date();
+
+  const value = { enabled, mailbox, since: since?.toISOString() ?? null };
+  await prisma.setting.upsert({
+    where: { key: GMAIL_SETTING_KEY },
+    create: { key: GMAIL_SETTING_KEY, value },
+    update: { value },
+  });
+
+  const windowChanged = previous.mailbox !== mailbox || previous.since?.getTime() !== since?.getTime();
+  if (windowChanged) {
+    const state = await getGmailState();
+    await saveGmailState({ ...state, cursor: null, lastError: null });
+  }
+
+  revalidateCollectEnGo();
+  if (!enabled) return saveOk('Gmail staat uit. Plakken blijft werken.');
+
+  const result = await pollCollectEnGoGmail();
+  revalidateCollectEnGo();
+  if (result.errors.length > 0) return saveError('GMAIL_FAILED', `Opgeslagen, maar Gmail lezen lukte niet: ${result.errors[0]}`);
+  const found = result.created + result.replaced;
+  return saveOk(
+    found > 0
+      ? `Gmail staat aan. ${found} bestelling(en) gevonden.`
+      : 'Gmail staat aan. Er stond nog geen nieuwe bevestiging; de worker kijkt elke vijf minuten.'
+  );
 }
 
 /**

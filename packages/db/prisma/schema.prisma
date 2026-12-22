@@ -6833,7 +6833,7 @@ model CollectEnGoOrder {
   /// Message-ID van de mail. Voorkomt dat dezelfde mail bij een tweede
   /// IMAP-ronde opnieuw binnenkomt. Leeg bij een geplakte mail.
   messageId         String?                @unique
-  /// "IMAP" of "PASTE": kwam ze uit de mailbox of plakte iemand ze zelf?
+  /// "IMAP", "GMAIL" of "PASTE": kwam ze uit de mailbox of plakte iemand ze zelf?
   source            String
   status            CollectEnGoOrderStatus @default(NEW)
 

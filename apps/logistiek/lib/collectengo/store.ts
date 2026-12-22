@@ -5,7 +5,8 @@ import type { CollectEnGoOrder } from '@prisma/client';
 import type { ParsedCollectEnGoOrder } from './parse';
 import { linkOrderToReservation } from '../collectgo-link';
 
-export type StoreSource = 'IMAP' | 'PASTE';
+/** Waar de mail vandaan kwam: de mailbox via IMAP of Gmail, of geplakt in het beheer. */
+export type StoreSource = 'IMAP' | 'GMAIL' | 'PASTE';
 
 export type StoreResult = {
   /** `DUPLICATE`: deze mail zat er al in (zelfde Message-ID). */
@@ -17,7 +18,8 @@ export type StoreResult = {
  * Een geparste bestelling bewaren.
  *
  * Drie gevallen, alle drie uit de praktijk:
- * - dezelfde mail komt een tweede keer binnen (IMAP-ronde na een herstart):
+ * - dezelfde mail komt een tweede keer binnen (IMAP-ronde na een herstart, of
+ *   de overlap tussen twee Gmail-rondes):
  *   herkend aan `messageId`, we laten ze liggen;
  * - Collect&Go stuurt een **wijziging** met hetzelfde reservatienummer terwijl de
  *   vorige nog niet geïmporteerd is: dan vervangt de nieuwe de oude, want de

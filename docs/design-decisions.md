@@ -5804,6 +5804,36 @@ Wat daarbij vastligt:
   afzenders in dezelfde mailbox worden niet gelezen en niet als gelezen gemarkeerd:
   het is een mailbox van mensen, geen wachtrij van ons.
 
+### Collect&Go-mails komen uit Gmail, en het team zet dat aan (december 2026)
+
+Op vraag van Maxime (22 december 2026). De import las enkel IMAP, en die stond
+op dev en productie uit: elke bevestiging werd geplakt. Hoe er besteld wordt,
+staat in Outline ("How to Collect & Go"): elke post bestelt zelf, met het
+gedeelde account op transport@vtk.be. De bevestiging gaat naar dat adres en
+Logistiek stuurt ze door.
+
+- **Lezen waar de mail al toekomt.** transport@vtk.be is een alias van
+  logistiek@vtk.be, en het beheerdersaccount van de Google-koppeling is lid van
+  die groep. De site leest daar al de verificatiecode van Xtra, met dezelfde
+  koppeling en dezelfde scope; er komt geen wachtwoord, geen app-wachtwoord en
+  geen nieuw recht bij.
+- **Enkel mails van Collect&Go, en enkel lezen.** Van andere mails in die
+  mailbox (het is de mailbox van een beheerdersaccount, lid van praesidium@ en
+  it@) leest de site enkel de kopregels om ze over te slaan. Niets wordt als
+  gelezen gemarkeerd of verplaatst. Een doorgestuurde bevestiging telt niet,
+  want die zou dezelfde bestelling een tweede keer binnenhalen.
+- **Aanzetten in het beheer, niet in de omgeving.** Dev en productie hebben
+  dezelfde Google-koppeling en zouden dus dezelfde echte bestellingen elk in
+  hun eigen database halen. Met een instelling in de database staat Gmail enkel
+  aan waar het team het aanzet, en zet Logistiek het zelf aan of uit zonder
+  iemand met toegang tot de server.
+- **Vanaf het moment van aanzetten**, tenzij het team een vroegere dag kiest.
+  Wat al geplakt en geïmporteerd was, komt zo niet nog eens binnen; een
+  geplakte tekst heeft geen Message-ID om op te herkennen.
+- **Plakken blijft.** Voor een mail die op een privéadres toekwam, en voor wat
+  de site niet als bevestiging herkende (die mails staan in een korte lijst op
+  het scherm).
+
 ### Het Collect&Go-nummer kan ook achteraf, door wie het evenement ziet (december 2026)
 
 Op vraag van Maxime (20 december 2026, M29 bij M10 en D12). Het nummer kon enkel

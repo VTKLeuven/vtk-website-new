@@ -596,10 +596,13 @@ in `docs/design-decisions.md`, "Logikot".
   `DATABASE_URL` (directe Prisma) + `depends_on: postgres`.
 - `infra/docker/logistiek.Dockerfile` draait `prisma generate`; web blijft
   eigenaar van `migrate deploy`.
-- `COLLECTENGO_IMAP_HOST/PORT/USER/PASSWORD/MAILBOX/FROM` voor de
-  Collect&Go-import; leeg = uit. De `collectengo-worker` in
-  `infra/docker-compose.yml` POST elke vijf minuten naar
-  `/api/uitleen/collectengo` met `LOGISTIEK_MAINTENANCE_SECRET`.
+- De Collect&Go-import leest Gmail met de Google-koppeling van vtk.be
+  (`google.config`, ontsleuteld met `BETTER_AUTH_SECRET`), aangezet in het
+  beheer; of IMAP met `COLLECTENGO_IMAP_HOST/PORT/USER/PASSWORD/MAILBOX`, leeg =
+  uit. `COLLECTENGO_IMAP_FROM` (standaard `collectandgo`) herkent de afzender in
+  beide. De `collectengo-worker` in `infra/docker-compose.yml` POST elke vijf
+  minuten naar `/api/uitleen/collectengo` met `LOGISTIEK_MAINTENANCE_SECRET`,
+  ook zonder IMAP: of Gmail aan staat, staat in de database.
 - Deps `sharp` + `xlsx` toegevoegd: lockfile from scratch regenereren (AGENTS.md).
   Idem voor `imapflow` + `mailparser` (Collect&Go).
 - Dev: `npm run dev -w @vtk/logistiek` (poort 3100, webpack; nooit Turbopack).
@@ -753,14 +756,48 @@ bevestigingsmail bevat alle producten, aantallen en prijzen en een
 reservatienummer; die overtypen in `/beheer/flesserke` was een half uur per
 bestelling en leverde dubbele items op.
 
-1. **Binnenkomen**: `collectengo-worker` POST naar
+1. **Binnenkomen**: `collectengo-worker` POST elke vijf minuten naar
    `app/api/uitleen/collectengo/route.ts` (zelfde bearer-secret als de
-   maintenance-route). Die roept `pollCollectEnGoMailbox()` aan: ongelezen mails
-   **van de Collect&Go-afzender** worden geparsed, bewaard en als gelezen
-   gemarkeerd; andere post in dezelfde mailbox blijft ongemoeid. Staat de
-   IMAP-config niet in de omgeving, dan is alles uit en toont het beheer enkel
-   het plakveld. Vangnet: mail plakken of een `.eml` uploaden op
+   maintenance-route). Die roept `pollCollectEnGo()` (`lib/collectengo/poll.ts`)
+   aan, over elke bron die aan staat. Staat er geen aan, dan antwoordt de route
+   `{"disabled":true}`. Vangnet: mail plakken of een `.eml` uploaden op
    `/beheer/collectengo`.
+   - **Gmail** (`lib/collectengo/gmail.ts`, december 2026), de gewone weg.
+     Iedereen bestelt met het gedeelde account op transport@vtk.be, een alias
+     van de groep logistiek@vtk.be, dus de bevestiging komt ook toe bij het
+     beheerdersaccount van de Google-koppeling (lid van die groep). De site
+     leest daar met het service-account van `google.config` en de scope
+     `gmail.readonly`, dezelfde als de verificatiecode van Xtra op vtk.be
+     (`docs/collectgo.md`). Aanzetten doet het team op `/beheer/collectengo`
+     (`Setting` `collectengo.gmail`: aan, mailbox, vanaf), niet in de omgeving.
+   - **IMAP** (`lib/collectengo/imap.ts`), voor een server zonder Google, met
+     `COLLECTENGO_IMAP_*` in de omgeving. Ongelezen mails van de afzender worden
+     geparsed, bewaard en als gelezen gemarkeerd.
+
+   Vallen bij Gmail:
+   - **Het groepsadres herschrijft de afzender.** Via logistiek@vtk.be staat er
+     `'Collect&Go' via Logistiek <logistiek@vtk.be>` in `From`; het echte adres
+     staat in `Reply-To` of `X-Original-From`, en daar zoekt Gmail niet in. De
+     zoekopdracht is daarom breed (`reservatienummer`, `collectandgo`,
+     `"collect&go"`), en `isCollectEnGoSender` (`gmail-core.ts`) toetst daarna de
+     kopregels. Van een mail die niet van Collect&Go komt, lezen we enkel die
+     kopregels, nooit de inhoud. Een mail die iemand doorstuurde, valt erbuiten:
+     andere Message-ID, dus anders een tweede rij voor dezelfde bestelling.
+   - **Enkel lezen, dus geen "ongelezen" als wachtrij.** Een cursor
+     (`collectengo.gmail.state`, de `internalDate` van de laatst bekeken mail)
+     plus twee minuten overlap, en de unieke Message-ID houdt een mail tegen die
+     twee keer langskomt. De worker en de knop "Nu mails ophalen" tegelijk
+     botsen op die unieke sleutel; dat telt als al gekend.
+   - **Eerst alle kopregels, dan op datum.** Gmail geeft de nieuwste eerst en
+     niet altijd strikt op datum; zonder sorteren kon de cursor voorbij een mail
+     schuiven die nog niet aan de beurt was.
+   - **"Vanaf" bij het aanzetten.** Standaard het moment van aanzetten, zodat
+     wat het team al plakte niet nog eens binnenkomt (een geplakte tekst heeft
+     geen Message-ID). Een andere mailbox of startdatum zet de cursor terug.
+   - **Een mail van Collect&Go die geen bevestiging is** (bv. "staat klaar")
+     schuift de cursor voorbij en komt in een lijst van vijf op het scherm.
+     Een fout bij het ophalen laat de cursor staan: de volgende ronde probeert
+     dezelfde mail opnieuw.
 2. **Parsen** (`lib/collectengo/parse.ts`, puur, getest op de echte mail in
    `test/fixtures/collectengo-mail.txt`). Let op de vier vormen die je niet mag
    missen: een hoeveelheidsregel kan `12 stuk(s)€ 2,69/Kg` of `1,0 Kg€ 1,49/Kg`

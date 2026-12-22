@@ -81,9 +81,9 @@ describe('de onderhoudsroutes', async () => {
   }));
   const runProvincieSync = vi.fn(async () => ({ status: 'not-now' }));
   vi.doMock('@/lib/provincie/sync', () => ({ runProvincieSync }));
-  vi.doMock('@/lib/collectengo/imap', () => ({
-    collectEnGoImapConfig: () => null,
-    pollCollectEnGoMailbox: vi.fn(),
+  // Geen IMAP in de omgeving en Gmail niet aangezet in het beheer.
+  vi.doMock('@/lib/collectengo/poll', () => ({
+    pollCollectEnGo: vi.fn(async () => ({ fetched: 0, created: 0, replaced: 0, skipped: 0, errors: [], sources: [] })),
   }));
   const maintenance = await import('@/app/api/uitleen/maintenance/route');
   const collectengo = await import('@/app/api/uitleen/collectengo/route');
@@ -109,7 +109,10 @@ describe('de onderhoudsroutes', async () => {
     expect(afterCallbacks).toHaveLength(1);
     await afterCallbacks[0]();
     expect(runProvincieSync).toHaveBeenCalledWith('nacht', expect.objectContaining({ now: expect.any(Date) }));
-    // Collect&Go zonder IMAP-instelling: voorbij de poort, dan 503.
-    expect((await collectengo.POST(post('Bearer s3cret'))).status).toBe(503);
+    // Collect&Go zonder bron: voorbij de poort, en een gewone 200 met
+    // `disabled`, zodat de worker gezond blijft tot het team Gmail aanzet.
+    const idle = await collectengo.POST(post('Bearer s3cret'));
+    expect(idle.status).toBe(200);
+    expect(await idle.json()).toEqual({ disabled: true });
   });
 });

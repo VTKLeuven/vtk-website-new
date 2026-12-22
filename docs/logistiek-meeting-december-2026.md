@@ -107,6 +107,7 @@ nagekeken, in licht én donker. Raak je het gedrag van een rit aan, draai dan
 | M27 | Printbladen (klaarzetlijst, week-PDF) opnieuw vormgeven | 4 | P2 | 📝 | 🔍 review | agent printblad, 20/12 | `6f6e0ea7` | op vraag van Maxime, 20/12: VTK-stijl, weinig kleur, vakjes rechts, kolom voor notities |
 | M28 | Logikot: de week per dag en per evenement, alles afdrukken, en een digitale klaarzet- en meegeeflijst voor de telefoon | 4 | P1 | 🗄️ 📝 | 🔍 review | agent logikot, 20/12 | `1b8d928f` | op vraag van Maxime, 20/12: nieuw tabblad, loods, depot en flesserke samen, Mee per lijn aantikken |
 | M29 | Collect&Go-nummer achteraf doorgeven vanuit Mijn evenementen | 2 | P2 | 📝 | 🔍 review | agent c&g-nummer, 20/12 | `3c9e8986` | op vraag van Maxime, 20/12: ook na het afhalen, niet enkel in het aanvraagformulier |
+| M30 | Collect&Go-bevestigingen uit Gmail inlezen (transport@ is een alias van logistiek@) | 2 | P2 | 📝 | 🔍 review | Claude, 22/12 | | op vraag van Maxime, 22/12: aanzetten op /beheer/collectengo, enkel lezen, vanaf het moment van aanzetten |
 **Wat kan tegelijk.** Fase 1, 3, 5 en 6 raken nauwelijks dezelfde bestanden en
 kunnen elk een eigen agent krijgen. Fase 2 en 4 delen
 `app/beheer/aanvragen/**`; doe die na elkaar. Binnen een fase staan de taken in

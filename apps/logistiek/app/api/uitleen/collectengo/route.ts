@@ -1,5 +1,5 @@
 import { maintenanceSecret } from '@/lib/payments';
-import { collectEnGoImapConfig, pollCollectEnGoMailbox } from '@/lib/collectengo/imap';
+import { pollCollectEnGo } from '@/lib/collectengo/poll';
 import { bearerMatches } from '@/lib/bearer';
 
 export const runtime = 'nodejs';
@@ -9,8 +9,12 @@ export const runtime = 'nodejs';
  * `collectengo-worker` (curl-loop in infra/docker-compose.yml).
  *
  * Bewust een eigen endpoint naast `api/uitleen/maintenance`: die draait elke
- * minuut voor de betalingen, en een IMAP-verbinding die blijft hangen mag die
+ * minuut voor de betalingen, en een mailbox die blijft hangen mag die
  * reconciliatie niet meesleuren.
+ *
+ * Staat er geen bron aan (geen IMAP in de omgeving, Gmail niet aangezet in het
+ * beheer), dan is dat een gewone 200 met `disabled`: de worker draait altijd,
+ * want of Gmail aan staat, beslist het team in het beheer en niet de omgeving.
  */
 export async function POST(request: Request): Promise<Response> {
   const secret = maintenanceSecret();
@@ -18,8 +22,8 @@ export async function POST(request: Request): Promise<Response> {
   if (!bearerMatches(request.headers.get('authorization'), secret)) {
     return new Response('forbidden', { status: 403 });
   }
-  if (!collectEnGoImapConfig()) return new Response('collectengo imap not configured', { status: 503 });
 
-  const result = await pollCollectEnGoMailbox();
+  const result = await pollCollectEnGo();
+  if (result.sources.length === 0) return Response.json({ disabled: true });
   return Response.json(result);
 }

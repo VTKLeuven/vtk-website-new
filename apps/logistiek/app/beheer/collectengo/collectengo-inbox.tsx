@@ -7,7 +7,9 @@ import {
   ignoreCollectEnGoOrderAction,
   importPastedMailAction,
   pollCollectEnGoAction,
+  saveCollectEnGoGmailAction,
 } from '@/app/actions/collectengo';
+import { Disclosure } from '@/components/disclosure';
 import { ConfirmActionButton } from '@/components/ui/confirm-action-button';
 import { LogisticsIcon } from '@/components/logistics-icon';
 import { SaveForm } from '@/components/ui/save-form';
@@ -33,6 +35,35 @@ const PASTE_ERRORS = {
   PARSE_FAILED: 'Deze mail kon niet gelezen worden als een Collect&Go-bevestiging.',
 };
 
+const GMAIL_ERRORS = {
+  MAILBOX_INVALID: 'Dat is geen mailadres. Laat het veld leeg voor het account van de Google-koppeling.',
+  SINCE_INVALID: 'Kies een geldige startdatum.',
+  SINCE_FUTURE: 'De startdatum ligt in de toekomst; kies vandaag of vroeger.',
+};
+
+export type GmailView = {
+  googleConfigured: boolean;
+  defaultMailbox: string | null;
+  enabled: boolean;
+  /** Leeg = het account van de Google-koppeling. */
+  mailbox: string;
+  sinceValue: string;
+  since: Date | null;
+  lastRunAt: Date | null;
+  lastError: string | null;
+  unreadable: string[];
+};
+
+/** "Geplakt" of "Mailbox": IMAP en Gmail zijn voor het team dezelfde mailbox. */
+function sourceLabel(source: string): string {
+  return source === 'PASTE' ? 'Geplakt' : 'Mailbox';
+}
+
+function dateLabel(date: Date | null): string {
+  if (!date) return '-';
+  return new Intl.DateTimeFormat('nl-BE', { timeZone: 'Europe/Brussels', day: '2-digit', month: '2-digit', year: 'numeric' }).format(date);
+}
+
 function dateTimeLabel(date: Date | null): string {
   if (!date) return '-';
   return new Intl.DateTimeFormat('nl-BE', {
@@ -48,10 +79,14 @@ function dateTimeLabel(date: Date | null): string {
 export function CollectEnGoInbox({
   orders,
   mailbox,
+  gmail,
 }: {
   orders: InboxOrder[];
   mailbox: { user: string; mailbox: string } | null;
+  gmail: GmailView;
 }) {
+  const gmailMailbox = gmail.mailbox || gmail.defaultMailbox || '';
+  const canPoll = mailbox !== null || gmail.enabled;
   const [search, setSearch] = useState('');
 
   const needle = search.trim().replace(/\s/g, '');
@@ -73,13 +108,18 @@ export function CollectEnGoInbox({
               de bestelling in één keer aan de flesserke-voorraad toe te voegen; je duidt per lijn aan waar ze
               naartoe gaat.
             </p>
-            {mailbox ? (
+            {gmail.enabled ? (
+              <p className="mt-2 text-xs text-vtk-muted">
+                Mailbox: {gmailMailbox} (Gmail), mails vanaf {dateLabel(gmail.since)}. De worker kijkt elke vijf
+                minuten na.
+              </p>
+            ) : mailbox ? (
               <p className="mt-2 text-xs text-vtk-muted">
                 Mailbox: {mailbox.user} ({mailbox.mailbox}). De worker kijkt elke vijf minuten na.
               </p>
             ) : (
               <p className="mt-2 text-xs text-vtk-muted">
-                Er is geen mailbox ingesteld (COLLECTENGO_IMAP_*). Plak de mail hieronder.
+                Er wordt geen mailbox gelezen. Zet Gmail aan hieronder, of plak de mail.
               </p>
             )}
           </div>
@@ -94,7 +134,7 @@ export function CollectEnGoInbox({
                 <p className="text-[11px] text-vtk-muted">mails</p>
               </div>
             </div>
-            {mailbox ? (
+            {canPoll ? (
               <ConfirmActionButton
                 label="Nu mails ophalen"
                 action={pollCollectEnGoAction}
@@ -106,6 +146,8 @@ export function CollectEnGoInbox({
           </div>
         </div>
       </section>
+
+      <GmailPanel gmail={gmail} />
 
       <div className="flex flex-wrap items-center gap-3">
         <label className="grid gap-1 text-xs font-medium text-vtk-muted">
@@ -150,7 +192,7 @@ export function CollectEnGoInbox({
                 <div><dt className="text-vtk-muted">Afhaalmoment</dt><dd className="text-vtk-ink">{dateTimeLabel(order.pickupFrom)}</dd></div>
                 <div><dt className="text-vtk-muted">Lijnen</dt><dd className="text-vtk-ink">{order.lineCount}</dd></div>
                 <div><dt className="text-vtk-muted">Binnengekomen</dt><dd className="text-vtk-ink">{dateTimeLabel(order.receivedAt)}</dd></div>
-                <div><dt className="text-vtk-muted">Bron</dt><dd className="text-vtk-ink">{order.source === 'IMAP' ? 'Mailbox' : 'Geplakt'}</dd></div>
+                <div><dt className="text-vtk-muted">Bron</dt><dd className="text-vtk-ink">{sourceLabel(order.source)}</dd></div>
               </dl>
               <div className="mt-3 flex items-center gap-2">
                 <Link href={`/beheer/collectengo/${order.id}`} className="text-sm font-medium text-vtk-ink underline">
@@ -183,7 +225,7 @@ export function CollectEnGoInbox({
                     <Link href={`/beheer/collectengo/${order.id}`} className="font-medium text-vtk-ink underline-offset-2 hover:underline">
                       {order.reservationNumber}
                     </Link>
-                    <span className="block text-xs text-vtk-muted">{order.pickupPoint ?? (order.source === 'IMAP' ? 'Mailbox' : 'Geplakt')}</span>
+                    <span className="block text-xs text-vtk-muted">{order.pickupPoint ?? sourceLabel(order.source)}</span>
                   </td>
                   <td className="py-2.5 pr-3 tabular-nums text-vtk-body">{dateTimeLabel(order.pickupFrom)}</td>
                   <td className="py-2.5 pr-3 tabular-nums text-vtk-body">{order.lineCount}</td>
@@ -274,5 +316,108 @@ function OrderRowActions({ order }: { order: InboxOrder }) {
         icon={<LogisticsIcon name="close" className="h-4 w-4" />}
       />
     </>
+  );
+}
+
+/**
+ * Gmail als bron (zie `lib/collectengo/gmail.ts`): aan of uit, welke mailbox en
+ * vanaf wanneer, en wat de laatste ronde zag. Dicht zodra Gmail aan staat; dan
+ * zegt de samenvatting genoeg.
+ */
+function GmailPanel({ gmail }: { gmail: GmailView }) {
+  const mailbox = gmail.mailbox || gmail.defaultMailbox || '';
+  const summary = gmail.enabled
+    ? `Aan: ${mailbox}, vanaf ${dateLabel(gmail.since)}${gmail.lastError ? '. Laatste ronde mislukt' : ''}`
+    : 'Uit';
+  return (
+    <Disclosure title="Mails uit Gmail lezen" summary={summary} open={!gmail.enabled || gmail.lastError !== null}>
+      <div className="grid gap-4">
+        <p className="max-w-2xl text-sm leading-6 text-vtk-body">
+          Iedereen bestelt met het gedeelde account op transport@vtk.be, een alias van logistiek@vtk.be. De
+          bevestiging komt zo ook toe bij het account van de Google-koppeling
+          {gmail.defaultMailbox ? ` (${gmail.defaultMailbox})` : ''}, en daar leest de site ze. Enkel mails van
+          Collect&Go; er wordt niets als gelezen gemarkeerd.
+        </p>
+
+        {!gmail.googleConfigured ? (
+          <p className="rounded-[14px] border border-vtk-warn-line bg-vtk-warn-soft px-4 py-3 text-sm text-vtk-ink">
+            vtk.be heeft geen Google-koppeling, dus deze site kan geen mail lezen. Die stelt IT in op
+            /admin/google.
+          </p>
+        ) : null}
+
+        {gmail.enabled && gmail.lastError ? (
+          <p role="alert" className="rounded-[14px] border border-vtk-danger-line bg-vtk-danger-soft px-4 py-3 text-sm text-vtk-danger">
+            Laatste ronde ({dateTimeLabel(gmail.lastRunAt)}): {gmail.lastError}
+          </p>
+        ) : gmail.enabled && gmail.lastRunAt ? (
+          <p className="text-xs text-vtk-muted">Laatst nagekeken: {dateTimeLabel(gmail.lastRunAt)}.</p>
+        ) : null}
+
+        {gmail.unreadable.length > 0 ? (
+          <div className="text-sm text-vtk-body">
+            <p className="font-medium text-vtk-ink">Mails van Collect&Go die geen bevestiging leken</p>
+            <p className="text-xs text-vtk-muted">Was het toch een bestelling? Plak die mail hieronder.</p>
+            <ul className="mt-1 list-disc pl-5 text-xs">
+              {gmail.unreadable.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        <SaveForm
+          action={saveCollectEnGoGmailAction}
+          submitLabel="Opslaan"
+          savingLabel="Opslaan..."
+          savedMessage="Opgeslagen."
+          errorMessages={GMAIL_ERRORS}
+          className="grid gap-3"
+        >
+          <label className="flex items-start gap-2 text-sm text-vtk-ink">
+            <input
+              type="checkbox"
+              name="enabled"
+              defaultChecked={gmail.enabled}
+              disabled={!gmail.googleConfigured}
+              className="mt-0.5 h-4 w-4"
+            />
+            <span>
+              <span className="font-medium">Bevestigingen uit Gmail lezen</span>
+              <span className="block text-xs text-vtk-muted">
+                Elke vijf minuten, en meteen na het opslaan. Zet dit enkel aan op de site die het team echt
+                gebruikt: een tweede site zou dezelfde bestellingen ook binnenhalen.
+              </span>
+            </span>
+          </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="grid gap-1 text-xs font-medium text-vtk-muted">
+              Mailbox
+              <input
+                type="email"
+                name="mailbox"
+                defaultValue={gmail.mailbox}
+                placeholder={gmail.defaultMailbox ?? 'naam@vtk.be'}
+                autoComplete="off"
+                className="h-10 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink"
+              />
+              <span className="font-normal">Leeg: het account van de Google-koppeling.</span>
+            </label>
+            <label className="grid gap-1 text-xs font-medium text-vtk-muted">
+              Mails vanaf
+              <input
+                type="date"
+                name="since"
+                defaultValue={gmail.sinceValue}
+                className="h-10 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink"
+              />
+              <span className="font-normal">
+                Vroegere mails blijven liggen. Een bestelling die al geplakt en geïmporteerd was, kan van vóór die dag een tweede keer binnenkomen.
+              </span>
+            </label>
+          </div>
+        </SaveForm>
+      </div>
+    </Disclosure>
   );
 }
