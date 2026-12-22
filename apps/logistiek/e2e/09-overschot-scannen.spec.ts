@@ -216,6 +216,8 @@ test('Alice scant het overschot van een Collect&Go-bestelling in het flesserke',
 
   // Het evenement in het beheer: de bestelling staat erbij, zonder status.
   await gotoReady(page, '/beheer/evenementen');
+  // Elk evenement staat dichtgeklapt: eerst de rij openen.
+  await page.locator('summary').filter({ hasText: EVENT }).click();
   await page.getByRole('link', { name: `Bestelling ${NUMBER}` }).click();
   await page.waitForURL(`**/beheer/collectengo/${ids.order}`);
 
