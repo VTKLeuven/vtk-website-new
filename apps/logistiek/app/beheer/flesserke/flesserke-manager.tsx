@@ -437,12 +437,12 @@ export function FlesserkeManager({
               = voorraad min gereserveerd. Een aanvraag reserveert vanaf het indienen; klik op het
               gereserveerde aantal om te zien welke. Rood = vervalt binnen een maand of is al vervallen.
             </p>
-            <p className="mt-2 text-sm text-vtk-body">
-              Boodschappen bij Colruyt gedaan?{' '}
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-vtk-body">
+              Iets over van de Collect&amp;Go-boodschappen van een evenement? Scan het, met{' '}
               <Link href="/beheer/collectengo" className="font-medium text-vtk-ink underline underline-offset-2">
-                Importeer de Collect&Go-bestelling
+                de bestelling
               </Link>{' '}
-              in plaats van elk product apart toe te voegen.
+              erbij: een code die we nog niet kennen, koppel je dan aan een van haar producten.
             </p>
             {/* M2: voorraad toevoegen met een scanner (of de streepjescode intikken). */}
             <Link

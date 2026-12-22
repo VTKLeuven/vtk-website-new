@@ -25,15 +25,13 @@ export default async function BeheerCollectEnGoPage() {
       orders={orders.map((order) => ({
         id: order.id,
         reservationNumber: order.reservationNumber,
-        status: order.status,
         source: order.source,
         pickupFrom: order.pickupFrom,
         pickupPoint: order.pickupPoint,
         receivedAt: order.receivedAt,
-        totalCents: order.totalCents,
         lineCount: order._count.lines,
-        importedAt: order.importedAt,
-        importedByName: order.importedBy?.name ?? null,
+        eventName: order.event?.name ?? null,
+        reservation: order.reservation,
       }))}
       mailbox={imap ? { user: imap.user, mailbox: imap.mailbox } : null}
       gmail={{

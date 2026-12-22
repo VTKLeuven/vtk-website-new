@@ -19,7 +19,7 @@ import {
 } from '@/lib/uitleen-server/logikot';
 import { WeekDownloadButton } from '@/components/week-download-button';
 import { LogisticsIcon } from '@/components/logistics-icon';
-import { IconLink } from './icon-link';
+import { IconLink } from '@/components/ui/icon-link';
 
 export const metadata = { title: 'Logikot' };
 

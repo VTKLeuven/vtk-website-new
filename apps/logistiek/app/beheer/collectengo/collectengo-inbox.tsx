@@ -4,29 +4,28 @@ import { useMemo, useState } from 'react';
 import Link from '@vtk/ui/link';
 import {
   deleteCollectEnGoOrderAction,
-  ignoreCollectEnGoOrderAction,
   importPastedMailAction,
   pollCollectEnGoAction,
   saveCollectEnGoGmailAction,
 } from '@/app/actions/collectengo';
 import { Disclosure } from '@/components/disclosure';
 import { ConfirmActionButton } from '@/components/ui/confirm-action-button';
+import { IconLink } from '@/components/ui/icon-link';
 import { LogisticsIcon } from '@/components/logistics-icon';
 import { SaveForm } from '@/components/ui/save-form';
-import { GROCERY_STATUS_LABELS, formatEuro } from '@/lib/uitleen';
 
 export type InboxOrder = {
   id: string;
   reservationNumber: string;
-  status: 'NEW' | 'IMPORTED' | 'IGNORED';
   source: string;
   pickupFrom: Date | null;
   pickupPoint: string | null;
   receivedAt: Date;
-  totalCents: number | null;
   lineCount: number;
-  importedAt: Date | null;
-  importedByName: string | null;
+  /** Het evenement waar de boodschappen bij horen (E5). */
+  eventName: string | null;
+  /** De aanvraag die dit ordernummer meegaf (M10). */
+  reservation: { id: string; eventName: string } | null;
 };
 
 const PASTE_ERRORS = {
@@ -94,7 +93,6 @@ export function CollectEnGoInbox({
     () => (needle ? orders.filter((order) => order.reservationNumber.includes(needle)) : orders),
     [orders, needle]
   );
-  const waiting = orders.filter((order) => order.status === 'NEW');
   const noMatch = needle.length > 0 && shown.length === 0;
 
   return (
@@ -102,11 +100,12 @@ export function CollectEnGoInbox({
       <section className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-semibold tracking-[-0.03em] text-vtk-ink">Collect&Go</h2>
+            <h2 className="text-2xl font-semibold tracking-[-0.03em] text-vtk-ink">Collect&amp;Go</h2>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-vtk-body">
-              De bevestigingsmails van Colruyt komen hier per reservatienummer klaar te staan. Open er een om
-              de bestelling in één keer aan de flesserke-voorraad toe te voegen; je duidt per lijn aan waar ze
-              naartoe gaat.
+              Elke post bestelt zelf met het gedeelde account; de bevestigingsmails komen hier binnen. Een bestelling
+              hoort bij het evenement en staat op zijn materiaallijst, en gaat niet in de flesserke-voorraad. Is er na
+              het evenement iets over, kies dan <span className="font-medium text-vtk-ink">Overschot scannen</span>:
+              bij een onbekende streepjescode staan de producten van de bestelling klaar.
             </p>
             {gmail.enabled ? (
               <p className="mt-2 text-xs text-vtk-muted">
@@ -123,27 +122,15 @@ export function CollectEnGoInbox({
               </p>
             )}
           </div>
-          <div className="flex items-center gap-3">
-            <div className="grid grid-cols-2 divide-x divide-vtk-navy/10 overflow-hidden rounded-[14px] border border-vtk-navy/10 text-center">
-              <div className="px-3 py-2.5">
-                <p className="text-lg font-semibold text-vtk-ink">{waiting.length}</p>
-                <p className="text-[11px] text-vtk-muted">wachten</p>
-              </div>
-              <div className="px-3 py-2.5">
-                <p className="text-lg font-semibold text-vtk-ink">{orders.length}</p>
-                <p className="text-[11px] text-vtk-muted">mails</p>
-              </div>
-            </div>
-            {canPoll ? (
-              <ConfirmActionButton
-                label="Nu mails ophalen"
-                action={pollCollectEnGoAction}
-                successMessage="Mailbox nagekeken."
-                confirm={false}
-                variant="secondary"
-              />
-            ) : null}
-          </div>
+          {canPoll ? (
+            <ConfirmActionButton
+              label="Nu mails ophalen"
+              action={pollCollectEnGoAction}
+              successMessage="Mailbox nagekeken."
+              confirm={false}
+              variant="secondary"
+            />
+          ) : null}
         </div>
       </section>
 
@@ -173,33 +160,38 @@ export function CollectEnGoInbox({
         <h3 className="text-lg font-semibold tracking-tight text-vtk-ink">Bestellingen ({shown.length})</h3>
 
         {shown.length === 0 && !noMatch ? (
-          <p className="mt-3 text-sm text-vtk-muted">Er staat nog geen Collect&Go-mail klaar.</p>
+          <p className="mt-3 text-sm text-vtk-muted">Er is nog geen Collect&amp;Go-mail binnen.</p>
         ) : null}
 
         <ul className="mt-4 grid gap-3 md:hidden">
           {shown.map((order) => (
             <li key={order.id} className="rounded-[14px] border border-vtk-navy/10 bg-vtk-surface p-4">
               <div className="flex items-start justify-between gap-3">
-                <div>
-                  <Link href={`/beheer/collectengo/${order.id}`} className="text-base font-semibold text-vtk-ink underline-offset-2 hover:underline">
+                <div className="min-w-0">
+                  <Link
+                    href={`/beheer/collectengo/${order.id}`}
+                    className="text-base font-semibold tabular-nums text-vtk-ink underline-offset-2 hover:underline"
+                  >
                     {order.reservationNumber}
                   </Link>
-                  <p className="text-xs text-vtk-muted">{GROCERY_STATUS_LABELS[order.status]}</p>
+                  <p className="text-xs text-vtk-muted">{order.pickupPoint ?? sourceLabel(order.source)}</p>
                 </div>
-                <p className="text-sm font-medium text-vtk-ink">{order.totalCents !== null ? formatEuro(order.totalCents) : '-'}</p>
+                <div className="flex shrink-0 items-center gap-1">
+                  <OrderRowActions order={order} />
+                </div>
               </div>
-              <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
-                <div><dt className="text-vtk-muted">Afhaalmoment</dt><dd className="text-vtk-ink">{dateTimeLabel(order.pickupFrom)}</dd></div>
-                <div><dt className="text-vtk-muted">Lijnen</dt><dd className="text-vtk-ink">{order.lineCount}</dd></div>
-                <div><dt className="text-vtk-muted">Binnengekomen</dt><dd className="text-vtk-ink">{dateTimeLabel(order.receivedAt)}</dd></div>
-                <div><dt className="text-vtk-muted">Bron</dt><dd className="text-vtk-ink">{sourceLabel(order.source)}</dd></div>
+              <dl className="mt-3 grid grid-cols-[7.5rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
+                <dt className="text-vtk-muted">Afhaalmoment</dt>
+                <dd className="text-vtk-ink">{dateTimeLabel(order.pickupFrom)}</dd>
+                <dt className="text-vtk-muted">Evenement</dt>
+                <dd className="text-vtk-ink">
+                  <OrderActivity order={order} />
+                </dd>
+                <dt className="text-vtk-muted">Producten</dt>
+                <dd className="tabular-nums text-vtk-ink">{order.lineCount}</dd>
+                <dt className="text-vtk-muted">Binnengekomen</dt>
+                <dd className="text-vtk-ink">{dateTimeLabel(order.receivedAt)}</dd>
               </dl>
-              <div className="mt-3 flex items-center gap-2">
-                <Link href={`/beheer/collectengo/${order.id}`} className="text-sm font-medium text-vtk-ink underline">
-                  Openen
-                </Link>
-                <OrderRowActions order={order} />
-              </div>
             </li>
           ))}
         </ul>
@@ -211,36 +203,34 @@ export function CollectEnGoInbox({
               <tr className="border-b border-vtk-navy/10 text-left text-xs uppercase tracking-wide text-vtk-muted">
                 <th scope="col" className="py-2 pr-3 font-medium">Reservatienummer</th>
                 <th scope="col" className="py-2 pr-3 font-medium">Afhaalmoment</th>
-                <th scope="col" className="py-2 pr-3 font-medium">Lijnen</th>
-                <th scope="col" className="py-2 pr-3 font-medium">Totaal</th>
+                <th scope="col" className="py-2 pr-3 font-medium">Evenement of aanvraag</th>
+                <th scope="col" className="py-2 pr-3 font-medium">Producten</th>
                 <th scope="col" className="py-2 pr-3 font-medium">Binnengekomen</th>
-                <th scope="col" className="py-2 pr-3 font-medium">Status</th>
-                <th scope="col" className="py-2 font-medium">Acties</th>
+                <th scope="col" className="py-2 font-medium">
+                  <span className="sr-only">Acties</span>
+                </th>
               </tr>
             </thead>
             <tbody>
               {shown.map((order) => (
                 <tr key={order.id} className="border-b border-vtk-navy/10 last:border-0">
                   <td className="py-2.5 pr-3">
-                    <Link href={`/beheer/collectengo/${order.id}`} className="font-medium text-vtk-ink underline-offset-2 hover:underline">
+                    <Link
+                      href={`/beheer/collectengo/${order.id}`}
+                      className="font-medium tabular-nums text-vtk-ink underline-offset-2 hover:underline"
+                    >
                       {order.reservationNumber}
                     </Link>
                     <span className="block text-xs text-vtk-muted">{order.pickupPoint ?? sourceLabel(order.source)}</span>
                   </td>
                   <td className="py-2.5 pr-3 tabular-nums text-vtk-body">{dateTimeLabel(order.pickupFrom)}</td>
-                  <td className="py-2.5 pr-3 tabular-nums text-vtk-body">{order.lineCount}</td>
-                  <td className="py-2.5 pr-3 tabular-nums text-vtk-body">{order.totalCents !== null ? formatEuro(order.totalCents) : '-'}</td>
-                  <td className="py-2.5 pr-3 tabular-nums text-vtk-body">{dateTimeLabel(order.receivedAt)}</td>
-                  <td className="py-2.5 pr-3">
-                    <span className="text-vtk-body">{GROCERY_STATUS_LABELS[order.status]}</span>
-                    {order.importedAt ? (
-                      <span className="block text-xs text-vtk-muted">
-                        {dateTimeLabel(order.importedAt)}{order.importedByName ? ` door ${order.importedByName}` : ''}
-                      </span>
-                    ) : null}
+                  <td className="py-2.5 pr-3 text-vtk-body">
+                    <OrderActivity order={order} />
                   </td>
+                  <td className="py-2.5 pr-3 tabular-nums text-vtk-body">{order.lineCount}</td>
+                  <td className="py-2.5 pr-3 tabular-nums text-vtk-body">{dateTimeLabel(order.receivedAt)}</td>
                   <td className="py-2.5">
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center justify-end gap-1">
                       <OrderRowActions order={order} />
                     </div>
                   </td>
@@ -251,15 +241,15 @@ export function CollectEnGoInbox({
         </div>
       </section>
 
-      <details className="rounded-[16px] border border-dashed border-vtk-navy/25 bg-vtk-surface p-5" open={waiting.length === 0}>
+      <details className="rounded-[16px] border border-dashed border-vtk-navy/25 bg-vtk-surface p-5" open={orders.length === 0}>
         <summary className="cursor-pointer list-none text-sm font-semibold text-vtk-ink [&::-webkit-details-marker]:hidden">
-          <span className="mr-2 inline-grid h-6 w-6 place-items-center rounded-full bg-vtk-yellow text-base leading-none">+</span>
+          <span className="mr-2 inline-grid h-6 w-6 place-items-center rounded-full bg-vtk-yellow text-base leading-none text-vtk-on-yellow">+</span>
           Mail zelf toevoegen
         </summary>
         <div className="mt-4">
           <p className="mb-3 max-w-2xl text-sm leading-6 text-vtk-body">
-            Kwam de mail op een privéadres toe? Plak ze hier (de tekst van de mail, of de HTML-bron), of kies het
-            opgeslagen <code>.eml</code>-bestand. Je komt daarna meteen in het importscherm.
+            Kwam de mail op een privéadres toe, of herkende de site ze niet? Plak ze hier (de tekst van de mail, of de
+            HTML-bron), of kies het opgeslagen <code>.eml</code>-bestand. Je komt daarna op de pagina van de bestelling.
           </p>
           <SaveForm
             action={importPastedMailAction}
@@ -289,31 +279,54 @@ export function CollectEnGoInbox({
   );
 }
 
+/** Het evenement van de bestelling, anders de aanvraag die het nummer meegaf. */
+function OrderActivity({ order }: { order: InboxOrder }) {
+  if (order.eventName) return <>{order.eventName}</>;
+  if (order.reservation) {
+    return (
+      <>
+        {order.reservation.eventName} <span className="text-vtk-muted">(aanvraag)</span>
+      </>
+    );
+  }
+  return <span className="text-vtk-muted">Niet gekoppeld</span>;
+}
+
 function OrderRowActions({ order }: { order: InboxOrder }) {
   return (
     <>
-      {order.status === 'NEW' ? (
-        <ConfirmActionButton
-          label={`Terzijde schuiven: ${order.reservationNumber}`}
-          action={ignoreCollectEnGoOrderAction.bind(null, order.id)}
-          successMessage="Bestelling terzijde geschoven."
-          confirm={false}
-          icon={<LogisticsIcon name="hide" className="h-4 w-4" />}
-        />
-      ) : null}
+      <IconLink
+        href={`/beheer/flesserke/scannen?bestelling=${order.id}`}
+        label="Overschot scannen"
+        srLabel={`Overschot scannen: bestelling ${order.reservationNumber}`}
+        size="sm"
+      >
+        <LogisticsIcon name="scan" className="h-4 w-4" />
+      </IconLink>
       <ConfirmActionButton
-        label={`Verwijderen: ${order.reservationNumber}`}
+        label="Verwijderen"
+        srLabel={`Verwijderen: bestelling ${order.reservationNumber}`}
         confirmLabel="Bestelling verwijderen"
         action={deleteCollectEnGoOrderAction.bind(null, order.id)}
         successMessage="Bestelling verwijderd."
         destructive
-        dialogTitle="Deze mail verwijderen?"
+        dialogTitle={`Bestelling ${order.reservationNumber} verwijderen?`}
         dialogDescription={
-          order.status === 'IMPORTED'
-            ? `De ingelezen mail van ${order.reservationNumber} verdwijnt, met de prijzen erin. De ladingen die je ermee toevoegde blijven gewoon in de voorraad staan.`
-            : `De ingelezen mail van ${order.reservationNumber} verdwijnt, met haar ${order.lineCount} lijnen. Er is nog niets in de voorraad gezet, dus daar verandert niets aan.`
+          <>
+            <p>
+              Weg: de ingelezen mail met haar {order.lineCount} producten
+              {order.eventName || order.reservation
+                ? ', en daarmee die producten op de materiaallijst van het evenement en de aanvraag'
+                : ''}
+              .
+            </p>
+            <p className="mt-2">
+              Blijft: wat je al als overschot scande, staat in de flesserke-voorraad, en de gekoppelde streepjescodes
+              blijven gekoppeld.
+            </p>
+          </>
         }
-        icon={<LogisticsIcon name="close" className="h-4 w-4" />}
+        icon={<LogisticsIcon name="trash" className="h-4 w-4" />}
       />
     </>
   );
@@ -412,7 +425,7 @@ function GmailPanel({ gmail }: { gmail: GmailView }) {
                 className="h-10 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink"
               />
               <span className="font-normal">
-                Vroegere mails blijven liggen. Een bestelling die al geplakt en geïmporteerd was, kan van vóór die dag een tweede keer binnenkomen.
+                Vroegere mails blijven liggen. Een bestelling die al geplakt was, kan van vóór die dag een tweede keer binnenkomen.
               </span>
             </label>
           </div>

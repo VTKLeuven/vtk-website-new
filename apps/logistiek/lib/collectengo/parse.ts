@@ -55,8 +55,8 @@ export type ParsedCollectEnGoOrder = {
   rawText: string;
   /**
    * Wat er niet klopte zonder dat het parsen faalde (lijnentotaal ≠ subtotaal,
-   * ontbrekend afhaalmoment, ...). Het importscherm toont ze: stil verkeerd
-   * inlezen is erger dan een waarschuwing te veel.
+   * ontbrekend afhaalmoment, ...). Niet bewaard; de tests op de echte mail
+   * kijken na dat er geen zijn.
    */
   warnings: string[];
 };

@@ -1,104 +1,209 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type FormEvent } from 'react';
 import Link from '@vtk/ui/link';
+import { useRouter } from 'next/navigation';
 import { Button } from '@vtk/ui';
 import { addScannedStockAction } from '@/app/actions/beheer/flesserke-scan';
 import { SaveForm } from '@/components/ui/save-form';
+import { newProductFromName, type NewLeftoverProduct } from '@/lib/collectengo/leftover';
+import { gtinCheckDigitValid, normalizeBarcode } from '@/lib/flesserke-barcode';
 import {
-  gtinCheckDigitValid,
-  normalizeBarcode,
-  searchScanItems,
-  type ScanItem,
-} from '@/lib/flesserke-barcode';
-import { chooseScanEngine, nativeScanFormats, zxingFormats } from '@/lib/flesserke-scanner';
+  burstAdd,
+  burstScan,
+  formatExpiryShort,
+  parseExpiryDigits,
+  parseScanQuantity,
+  scanStep,
+  type KeyBurst,
+} from '@/lib/flesserke-scan-entry';
+import {
+  OrderProducts,
+  TargetPicker,
+  itemLabel,
+  targetLabel,
+  type OrderLineView,
+  type ScanItemView,
+  type ScanTarget,
+} from './order-products';
+import { ExpiryField, QuantityStepper } from './scan-fields';
+import { useBarcodeCamera } from './use-camera';
 
-type Item = ScanItem & { quantity: number };
+export type ScannerOrder = {
+  id: string;
+  reservationNumber: string;
+  lines: OrderLineView[];
+};
+
+export type ScannerOrderOption = { id: string; label: string };
 
 const inputClass = 'h-10 min-w-0 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink';
 
 const SCAN_ERRORS = {
   CODE_INVALID: 'Dit is geen streepjescode. Scan opnieuw, of tik de cijfers onder de streepjes in.',
   QUANTITY_INVALID: 'Het aantal moet een geheel getal van minstens 1 zijn.',
-  DATE_REQUIRED: 'Vul de vervaldatum in, of vink "Vervalt niet" aan.',
-  DATE_INVALID: 'De vervaldatum is ongeldig.',
+  DATE_REQUIRED: 'Vul de vervaldatum in, of kies "Vervalt niet".',
+  DATE_INVALID: 'De vervaldatum is ongeldig. Typ dag, maand en jaar, bv. 150327.',
   CODE_TAKEN: 'Deze code is intussen aan een ander product gekoppeld. Scan ze opnieuw.',
   ITEM_INACTIVE: 'Het product van deze code staat uit de lijst. Zet het eerst terug in Flesserke.',
   NOT_FOUND: 'Dit product bestaat niet meer; kies een ander.',
   NAME_REQUIRED: 'Geef het nieuwe product een naam.',
+  ORDER_NOT_FOUND: 'Deze Collect&Go-bestelling bestaat niet meer. Kies een andere, of scan zonder bestelling.',
+  LINE_NOT_FOUND: 'De bestelling is intussen bijgewerkt door een nieuwe mail. Herlaad de pagina en kies het product opnieuw.',
 };
 
-type CameraState = 'off' | 'starting' | 'on' | 'denied' | 'missing' | 'failed';
+const EMPTY_PRODUCT: NewLeftoverProduct = { name: '', brand: '', contentAmount: '', contentUnit: '' };
 
-type DetectedBarcode = { rawValue: string };
-type BarcodeDetectorLike = { detect: (source: HTMLVideoElement) => Promise<DetectedBarcode[]> };
-type BarcodeDetectorCtor = {
-  new (options?: { formats?: string[] }): BarcodeDetectorLike;
-  getSupportedFormats?: () => Promise<string[]>;
+/** Wat er open staat na een scan: één code, met wat er al ingevuld is. */
+type Card = {
+  code: string;
+  /** Telt op bij elke nieuwe kaart: een vers formulier en een nieuwe focus. */
+  nonce: number;
+  source: 'keyboard' | 'camera';
+  quantity: string;
+  expiryDigits: string;
+  noExpiry: boolean;
+  /** Het product uit de bestelling waarlangs de code gekoppeld wordt. */
+  lineId: string | null;
+  /** Waar een onbekende code aan gekoppeld wordt. */
+  target: ScanTarget | null;
+  /** Staat het zoeken of het nieuwe product open? */
+  picker: 'search' | 'new' | null;
+  query: string;
 };
 
-function barcodeDetector(): BarcodeDetectorCtor | null {
-  if (typeof window === 'undefined') return null;
-  return (window as unknown as { BarcodeDetector?: BarcodeDetectorCtor }).BarcodeDetector ?? null;
+/** Een regel in "Toegevoegd in deze sessie". */
+type Added = { id: number; label: string; quantity: number; expiry: string | null; linked: boolean };
+
+type FocusTarget = 'scan' | 'expiry' | 'search';
+
+/** Vandaag in Brussel, als `YYYY-MM-DD`. */
+function brusselsToday(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Brussels' }).format(new Date());
 }
 
-/** Wat `BarcodeDetector` hier leest, of `null` zonder (bruikbare) `BarcodeDetector`. */
-async function nativeFormats(): Promise<string[] | null> {
-  const Detector = barcodeDetector();
-  if (!Detector) return null;
-  try {
-    return Detector.getSupportedFormats ? await Detector.getSupportedFormats() : null;
-  } catch {
-    return null;
-  }
+/** Is er al iets ingevuld dat een andere scan niet stil mag weggooien? */
+function cardTouched(card: Card): boolean {
+  return (
+    card.quantity !== '1' ||
+    card.expiryDigits !== '' ||
+    card.noExpiry ||
+    card.lineId !== null ||
+    card.target !== null ||
+    card.query !== ''
+  );
 }
 
-/** Een lopende lezer: stop houdt de lus tegen, niet de camera. */
-type ScanLoop = { stop: () => void };
+type Field = HTMLInputElement | HTMLTextAreaElement;
+const TEXT_INPUTS = new Set(['text', 'search', 'number', 'tel', 'email', 'url', '']);
 
-function itemLabel(item: ScanItem): string {
-  return [item.brand, item.name, item.content].filter(Boolean).join(' ');
+function typingField(target: EventTarget | null): Field | null {
+  if (target instanceof HTMLTextAreaElement) return target;
+  if (target instanceof HTMLInputElement && TEXT_INPUTS.has(target.type)) return target;
+  return null;
 }
 
 /**
- * De scanner (M2). Eén veld met de focus erop: een USB- of bluetoothscanner
- * typt de code en een Enter, net als wie ze met de hand intikt. Dat werkt op
- * elke browser, ook zonder camera.
- *
- * De camera is een extra. Leest de browser zelf streepjes (`BarcodeDetector`,
- * Chrome op Android), dan doet die het; anders (Safari op een iPhone) leest
- * `@zxing/browser` hetzelfde camerabeeld (D9). zxing wordt pas geladen wanneer
- * iemand zonder `BarcodeDetector` de camera aanzet, zodat een Android-gsm en de
- * rest van de site het nooit downloaden. Na een scan gebeurt in beide gevallen
- * hetzelfde: camera uit, code opzoeken.
+ * Zet een veld terug op wat er stond voor een scanner erin tikte. Via de
+ * native setter en een `input`-event, zodat React de wijziging ziet zoals bij
+ * typen.
  */
-export function FlesserkeScanner({ items, barcodes }: { items: Item[]; barcodes: Record<string, string> }) {
+function restoreField(field: Field, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')?.set;
+  setter?.call(field, value);
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+function finePointer(): boolean {
+  return typeof window === 'undefined' || !window.matchMedia ? true : window.matchMedia('(pointer: fine)').matches;
+}
+
+/**
+ * De scanner (M2, M31). Eén veld met de focus erop: een USB- of
+ * bluetoothscanner typt de code en een Enter, net als wie ze met de hand
+ * intikt. De camera is een extra (`use-camera.ts`) en blijft lopen.
+ *
+ * Snel genoeg om twintig blikjes na een evenement weg te zetten:
+ * - dezelfde code nog eens scannen telt er één bij, ook met de camera, en ook
+ *   wanneer de scanner in het datumveld tikt (`burstScan` herkent dat aan het
+ *   tempo en zet het veld terug);
+ * - de vervaldatum is zes cijfers, met "Zelfde als vorige" en "Vervalt niet";
+ * - Enter voegt toe, en daarna staat alles klaar voor de volgende scan.
+ *
+ * Met een Collect&Go-bestelling erbij (`?bestelling=`) kies je bij een onbekende
+ * code uit de producten van die bestelling in plaats van uit de hele catalogus.
+ */
+export function FlesserkeScanner({
+  items,
+  barcodes,
+  orders,
+  order,
+}: {
+  items: ScanItemView[];
+  barcodes: Record<string, string>;
+  orders: ScannerOrderOption[];
+  order: ScannerOrder | null;
+}) {
+  const router = useRouter();
+  const [navigating, startNavigation] = useTransition();
   const [known, setKnown] = useState<Record<string, string>>(barcodes);
   const [entry, setEntry] = useState('');
-  const [code, setCode] = useState<string | null>(null);
   const [entryError, setEntryError] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
-  const [chosenId, setChosenId] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [noExpiry, setNoExpiry] = useState(false);
-  const [camera, setCamera] = useState<CameraState>('off');
-  const [cameraSupported, setCameraSupported] = useState(false);
+  const [card, setCardState] = useState<Card | null>(null);
+  const [blocked, setBlocked] = useState<string | null>(null);
+  const [lastExpiry, setLastExpiry] = useState<string | null>(null);
+  const [added, setAdded] = useState<Added[]>([]);
+  const [announce, setAnnounce] = useState('');
+  const [bumped, setBumped] = useState(false);
+  const [focusRequest, setFocusRequest] = useState<{ target: FocusTarget; n: number } | null>(null);
 
   const scanInput = useRef<HTMLInputElement>(null);
-  const quantityInput = useRef<HTMLInputElement>(null);
+  const expiryInput = useRef<HTMLInputElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
-  const video = useRef<HTMLVideoElement>(null);
-  const stream = useRef<MediaStream | null>(null);
-  const scanLoop = useRef<ScanLoop | null>(null);
-  // Elke start en elke stop telt op: een start die nog op de camera of op zxing
-  // wacht en intussen gestopt werd, ruimt zichzelf op in plaats van verder te gaan.
-  const session = useRef(0);
+  const cardSection = useRef<HTMLElement>(null);
+  const cardRef = useRef<Card | null>(null);
+  const nonce = useRef(0);
+  const bumpTimer = useRef(0);
 
   const byId = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
-  const knownItem = code && known[code] ? (byId.get(known[code]) ?? null) : null;
-  const chosenItem = knownItem ?? (chosenId ? (byId.get(chosenId) ?? null) : null);
-  const results = useMemo(() => searchScanItems(items, query), [items, query]);
-  const checkDigit = code ? gtinCheckDigitValid(code) : null;
+  const knownItem = card && known[card.code] ? (byId.get(known[card.code]) ?? null) : null;
+  const checkDigit = card ? gtinCheckDigitValid(card.code) : null;
+  const today = brusselsToday();
+
+  /** Alle wijzigingen aan de kaart gaan hierlangs: twee scans vlak na elkaar zien elk de vorige. */
+  const setCard = useCallback((next: Card | null | ((current: Card | null) => Card | null)) => {
+    const value = typeof next === 'function' ? next(cardRef.current) : next;
+    cardRef.current = value;
+    setCardState(value);
+  }, []);
+  const patchCard = useCallback(
+    (patch: Partial<Card>) => setCard((current) => (current ? { ...current, ...patch } : current)),
+    [setCard]
+  );
+
+  const requestFocus = useCallback((target: FocusTarget) => {
+    setFocusRequest((previous) => ({ target, n: (previous?.n ?? 0) + 1 }));
+  }, []);
+
+  useEffect(() => {
+    if (!focusRequest) return;
+    const element =
+      focusRequest.target === 'expiry'
+        ? expiryInput.current
+        : focusRequest.target === 'search'
+          ? searchInput.current
+          : scanInput.current;
+    element?.focus();
+  }, [focusRequest]);
+
+  // Op een telefoon staat de kaart onder het scanveld (en onder de camera): breng
+  // ze in beeld, zo weinig mogelijk, zodat de camera erboven zichtbaar blijft.
+  const openNonce = card?.nonce ?? null;
+  useEffect(() => {
+    if (openNonce === null || !window.matchMedia?.('(max-width: 1023px)').matches) return;
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    cardSection.current?.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' });
+  }, [openNonce]);
 
   // Na het opslaan herlaadt de server de codes (ook die van een net aangemaakt
   // product); wat hier al lokaal gekoppeld werd, blijft staan.
@@ -106,404 +211,528 @@ export function FlesserkeScanner({ items, barcodes }: { items: Item[]; barcodes:
     setKnown((map) => ({ ...barcodes, ...map }));
   }, [barcodes]);
 
+  // Een andere bestelling gekozen: een product van de vorige bestaat niet meer.
+  const orderLineIds = useMemo(() => new Set(order?.lines.map((line) => line.id) ?? []), [order]);
   useEffect(() => {
-    // Pas na het laden: de server weet niet welke browser er kijkt.
-    // Elke browser met een camera-API: zonder `BarcodeDetector` leest zxing.
-    setCameraSupported(Boolean(navigator.mediaDevices?.getUserMedia));
-  }, []);
+    const current = cardRef.current;
+    if (current?.lineId && !orderLineIds.has(current.lineId)) {
+      setCard({ ...current, lineId: null, target: null, picker: order ? null : 'search' });
+    }
+  }, [orderLineIds, order, setCard]);
 
-  const stopCamera = useCallback(() => {
-    session.current += 1;
-    scanLoop.current?.stop();
-    scanLoop.current = null;
-    stream.current?.getTracks().forEach((track) => track.stop());
-    stream.current = null;
-    if (video.current) video.current.srcObject = null;
-    setCamera((state) => (state === 'on' || state === 'starting' ? 'off' : state));
-  }, []);
+  const openCode = useCallback(
+    (code: string, source: Card['source']) => {
+      nonce.current += 1;
+      const isKnown = Boolean(known[code] && byId.has(known[code]));
+      setCard({
+        code,
+        nonce: nonce.current,
+        source,
+        quantity: '1',
+        expiryDigits: '',
+        noExpiry: false,
+        lineId: null,
+        target: null,
+        picker: isKnown || order ? null : 'search',
+        query: '',
+      });
+      setBlocked(null);
+      setAnnounce(isKnown ? `${itemLabel(byId.get(known[code])!)} gescand.` : `Onbekende code ${code}.`);
+      // Met de camera niets in focus: een toetsenbord dat opengaat, dekt het beeld toe.
+      if (source === 'camera') return;
+      if (isKnown) requestFocus('expiry');
+      else if (order) requestFocus('scan');
+      else requestFocus('search');
+    },
+    [byId, known, order, requestFocus, setCard]
+  );
 
-  useEffect(() => stopCamera, [stopCamera]);
-
-  const lookUp = useCallback(
-    (raw: string) => {
-      const normalized = normalizeBarcode(raw);
-      if (!normalized) {
+  /** Elke code, uit het scanveld, uit een ander veld of uit de camera. */
+  const onCode = useCallback(
+    (raw: string, source: Card['source']) => {
+      const code = normalizeBarcode(raw);
+      if (!code) {
         setEntryError(SCAN_ERRORS.CODE_INVALID);
         return;
       }
       setEntryError(null);
-      setCode(normalized);
-      setChosenId(null);
-      setCreating(false);
-      setQuery('');
-      setNoExpiry(false);
       setEntry('');
+      const current = cardRef.current;
+      const step = scanStep(
+        current
+          ? { code: current.code, quantity: parseScanQuantity(current.quantity) ?? 1, touched: cardTouched(current) }
+          : null,
+        code
+      );
+      if (step.kind === 'increment') {
+        patchCard({ quantity: String(step.quantity) });
+        setAnnounce(`Nog een gescand: ${step.quantity} stuks.`);
+        setBumped(true);
+        window.clearTimeout(bumpTimer.current);
+        bumpTimer.current = window.setTimeout(() => setBumped(false), 700);
+        return;
+      }
+      if (step.kind === 'blocked') {
+        setBlocked(code);
+        setAnnounce(`Andere code gescand: ${code}. Voeg eerst dit product toe, of annuleer het.`);
+        return;
+      }
+      openCode(code, source);
     },
-    []
+    [openCode, patchCard]
   );
 
-  // Na een scan meteen verder: bij een gekend product naar het aantal, anders naar het zoekveld.
+  const onCodeRef = useRef(onCode);
   useEffect(() => {
-    if (!code) return;
-    if (chosenItem) quantityInput.current?.focus();
-    else if (!creating) searchInput.current?.focus();
-  }, [code, chosenItem, creating]);
+    onCodeRef.current = onCode;
+  }, [onCode]);
+
+  const camera = useBarcodeCamera(useCallback((code: string) => onCodeRef.current(code, 'camera'), []));
+
+  // Een scanner die tikt terwijl de focus in een ander veld staat (het datumveld,
+  // het aantal, het zoekveld) of op een knop: herkennen aan het tempo, het veld
+  // terugzetten en de code behandelen alsof ze in het scanveld kwam.
+  useEffect(() => {
+    let burst: KeyBurst | null = null;
+    let origin: { field: Field; value: string } | null = null;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.isComposing) return;
+      if (event.target === scanInput.current) {
+        burst = null;
+        origin = null;
+        return;
+      }
+      if (event.key === 'Enter') {
+        const code = burstScan(burst, event.timeStamp);
+        const from = origin;
+        burst = null;
+        origin = null;
+        if (!code) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (from) restoreField(from.field, from.value);
+        onCodeRef.current(code, 'keyboard');
+        return;
+      }
+      if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey || event.repeat) {
+        burst = null;
+        origin = null;
+        return;
+      }
+      const next = burstAdd(burst, event.key, event.timeStamp);
+      if (next.chars.length === 1) {
+        // Het eerste teken van een mogelijke scan: onthoud wat er in het veld stond.
+        const field = typingField(event.target);
+        origin = field ? { field, value: field.value } : null;
+      }
+      burst = next;
+    }
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, []);
+
+  useEffect(() => () => window.clearTimeout(bumpTimer.current), []);
 
   function onScan(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    lookUp(entry);
+    onCode(entry, 'keyboard');
   }
 
-  function reset() {
-    setCode(null);
-    setChosenId(null);
-    setCreating(false);
-    setQuery('');
-    setNoExpiry(false);
-    window.setTimeout(() => scanInput.current?.focus(), 0);
+  function cancel() {
+    setCard(null);
+    setBlocked(null);
+    if (camera.camera !== 'on') requestFocus('scan');
   }
 
-  async function startCamera() {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      setCamera('failed');
-      return;
-    }
-    const id = ++session.current;
-    const current = () => session.current === id;
-    setCamera('starting');
-    let media: MediaStream | null = null;
-    try {
-      const formats = await nativeFormats();
-      const engine = chooseScanEngine(formats, true);
-      // zxing laden terwijl de browser om toegang tot de camera vraagt.
-      const zxing = engine === 'zxing' ? import('@zxing/browser') : null;
-      zxing?.catch(() => undefined);
-      media = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
+  function chooseOrder(id: string) {
+    startNavigation(() => {
+      router.replace(id ? `/beheer/flesserke/scannen?bestelling=${encodeURIComponent(id)}` : '/beheer/flesserke/scannen', {
+        scroll: false,
       });
-      if (!current()) {
-        media.getTracks().forEach((track) => track.stop());
-        return;
-      }
-      stream.current = media;
-      setCamera('on');
-      const element = video.current;
-      if (!element) return;
-      element.srcObject = media;
-      await element.play();
-      if (!current()) return;
+    });
+  }
 
-      const found = (raw: string) => {
-        if (!current()) return;
-        stopCamera();
-        lookUp(raw);
-      };
+  function chooseLine(line: OrderLineView) {
+    const target: ScanTarget =
+      line.target.kind === 'new' ? { ...line.target } : { kind: 'existing', itemId: line.target.itemId };
+    patchCard({ lineId: line.id, target, picker: target.kind === 'new' ? 'new' : null, query: '' });
+    if (finePointer() && cardRef.current?.source !== 'camera') requestFocus('expiry');
+  }
 
-      const Detector = barcodeDetector();
-      if (engine === 'native' && Detector) {
-        const detector = new Detector({ formats: nativeScanFormats(formats) });
-        let timer = 0;
-        let stopped = false;
-        scanLoop.current = {
-          stop: () => {
-            stopped = true;
-            window.clearTimeout(timer);
+  function openPicker(mode: 'search' | 'new', keepLine: boolean) {
+    const current = cardRef.current;
+    if (!current) return;
+    const line = keepLine ? order?.lines.find((candidate) => candidate.id === current.lineId) : undefined;
+    const prefill = line ? newProductFromName(line.productName) : EMPTY_PRODUCT;
+    patchCard({
+      lineId: keepLine ? current.lineId : null,
+      picker: mode,
+      target: mode === 'new' ? { kind: 'new', ...(current.target?.kind === 'new' ? current.target : prefill) } : null,
+      query: '',
+    });
+    if (mode === 'search') requestFocus('search');
+  }
+
+  function onAdded() {
+    const done = cardRef.current;
+    if (done) {
+      const doneKnown = known[done.code] ? byId.get(known[done.code]) : undefined;
+      const parsed = parseExpiryDigits(done.expiryDigits, today);
+      const expiry = done.noExpiry || parsed.status !== 'valid' ? null : parsed.iso;
+      const label = doneKnown ? itemLabel(doneKnown) : done.target ? targetLabel(done.target, byId) : done.code;
+      setAdded((list) =>
+        [
+          {
+            id: done.nonce,
+            label,
+            quantity: parseScanQuantity(done.quantity) ?? 1,
+            expiry,
+            linked: !doneKnown,
           },
-        };
-        const tick = async () => {
-          if (stopped) return;
-          try {
-            const hits = await detector.detect(element);
-            if (hits[0]?.rawValue) {
-              found(hits[0].rawValue);
-              return;
-            }
-          } catch {
-            // Een frame dat nog niet klaar is; de volgende probeert opnieuw.
-          }
-          if (!stopped) timer = window.setTimeout(tick, 250);
-        };
-        void tick();
-        return;
-      }
-
-      if (!zxing) throw new Error('Geen lezer voor de camera');
-      const { BrowserMultiFormatReader, BarcodeFormat } = await zxing;
-      if (!current()) return;
-      const reader = new BrowserMultiFormatReader(undefined, { delayBetweenScanAttempts: 200 });
-      reader.possibleFormats = zxingFormats(BarcodeFormat);
-      // `scan` leest het beeld dat al speelt; de camera blijft van ons, zodat
-      // stoppen en opruimen hetzelfde gaan als bij `BarcodeDetector`.
-      scanLoop.current = reader.scan(
-        element,
-        (result) => {
-          if (result) found(result.getText());
-        },
-        (error) => {
-          // Enkel een onverwachte fout stopt de lus van zxing zelf.
-          if (error && current()) {
-            stopCamera();
-            setCamera('failed');
-          }
-        }
+          ...list,
+        ].slice(0, 30)
       );
-    } catch (error) {
-      if (!current()) return;
-      media?.getTracks().forEach((track) => track.stop());
-      stream.current = null;
-      scanLoop.current = null;
-      const name = error instanceof DOMException ? error.name : '';
-      setCamera(name === 'NotAllowedError' || name === 'SecurityError' ? 'denied' : name === 'NotFoundError' ? 'missing' : 'failed');
+      if (expiry) setLastExpiry(expiry);
+      const linkedItem = !doneKnown && done.target?.kind === 'existing' ? done.target.itemId : null;
+      if (linkedItem) setKnown((map) => ({ ...map, [done.code]: linkedItem }));
+    }
+    setBlocked(null);
+    setCard(null);
+    if (camera.camera === 'on') {
+      // Klaar voor het volgende blik voor de camera, zonder toetsenbord ervoor.
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    } else {
+      requestFocus('scan');
     }
   }
 
   const cameraMessage =
-    camera === 'denied'
+    camera.camera === 'denied'
       ? 'Geen toegang tot de camera. Sta de camera toe in je browser, of gebruik een scanner of tik de code in.'
-      : camera === 'missing'
+      : camera.camera === 'missing'
         ? 'Geen camera gevonden. Gebruik een scanner of tik de code in.'
-        : camera === 'failed'
+        : camera.camera === 'failed'
           ? 'De camera starten lukte niet. Gebruik een scanner of tik de code in.'
           : null;
 
+  const ready = Boolean(card && (knownItem || card.target));
+  const chosenLine = card?.lineId ? order?.lines.find((line) => line.id === card.lineId) : undefined;
+
   return (
-    <div className="grid gap-6">
-      <section className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-5 sm:p-6">
-        <Link href="/beheer/flesserke" className="text-sm text-vtk-muted underline-offset-2 hover:underline">
-          ← Flesserke
-        </Link>
-        <h2 className="mt-2 text-2xl font-semibold tracking-[-0.03em] text-vtk-ink">Voorraad scannen</h2>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-vtk-body">
-          Scan een product met een USB- of bluetoothscanner, of tik de cijfers onder de streepjes in en druk op
-          Enter. Vul daarna het aantal en de vervaldatum in. Een code die we nog niet kennen, koppel je één keer
-          aan een product; de volgende scan herkent ze.
-        </p>
+    <div className="grid gap-6 lg:grid-cols-[minmax(20rem,2fr)_minmax(0,3fr)] lg:items-start">
+      <div className="contents lg:grid lg:gap-6">
+        <section className="order-1 rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-5 sm:p-6">
+          <Link href="/beheer/flesserke" className="text-sm text-vtk-muted underline-offset-2 hover:underline">
+            ← Flesserke
+          </Link>
+          <h2 className="mt-2 text-2xl font-semibold tracking-[-0.03em] text-vtk-ink">Voorraad scannen</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-vtk-body">
+            Scan met een USB- of bluetoothscanner of met de camera, of tik de cijfers onder de streepjes in en druk op
+            Enter. Dezelfde code nog eens scannen telt er één bij. Een code die we nog niet kennen, koppel je één keer
+            aan een product.
+          </p>
 
-        <form onSubmit={onScan} className="mt-4 flex flex-wrap items-end gap-3">
-          <label className="grid w-full gap-1 text-sm sm:w-auto sm:min-w-64 sm:max-w-sm sm:flex-1">
-            <span className="font-medium text-vtk-ink">Streepjescode</span>
-            <input
-              ref={scanInput}
-              autoFocus
-              type="text"
-              inputMode="numeric"
-              autoComplete="off"
-              spellCheck={false}
-              value={entry}
-              onChange={(e) => setEntry(e.target.value)}
-              aria-invalid={entryError ? true : undefined}
-              aria-describedby={entryError ? 'scan-error' : undefined}
-              className={inputClass}
-            />
+          <label className="mt-4 grid gap-1 text-sm">
+            <span className="font-medium text-vtk-ink">Overschot van een Collect&amp;Go-bestelling</span>
+            <select
+              value={order?.id ?? ''}
+              onChange={(event) => chooseOrder(event.target.value)}
+              aria-describedby="scan-order-hint"
+              className={`${inputClass} w-full`}
+            >
+              <option value="">Geen: kies uit de hele catalogus</option>
+              {orders.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
           </label>
-          <Button type="submit">Zoeken</Button>
-          {cameraSupported ? (
-            camera === 'on' || camera === 'starting' ? (
-              <Button type="button" variant="ghost" onClick={stopCamera}>
-                Camera stoppen
-              </Button>
-            ) : (
-              <Button type="button" variant="ghost" onClick={startCamera}>
-                Camera gebruiken
-              </Button>
-            )
-          ) : null}
-        </form>
-        {entryError ? (
-          <p id="scan-error" role="alert" className="mt-2 text-sm text-vtk-danger">
-            {entryError}
+          <p id="scan-order-hint" className="mt-1 text-xs leading-5 text-vtk-muted">
+            {navigating
+              ? 'Bestelling laden...'
+              : order
+                ? (
+                    <>
+                      Een onbekende code koppel je aan een van de {order.lines.length} producten van bestelling{' '}
+                      {order.reservationNumber}.{' '}
+                      <Link href={`/beheer/collectengo/${order.id}`} className="font-medium text-vtk-ink underline underline-offset-2">
+                        Bestelling bekijken
+                      </Link>
+                    </>
+                  )
+                : orders.length > 0
+                  ? 'Kies de bestelling van het evenement: dan staan haar producten klaar bij een onbekende code.'
+                  : 'Er is geen Collect&Go-bestelling van de laatste 60 dagen.'}
           </p>
-        ) : null}
-        {cameraMessage ? (
-          <p role="alert" className="mt-2 text-sm text-vtk-danger">
-            {cameraMessage}
-          </p>
-        ) : null}
-        {/* Altijd in de pagina: een live region die pas verschijnt, leest een screenreader niet altijd voor. */}
-        <p role="status" className="mt-2 text-sm text-vtk-muted empty:hidden">
-          {camera === 'starting'
-            ? 'Wacht op toegang tot de camera. Vraagt je browser het, sta het dan toe.'
-            : camera === 'on'
-              ? 'De camera loopt. Houd de streepjescode in beeld.'
-              : ''}
-        </p>
-        {camera === 'on' || camera === 'starting' ? (
-          <video
-            ref={video}
-            muted
-            playsInline
-            aria-label="Camerabeeld om een streepjescode te scannen"
-            className="mt-4 aspect-video w-full max-w-md rounded-[14px] bg-vtk-paper object-cover"
-          />
-        ) : null}
-      </section>
 
-      {code ? (
-        <section
-          aria-live="polite"
-          className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-5 sm:p-6"
-        >
-          <div className="flex flex-wrap items-baseline justify-between gap-3">
-            <h3 className="text-lg font-semibold tracking-tight text-vtk-ink">
-              {knownItem ? itemLabel(knownItem) : 'Onbekende code'}
-            </h3>
-            <span className="text-sm tabular-nums text-vtk-muted">Code {code}</span>
-          </div>
-          {checkDigit === false ? (
-            <p className="mt-2 rounded-lg border border-vtk-warn-line bg-vtk-warn-soft px-3 py-2 text-sm text-vtk-warn">
-              Het controlecijfer van deze code klopt niet. Is ze goed ingetikt?
+          <form onSubmit={onScan} className="mt-4 flex flex-wrap items-end gap-3">
+            <label className="grid w-full gap-1 text-sm sm:w-auto sm:min-w-56 sm:flex-1">
+              <span className="font-medium text-vtk-ink">Streepjescode</span>
+              <input
+                ref={scanInput}
+                autoFocus
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                spellCheck={false}
+                value={entry}
+                onChange={(e) => setEntry(e.target.value)}
+                aria-invalid={entryError ? true : undefined}
+                aria-describedby={entryError ? 'scan-error' : undefined}
+                className={`${inputClass} h-12 text-base`}
+              />
+            </label>
+            <Button type="submit" className="min-h-12">
+              Zoeken
+            </Button>
+            {camera.supported ? (
+              camera.camera === 'on' || camera.camera === 'starting' ? (
+                <Button type="button" variant="ghost" className="min-h-12" onClick={camera.stop}>
+                  Camera stoppen
+                </Button>
+              ) : (
+                <Button type="button" variant="ghost" className="min-h-12" onClick={() => void camera.start()}>
+                  Camera gebruiken
+                </Button>
+              )
+            ) : null}
+          </form>
+          {entryError ? (
+            <p id="scan-error" role="alert" className="mt-2 text-sm text-vtk-danger">
+              {entryError}
             </p>
           ) : null}
+          {cameraMessage ? (
+            <p role="alert" className="mt-2 text-sm text-vtk-danger">
+              {cameraMessage}
+            </p>
+          ) : null}
+          {/* Altijd in de pagina: een live region die pas verschijnt, leest een screenreader niet altijd voor. */}
+          <p role="status" className="mt-2 text-sm text-vtk-muted empty:hidden">
+            {camera.camera === 'starting'
+              ? 'Wacht op toegang tot de camera. Vraagt je browser het, sta het dan toe.'
+              : camera.camera === 'on'
+                ? 'De camera loopt. Houd de streepjescodes een voor een in beeld; hetzelfde product nog eens telt er één bij.'
+                : ''}
+          </p>
+          <p role="status" className="sr-only">
+            {announce}
+          </p>
+          {camera.camera === 'on' || camera.camera === 'starting' ? (
+            <video
+              ref={camera.video}
+              muted
+              playsInline
+              aria-label="Camerabeeld om een streepjescode te scannen"
+              className="mt-4 aspect-video w-full max-w-md rounded-[14px] bg-vtk-paper object-cover"
+            />
+          ) : null}
+        </section>
 
-          {knownItem ? (
-            <p className="mt-1 text-sm text-vtk-body">Nu {knownItem.quantity} in voorraad.</p>
-          ) : (
-            <div className="mt-3 grid gap-3">
-              <p className="text-sm text-vtk-body">
-                Deze code kennen we nog niet. Kies het product waar ze bij hoort, of maak een nieuw product aan.
+        {added.length > 0 ? (
+          <section
+            aria-labelledby="scan-added-title"
+            className="order-3 rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-5 sm:p-6"
+          >
+            <h3 id="scan-added-title" className="text-base font-semibold text-vtk-ink">
+              Toegevoegd in deze sessie ({added.length})
+            </h3>
+            <ol className="mt-2 divide-y divide-vtk-navy/10">
+              {added.map((row) => (
+                <li key={row.id} className="grid gap-x-4 gap-y-0.5 py-2 text-sm sm:grid-cols-[minmax(0,1fr)_auto]">
+                  <span className="min-w-0 text-vtk-ink">
+                    <span className="font-semibold tabular-nums">{row.quantity} ×</span> {row.label}
+                    {row.linked ? <span className="ml-2 text-xs text-vtk-muted">nieuwe code</span> : null}
+                  </span>
+                  <span className="tabular-nums text-vtk-muted">
+                    {row.expiry ? `vervalt ${formatExpiryShort(row.expiry)}` : 'vervalt niet'}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        ) : null}
+      </div>
+
+      <div className="order-2 grid gap-6">
+        {card ? (
+          <section
+            ref={cardSection}
+            aria-labelledby="scan-card-title"
+            className="scroll-mt-24 scroll-mb-4 rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-5 sm:p-6"
+          >
+            <div className="flex flex-wrap items-baseline justify-between gap-3">
+              <h3 id="scan-card-title" className="text-lg font-semibold tracking-tight text-vtk-ink">
+                {knownItem ? itemLabel(knownItem) : 'Onbekende code'}
+              </h3>
+              <span className="text-sm tabular-nums text-vtk-muted">Code {card.code}</span>
+            </div>
+            {checkDigit === false ? (
+              <p className="mt-2 rounded-lg border border-vtk-warn-line bg-vtk-warn-soft px-3 py-2 text-sm text-vtk-warn">
+                Het controlecijfer van deze code klopt niet. Is ze goed ingetikt?
               </p>
-              {!creating ? (
-                <>
-                  <label className="grid gap-1 text-sm sm:max-w-md">
-                    <span className="font-medium text-vtk-ink">Zoek een product</span>
-                    <input
-                      ref={searchInput}
-                      type="search"
-                      value={query}
-                      onChange={(e) => {
-                        setQuery(e.target.value);
-                        setChosenId(null);
-                      }}
-                      placeholder="Bv. cola"
-                      className={inputClass}
-                    />
-                  </label>
-                  {results.length > 0 ? (
-                    <fieldset>
-                      <legend className="sr-only">Kies het product</legend>
-                      <ul className="grid gap-1.5 sm:max-w-md">
-                        {results.map((item) => (
-                          <li key={item.id}>
-                            <label
-                              className={`flex min-h-10 cursor-pointer items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm ${
-                                chosenId === item.id
-                                  ? 'border-vtk-ink bg-vtk-paper text-vtk-ink'
-                                  : 'border-vtk-navy/15 text-vtk-body hover:border-vtk-navy/40'
-                              }`}
-                            >
-                              <span className="flex items-center gap-2">
-                                <input
-                                  type="radio"
-                                  name="scan-product"
-                                  checked={chosenId === item.id}
-                                  onChange={() => setChosenId(item.id)}
-                                  className="h-4 w-4"
-                                />
-                                {itemLabel(item)}
-                              </span>
-                              <span className="shrink-0 tabular-nums text-vtk-muted">{item.quantity} st.</span>
-                            </label>
-                          </li>
-                        ))}
-                      </ul>
-                    </fieldset>
-                  ) : query.trim() ? (
-                    <p className="text-sm text-vtk-muted">Geen product gevonden met &quot;{query.trim()}&quot;.</p>
-                  ) : null}
-                  <div>
-                    <Button type="button" variant="ghost" size="sm" onClick={() => setCreating(true)}>
-                      Nieuw product
-                    </Button>
-                  </div>
-                </>
-              ) : (
+            ) : null}
+            {blocked ? (
+              <div
+                role="alert"
+                className="mt-3 grid gap-2 rounded-lg border border-vtk-warn-line bg-vtk-warn-soft px-3 py-2 text-sm text-vtk-warn"
+              >
+                <p>
+                  Je scande een andere code ({blocked}). Voeg eerst dit product toe, of annuleer het.
+                </p>
                 <div>
-                  <Button type="button" variant="ghost" size="sm" onClick={() => setCreating(false)}>
-                    Toch een bestaand product kiezen
+                  <Button type="button" variant="ghost" size="sm" onClick={() => openCode(blocked, card.source)}>
+                    Dit annuleren en {blocked} openen
                   </Button>
                 </div>
-              )}
-            </div>
-          )}
-
-          {chosenItem || creating ? (
-            <SaveForm
-              key={`${code}-${chosenItem?.id ?? 'nieuw'}`}
-              action={addScannedStockAction}
-              submitLabel="Toevoegen aan voorraad"
-              savingLabel="Toevoegen..."
-              savedMessage="Toegevoegd aan de voorraad."
-              errorMessages={SCAN_ERRORS}
-              onSuccess={() => {
-                if (!knownItem && chosenItem) setKnown((map) => ({ ...map, [code]: chosenItem.id }));
-                reset();
-              }}
-              className="mt-4 grid gap-4"
-            >
-              <input type="hidden" name="code" value={code} />
-              {chosenItem ? <input type="hidden" name="itemId" value={chosenItem.id} /> : null}
-              {creating && !chosenItem ? (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="grid gap-1 text-sm">
-                    <span className="font-medium text-vtk-ink">Naam van het product</span>
-                    <input type="text" name="newName" required autoFocus placeholder="Bv. Cola 1,5 L" className={inputClass} />
-                  </label>
-                  <label className="grid gap-1 text-sm">
-                    <span className="font-medium text-vtk-ink">Merk (optioneel)</span>
-                    <input type="text" name="newBrand" placeholder="Bv. Coca-Cola" className={inputClass} />
-                  </label>
-                </div>
-              ) : null}
-              {!knownItem && chosenItem ? (
-                <p className="text-sm text-vtk-body">
-                  De code wordt gekoppeld aan <span className="font-medium text-vtk-ink">{itemLabel(chosenItem)}</span>.
-                </p>
-              ) : null}
-              <div className="grid gap-3 sm:grid-cols-[8rem_12rem_minmax(0,1fr)] sm:items-end">
-                <label className="grid gap-1 text-sm">
-                  <span className="font-medium text-vtk-ink">Aantal</span>
-                  <input
-                    ref={quantityInput}
-                    type="number"
-                    name="quantity"
-                    min={1}
-                    step={1}
-                    defaultValue={1}
-                    required
-                    className={inputClass}
-                  />
-                </label>
-                <label className="grid gap-1 text-sm">
-                  <span className="font-medium text-vtk-ink">Vervaldatum</span>
-                  <input
-                    type="date"
-                    name="expiryDate"
-                    required={!noExpiry}
-                    disabled={noExpiry}
-                    className={inputClass}
-                  />
-                </label>
-                <label className="flex min-h-10 items-center gap-2 text-sm text-vtk-body">
-                  <input
-                    type="checkbox"
-                    name="noExpiry"
-                    checked={noExpiry}
-                    onChange={(e) => setNoExpiry(e.target.checked)}
-                    className="h-4 w-4"
-                  />
-                  Vervalt niet (borden, bekers, kuisgerief)
-                </label>
               </div>
-            </SaveForm>
-          ) : null}
+            ) : null}
 
-          <div className="mt-4">
-            <Button type="button" variant="ghost" size="sm" onClick={reset}>
-              Andere code scannen
-            </Button>
-          </div>
-        </section>
-      ) : null}
+            {knownItem ? (
+              <p className="mt-1 text-sm text-vtk-body">Nu {knownItem.quantity} in voorraad.</p>
+            ) : (
+              <div className="mt-3 grid gap-4">
+                {order ? (
+                  <>
+                    <p className="text-sm text-vtk-body">
+                      Deze code kennen we nog niet. Welk product uit bestelling {order.reservationNumber} is het?
+                    </p>
+                    <OrderProducts
+                      lines={order.lines}
+                      itemsById={byId}
+                      chosenLineId={card.lineId}
+                      onChoose={chooseLine}
+                    />
+                    {card.picker === null ? (
+                      <p className="text-sm text-vtk-body">
+                        Niet in de bestelling?{' '}
+                        <button
+                          type="button"
+                          onClick={() => openPicker('search', false)}
+                          className="font-medium text-vtk-ink underline underline-offset-2"
+                        >
+                          Zoek in de hele catalogus
+                        </button>{' '}
+                        of{' '}
+                        <button
+                          type="button"
+                          onClick={() => openPicker('new', false)}
+                          className="font-medium text-vtk-ink underline underline-offset-2"
+                        >
+                          maak een nieuw product
+                        </button>
+                        .
+                      </p>
+                    ) : null}
+                  </>
+                ) : (
+                  <p className="text-sm text-vtk-body">
+                    Deze code kennen we nog niet. Kies het product waar ze bij hoort, of maak een nieuw product aan.
+                  </p>
+                )}
+
+                {card.target && card.picker === null ? (
+                  <div className="flex flex-wrap items-center gap-3 rounded-[14px] border border-vtk-navy/15 px-4 py-3 text-sm">
+                    <p className="min-w-0 flex-1 text-vtk-body">
+                      De code wordt gekoppeld aan{' '}
+                      <span className="font-semibold text-vtk-ink">{targetLabel(card.target, byId)}</span>
+                      {chosenLine ? ` (${chosenLine.productName})` : ''}.
+                    </p>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => openPicker('search', true)}>
+                      Ander product
+                    </Button>
+                  </div>
+                ) : null}
+
+                {card.picker !== null ? (
+                  <div className="grid gap-2">
+                    {chosenLine ? (
+                      <p className="text-sm text-vtk-body">
+                        Waar komt <span className="font-medium text-vtk-ink">{chosenLine.productName}</span> terecht?
+                      </p>
+                    ) : null}
+                    <TargetPicker
+                      mode={card.picker}
+                      onMode={(mode) => patchCard({ picker: mode })}
+                      items={items}
+                      query={card.query}
+                      onQuery={(query) => patchCard({ query })}
+                      target={card.target}
+                      onTarget={(target) => {
+                        patchCard({ target });
+                        if (target?.kind === 'existing' && finePointer() && card.source !== 'camera') {
+                          requestFocus('expiry');
+                        }
+                      }}
+                      prefill={chosenLine ? newProductFromName(chosenLine.productName) : EMPTY_PRODUCT}
+                      searchRef={searchInput}
+                    />
+                  </div>
+                ) : null}
+              </div>
+            )}
+
+            {ready ? (
+              <SaveForm
+                key={card.nonce}
+                action={addScannedStockAction}
+                submitLabel="Toevoegen aan voorraad"
+                savingLabel="Toevoegen..."
+                savedMessage="Toegevoegd aan de voorraad."
+                errorMessages={SCAN_ERRORS}
+                resetOnSuccess={false}
+                onSuccess={onAdded}
+                className="mt-5 grid gap-5 border-t border-vtk-navy/10 pt-5"
+              >
+                <input type="hidden" name="code" value={card.code} />
+                <input type="hidden" name="quantity" value={card.quantity} />
+                {order ? <input type="hidden" name="orderId" value={order.id} /> : null}
+                {!knownItem && card.lineId ? <input type="hidden" name="lineId" value={card.lineId} /> : null}
+                {!knownItem && card.target?.kind === 'existing' ? (
+                  <input type="hidden" name="itemId" value={card.target.itemId} />
+                ) : null}
+                {!knownItem && card.target?.kind === 'new' ? (
+                  <>
+                    <input type="hidden" name="newName" value={card.target.name} />
+                    <input type="hidden" name="newBrand" value={card.target.brand} />
+                    <input type="hidden" name="newContentAmount" value={card.target.contentAmount} />
+                    <input type="hidden" name="newContentUnit" value={card.target.contentUnit} />
+                  </>
+                ) : null}
+                <div className="flex flex-wrap items-start gap-x-10 gap-y-5">
+                  <QuantityStepper
+                    value={card.quantity}
+                    onChange={(quantity) => patchCard({ quantity })}
+                    bumped={bumped}
+                  />
+                  <div className="min-w-[16rem] flex-1">
+                    <ExpiryField
+                      digits={card.expiryDigits}
+                      noExpiry={card.noExpiry}
+                      lastIso={lastExpiry}
+                      today={today}
+                      onDigits={(expiryDigits) => patchCard({ expiryDigits })}
+                      onNoExpiry={(noExpiry) => patchCard({ noExpiry })}
+                      inputRef={expiryInput}
+                    />
+                  </div>
+                </div>
+              </SaveForm>
+            ) : null}
+
+            <div className="mt-4">
+              <Button type="button" variant="ghost" size="sm" onClick={cancel}>
+                Annuleren
+              </Button>
+            </div>
+          </section>
+        ) : (
+          <section className="hidden rounded-[18px] border border-dashed border-vtk-navy/25 p-6 text-sm text-vtk-muted lg:block">
+            Scan een product. Het aantal en de vervaldatum vul je hier in; Enter voegt toe.
+          </section>
+        )}
+      </div>
     </div>
   );
 }

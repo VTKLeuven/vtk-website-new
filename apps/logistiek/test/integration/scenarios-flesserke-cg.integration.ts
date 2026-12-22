@@ -5,8 +5,8 @@ import { toDateInputValue } from '@/lib/uitleen';
 
 /**
  * Flesserke en Collect&Go, tegen een echte database (ronde 2 van de meeting van
- * december 2026): het ordernummer in de aanvraag (M10) en de scanner die
- * voorraad toevoegt (M2).
+ * december 2026): het ordernummer in de aanvraag (M10), de scanner die
+ * voorraad toevoegt (M2), en het overschot van een bestelling scannen (M31).
  *
  * Zoals `scenarios.integration.ts`: elke stap langs de echte server actions,
  * met enkel de sessie, de mail en de Next-cache vervangen. Er gaat niets naar
@@ -72,6 +72,8 @@ const { adminEditFlesserkeReservationAction } = await import('@/app/actions/behe
 const { storeParsedOrder } = await import('@/lib/collectengo/store');
 const { collectGoOrdersForReservation } = await import('@/lib/collectgo-link');
 const { addScannedStockAction } = await import('@/app/actions/beheer/flesserke-scan');
+const { collectEnGoOrderView } = await import('@/lib/collectengo/server');
+const { normalizeProductKey } = await import('@/lib/collectengo/match');
 const { SAVE_IDLE } = await import('@vtk/ui/save-state');
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -185,7 +187,7 @@ async function reservationByEvent(eventName: string) {
 
 const storedNumbers: string[] = [];
 /** Codes die met `VTKTEST` beginnen, zodat ze nooit een echt product in de gedeelde database raken. */
-const scanCodes = [`VTKTEST-${tag.toUpperCase()}-A`, `VTKTEST-${tag.toUpperCase()}-B`, `VTKTEST-${tag.toUpperCase()}-C`];
+const scanCodes = ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((letter) => `VTKTEST-${tag.toUpperCase()}-${letter}`);
 
 beforeAll(async () => {
   await prisma.user.createMany({
@@ -453,5 +455,190 @@ describe('M2: voorraad toevoegen met de scanner', () => {
       addScannedStockAction(SAVE_IDLE, scanForm({ code: scanCodes[2], itemId: ids.cola, quantity: '1', noExpiry: 'on' }))
     ).rejects.toThrow('FORBIDDEN');
     expect(await prisma.uitleenFlesserkeBarcode.findUnique({ where: { code: scanCodes[2] } })).toBeNull();
+  });
+});
+
+describe('M31: het overschot van een Collect&Go-bestelling scannen', () => {
+  const inTwoMonths = dayFromNow(60);
+  const cola = `Coca-Cola 6x1,5L ${tag}`;
+  const nuts = `BONI Nootjes ${tag} 200g`;
+  const number = orderNumber();
+  storedNumbers.push(number);
+  let orderId = '';
+  let eventName = '';
+
+  /** De bestelling van een evenement, zoals de poller ze bewaart. */
+  async function storeLeftoverMail(version: number) {
+    return storeParsedOrder(
+      {
+        reservationNumber: number,
+        customerName: 'VTK Leuven',
+        pickupPoint: 'Colruyt Heverlee',
+        pickupFrom: new Date(Date.now() - 2 * DAY),
+        pickupUntil: null,
+        orderedAt: new Date(Date.now() - 4 * DAY),
+        subtotalCents: 3000,
+        discountCents: null,
+        serviceCostCents: null,
+        totalCents: 3000,
+        rawText: `reservatienummer ${number}`,
+        warnings: [],
+        lines: [cola, nuts].map((productName, sortIndex) => ({
+          sortIndex,
+          category: 'Dranken',
+          productName,
+          note: 'Acti - livecantus',
+          unit: 'PIECE' as const,
+          quantity: 6,
+          quantityText: null,
+          unitPriceCents: 250,
+          unitPriceBasis: 'st',
+          totalPriceCents: 1500,
+          depositCents: null,
+          lineDiscountCents: null,
+        })),
+      },
+      { source: 'PASTE', messageId: `<cg-overschot-${tag}-${version}@vtk.test>` }
+    );
+  }
+
+  async function lineId(productName: string) {
+    const line = await prisma.collectEnGoOrderLine.findFirstOrThrow({ where: { orderId, productName } });
+    return line.id;
+  }
+
+  beforeAll(async () => {
+    eventName = `TEST Livecantus ${tag}`;
+    const event = await prisma.uitleenEvent.create({ data: { name: eventName, createdById: ids.team } });
+    const stored = await storeLeftoverMail(1);
+    orderId = stored.order.id;
+    await prisma.collectEnGoOrder.update({ where: { id: orderId }, data: { eventId: event.id } });
+  });
+
+  it('een onbekende code via een product van de bestelling koppelen onthoudt het product en zegt waar de lading vandaan komt', async () => {
+    as('team');
+    const before = await prisma.uitleenFlesserkeItem.findUniqueOrThrow({ where: { id: ids.cola } });
+    const colaLine = await lineId(cola);
+    const result = await addScannedStockAction(
+      SAVE_IDLE,
+      scanForm({ code: scanCodes[3], orderId, lineId: colaLine, itemId: ids.cola, quantity: '3', expiryDate: inTwoMonths })
+    );
+    expect(result).toMatchObject({ status: 'success', detail: expect.stringContaining('3 × Cola') });
+
+    expect(await prisma.uitleenFlesserkeBarcode.findUnique({ where: { code: scanCodes[3] } })).toMatchObject({ itemId: ids.cola });
+    expect(
+      await prisma.collectEnGoProductMatch.findUnique({ where: { productKey: normalizeProductKey(cola) } })
+    ).toMatchObject({ flesserkeItemId: ids.cola, productName: cola });
+    expect(await prisma.collectEnGoOrderLine.findUniqueOrThrow({ where: { id: colaLine } })).toMatchObject({
+      flesserkeItemId: ids.cola,
+    });
+    const batch = await prisma.uitleenFlesserkeBatch.findFirstOrThrow({
+      where: { itemId: ids.cola, note: `Overschot ${eventName}, C&G ${number}` },
+    });
+    expect(batch.quantity).toBe(3);
+    expect(toDateInputValue(batch.expiryDate!)).toBe(inTwoMonths);
+    expect((await prisma.uitleenFlesserkeItem.findUniqueOrThrow({ where: { id: ids.cola } })).quantity).toBe(
+      before.quantity + 3
+    );
+    // De bestelling zelf zet niets in de voorraad en blijft zoals ze was.
+    expect(await prisma.collectEnGoOrder.findUniqueOrThrow({ where: { id: orderId } })).toMatchObject({
+      status: 'NEW',
+      importedAt: null,
+    });
+  });
+
+  it('de pagina van de bestelling ziet welke producten al een code hebben', async () => {
+    const view = await collectEnGoOrderView(orderId);
+    const byName = new Map(view!.lines.map((line) => [line.productName, line]));
+    expect(byName.get(cola)).toMatchObject({ hasCode: true, target: { kind: 'existing', itemId: ids.cola } });
+    expect(byName.get(nuts)).toMatchObject({
+      hasCode: false,
+      target: { kind: 'new', brand: 'BONI', name: `Nootjes ${tag}`, contentAmount: '200', contentUnit: 'g' },
+    });
+  });
+
+  it('een nieuw product uit een lijn krijgt de inhoud mee en wordt onthouden', async () => {
+    as('team');
+    const nutsLine = await lineId(nuts);
+    const result = await addScannedStockAction(
+      SAVE_IDLE,
+      scanForm({
+        code: scanCodes[4],
+        orderId,
+        lineId: nutsLine,
+        newName: `Nootjes ${tag}`,
+        newBrand: 'BONI',
+        newContentAmount: '200',
+        newContentUnit: 'g',
+        quantity: '2',
+        noExpiry: 'on',
+      })
+    );
+    expect(result.status).toBe('success');
+    const code = await prisma.uitleenFlesserkeBarcode.findUniqueOrThrow({ where: { code: scanCodes[4] }, include: { item: true } });
+    expect(code.item).toMatchObject({ name: `Nootjes ${tag}`, brand: 'BONI', contentAmount: '200', contentUnit: 'g', quantity: 2 });
+    expect(
+      await prisma.collectEnGoProductMatch.findUnique({ where: { productKey: normalizeProductKey(nuts) } })
+    ).toMatchObject({ flesserkeItemId: code.itemId });
+    expect(await prisma.collectEnGoOrderLine.findUniqueOrThrow({ where: { id: nutsLine } })).toMatchObject({
+      flesserkeItemId: code.itemId,
+    });
+  });
+
+  it('een gekende code met de bestelling erbij krijgt dezelfde notitie, zonder iets te koppelen', async () => {
+    as('team');
+    const result = await addScannedStockAction(
+      SAVE_IDLE,
+      scanForm({ code: scanCodes[3], orderId, quantity: '1', expiryDate: inTwoMonths })
+    );
+    expect(result.status).toBe('success');
+    expect(
+      await prisma.uitleenFlesserkeBatch.count({ where: { itemId: ids.cola, note: `Overschot ${eventName}, C&G ${number}` } })
+    ).toBe(2);
+  });
+
+  it('een nieuwe mail met hetzelfde nummer vervangt de lijnen; de keuzes blijven, een oude lijn wordt geweigerd', async () => {
+    as('team');
+    const staleLine = await lineId(cola);
+    const again = await storeLeftoverMail(2);
+    expect(again.status).toBe('REPLACED');
+    expect(again.order.id).toBe(orderId);
+
+    const view = await collectEnGoOrderView(orderId);
+    const colaView = view!.lines.find((line) => line.productName === cola)!;
+    expect(colaView.id).not.toBe(staleLine);
+    expect(colaView).toMatchObject({ hasCode: true, target: { kind: 'existing', itemId: ids.cola, confidence: 'REMEMBERED' } });
+
+    const batches = await prisma.uitleenFlesserkeBatch.count({ where: { itemId: ids.cola } });
+    const result = await addScannedStockAction(
+      SAVE_IDLE,
+      scanForm({ code: scanCodes[5], orderId, lineId: staleLine, itemId: ids.cola, quantity: '1', noExpiry: 'on' })
+    );
+    expect(result).toMatchObject({ status: 'error', code: 'LINE_NOT_FOUND' });
+    expect(await prisma.uitleenFlesserkeBarcode.findUnique({ where: { code: scanCodes[5] } })).toBeNull();
+    expect(await prisma.uitleenFlesserkeBatch.count({ where: { itemId: ids.cola } })).toBe(batches);
+  });
+
+  it('een lijn van een andere bestelling of een verdwenen bestelling gaat niet door', async () => {
+    as('team');
+    const other = orderNumber();
+    storedNumbers.push(other);
+    const otherOrder = await storeMail(other);
+    const foreignLine = await prisma.collectEnGoOrderLine.findFirstOrThrow({ where: { orderId: otherOrder.order.id } });
+    expect(
+      await addScannedStockAction(
+        SAVE_IDLE,
+        scanForm({ code: scanCodes[6], orderId, lineId: foreignLine.id, itemId: ids.cola, quantity: '1', noExpiry: 'on' })
+      )
+    ).toMatchObject({ status: 'error', code: 'LINE_NOT_FOUND' });
+
+    await prisma.collectEnGoOrder.delete({ where: { id: otherOrder.order.id } });
+    expect(
+      await addScannedStockAction(
+        SAVE_IDLE,
+        scanForm({ code: scanCodes[6], orderId: otherOrder.order.id, itemId: ids.cola, quantity: '1', noExpiry: 'on' })
+      )
+    ).toMatchObject({ status: 'error', code: 'ORDER_NOT_FOUND' });
+    expect(await prisma.uitleenFlesserkeBarcode.findUnique({ where: { code: scanCodes[6] } })).toBeNull();
   });
 });

@@ -1,10 +1,6 @@
 import Link from '@vtk/ui/link';
 import { currentWorkingYear } from '@vtk/auth';
-import {
-  GroceryStatusBadge,
-  ReservationStatusBadge,
-  VanStatusBadge,
-} from '@/components/status-badge';
+import { ReservationStatusBadge, VanStatusBadge } from '@/components/status-badge';
 import { requireManage } from '@/lib/session';
 import { SortChipLinks, compareText, nextSortDir, type SortDir } from '@/app/beheer/sort';
 import {
@@ -275,12 +271,13 @@ function EventCard({ event }: { event: AdminEvent }) {
             <ul className="mt-1 grid gap-2">
               {event.groceryOrders.map((order) => (
                 <li key={order.id} className="text-sm">
+                  {/* Geen status meer (M31): een bestelling wordt nooit
+                      geïmporteerd, dus "klaar om te importeren" zei niets. */}
                   <Link
                     href={`/beheer/collectengo/${order.id}`}
-                    className="flex flex-wrap items-center gap-2 hover:underline"
+                    className="font-medium tabular-nums text-vtk-ink hover:underline"
                   >
-                    <GroceryStatusBadge status={order.status} />
-                    <span className="text-vtk-ink">{order.reservationNumber}</span>
+                    Bestelling {order.reservationNumber}
                   </Link>
                   <p className="text-vtk-muted">
                     {order.lines.length} {order.lines.length === 1 ? 'product' : 'producten'}

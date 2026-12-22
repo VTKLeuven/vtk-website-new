@@ -40,7 +40,9 @@ export type IconName =
   | 'unlink'
   // Logikot (M28): het blad afdrukken, en de lijst om aan te tikken.
   | 'print'
-  | 'checklist';
+  | 'checklist'
+  // Overschot van een Collect&Go-bestelling scannen (M31): een streepjescode in een zoeker.
+  | 'scan';
 
 export function LogisticsIcon({ name, className, ...props }: SVGProps<SVGSVGElement> & { name: IconName }) {
   const paths = {
@@ -298,6 +300,12 @@ export function LogisticsIcon({ name, className, ...props }: SVGProps<SVGSVGElem
       <>
         <path d="m4 6.5 1.5 1.5L8.5 5M4 12.5 5.5 14l3-3M4 18.5 5.5 20l3-3" />
         <path d="M11.5 7h8.5M11.5 13h8.5M11.5 19h8.5" />
+      </>
+    ),
+    scan: (
+      <>
+        <path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16" />
+        <path d="M8 8.5v7M11 8.5v7M13.5 8.5v7M16 8.5v7" />
       </>
     ),
   } satisfies Record<IconName, ReactNode>;

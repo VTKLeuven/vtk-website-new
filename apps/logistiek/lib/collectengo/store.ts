@@ -21,12 +21,14 @@ export type StoreResult = {
  * - dezelfde mail komt een tweede keer binnen (IMAP-ronde na een herstart, of
  *   de overlap tussen twee Gmail-rondes):
  *   herkend aan `messageId`, we laten ze liggen;
- * - Collect&Go stuurt een **wijziging** met hetzelfde reservatienummer terwijl de
- *   vorige nog niet geïmporteerd is: dan vervangt de nieuwe de oude, want de
- *   oude lijst klopt niet meer;
- * - het reservatienummer is al geïmporteerd: dan blijft die historiek staan en
- *   komt de nieuwe mail als een eigen rij binnen, met een waarschuwing in het
- *   beheer dat er meerdere mails voor dat nummer zijn.
+ * - Collect&Go stuurt een **wijziging** met hetzelfde reservatienummer: dan
+ *   vervangt de nieuwe de oude (status `NEW`), want de oude lijst klopt niet
+ *   meer. Sinds M31 schrijft niets nog een andere status, dus dat is elke
+ *   bestelling. De lijnen worden opnieuw aangemaakt; wat het team bij een
+ *   product koos, staat in `CollectEnGoProductMatch` en blijft;
+ * - een bestelling van voor M31 die toen geïmporteerd of terzijde geschoven
+ *   werd: die historiek blijft staan en de nieuwe mail komt als een eigen rij
+ *   binnen, met een melding op de pagina van de bestelling.
  */
 export async function storeParsedOrder(
   parsed: ParsedCollectEnGoOrder,
