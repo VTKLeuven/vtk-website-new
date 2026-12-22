@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { importDriverPhonesAction } from '@/app/actions/beheer';
+import { FoldGroup, Notice, Panel, Quiet } from '@/components/kit';
 import { SaveForm } from '@/components/ui/save-form';
 import { planPhoneImport, teamPhone } from '@/lib/phone-import';
 import { matchContacts, parseVcards, type PhoneProblem, type VcardContact } from '@/lib/vcard';
@@ -49,12 +50,12 @@ function currentLabel(driver: DriverPoolEntry): string {
   return `${driver.phone}, door het team vastgelegd`;
 }
 
-function Group({ title, children }: { title: string; children: React.ReactNode }) {
+function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div>
-      <p className="text-xs font-semibold uppercase tracking-[0.08em] text-vtk-muted">{title}</p>
+    <section className="grid gap-2">
+      <h3 className="kit-block-title">{title}</h3>
       {children}
-    </div>
+    </section>
   );
 }
 
@@ -74,23 +75,23 @@ function PickRow({
 }) {
   return (
     <li>
-      <label className="flex cursor-pointer items-start gap-3 rounded-[12px] border border-vtk-navy/10 bg-vtk-surface px-3 py-2">
+      <label className="flex min-h-14 cursor-pointer items-center gap-3 px-4 py-2 hover:bg-vtk-surface-2">
         <input
           type="checkbox"
           name="pick"
           value={`${driver.id}|${phone}`}
           checked={checked}
           onChange={onToggle}
-          className="mt-1 h-4 w-4 shrink-0 accent-[var(--emphasis)]"
+          className="h-5 w-5 shrink-0 accent-[var(--emphasis)]"
         />
         <span className="min-w-0 flex-1">
-          <span className="block text-sm font-medium text-vtk-ink">{driver.name}</span>
-          <span className="block text-xs text-vtk-muted">
-            nu {currentLabel(driver)}
-            {flipped ? ' · naam stond omgedraaid in het bestand' : ''}
-          </span>
+          <span className="block text-sm font-semibold text-vtk-ink">{driver.name}</span>
+          <span className="block text-[13px] text-vtk-muted">nu {currentLabel(driver)}</span>
+          {flipped ? (
+            <span className="block text-[13px] text-vtk-muted">naam stond omgedraaid in het bestand</span>
+          ) : null}
         </span>
-        <span className="shrink-0 text-sm tabular-nums text-vtk-body">{phone}</span>
+        <span className="shrink-0 text-sm font-semibold tabular-nums text-vtk-ink">{phone}</span>
       </label>
     </li>
   );
@@ -148,17 +149,21 @@ export function PhoneImport({ drivers }: { drivers: DriverPoolEntry[] }) {
 
   return (
     <div className="grid gap-4">
-      <label className="grid gap-1 text-xs font-medium text-vtk-muted sm:max-w-md">
-        Contactenbestand (.vcf)
+      <label className="grid gap-1.5 sm:max-w-md">
+        <span className="kit-field-label">Contactenbestand (.vcf)</span>
         <input
           type="file"
           accept=".vcf,text/vcard,text/directory"
           onChange={(event) => void onFile(event.target.files?.[0])}
-          className="text-sm text-vtk-body file:mr-3 file:rounded-full file:border file:border-vtk-navy/20 file:bg-vtk-surface file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-vtk-ink"
+          className="text-sm text-vtk-body file:mr-3 file:min-h-10 file:cursor-pointer file:rounded-full file:border file:border-solid file:border-vtk-navy/15 file:bg-vtk-surface file:px-4 file:text-sm file:font-semibold file:text-vtk-ink"
         />
       </label>
 
-      {problem ? <p className="text-sm text-vtk-danger">{problem}</p> : null}
+      {problem ? (
+        <Notice size="small" tone="danger" role="alert">
+          {problem}
+        </Notice>
+      ) : null}
 
       {result && contacts ? (
         <SaveForm
@@ -181,8 +186,8 @@ export function PhoneImport({ drivers }: { drivers: DriverPoolEntry[] }) {
             </p>
 
             {fresh.length > 0 ? (
-              <Group title={`Krijgen een nummer (${fresh.length})`}>
-                <ul className="mt-2 grid gap-1.5">
+              <Block title={`Krijgen een nummer (${fresh.length})`}>
+                <Panel>
                   {fresh.map((match) => (
                     <PickRow
                       key={match.person.id}
@@ -193,17 +198,17 @@ export function PhoneImport({ drivers }: { drivers: DriverPoolEntry[] }) {
                       onToggle={() => toggle(match.person.id)}
                     />
                   ))}
-                </ul>
-              </Group>
+                </Panel>
+              </Block>
             ) : null}
 
             {different.length > 0 ? (
-              <Group title={`Het team zette hier zelf een ander nummer (${different.length})`}>
-                <p className="mt-1 text-xs text-vtk-muted">
+              <Block title={`Het team zette hier zelf een ander nummer (${different.length})`}>
+                <p className="kit-field-hint">
                   Staat uit: een nummer dat iemand hier invulde, is een bevestigd nummer. Vink aan wat de lijst toch mag
                   overschrijven.
                 </p>
-                <ul className="mt-2 grid gap-1.5">
+                <Panel>
                   {different.map((match) => (
                     <PickRow
                       key={match.person.id}
@@ -214,65 +219,59 @@ export function PhoneImport({ drivers }: { drivers: DriverPoolEntry[] }) {
                       onToggle={() => toggle(match.person.id)}
                     />
                   ))}
-                </ul>
-              </Group>
+                </Panel>
+              </Block>
             ) : null}
 
             {same.length > 0 ? (
-              <p className="text-sm text-vtk-muted">
+              <Quiet>
                 {same.length} chauffeur{same.length === 1 ? '' : 's'} staat al met precies dit nummer in de lijst.
-              </p>
+              </Quiet>
             ) : null}
 
             {result.badPhone.length > 0 ? (
-              <Group title={`Naam gevonden, nummer niet te lezen (${result.badPhone.length})`}>
-                <ul className="mt-2 grid gap-1 text-sm text-vtk-body">
+              <Block title={`Naam gevonden, nummer niet te lezen (${result.badPhone.length})`}>
+                <ul className="grid gap-1 text-sm text-vtk-body">
                   {result.badPhone.map((bad) => (
                     <li key={bad.person.id}>
                       {bad.person.name}: {PHONE_PROBLEMS[bad.reason]}
                     </li>
                   ))}
                 </ul>
-                <p className="mt-1 text-xs text-vtk-muted">
+                <p className="kit-field-hint">
                   Deze zet je met de hand recht bij de chauffeur hierboven; raden welk nummer bedoeld is, is precies wat
                   een import niet mag doen.
                 </p>
-              </Group>
+              </Block>
             ) : null}
 
             {result.ambiguous.length > 0 ? (
-              <Group title={`Meerdere chauffeurs met dezelfde naam (${result.ambiguous.length})`}>
-                <ul className="mt-2 grid gap-1 text-sm text-vtk-body">
+              <Block title={`Meerdere chauffeurs met dezelfde naam (${result.ambiguous.length})`}>
+                <ul className="grid gap-1 text-sm text-vtk-body">
                   {result.ambiguous.map((entry) => (
                     <li key={entry.contact.name}>
                       {entry.contact.name}: {entry.candidates.length} chauffeurs met die naam
                     </li>
                   ))}
                 </ul>
-              </Group>
+              </Block>
             ) : null}
 
             {/* Dichtgeklapt: dit zijn de praesidiumleden die geen chauffeur zijn, en
               dat zijn er tachtig. Ze horen erbij (je wil kunnen nakijken of er
               iemand ontbreekt), maar niet als muur van namen. */}
             {result.unmatched.length > 0 ? (
-              <details>
-                <summary className="cursor-pointer text-xs font-semibold text-vtk-navy">
-                  Contacten zonder chauffeur in de lijst ({result.unmatched.length})
-                </summary>
-                <p className="mt-2 text-sm text-vtk-body">
-                  {result.unmatched.map((contact) => contact.name).join(' · ')}
+              <FoldGroup title="Contacten zonder chauffeur in de lijst" count={result.unmatched.length}>
+                <p className="text-sm text-vtk-body">
+                  {result.unmatched.map((contact) => contact.name).join(', ')}
                 </p>
-              </details>
+              </FoldGroup>
             ) : null}
 
             {stillWithout.length > 0 ? (
-              <details>
-                <summary className="cursor-pointer text-xs font-semibold text-vtk-navy">
-                  Chauffeurs die hierna nog geen nummer hebben ({stillWithout.length})
-                </summary>
-                <p className="mt-2 text-sm text-vtk-body">{stillWithout.map((driver) => driver.name).join(' · ')}</p>
-              </details>
+              <FoldGroup title="Chauffeurs die hierna nog geen nummer hebben" count={stillWithout.length}>
+                <p className="text-sm text-vtk-body">{stillWithout.map((driver) => driver.name).join(', ')}</p>
+              </FoldGroup>
             ) : null}
           </div>
         </SaveForm>

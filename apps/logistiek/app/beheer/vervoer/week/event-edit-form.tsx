@@ -2,6 +2,7 @@
 
 import Link from '@vtk/ui/link';
 import { saveEventAction } from '@/app/actions/beheer';
+import { Field, FieldGrid, Notice, Quiet, fieldClass } from '@/components/kit';
 import { SaveForm } from '@/components/ui/save-form';
 
 /**
@@ -21,9 +22,6 @@ const ERRORS = {
   END_INVALID: 'Het einde is ongeldig.',
   END_BEFORE_START: 'Het einde ligt voor het begin.',
 };
-
-const inputClass =
-  'w-full rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 py-2 text-sm text-vtk-ink';
 
 export type PlannerEvent = {
   id: string;
@@ -55,16 +53,11 @@ export function EventEditForm({
 }) {
   return (
     <div className="grid gap-4">
-      <p className="text-sm text-vtk-body">
+      <Quiet>
         {event.requestCount} {event.requestCount === 1 ? 'aanvraag' : 'aanvragen'} en{' '}
         {event.tripCount} {event.tripCount === 1 ? 'rit' : 'ritten'} hangen hieronder.
-        {event.tripCount === 0 ? (
-          <>
-            {' '}
-            <span className="font-semibold text-vtk-navy">Nog geen transport aangevraagd.</span>
-          </>
-        ) : null}
-      </p>
+      </Quiet>
+      {event.tripCount === 0 ? <Notice size="small">Nog geen transport aangevraagd.</Notice> : null}
 
       <SaveForm
         action={saveEventAction}
@@ -73,86 +66,79 @@ export function EventEditForm({
         savedMessage="Evenement bijgewerkt."
         errorMessages={ERRORS}
         onSuccess={onSaved}
-        className="grid gap-3"
+        className="grid gap-4"
       >
         <input type="hidden" name="eventId" value={event.id} />
 
-        <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-          Naam
-          <input type="text" name="name" defaultValue={event.name} className={inputClass} />
-        </label>
+        <Field label="Naam">
+          <input type="text" name="name" defaultValue={event.name} className={fieldClass} />
+        </Field>
 
-        <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-          Locatie
+        <Field label="Locatie">
           <input
             type="text"
             name="location"
             defaultValue={event.location ?? ''}
-            className={inputClass}
+            className={fieldClass}
           />
-        </label>
+        </Field>
 
         {/* Dag en uur apart, en het uur mag leeg blijven (E2): bij het aanmaken
             weet je vaak enkel "die zaterdag", en een verplicht uur levert een
             verzonnen uur op dat later niemand meer durft te wijzigen. */}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-            Startdag
+        <FieldGrid>
+          <Field label="Startdag">
             <input
               type="date"
               name="startDate"
               defaultValue={event.form.startDate}
-              className={inputClass}
+              className={fieldClass}
             />
-          </label>
-          <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-            Startuur (optioneel)
+          </Field>
+          <Field label="Startuur" optional="optioneel">
             <input
               type="time"
               name="startTime"
               defaultValue={event.form.startTime}
-              className={inputClass}
+              className={fieldClass}
             />
-          </label>
-          <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-            Einddag (optioneel)
+          </Field>
+          <Field label="Einddag" optional="optioneel">
             <input
               type="date"
               name="endDate"
               defaultValue={event.form.endDate}
-              className={inputClass}
+              className={fieldClass}
             />
-          </label>
-          <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-            Einduur (optioneel)
+          </Field>
+          <Field label="Einduur" optional="optioneel">
             <input
               type="time"
               name="endTime"
               defaultValue={event.form.endTime}
-              className={inputClass}
+              className={fieldClass}
             />
-          </label>
-        </div>
+          </Field>
+        </FieldGrid>
 
-        <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-          Nota van het team
+        <Field label="Nota van het team">
           <input
             type="text"
             name="note"
             defaultValue={event.form.note}
             placeholder="Bv. materiaal blijft staan tot maandag"
-            className={inputClass}
+            className={fieldClass}
           />
-        </label>
+        </Field>
       </SaveForm>
 
-      <p className="text-xs text-vtk-muted">
+      <Quiet>
         Een rit onder dit evenement hangen doe je bij{' '}
         <Link href="/beheer/vervoer" className="underline underline-offset-2">
           Ritten
         </Link>
         .
-      </p>
+      </Quiet>
     </div>
   );
 }

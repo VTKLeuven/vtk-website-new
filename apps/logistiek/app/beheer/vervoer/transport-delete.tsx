@@ -9,7 +9,7 @@ import { deleteTransportAction } from '@/app/actions/beheer';
  *
  * Apart van `TransportUndoButtons` ernaast, en dat is geen indeling maar een
  * betekenisverschil: die knoppen zetten één stap terug, deze laat niets achter.
- * Vandaar een eigen rij met een eigen opschrift.
+ * Vandaar een eigen plek met een eigen opschrift.
  *
  * De knop staat bij elke rit zonder betaling (`canDeleteTransport`). Wat er bij
  * deze rit op het spel staat, zoals een aanvrager die geen bericht krijgt,
@@ -29,8 +29,10 @@ export function TransportDeleteButton({
   description: string;
 }) {
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-dashed border-vtk-danger-line pt-3">
-      <span className="text-xs font-semibold text-vtk-muted">Verwijderen</span>
+    <div className="ml-auto flex flex-wrap items-center gap-2">
+      <span className="kit-quiet" aria-hidden>
+        Rit verwijderen
+      </span>
       <ConfirmActionButton
         label={`Verwijderen: ${title}`}
         srLabel={`Rit verwijderen: ${title}`}

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { addDriverAction, searchDriverCandidatesAction } from '@/app/actions/beheer';
+import { Field, FieldGrid, fieldClass } from '@/components/kit';
 import { SaveForm } from '@/components/ui/save-form';
 import type { DriverCandidate } from '@/lib/uitleen-server';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
@@ -13,8 +14,6 @@ const ADD_ERRORS = {
   IN_POST: 'Dit lid zit in de post Logistiek en is daardoor al chauffeur.',
   ALREADY_DRIVER: 'Dit lid staat al in de chauffeurslijst.',
 };
-
-const inputClass = 'h-10 w-full rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink';
 
 /**
  * Chauffeur toevoegen: zoekt leden van vtk.be (naam, e-mail of r-nummer) en
@@ -62,14 +61,13 @@ export function DriverPicker() {
       errorMessages={ADD_ERRORS}
       submitDisabled={!selected}
       onSuccess={reset}
-      className="grid gap-3"
+      className="grid gap-4"
     >
       <input type="hidden" name="userId" value={selected?.id ?? ''} />
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <FieldGrid>
         <div className="relative">
-          <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-            Lid zoeken
+          <Field label="Lid zoeken">
             <input
               type="text"
               value={query}
@@ -85,11 +83,11 @@ export function DriverPicker() {
               onFocus={() => results.length > 0 && setOpen(true)}
               placeholder="Naam, e-mail of r-nummer"
               autoComplete="off"
-              className={inputClass}
+              className={fieldClass}
             />
-          </label>
+          </Field>
           {open && !selected ? (
-            <ul className="absolute z-10 mt-1 max-h-64 w-full overflow-auto rounded-[12px] border border-vtk-navy/15 bg-vtk-surface shadow-lg">
+            <ul className="absolute z-10 mt-1 max-h-64 w-full overflow-auto rounded-[14px] border border-vtk-navy/15 bg-vtk-surface py-1 shadow-lg">
               {results.length === 0 ? (
                 <li className="px-3 py-2 text-sm text-vtk-muted">
                   {searching ? 'Zoeken...' : 'Geen leden gevonden.'}
@@ -104,12 +102,12 @@ export function DriverPicker() {
                         setQuery(candidate.name);
                         setOpen(false);
                       }}
-                      className="flex w-full flex-col items-start px-3 py-2 text-left text-sm hover:bg-vtk-paper"
+                      className="flex w-full flex-col items-start px-3.5 py-2 text-left text-sm hover:bg-vtk-paper-2"
                     >
                       <span className="font-medium text-vtk-ink">{candidate.name}</span>
                       <span className="text-xs text-vtk-muted">
                         {candidate.email}
-                        {candidate.rNumber ? ` · ${candidate.rNumber}` : ''}
+                        {candidate.rNumber ? `, ${candidate.rNumber}` : ''}
                       </span>
                     </button>
                   </li>
@@ -119,17 +117,16 @@ export function DriverPicker() {
           ) : null}
         </div>
 
-        <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-          Notitie (optioneel)
+        <Field label="Notitie" optional="optioneel">
           <input
             ref={noteRef}
             type="text"
             name="note"
             placeholder="bv. rijbewijs B, rijdt niet met de kar"
-            className={inputClass}
+            className={fieldClass}
           />
-        </label>
-      </div>
+        </Field>
+      </FieldGrid>
     </SaveForm>
   );
 }

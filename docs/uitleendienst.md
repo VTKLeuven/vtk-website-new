@@ -379,6 +379,15 @@ de same-origin `publicUrl`.
 
 ## File map (apps/logistiek)
 
+- **De kit (`components/kit`, opmaak in `app/design/kit.css`)**: koppen, panelen
+  met rijen, datumtegels, statussen, filters, knoppen en formuliervelden, voor
+  leden en beheer dezelfde. **Een nieuw scherm bouwt hiermee op**; ontbreekt er
+  iets, dan komt het in de kit en niet in het scherm. Importeren doe je uit
+  `@/components/kit`. Datums voor een tegel of een groep komen uit
+  `lib/kit-dates.ts`, iconen uit `components/logistics-icon.tsx`. De regels staan
+  in `docs/design-decisions.md`, "Eén kit voor elk scherm van de uitleendienst".
+  Enkel het planningsrooster (`components/transport-calendar/`) en de printbladen
+  hebben een eigen opmaak.
 - **Leden**: `app/page.tsx` (hub), `app/materiaal/` (catalogus met zoek/filter,
   gedeeld `reservation-form.tsx` incl. flesserke-sectie, `event-fields.tsx`,
   detailpagina `[id]` met set-inhoud + "vaak samen aangevraagd" + de hint over
@@ -392,8 +401,8 @@ de same-origin `publicUrl`.
   (in de kiezer, in de melding na het toepassen en in Beheer › Sjablonen) toont
   `template-contents.tsx`, in dezelfde twee groepen als "Jouw aanvraag". De
   editor van een sjabloon (`app/beheer/sjablonen/template-editor.tsx`) gebruikt
-  dezelfde `source-switch.tsx`, als knoppen in plaats van links, en dezelfde
-  kaart. `app/vervoer/`
+  dezelfde `source-switch.tsx`, als knoppen in plaats van links, met de artikels
+  als compacte lijst. `app/vervoer/`
   (voertuigkeuze), `app/reservaties/` (overzicht + detail + edit), `app/ritten/`
   ("Mijn ritten" voor een chauffeur; link in de header en een banner op de hub,
   enkel voor wie chauffeur is of nog een rit heeft staan). `ritten/beschikbaarheid`
@@ -429,8 +438,8 @@ de same-origin `publicUrl`.
   De eigen nota's bij een rit (`components/trip-notes.tsx`, F4.20) staan zowel
   hier als op elke kaart van `/ritten`; welke je ziet, hangt af van wie je bent
   (`tripNotesFor` + `canReadTripNote`).
-- **Beheer** (`app/beheer/`): `aanvragen/` (tabs, last-minute, decision/edit/
-  return-forms, klaarzetlijst per lijn + printblad `[id]/print` en dag-afdruk
+- **Beheer** (`app/beheer/`): `aanvragen/` (groepen per stap: te beslissen,
+  goedgekeurd, klaar te zetten, buiten; last-minute, decision/edit/return-forms, klaarzetlijst per lijn + printblad `[id]/print` en dag-afdruk
   `print?datum=`), `flesserke/aanvragen/[id]/` (een flesserke-aanvraag per lijn
   beslissen: `decision-board.tsx`, `team-edit.tsx`, printblad `print/`), `logikot/` (M28: de week per dag en evenement in
   `page.tsx`, de digitale lijst in `checklist.tsx` voor één aanvraag `[id]` of
@@ -509,8 +518,17 @@ Drie bladen gaan naar de printer: de klaarzetlijst per aanvraag
 - **Lange lijsten**: de kolomkoppen staan op elke pagina opnieuw (`thead`), een
   regel breekt nooit over twee bladen, en handtekeningvelden en voetregel
   blijven samen. Past de lijst op één blad, dan staan de handtekeningen
-  onderaan; anders meteen na de laatste regel. Elk volgend blad van een
-  dagafdruk begint op een nieuwe pagina.
+  onderaan; anders meteen na de laatste regel.
+- **Elk blad begint op een nieuwe pagina**, ook na een lijst die op een extra
+  pagina doorliep; geldt voor de week, de dag en het evenement. Safari telt een
+  pagina-einde enkel tussen gewone blokken en kent `@page sheet` niet. Daarom is
+  alles rond een blad op papier `display: block`, en is de basis in `print.css`
+  een gewoon blok met de marge van de pagina; het blad zonder marge en met de
+  handtekeningen onderaan zit achter `@supports (box-decoration-break: clone)`.
+  In Safari staan de handtekeningen dus meteen onder de lijst, worden de
+  kolomkoppen niet herhaald en drukt de browser zijn eigen kop en voet af als die
+  aanstaan. Wijzig je hier iets, druk dan een week met een lange lijst af in
+  Chrome én Safari.
 - **Paginanummers enkel in de PDF.** De PDF zet op elke pagina het kenmerk
   (`Aanvraag` + de laatste acht tekens van de id), het tijdstip van afdrukken en
   "Blad x van y", en op een volgend blad een smalle kop met de titel. In de

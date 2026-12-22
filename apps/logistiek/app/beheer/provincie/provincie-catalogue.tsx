@@ -1,11 +1,26 @@
 'use client';
 
-import { useDeferredValue, useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState, type CSSProperties } from 'react';
 import Link from '@vtk/ui/link';
 import { linkProvincieItemAction, unlinkProvincieItemAction } from '@/app/actions/provincie';
 import { ConfirmActionButton } from '@/components/ui/confirm-action-button';
+import {
+  CheckRow,
+  Empty,
+  Group,
+  GroupTitle,
+  IconButton,
+  Meta,
+  Panel,
+  Row,
+  SearchField,
+  SegButtons,
+  SelectPill,
+  Tile,
+  Toolbar,
+  ToolbarGroup,
+} from '@/components/kit';
 import { LogisticsIcon } from '@/components/logistics-icon';
-import { Input, Select } from '@vtk/ui';
 import { formatEuro } from '@/lib/uitleen';
 import type { ProvincieCatalogueRow } from '@/lib/provincie/server';
 import { brandAndModel } from '@/lib/provincie/parse';
@@ -13,6 +28,8 @@ import { mediaUrl } from '@/lib/photo-url';
 import { LinkDialog, type MatchableItem } from './link-dialog';
 
 type Linked = 'all' | 'linked' | 'unlinked';
+
+const COLUMNS = { '--kit-mid-width': '210px', '--kit-side-width': '170px' } as CSSProperties;
 
 const DATE = new Intl.DateTimeFormat('nl-BE', { timeZone: 'Europe/Brussels', day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -35,102 +52,112 @@ function matchesSearch(row: ProvincieCatalogueRow, needle: string): boolean {
 
 /** De prijzen per periode, zoals de shop ze noemt. */
 function Prices({ row }: { row: ProvincieCatalogueRow }) {
-  if (row.periodPrices.length === 0) return <span className="text-vtk-muted">Niet vermeld</span>;
+  if (row.periodPrices.length === 0) return <span className="text-[13px] text-vtk-muted">Geen prijs vermeld</span>;
   return (
-    <ul className="space-y-0.5">
+    <span className="grid w-full max-w-44 gap-0.5 text-[13px]">
       {row.periodPrices.map((price) => (
-        <li key={price.period} className="whitespace-nowrap tabular-nums">
-          <span className="text-vtk-muted">{price.label}</span> {formatEuro(price.cents)}
-        </li>
+        <span key={price.period} className="flex justify-between gap-3 whitespace-nowrap tabular-nums">
+          <span className="text-vtk-muted">{price.label}</span>
+          <span className="font-medium text-vtk-ink">{formatEuro(price.cents)}</span>
+        </span>
       ))}
-    </ul>
+    </span>
   );
 }
 
 function Thumb({ row }: { row: ProvincieCatalogueRow }) {
   // De kopie in onze bucket; zolang die er niet is, de foto bij de provincie.
   const src = row.coverKey ? mediaUrl(row.coverKey) : row.imageUrl;
-  if (!src) {
-    return <div aria-hidden className="h-12 w-12 rounded-lg border border-vtk-navy/10 bg-vtk-paper-2" />;
-  }
+  if (!src) return <Tile icon="image" tone="quiet" />;
   return (
-    // Geen referrer, zodat hun server niet ziet vanop welke beheerpagina het
-    // komt (enkel van belang voor de terugval naar RentMagic).
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={src}
-      alt=""
-      width={48}
-      height={48}
-      loading="lazy"
-      decoding="async"
-      referrerPolicy="no-referrer"
-      className="h-12 w-12 rounded-lg border border-vtk-navy/10 bg-vtk-paper-2 object-cover"
-    />
+    <Tile>
+      {/* Geen referrer, zodat hun server niet ziet vanop welke beheerpagina het
+          komt (enkel van belang voor de terugval naar RentMagic). */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt="" width={48} height={48} loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+    </Tile>
   );
 }
 
-function ArticleCell({ row }: { row: ProvincieCatalogueRow }) {
+function ArticleRow({ row, onLink }: { row: ProvincieCatalogueRow; onLink: () => void }) {
+  const brand = brandAndModel(row);
   return (
-    <div className="min-w-0">
-      <a
-        href={row.itemUrl}
-        target="_blank"
-        rel="noreferrer"
-        className="inline-flex items-start gap-1 font-medium text-vtk-ink underline-offset-2 hover:underline"
-      >
-        <span>{row.name}</span>
-        <LogisticsIcon name="external" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-vtk-muted" />
-        <span className="sr-only"> (opent de site van de provincie in een nieuw tabblad)</span>
-      </a>
-      <span className="block text-xs text-vtk-muted">
-        {brandAndModel(row) || 'Geen merk vermeld'}
-      </span>
-      <span className="block text-xs text-vtk-muted">
-        Artikel {row.rentMagicId}
-        {row.maxPerCustomer ? `, hoogstens ${row.maxPerCustomer} per klant` : ''}
-      </span>
-      {row.missingSince ? (
-        <span className="mt-1 block text-xs font-medium text-vtk-danger">
-          Niet meer in de catalogus sinds {DATE.format(new Date(row.missingSince))}
-        </span>
-      ) : null}
-    </div>
-  );
-}
-
-function Matches({ row, onLink }: { row: ProvincieCatalogueRow; onLink: () => void }) {
-  return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      {row.matches.map((item) => (
-        <span
-          key={item.id}
-          className="inline-flex items-center gap-1 rounded-full border border-vtk-navy/15 bg-vtk-paper-2 py-0.5 pl-2.5 pr-0.5 text-xs text-vtk-ink"
+    <Row
+      dim={Boolean(row.missingSince)}
+      lead={<Thumb row={row} />}
+      title={
+        <a
+          href={row.itemUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="hover:underline hover:decoration-vtk-yellow hover:decoration-2 hover:underline-offset-4"
         >
-          <Link href={`/materiaal/${item.id}`} className="underline-offset-2 hover:underline">
-            {item.name}
-          </Link>
-          {item.active ? null : <span className="text-vtk-muted">(niet actief)</span>}
-          <ConfirmActionButton
-            label={`Koppeling weghalen: ${item.name}`}
-            action={() => unlinkProvincieItemAction(row.id, item.id)}
-            successMessage="Koppeling weggehaald."
-            confirm={false}
-            icon={<LogisticsIcon name="unlink" className="h-3.5 w-3.5" />}
-          />
+          {row.name}
+          <LogisticsIcon name="external" className="mb-0.5 ml-1 inline h-3.5 w-3.5 text-vtk-muted" />
+          <span className="sr-only"> (opent de site van de provincie in een nieuw tabblad)</span>
+        </a>
+      }
+      meta={
+        <>
+          {brand ? <Meta label="Merk">{brand}</Meta> : null}
+          <Meta icon="hash" label="Artikel">
+            {row.rentMagicId}
+          </Meta>
+          <Meta label="Categorie">{[row.categoryName, row.subcategoryName].filter(Boolean).join(', ') || 'Geen categorie'}</Meta>
+          {row.missingSince ? (
+            <Meta icon="alert" tone="danger">
+              Niet meer in de catalogus sinds {DATE.format(new Date(row.missingSince))}
+            </Meta>
+          ) : null}
+        </>
+      }
+      middle={
+        <span className="grid justify-items-start gap-0.5 text-[13.5px]">
+          <Meta icon="pin" label="Balies" strong>
+            {row.warehouses.join(', ') || 'Geen balie vermeld'}
+          </Meta>
+          {row.maxPerCustomer ? <Meta icon="person">Hoogstens {row.maxPerCustomer} per klant</Meta> : null}
         </span>
-      ))}
-      {row.matches.length === 0 ? <span className="text-xs text-vtk-muted">Niet gekoppeld</span> : null}
-      <button
-        type="button"
-        onClick={onLink}
-        title={`Koppel aan ons item: ${row.name}`}
-        aria-label={`Koppel aan ons item: ${row.name}`}
-        className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-vtk-navy/15 text-vtk-ink transition hover:border-vtk-navy/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vtk-ink"
-      >
-        <LogisticsIcon name="link" className="h-4 w-4" />
-      </button>
-    </div>
+      }
+      side={<Prices row={row} />}
+      actions={
+        <IconButton
+          icon="link"
+          size="small"
+          label="Koppel aan ons item"
+          srLabel={`Koppel aan ons item: ${row.name}`}
+          onClick={onLink}
+        />
+      }
+      below={
+        row.matches.length > 0 ? (
+          <ul className="flex flex-wrap items-center gap-2" aria-label="Gekoppeld aan ons item">
+            {row.matches.map((item) => (
+              <li
+                key={item.id}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-vtk-paper-2 pl-3 pr-0.5 text-[13px] text-vtk-ink"
+              >
+                <LogisticsIcon name="material" className="h-4 w-4 text-vtk-muted" />
+                <Link
+                  href={`/materiaal/${item.id}`}
+                  className="font-semibold hover:underline hover:decoration-vtk-yellow hover:decoration-2 hover:underline-offset-4"
+                >
+                  {item.name}
+                </Link>
+                {item.active ? null : <span className="text-vtk-muted">(niet actief)</span>}
+                <ConfirmActionButton
+                  label={`Koppeling weghalen: ${item.name}`}
+                  action={() => unlinkProvincieItemAction(row.id, item.id)}
+                  successMessage="Koppeling weggehaald."
+                  confirm={false}
+                  icon={<LogisticsIcon name="unlink" className="h-3.5 w-3.5" />}
+                />
+              </li>
+            ))}
+          </ul>
+        ) : null
+      }
+    />
   );
 }
 
@@ -169,164 +196,73 @@ export function ProvincieCatalogue({
 
   if (rows.length === 0) {
     return (
-      <p className="rounded-[14px] border border-dashed border-vtk-navy/25 bg-vtk-paper/55 px-4 py-3 text-sm text-vtk-body">
+      <Empty>
         De catalogus is nog leeg. Hij vult zich bij de eerste nachtronde, of met &quot;Nu bijwerken&quot; hierboven.
-      </p>
+      </Empty>
     );
   }
 
   return (
-    <section aria-labelledby="provincie-catalogus">
-      <h3 id="provincie-catalogus" className="text-lg font-semibold tracking-tight text-vtk-ink">
-        Catalogus ({shown.length})
-      </h3>
+    <Group labelledBy="provincie-catalogus">
+      <GroupTitle id="provincie-catalogus" title="Catalogus" count={shown.length} />
 
-      <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(14rem,2fr)_repeat(3,minmax(9rem,1fr))]">
-        <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-          Zoeken
-          <Input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Naam, merk of artikelnummer"
+      <Toolbar>
+        <ToolbarGroup>
+          <SegButtons
+            label="Koppeling"
+            active={linked}
+            onChange={setLinked}
+            items={[
+              { key: 'all', label: 'Alles' },
+              { key: 'linked', label: 'Gekoppeld' },
+              { key: 'unlinked', label: 'Niet gekoppeld' },
+            ]}
           />
-        </label>
-        <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-          Balie
-          <Select value={warehouse} onChange={(event) => setWarehouse(event.target.value)}>
+          <SelectPill label="Balie" value={warehouse} onChange={(event) => setWarehouse(event.target.value)}>
             <option value="">Alle balies</option>
             {warehouses.map((id) => (
               <option key={id} value={id}>
                 {id}
               </option>
             ))}
-          </Select>
-        </label>
-        <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-          Categorie
-          <Select value={category} onChange={(event) => setCategory(event.target.value)}>
+          </SelectPill>
+          <SelectPill label="Categorie" value={category} onChange={(event) => setCategory(event.target.value)}>
             <option value="">Alle categorieën</option>
             {categories.map((name) => (
               <option key={name} value={name}>
                 {name}
               </option>
             ))}
-          </Select>
-        </label>
-        <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-          Koppeling
-          <Select value={linked} onChange={(event) => setLinked(event.target.value as Linked)}>
-            <option value="all">Alles</option>
-            <option value="linked">Gekoppeld aan ons item</option>
-            <option value="unlinked">Niet gekoppeld</option>
-          </Select>
-        </label>
-      </div>
+          </SelectPill>
+        </ToolbarGroup>
+        <SearchField
+          label="Zoeken"
+          placeholder="Naam, merk of artikelnummer"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+      </Toolbar>
       {missingCount > 0 ? (
-        <label className="mt-3 inline-flex items-center gap-2 text-sm text-vtk-body">
-          <input
-            type="checkbox"
-            checked={showMissing}
-            onChange={(event) => setShowMissing(event.target.checked)}
-            className="h-4 w-4 accent-vtk-ink"
-          />
-          Ook de {missingCount} artikels tonen die niet meer in hun catalogus staan
-        </label>
+        <CheckRow
+          checked={showMissing}
+          onChange={(event) => setShowMissing(event.target.checked)}
+          label={`Ook de ${missingCount} artikels tonen die niet meer in hun catalogus staan`}
+        />
       ) : null}
 
       {shown.length === 0 ? (
-        <p className="mt-4 text-sm text-vtk-muted" role="status">
-          Geen artikel dat bij deze filters past.
-        </p>
-      ) : null}
-
-      <ul className="mt-4 grid gap-3 md:hidden">
-        {shown.map((row) => (
-          <li key={row.id} className="rounded-[14px] border border-vtk-navy/10 bg-vtk-surface p-4">
-            <div className="flex items-start gap-3">
-              <Thumb row={row} />
-              <ArticleCell row={row} />
-            </div>
-            <dl className="mt-3 grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm">
-              <dt className="text-vtk-muted">Categorie</dt>
-              <dd className="text-vtk-ink">
-                {[row.categoryName, row.subcategoryName].filter(Boolean).join(' › ') || 'Niet vermeld'}
-              </dd>
-              <dt className="text-vtk-muted">Balies</dt>
-              <dd className="text-vtk-ink">{row.warehouses.join(', ') || 'Geen balie vermeld'}</dd>
-              <dt className="text-vtk-muted">Prijs</dt>
-              <dd className="text-vtk-ink">
-                <Prices row={row} />
-              </dd>
-              <dt className="text-vtk-muted">Ons item</dt>
-              <dd>
-                <Matches row={row} onLink={() => setLinking(row)} />
-              </dd>
-            </dl>
-          </li>
-        ))}
-      </ul>
-
-      {/* `relative`: sr-only tekst in een scroller anders op de pagina (CLAUDE.md). */}
-      <div className="relative mt-4 hidden overflow-x-auto md:block">
-        <table className="w-full min-w-[56rem] border-collapse text-sm">
-          <thead>
-            <tr className="border-b border-vtk-navy/10 text-left text-xs uppercase tracking-wide text-vtk-muted">
-              <th scope="col" className="py-2 pr-3 font-medium">
-                Foto
-              </th>
-              <th scope="col" className="py-2 pr-3 font-medium">
-                Artikel
-              </th>
-              <th scope="col" className="py-2 pr-3 font-medium">
-                Categorie
-              </th>
-              <th scope="col" className="py-2 pr-3 font-medium">
-                Balies
-              </th>
-              <th scope="col" className="py-2 pr-3 font-medium">
-                Prijs
-              </th>
-              <th scope="col" className="py-2 font-medium">
-                Ons item
-              </th>
-            </tr>
-          </thead>
-          <tbody>
+        <div role="status">
+          <Empty>Geen artikel dat bij deze filters past.</Empty>
+        </div>
+      ) : (
+        <div style={COLUMNS}>
+          <Panel label="Catalogus van de provincie">
             {shown.map((row) => (
-              <tr key={row.id} className="border-b border-vtk-navy/10 align-top last:border-0">
-                <td className="py-2.5 pr-3">
-                  <Thumb row={row} />
-                </td>
-                <td className="max-w-[24rem] py-2.5 pr-3">
-                  <ArticleCell row={row} />
-                </td>
-                <td className="py-2.5 pr-3 text-vtk-body">
-                  {row.categoryName ?? 'Niet vermeld'}
-                  {row.subcategoryName ? <span className="block text-xs text-vtk-muted">{row.subcategoryName}</span> : null}
-                </td>
-                <td className="py-2.5 pr-3 text-vtk-body">
-                  {row.warehouses.length > 0 ? (
-                    <ul>
-                      {row.warehouses.map((id) => (
-                        <li key={id}>{id}</li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <span className="text-vtk-muted">Geen balie vermeld</span>
-                  )}
-                </td>
-                <td className="py-2.5 pr-3 text-vtk-body">
-                  <Prices row={row} />
-                </td>
-                <td className="min-w-[13rem] py-2.5">
-                  <Matches row={row} onLink={() => setLinking(row)} />
-                </td>
-              </tr>
+              <ArticleRow key={row.id} row={row} onLink={() => setLinking(row)} />
             ))}
-          </tbody>
-        </table>
-      </div>
+          </Panel>
+        </div>
+      )}
 
       <LinkDialog
         row={linking}
@@ -334,6 +270,6 @@ export function ProvincieCatalogue({
         onClose={() => setLinking(null)}
         onLink={(itemId) => linkProvincieItemAction(linking!.id, itemId)}
       />
-    </section>
+    </Group>
   );
 }

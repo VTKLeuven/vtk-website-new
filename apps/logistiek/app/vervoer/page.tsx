@@ -1,4 +1,6 @@
 import Link from '@vtk/ui/link';
+import { Facts, Section } from '@/components/kit';
+import { LogisticsIcon, type IconName } from '@/components/logistics-icon';
 import { ExternClosed } from '@/components/extern-closed';
 import { LoginGate } from '@/components/login-gate';
 import { PageShell } from '@/components/page-shell';
@@ -8,6 +10,8 @@ import { eventOptions, pricingModeLabel, formatEuro } from '@/lib/uitleen';
 import { getLogistiekSettings, requestableVehicles, selectableEvents } from '@/lib/uitleen-server';
 import { getPublicCopy } from '@/lib/public-copy';
 import { requesterOptions } from '@/app/materiaal/event-values';
+import { RequestColumns } from '@/app/materiaal/form-parts';
+import { vehicleIconName } from '@/lib/vehicle-icon';
 import { VanRequestForm } from './request-form';
 import { localizedTitle } from '@/lib/page-title';
 
@@ -34,6 +38,12 @@ export default async function VervoerPage() {
   // die twee zou "mail logistiek@vtk.be" komen zonder dat je weet wat er rijdt.
   const blocked = externalRequestsBlocked(session, settings);
 
+  const goodToKnow: Array<{ icon: IconName; text: string }> = [
+    { icon: 'driver' as const, text: content.vanDriverInfo },
+    { icon: 'clock' as const, text: content.vanTimingInfo },
+    { icon: 'euro' as const, text: content.vanPaymentInfo },
+  ].filter((entry) => Boolean(entry.text));
+
   return (
     <PageShell
       title={
@@ -41,10 +51,18 @@ export default async function VervoerPage() {
           {t.pageVanTitle} {t.pageVanAccent}
         </>
       }
+      action={
+        <Link href="/vervoer/planning" className="logistics-head-button">
+          <LogisticsIcon name="planning" className="h-4 w-4" />
+          {en ? 'When is a vehicle free?' : 'Wanneer is een voertuig vrij?'}
+        </Link>
+      }
     >
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <RequestColumns>
         {blocked ? (
-          <ExternClosed locale={locale} />
+          <div className="min-w-0">
+            <ExternClosed locale={locale} />
+          </div>
         ) : (
           <VanRequestForm
             locale={locale}
@@ -52,44 +70,43 @@ export default async function VervoerPage() {
             vehicles={vehicles.map((v) => ({
               id: v.id,
               name: en ? v.nameEn : v.nameNl,
+              icon: vehicleIconName(v),
             }))}
             draftKey={`vervoer:${session.user.id}`}
             events={external ? undefined : eventOptions(events, locale)}
           />
         )}
 
-        <aside className="h-fit rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6">
-          <h2 className="text-lg font-semibold tracking-tight text-vtk-ink">
-            {en ? 'Good to know' : 'Goed om te weten'}
-          </h2>
-          <ul className="mt-4 space-y-3 text-sm leading-6 text-vtk-body">
-            {content.vanDriverInfo ? <li>{content.vanDriverInfo}</li> : null}
-            {content.vanTimingInfo ? <li>{content.vanTimingInfo}</li> : null}
-            {content.vanPaymentInfo ? <li>{content.vanPaymentInfo}</li> : null}
-          </ul>
-          <h3 className="mt-5 text-sm font-semibold text-vtk-ink">{en ? 'Rates' : 'Tarieven'}</h3>
-          <ul className="mt-2 space-y-1 text-sm text-vtk-body">
-            {vehicles.map((v) => (
-              <li key={v.id} className="flex justify-between gap-3">
-                <span>{en ? v.nameEn : v.nameNl}</span>
-                <span className="text-vtk-muted">
-                  {v.pricingMode === 'FREE'
+        <aside className="grid content-start gap-[22px] self-start">
+          {goodToKnow.length > 0 ? (
+            <Section title={en ? 'Good to know' : 'Goed om te weten'}>
+              <ul className="grid gap-3 text-sm leading-6 text-vtk-body">
+                {goodToKnow.map((entry) => (
+                  <li key={entry.icon} className="flex gap-2.5">
+                    <LogisticsIcon name={entry.icon} className="mt-1 h-4 w-4 shrink-0 text-vtk-muted" />
+                    <span>{entry.text}</span>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          ) : null}
+          <Section title={en ? 'Rates' : 'Tarieven'}>
+            <Facts
+              layout="stack"
+              items={vehicles.map((v) => ({
+                icon: vehicleIconName(v),
+                label: en ? v.nameEn : v.nameNl,
+                value:
+                  v.pricingMode === 'FREE'
                     ? en
                       ? 'Free'
                       : 'Gratis'
-                    : `${formatEuro(v.rateCents)} ${pricingModeLabel(v.pricingMode, locale).toLowerCase()}`}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <Link
-            href="/vervoer/planning"
-            className="mt-5 inline-flex font-semibold text-vtk-navy underline decoration-vtk-yellow underline-offset-4"
-          >
-            {en ? 'When is a vehicle free?' : 'Wanneer is een voertuig vrij?'}
-          </Link>
+                    : `${formatEuro(v.rateCents)} ${pricingModeLabel(v.pricingMode, locale).toLowerCase()}`,
+              }))}
+            />
+          </Section>
         </aside>
-      </div>
+      </RequestColumns>
     </PageShell>
   );
 }

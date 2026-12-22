@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createMemberRequest, db, FLESSERKE } from './support/data';
-import { loginAs, shot } from './support/session';
+import { gotoReady, loginAs, shot } from './support/session';
 
 /**
  * Een flesserke-aanvraag per lijn beslissen (M26): Alice (Logistiek) vinkt een
@@ -40,7 +40,7 @@ test('Logistiek beslist een flesserke-aanvraag per lijn, met een herlaad halverw
 
   await loginAs(page, 'logistiek');
   // De oude link stuurt door naar de eigen pagina onder Flesserke.
-  await page.goto(`/beheer/aanvragen/${id}`);
+  await gotoReady(page, `/beheer/aanvragen/${id}`);
   await page.waitForURL(`**/beheer/flesserke/aanvragen/${id}`);
   await expect(page.getByRole('heading', { name: `E2E Cantus flesserke ${RUN}` })).toBeVisible();
   await hydrated(page);
@@ -70,7 +70,7 @@ test('Logistiek beslist een flesserke-aanvraag per lijn, met een herlaad halverw
   const memberContext = await browser.newContext();
   const member = await memberContext.newPage();
   await loginAs(member, 'post');
-  await member.goto(`/reservaties/${id}`);
+  await gotoReady(member, `/reservaties/${id}`);
   await expect(member.getByText(`6× ${FLESSERKE.cola}`)).toBeVisible();
   await expect(member.getByText('Flesserke niet toegekend')).toHaveCount(0);
 

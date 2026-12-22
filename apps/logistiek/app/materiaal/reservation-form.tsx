@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useId, useMemo, useState, useTransition, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useTransition, type ReactNode } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Button } from '@vtk/ui';
 import {
@@ -10,7 +10,7 @@ import {
 } from '@/app/actions/uitleen';
 import type { ReservationFormInput } from '@/lib/reservation-form';
 import type { RequestTemplate } from '@/lib/uitleen-server';
-import { chargesRequester, formatDateTime, formatEuro, parseDateOnly } from '@/lib/uitleen';
+import { chargesRequester, formatEuro, parseDateOnly } from '@/lib/uitleen';
 import {
   DEFAULT_SOURCE,
   parseCatalogSource,
@@ -19,8 +19,32 @@ import {
   type CatalogSourceKey,
 } from '@/lib/catalog-entry';
 import { depotDaysAhead, depotShortNotice } from '@/lib/depot';
+import { shortDay, shortPeriod } from '@/lib/kit-dates';
+import { CategoryIcon } from '@/components/category-thumb';
 import { DateWithDayPart } from '@/components/day-part-select';
 import { EventPicker, type SelectableEvent } from '@/components/event-picker';
+import {
+  ActionButton,
+  CheckRow,
+  Empty,
+  Field,
+  fieldClass,
+  FieldGrid,
+  FormActions,
+  Group,
+  GroupTitle,
+  Notice,
+  Panel,
+  Quiet,
+  SearchField,
+  Section,
+  SegButtons,
+  SelectPill,
+  Tile,
+  Toolbar,
+  ToolbarGroup,
+} from '@/components/kit';
+import { LogisticsIcon } from '@/components/logistics-icon';
 import { useFormDraft } from '@/lib/use-form-draft';
 import {
   firstMissing,
@@ -29,6 +53,7 @@ import {
 } from '@/lib/required-fields';
 import { LastMinuteNotice } from '@/components/last-minute-notice';
 import {
+  DeliveryFields,
   EventRequesterFields,
   type EventReservationValues,
   type RequesterOption,
@@ -36,6 +61,16 @@ import {
 import { trackReservationSubmitted, trackTemplateLoaded } from '@/lib/analytics-client';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
 import { CatalogEntryCard } from './catalog-entry-card';
+import {
+  CartLine,
+  DraftNotice,
+  FormError,
+  openSummary,
+  RequestColumns,
+  RequestMain,
+  RequestSummary,
+  SummaryBar,
+} from './form-parts';
 import { SourceSwitch } from './source-switch';
 import { catalogCopy } from './catalog-copy';
 import { TemplateContents } from './template-contents';
@@ -190,7 +225,7 @@ export function ReservationForm({
    * aangepast wordt. Loskoppelen geeft het veld weer vrij, met de naam die er
    * stond als vertrekpunt.
    */
-  const linkedEvent =events?.find((entry) => entry.id === eventLink.eventId) ?? null;
+  const linkedEvent = events?.find((entry) => entry.id === eventLink.eventId) ?? null;
   function chooseEvent(next: { eventId: string; createEvent: boolean }) {
     setEventLink(next);
     const picked = events?.find((entry) => entry.id === next.eventId);
@@ -555,6 +590,13 @@ export function ReservationForm({
   const depotShortDays =
     pickupDay && depotShortNotice(pickupDay) ? depotDaysAhead(pickupDay, new Date()) : null;
 
+  /** Wie het aangewezen veld invult, hoeft de rode rand niet tot de volgende poging te zien. */
+  function clearMissing(name: string) {
+    if (missing?.name !== name) return;
+    setMissing(null);
+    setError(null);
+  }
+
   function submit() {
     setError(null);
     // Eerst zeggen wat er ontbreekt (R7): een uitgeschakelde knop zegt dat je
@@ -630,202 +672,228 @@ export function ReservationForm({
     });
   }
 
-  return (
-    <div className="space-y-6">
-      {/* Bewust een balk met een keuze en geen automatisch herstel: een formulier
-          dat zichzelf invult met iets van vorige week is verwarrender dan een
-          leeg formulier. */}
-      {draft.found ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-vtk-navy/15 bg-vtk-paper px-4 py-3 text-sm">
-          <p className="text-vtk-body">
-            <span className="font-semibold text-vtk-ink">
-              {en ? 'You had a request in progress' : 'Je had een aanvraag in opbouw'}
-            </span>
-            {draft.savedAt ? (
-              <span className="text-vtk-muted">
-                {' '}
-                · {en ? 'saved' : 'bewaard'} {formatDateTime(draft.savedAt, locale)}
-              </span>
-            ) : null}
-          </p>
-          <div className="flex items-center gap-2">
-            <Button type="button" size="sm" onClick={restoreDraft}>
-              {en ? 'Continue' : 'Verder werken'}
-            </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={draft.discard}>
-              {en ? 'Discard' : 'Weggooien'}
-            </Button>
-          </div>
-        </div>
-      ) : null}
+  const itemCount = totals.count + depotCount + lockedCount;
+  const returnDay = returnDate ? parseDateOnly(returnDate) : null;
+  const period = pickupDay
+    ? returnDay
+      ? shortPeriod(pickupDay, returnDay, locale, { dateOnly: true })
+      : shortDay(pickupDay, locale, { dateOnly: true })
+    : null;
+  const searching = search.trim() !== '';
+  const theirLang = activeSource === 'depot' && en ? 'nl-BE' : undefined;
+  const whatId = useId();
+  const summaryRef = useRef<HTMLElement>(null);
 
-      {/* De keuzelijst met sjablonen, met "nieuw" als laatste optie erin (M5,
-          beslissing B2). Bewust geen aparte knop ernaast: wie er een wil maken,
-          is dan langs de bestaande gepasseerd waar het antwoord misschien al
-          stond. Dat is de hele rem op dertig varianten van "cantus"; rechten
-          staan er niet op, iedereen mag er een maken. */}
-      {templates.length > 0 || mode === 'member' ? (
-        <section className="logistics-template-picker" aria-labelledby="material-template-title">
-          <div>
-            <p className="logistics-form-kicker">{en ? 'Quick start' : 'Snel starten'}</p>
-            <h2 id="material-template-title">
-              {en ? 'Use a ready-made equipment list' : 'Gebruik een kant-en-klare materiaallijst'}
-            </h2>
-            <p>
-              {en
-                ? 'A template immediately adds its equipment to your request. You can still change every quantity.'
-                : 'Een sjabloon voegt het materiaal meteen toe aan je aanvraag. Je kan elk aantal daarna nog aanpassen.'}
-            </p>
+  return (
+    <RequestColumns>
+      <RequestMain onEdit={clearMissing}>
+        {draft.found ? (
+          <DraftNotice
+            title={en ? 'You had a request in progress' : 'Je had een aanvraag in opbouw'}
+            savedAt={draft.savedAt}
+            onRestore={restoreDraft}
+            onDiscard={draft.discard}
+            locale={locale}
+          />
+        ) : null}
+
+        <EventRequesterFields
+          value={event}
+          onChange={setEvent}
+          groups={groups}
+          locale={locale}
+          mode={mode}
+          linkedEventName={linkedEvent?.name ?? null}
+          missing={missing}
+          errorId={errorId}
+          // Enkel bij een nieuwe aanvraag: een bestaande koppel je vanuit het
+          // beheer, waar je ziet wat er al onder het evenement hangt.
+          eventPicker={
+            events ? (
+              <EventPicker
+                events={events}
+                eventId={eventLink.eventId}
+                createEvent={eventLink.createEvent}
+                onChange={chooseEvent}
+                locale={locale}
+                newEventName={event.eventName}
+              />
+            ) : null
+          }
+        />
+
+        <Section title={en ? 'When?' : 'Wanneer?'}>
+          <div className="grid gap-4">
+            {/* Dagdeel naast de datum: "dinsdagnamiddag" stond tot nu toe in een
+                mail. Het is een afspraak tussen mensen, geen boekingseenheid; de
+                voorraad blijft op hele dagen rekenen. */}
+            <FieldGrid>
+              <DateWithDayPart
+                label={en ? 'Collect on' : 'Afhalen op'}
+                date={pickupDate}
+                onDateChange={setPickupDate}
+                dayPart={pickupPart}
+                onDayPartChange={setPickupPart}
+                dayPartLabel={en ? 'Part of day for collecting' : 'Dagdeel afhalen'}
+                locale={locale}
+                dataField="pickupDate"
+                error={missing?.name === 'pickupDate' ? missing.message : null}
+                required
+                errorId={errorId}
+              />
+              <DateWithDayPart
+                label={en ? 'Return on' : 'Terugbrengen op'}
+                date={returnDate}
+                min={pickupDate}
+                onDateChange={setReturnDate}
+                dayPart={returnPart}
+                onDayPartChange={setReturnPart}
+                dayPartLabel={en ? 'Part of day for returning' : 'Dagdeel terugbrengen'}
+                locale={locale}
+                dataField="returnDate"
+                error={missing?.name === 'returnDate' ? missing.message : null}
+                required
+                errorId={errorId}
+              />
+            </FieldGrid>
+            {/* Last minute gaat over de loods; enkel depot zegt "kort dag". */}
+            {lastMinuteDays !== undefined && !(loodsCart.length === 0 && depotCart.length > 0) ? (
+              <LastMinuteNotice pickupDate={pickupDate} days={lastMinuteDays} locale={locale} />
+            ) : null}
+            <DeliveryFields value={event} onChange={setEvent} locale={locale} />
           </div>
-          <label>
-            <span>{en ? 'Template' : 'Sjabloon'}</span>
-            <select
-              value=""
-              onChange={(event) => {
-                const chosen = event.target.value;
-                event.target.value = '';
-                if (chosen === '__new__') {
-                  setNewTemplate({ name: '' });
-                  return;
-                }
-                applyTemplate(chosen);
-              }}
-            >
-              <option value="">{en ? 'Choose a template...' : 'Kies een sjabloon...'}</option>
-              {templates.map((template) => (
-                <option key={template.id} value={template.id}>
-                  {template.name}
-                  {template.groupName ? ` (${template.groupName})` : ''}
-                </option>
-              ))}
-              <option value="__new__">
-                {en
-                  ? '+ Save my selection as a new template'
-                  : '+ Nieuw sjabloon maken van mijn selectie'}
-              </option>
-            </select>
-          </label>
+        </Section>
+
+        <section aria-labelledby={whatId} className="grid min-w-0 gap-3.5">
+          <GroupTitle
+            id={whatId}
+            title={<span className="text-[17px]">{en ? 'What do you need?' : 'Wat heb je nodig?'}</span>}
+            action={
+              // De keuzelijst met sjablonen, met "nieuw" als laatste optie erin (M5,
+              // beslissing B2). Bewust geen aparte knop ernaast: wie er een wil
+              // maken, is dan langs de bestaande gepasseerd waar het antwoord
+              // misschien al stond. Dat is de hele rem op dertig varianten van
+              // "cantus"; rechten staan er niet op, iedereen mag er een maken.
+              templates.length > 0 || mode === 'member' ? (
+                <SelectPill
+                  label={en ? 'Template' : 'Sjabloon'}
+                  value=""
+                  onChange={(event) => {
+                    const chosen = event.target.value;
+                    event.target.value = '';
+                    if (chosen === '__new__') {
+                      setNewTemplate({ name: '' });
+                      return;
+                    }
+                    applyTemplate(chosen);
+                  }}
+                >
+                  <option value="">{en ? 'Start from a template...' : 'Vertrek van een sjabloon...'}</option>
+                  {templates.map((template) => (
+                    <option key={template.id} value={template.id}>
+                      {template.name}
+                      {template.groupName ? ` (${template.groupName})` : ''}
+                    </option>
+                  ))}
+                  <option value="__new__">
+                    {en ? '+ Save my selection as a new template' : '+ Nieuw sjabloon maken van mijn selectie'}
+                  </option>
+                </SelectPill>
+              ) : null
+            }
+          />
+
           {/* Wat het sjabloon deed, meteen hier: wat erbij kwam, in de twee
               groepen van "Jouw aanvraag", en wat niet en waarom. */}
           {appliedTemplate ? (
-            <div className="logistics-template-applied" role="status" aria-live="polite">
-              <p className="logistics-template-feedback">
-                <span aria-hidden>✓</span>
-                {templateAddedSomething
-                  ? t.templateAdded(appliedTemplate.name, totals.count + depotCount + lockedCount)
-                  : t.templateNothingAdded(appliedTemplate.name)}{' '}
-                {templateAddedSomething ? (
-                  <button
-                    type="button"
-                    onClick={undoTemplate}
-                    className="shrink-0 whitespace-nowrap font-semibold underline underline-offset-2"
-                  >
+            <Notice
+              role="status"
+              tone={templateAddedSomething ? 'success' : 'info'}
+              icon={templateAddedSomething ? 'check' : 'template'}
+              title={
+                templateAddedSomething
+                  ? t.templateAdded(appliedTemplate.name, itemCount)
+                  : t.templateNothingAdded(appliedTemplate.name)
+              }
+              action={
+                templateAddedSomething ? (
+                  <ActionButton size="small" variant="light" icon="undo" onClick={undoTemplate}>
                     {en ? 'Undo' : 'Toch niet'}
-                  </button>
-                ) : null}
-              </p>
+                  </ActionButton>
+                ) : null
+              }
+            >
               {templateAddedSomething ? (
                 <TemplateContents
                   loods={appliedTemplate.addedLines}
                   depot={appliedTemplate.addedDepotLines}
                   locale={locale}
+                  className="mt-1.5"
                 />
               ) : null}
               {templateNotes.map((text) => (
-                <p key={text} className="text-xs leading-5 text-vtk-warn">
+                <p key={text} className="mt-1 text-vtk-warn">
                   {text}
                 </p>
               ))}
-            </div>
+            </Notice>
           ) : null}
 
           {newTemplate ? (
-            <div className="logistics-template-new">
-              <label className="grid gap-1 text-sm">
-                <span className="font-medium text-vtk-ink">
-                  {en ? 'Name of the template' : 'Naam van het sjabloon'}
-                </span>
-                <input
-                  type="text"
-                  value={newTemplate.name}
-                  onChange={(field) => setNewTemplate({ name: field.target.value })}
-                  placeholder={en ? 'E.g. Cantus' : 'Bv. Cantus'}
-                  className="h-10 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink"
-                />
-                <span className="text-xs text-vtk-muted">
-                  {en
-                    ? `Saves the ${totals.count + depotCount} items you selected. Everyone can use it afterwards.`
-                    : `Bewaart de ${totals.count + depotCount} items die je nu koos. Iedereen kan het daarna gebruiken.`}
-                </span>
-              </label>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={saveTemplate}
-                  disabled={templatePending || totals.count + depotCount === 0 || !newTemplate.name.trim()}
+            <Section as="h3" title={en ? 'New template' : 'Nieuw sjabloon'}>
+              <div className="grid gap-4">
+                <Field
+                  label={en ? 'Name of the template' : 'Naam van het sjabloon'}
+                  hint={
+                    totals.count + depotCount === 0
+                      ? en
+                        ? 'First pick what belongs in it below.'
+                        : 'Kies hieronder eerst wat erin hoort.'
+                      : en
+                        ? `Saves the ${totals.count + depotCount} items you selected. Everyone can use it afterwards.`
+                        : `Bewaart de ${totals.count + depotCount} items die je nu koos. Iedereen kan het daarna gebruiken.`
+                  }
                 >
-                  {templatePending
-                    ? en
-                      ? 'Saving...'
-                      : 'Bewaren...'
-                    : en
-                      ? 'Save template'
-                      : 'Sjabloon bewaren'}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setNewTemplate(null)}
-                  disabled={templatePending}
-                >
-                  {en ? 'Cancel' : 'Annuleren'}
-                </Button>
+                  <input
+                    type="text"
+                    value={newTemplate.name}
+                    onChange={(field) => setNewTemplate({ name: field.target.value })}
+                    placeholder={en ? 'E.g. Cantus' : 'Bv. Cantus'}
+                    className={fieldClass}
+                  />
+                </Field>
+                <FormActions>
+                  <ActionButton
+                    onClick={saveTemplate}
+                    disabled={templatePending || totals.count + depotCount === 0 || !newTemplate.name.trim()}
+                  >
+                    {templatePending
+                      ? en
+                        ? 'Saving...'
+                        : 'Bewaren...'
+                      : en
+                        ? 'Save template'
+                        : 'Sjabloon bewaren'}
+                  </ActionButton>
+                  <ActionButton variant="light" onClick={() => setNewTemplate(null)} disabled={templatePending}>
+                    {en ? 'Cancel' : 'Annuleren'}
+                  </ActionButton>
+                </FormActions>
               </div>
-            </div>
+            </Section>
           ) : null}
 
           {templateNotice ? (
-            <p
+            <Notice
               role="status"
-              aria-live="polite"
-              className={`logistics-template-note ${
-                templateNotice.kind === 'error' ? 'is-error' : ''
-              }`}
+              size="small"
+              tone={templateNotice.kind === 'error' ? 'danger' : 'success'}
+              icon={templateNotice.kind === 'error' ? 'alert' : 'check'}
             >
               {templateNotice.text}
-            </p>
+            </Notice>
           ) : null}
-        </section>
-      ) : null}
 
-      <EventRequesterFields
-        value={event}
-        onChange={setEvent}
-        groups={groups}
-        locale={locale}
-        mode={mode}
-        linkedEventName={linkedEvent?.name ?? null}
-        missing={missing}
-        errorId={errorId}
-      />
-
-      {/* Enkel bij een nieuwe aanvraag: een bestaande koppel je vanuit het beheer,
-          waar je ziet wat er al onder het evenement hangt. */}
-      {events ? (
-        <EventPicker
-          events={events}
-          eventId={eventLink.eventId}
-          createEvent={eventLink.createEvent}
-          onChange={chooseEvent}
-          locale={locale}
-          newEventName={event.eventName}
-        />
-      ) : null}
-
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="space-y-6">
           {/* Waar het vandaan komt (D15), boven de zoekbalk. */}
           <SourceSwitch
             sources={sourceKeys}
@@ -835,130 +903,95 @@ export function ReservationForm({
             locale={locale}
           />
 
-          <div className="flex flex-wrap items-center gap-3">
-            <input
-              type="search"
+          <Toolbar>
+            <SearchField
+              label={t.searchPlaceholder[activeSource].replace(/\.\.\.$/, '')}
+              placeholder={t.searchPlaceholder[activeSource]}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={t.searchPlaceholder[activeSource]}
-              aria-label={t.searchPlaceholder[activeSource].replace(/\.\.\.$/, '')}
-              className="h-10 min-w-[200px] flex-1 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink"
             />
-            <select
-              value={activeCategory}
-              onChange={(e) => setActiveCategory(e.target.value)}
-              aria-label={en ? 'Filter by category' : 'Filter op categorie'}
-              className="h-10 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink"
-            >
-              <option value="all">{en ? 'All categories' : 'Alle categorieën'}</option>
-              {catalog.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.name}
-                </option>
-              ))}
-            </select>
-            {filtersActive ? (
-              <button
-                type="button"
-                onClick={clearFilters}
-                className="h-10 rounded-lg border border-vtk-navy/15 px-3 text-sm font-medium text-vtk-ink transition hover:border-vtk-navy/40"
+            <ToolbarGroup>
+              <SelectPill
+                label={en ? 'Filter by category' : 'Filter op categorie'}
+                value={activeCategory}
+                onChange={(e) => setActiveCategory(e.target.value)}
               >
-                {en ? 'Clear filters' : 'Filters wissen'}
-              </button>
-            ) : null}
-            {/* Kaarten of lijst (M7). */}
-            <div className="ml-auto flex h-10 items-center gap-1 rounded-lg border border-vtk-navy/15 p-1">
-              {(
-                [
-                  ['cards', en ? 'Cards' : 'Kaarten'],
-                  ['list', en ? 'List' : 'Lijst'],
-                ] as Array<['cards' | 'list', string]>
-              ).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  onClick={() => chooseView(value)}
-                  aria-pressed={view === value}
-                  className={`h-8 rounded-md px-2.5 text-sm font-medium transition ${
-                    view === value ? 'bg-vtk-navy text-vtk-on-emphasis' : 'text-vtk-ink hover:bg-vtk-navy/5'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
+                <option value="all">{en ? 'All categories' : 'Alle categorieën'}</option>
+                {catalog.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+              </SelectPill>
+              {/* Kaarten of lijst (M7). */}
+              <SegButtons
+                size="small"
+                label={en ? 'View' : 'Weergave'}
+                items={[
+                  { key: 'cards', label: en ? 'Cards' : 'Kaarten' },
+                  { key: 'list', label: en ? 'List' : 'Lijst' },
+                ]}
+                active={view}
+                onChange={chooseView}
+              />
+            </ToolbarGroup>
+          </Toolbar>
 
           {/* Landing: enkel categorie-tegels; klik een categorie om de materialen te
               zien (drill-down zoals uitleendienst.vlaamsbrabant.be). Zoeken overschrijft
               dit en toont treffers over alle categorieën. */}
           {catalog.length === 0 ? (
-            <p className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6 text-sm text-vtk-body">
-              {t.emptySource[activeSource]}
-            </p>
-          ) : !search.trim() && activeCategory === 'all' ? (
+            <Empty>{t.emptySource[activeSource]}</Empty>
+          ) : !filtersActive ? (
             <section aria-label={en ? 'Categories' : 'Categorieën'}>
-              <h2 className="mb-3 text-lg font-semibold text-vtk-ink">{en ? 'Choose a category' : 'Kies een categorie'}</h2>
-              <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-3">
+              <h3 className="sr-only">{en ? 'Choose a category' : 'Kies een categorie'}</h3>
+              <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,230px),1fr))] gap-2.5">
                 {catalog.map((category) => (
-                  <button
-                    key={category.id}
-                    type="button"
-                    onClick={() => setActiveCategory(category.id)}
-                    className="rounded-[14px] border border-vtk-navy/10 bg-vtk-surface p-3 text-left transition hover:border-vtk-navy/35 sm:p-4"
-                  >
-                    <span
-                      lang={activeSource === 'depot' && en ? 'nl-BE' : undefined}
-                      className="block text-sm font-semibold text-vtk-ink"
+                  <li key={category.id} className="grid">
+                    <button
+                      type="button"
+                      onClick={() => setActiveCategory(category.id)}
+                      className="kit-choice pr-3!"
                     >
-                      {category.name}
-                    </span>
-                    <span className="mt-0.5 block text-xs text-vtk-muted">{category.items.length} {en ? 'items' : 'items'}</span>
-                  </button>
+                      <Tile>
+                        <CategoryIcon categoryName={category.name} />
+                      </Tile>
+                      <span className="min-w-0">
+                        <span lang={theirLang} className="kit-choice-title hyphens-auto [overflow-wrap:anywhere]">
+                          {category.name}
+                        </span>
+                        <span className="kit-choice-note">
+                          {category.items.length} {category.items.length === 1 ? 'item' : 'items'}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
                 ))}
-              </div>
+              </ul>
             </section>
           ) : (
-            <>
-              {!search.trim() ? (
-                <button
-                  type="button"
-                  onClick={() => setActiveCategory('all')}
-                  className="inline-flex items-center gap-1 text-sm font-semibold text-vtk-navy"
-                >
-                  ← {en ? 'All categories' : 'Alle categorieën'}
-                </button>
+            <div className="grid min-w-0 gap-[22px]">
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="kit-back"
+              >
+                <LogisticsIcon name={searching ? 'close' : 'back'} className="h-4 w-4" strokeWidth={2} />
+                {searching
+                  ? en
+                    ? 'Clear search'
+                    : 'Zoekopdracht wissen'
+                  : en
+                    ? 'All categories'
+                    : 'Alle categorieën'}
+              </button>
+
+              {shownCatalog.length === 0 ? (
+                <Empty>{en ? 'Nothing matches your search.' : 'Niets gevonden voor je zoekopdracht.'}</Empty>
               ) : null}
 
-          {shownCatalog.length === 0 ? (
-            <p className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6 text-sm text-vtk-muted">
-              {en ? 'Nothing matches your search.' : 'Niets gevonden voor je zoekopdracht.'}
-            </p>
-          ) : null}
-
-          {/* @container: het aantal kolommen volgt de breedte van dít blok, niet
-              van het venster. Datzelfde formulier wordt ook in de smallere
-              beheerkolom gerenderd, en daar liep de +-knop uit de kaart omdat
-              sm:/xl: naar het venster keken. */}
-          {shownCatalog.map((category) => (
-            <section
-              key={category.id}
-              className="@container rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6"
-            >
-              <h2
-                lang={activeSource === 'depot' && en ? 'nl-BE' : undefined}
-                className="text-lg font-semibold tracking-tight text-vtk-ink"
-              >
-                {category.name}
-              </h2>
-              <ul
-                className={
-                  view === 'list'
-                    ? 'mt-4 divide-y divide-vtk-navy/10'
-                    : 'mt-4 grid gap-4 @lg:grid-cols-2 @4xl:grid-cols-3'
-                }
-              >
-                {category.items.map((item) => {
+              {shownCatalog.map((category) => {
+                const cards = category.items.map((item) => {
                   // Elke bron dezelfde kaart (D15); enkel waar het aantal
                   // staat en wat er over de voorraad te zeggen valt, verschilt.
                   if (item.source === 'depot') {
@@ -974,7 +1007,6 @@ export function ReservationForm({
                         categoryName={category.name}
                         charged={charged}
                         locked={Boolean(locked)}
-                        showSource={multipleSources}
                       />
                     );
                   }
@@ -1002,184 +1034,68 @@ export function ReservationForm({
                           : []
                       }
                       onAddAlternative={(id) => setQuantity(id, (quantities[id] ?? 0) + 1)}
-                      showSource={multipleSources}
                     />
                   );
-                })}
-              </ul>
-            </section>
-          ))}
-            </>
+                });
+                return (
+                  <Group key={category.id}>
+                    <GroupTitle
+                      as="h3"
+                      title={<span lang={theirLang}>{category.name}</span>}
+                      count={category.items.length}
+                    />
+                    {view === 'list' ? (
+                      <Panel>{cards}</Panel>
+                    ) : (
+                      <ul className="grid gap-3 @[310px]/form:grid-cols-2 @2xl/form:grid-cols-[repeat(auto-fill,minmax(230px,1fr))]">
+                        {cards}
+                      </ul>
+                    )}
+                  </Group>
+                );
+              })}
+            </div>
           )}
-        </div>
+        </section>
 
-        {/* Het paneel past binnen het scherm en scrollt vanbinnen, met de knoppen
-            vast onderaan. `lg:sticky` alleen volstond niet: bij een aanvraag met
-            veel verschillende items wordt het paneel zelf hoger dan het venster,
-            en dan plakt de bovenkant vast terwijl "Wijzigingen opslaan" onder de
-            onderrand blijft hangen. Je moest dan de hele catalogus doorscrollen
-            om bij je eigen opslaanknop te raken. */}
-        <aside
-          className="h-fit rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6 lg:sticky lg:top-6 lg:flex lg:max-h-[calc(100vh-3rem)] lg:flex-col lg:overflow-hidden"
-          data-field="items"
-          tabIndex={-1}
-        >
-          <h2 className="text-lg font-semibold tracking-tight text-vtk-ink lg:shrink-0">
-            {en ? 'Your request' : 'Jouw aanvraag'}
-          </h2>
+        <SummaryBar
+          count={itemCount}
+          period={period}
+          onOpen={() => openSummary(summaryRef.current)}
+          locale={locale}
+        />
+      </RequestMain>
 
-          {/* Het middenstuk scrollt. `min-h-0` hoort erbij: zonder dat weigert een
-              flex-item kleiner te worden dan zijn inhoud en scrollt hier niets. */}
-          <div className="lg:-mr-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-3">
-            <div className="mt-4 grid gap-3">
-              {/* Dagdeel naast de datum: "dinsdagnamiddag" stond tot nu toe in een
-                  mail. Het is een afspraak tussen mensen, geen boekingseenheid; de
-                  voorraad blijft op hele dagen rekenen. */}
-              <DateWithDayPart
-                label={en ? 'Collect on' : 'Afhalen op'}
-                date={pickupDate}
-                onDateChange={setPickupDate}
-                dayPart={pickupPart}
-                onDayPartChange={setPickupPart}
-                dayPartLabel={en ? 'Part of day for collecting' : 'Dagdeel afhalen'}
-                locale={locale}
-                dataField="pickupDate"
-                invalid={missing?.name === 'pickupDate'}
-                required
-                errorId={errorId}
-              />
-              <DateWithDayPart
-                label={en ? 'Return on' : 'Terugbrengen op'}
-                date={returnDate}
-                min={pickupDate}
-                onDateChange={setReturnDate}
-                dayPart={returnPart}
-                onDayPartChange={setReturnPart}
-                dayPartLabel={en ? 'Part of day for returning' : 'Dagdeel terugbrengen'}
-                locale={locale}
-                dataField="returnDate"
-                invalid={missing?.name === 'returnDate'}
-                required
-                errorId={errorId}
-              />
-              {/* Last minute gaat over de loods; enkel depot zegt "kort dag". */}
-              {lastMinuteDays !== undefined && !(loodsCart.length === 0 && depotCart.length > 0) ? (
-                <LastMinuteNotice pickupDate={pickupDate} days={lastMinuteDays} locale={locale} />
-              ) : null}
-              {/* Drie weken op voorhand voor het depot (D14): een waarschuwing,
-                  geen blokkade, bij de datum waar ze over gaat. Dezelfde
-                  berekening als "Kort dag" in het beheer. */}
-              {depotCart.length > 0 && mode === 'member' ? (
-                depotShortDays !== null ? (
-                  <p
-                    role="status"
-                    className="rounded-lg border border-vtk-yellow bg-vtk-yellow/20 px-3 py-2 text-xs leading-5 text-vtk-ink"
-                  >
-                    {t.shortNotice(depotShortDays)}
-                  </p>
-                ) : !pickupDate ? (
-                  <p className="text-xs leading-5 text-vtk-muted">{t.leadTime}</p>
-                ) : null
-              ) : null}
-              <label className="grid gap-1 text-sm">
-                <span className="font-medium text-vtk-ink">{en ? 'Extra info (optional)' : 'Extra info (optioneel)'}</span>
-                <textarea
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  rows={3}
-                  placeholder={en ? 'Anything the team should know' : 'Iets dat het team moet weten'}
-                  className="rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 py-2 text-vtk-ink"
-                />
-              </label>
-            </div>
-
-            {/* Eigen scroll, maar enkel op een smal scherm: daar staat het paneel
-                onder de catalogus en scrollt de pagina zelf. Op een breed scherm
-                scrollt het paneel al, en twee scrollers in elkaar maken het
-                slepen van deze lijst een gokspel. */}
-            <div className="mt-5 max-h-64 space-y-4 overflow-y-auto border-t border-vtk-navy/10 pt-4 text-sm lg:max-h-none lg:overflow-visible">
-              {loodsCart.length > 0 ? (
-                <div>
-                  {/* Twee groepen zodra er meer dan één bron is (D15): wat uit
-                      de loods komt en wat Logistiek bij de provincie bestelt. */}
-                  {showCartGroups ? (
-                    <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-vtk-muted">{t.cartLoods}</h3>
-                  ) : null}
-                  <ul className="space-y-2">
-                    {loodsCart.map((item) => (
-                      <CartLine
-                        key={item.id}
-                        name={item.name}
-                        quantity={quantities[item.id] ?? 0}
-                        onRemove={() => setQuantity(item.id, 0)}
-                        note={lineNotes[item.id] ?? ''}
-                        onNote={(value) => setLineNotes((prev) => ({ ...prev, [item.id]: value }))}
-                        locale={locale}
-                      />
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-              {depotCart.length > 0 || lockedDepotLines.length > 0 ? (
-                <div>
-                  <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-vtk-muted">{t.cartDepot}</h3>
-                  {preselected && depotCart.length === 1 && depotCart[0].itemId === preselected.id ? (
-                    <p role="status" className="mb-1.5 text-xs text-vtk-muted">
-                      <span lang={en ? 'nl-BE' : undefined}>{t.preselected(preselected.name)}</span>
-                    </p>
-                  ) : null}
-                  <ul className="space-y-2">
-                    {lockedDepotLines.map((line) => (
-                      <CartLine key={line.itemId} name={line.name} quantity={line.quantity} locked locale={locale} theirs />
-                    ))}
-                    {depotCart.map((line) => (
-                      <CartLine
-                        key={line.itemId}
-                        name={line.name}
-                        quantity={line.quantity}
-                        onRemove={() => setDepotQuantity(line.itemId, 0)}
-                        note={depotLineNotes[line.itemId] ?? ''}
-                        onNote={(value) => setDepotLineNotes((prev) => ({ ...prev, [line.itemId]: value }))}
-                        warning={line.entry ? null : t.notInCatalogue}
-                        locale={locale}
-                        theirs
-                      />
-                    ))}
-                  </ul>
-                  {lockedDepotLines.length > 0 && lockedDepotNote ? (
-                    <p className="mt-1.5 text-xs leading-5 text-vtk-muted">{lockedDepotNote}</p>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
-          </div>
-
-          {/* Vast onderaan: wat je nodig hebt om te beslissen of je mag indienen,
-              en de knop zelf. De waarborg hoort daarbij: dat is het bedrag waar je
-              ja op zegt, en die mag niet mee de itemlijst in scrollen. */}
-          <div className="pt-3 lg:shrink-0 lg:border-t lg:border-vtk-navy/10">
-            <dl className="space-y-1 text-sm">
-              <div className="flex justify-between">
-                <dt className="text-vtk-muted">Items</dt>
-                <dd className="font-medium text-vtk-ink">{totals.count + depotCount + lockedCount}</dd>
-              </div>
-              {showRentPrices ? (
-                <div className="flex justify-between">
-                  <dt className="text-vtk-muted">{en ? 'Rental price' : 'Huurprijs'}</dt>
-                  <dd className="font-medium text-vtk-ink">{formatEuro(totals.rent)}</dd>
-                </div>
-              ) : null}
-              {charged ? (
-                <div className="flex justify-between">
-                  <dt className="text-vtk-muted">{en ? 'Deposit' : 'Waarborg'}</dt>
-                  <dd className="font-medium text-vtk-ink">{formatEuro(totals.deposit)}</dd>
-                </div>
-              ) : null}
-            </dl>
+      <RequestSummary
+        ref={summaryRef}
+        count={itemCount}
+        period={period}
+        locale={locale}
+        footer={
+          <>
+            {/* Wat je nodig hebt om te beslissen of je mag indienen, en de knop zelf. De
+                waarborg hoort daarbij: dat is het bedrag waar je ja op zegt, en die
+                mag niet mee de itemlijst in scrollen. */}
+            {showRentPrices || charged ? (
+              <dl className="grid gap-1 text-sm">
+                {showRentPrices ? (
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-vtk-muted">{en ? 'Rental price' : 'Huurprijs'}</dt>
+                    <dd className="font-semibold text-vtk-ink tabular-nums">{formatEuro(totals.rent)}</dd>
+                  </div>
+                ) : null}
+                {charged ? (
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-vtk-muted">{en ? 'Deposit' : 'Waarborg'}</dt>
+                    <dd className="font-semibold text-vtk-ink tabular-nums">{formatEuro(totals.deposit)}</dd>
+                  </div>
+                ) : null}
+              </dl>
+            ) : null}
             {/* De betaalnota gaat over waarborg en betalen; zonder allebei zegt
                 ze niets meer tegen een post of werkgroep. */}
             {charged ? (
-              <p className="mt-2 text-xs leading-5 text-vtk-muted">
+              <p className="text-xs leading-5 text-vtk-muted">
                 {paymentNote ??
                   (en
                     ? 'Your deposit is returned when everything comes back in good condition.'
@@ -1190,11 +1106,8 @@ export function ReservationForm({
                 zegt hier expliciet dat hij dat weet. Zonder die stap belandt het
                 conflict bij Logistiek zonder dat de aanvrager het doorhad. */}
             {conflictLines.length > 0 ? (
-              <div className="mt-4 rounded-lg border border-vtk-warn-line bg-vtk-warn-soft px-3 py-2.5 text-sm text-vtk-warn">
-                <p className="font-semibold">
-                  {en ? 'Not everything is free then' : 'Niet alles is vrij in je periode'}
-                </p>
-                <ul className="mt-1 space-y-0.5">
+              <Notice size="small" title={en ? 'Not everything is free then' : 'Niet alles is vrij in je periode'}>
+                <ul>
                   {conflictLines.map((line) => (
                     <li key={line.item.id}>
                       {line.item.name}: {en ? 'you ask' : 'je vraagt er'} {line.quantity},{' '}
@@ -1202,127 +1115,118 @@ export function ReservationForm({
                     </li>
                   ))}
                 </ul>
-                <label className="mt-2 flex items-start gap-2">
-                  <input
-                    type="checkbox"
+                <div className="mt-2">
+                  <CheckRow
                     checked={acceptConflicts}
                     onChange={(e) => setAcceptConflicts(e.target.checked)}
                     data-field="conflicts"
-                    className="mt-0.5 h-4 w-4"
+                    label={
+                      en
+                        ? 'Send it anyway. Logistics will contact me to move the dates or find something else.'
+                        : 'Toch indienen. Logistiek neemt contact op om de datums te verschuiven of iets anders te zoeken.'
+                    }
                   />
-                  <span>
-                    {en
-                      ? 'Send it anyway. Logistics will contact me to move the dates or find something else.'
-                      : 'Toch indienen. Logistiek neemt contact op om de datums te verschuiven of iets anders te zoeken.'}
-                  </span>
-                </label>
-              </div>
+                </div>
+              </Notice>
             ) : null}
 
-            {error ? (
-              <p id={errorId} role="alert" className="mt-4 rounded-lg border border-vtk-danger-line bg-vtk-danger-soft px-3 py-2 text-sm text-vtk-danger">
-                {error}
-              </p>
-            ) : null}
+            <FormError id={errorId}>{error}</FormError>
 
             {/* Indienen staat dicht (S1). De knop verdwijnt in plaats van
                 uitgeschakeld te staan: een grijze knop laat je zoeken naar wat
                 je nog moet invullen, terwijl er niets in te vullen valt. */}
-            {blocked ? (
-              <div className="mt-5">{blocked}</div>
-            ) : (
-              <Button
-                type="button"
-                size="lg"
-                className="mt-5 w-full"
-                onClick={submit}
-                disabled={pending}
-              >
+            {blocked ?? (
+              <Button type="button" size="lg" className="w-full" onClick={submit} disabled={pending}>
                 {pending ? submittingLabel : submitLabel}
               </Button>
             )}
             {onCancel ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="lg"
-                className="mt-2 w-full"
-                onClick={onCancel}
-                disabled={pending}
-              >
+              <Button type="button" variant="ghost" size="lg" className="w-full" onClick={onCancel} disabled={pending}>
                 {cancelLabel ?? (en ? 'Cancel' : 'Annuleren')}
               </Button>
             ) : null}
-          </div>
-        </aside>
-      </div>
-    </div>
-  );
-}
-
-/**
- * Eén lijn in "Jouw aanvraag": naam en aantal, weghalen, en een opmerking bij
- * dít item. "Liefst de zwarte" hoort bij het item en niet onderaan bij de
- * algemene info, waar het team het pas vindt als het al iets anders klaarzette.
- * Een lijn die vastligt (al besteld bij de provincie), heeft geen knoppen.
- */
-function CartLine({
-  name,
-  quantity,
-  onRemove,
-  note,
-  onNote,
-  locked = false,
-  warning,
-  locale,
-  theirs = false,
-}: {
-  name: string;
-  quantity: number;
-  onRemove?: () => void;
-  note?: string;
-  onNote?: (value: string) => void;
-  locked?: boolean;
-  /** Iets wat niet klopt aan deze lijn, in woorden. */
-  warning?: string | null;
-  locale: 'nl' | 'en';
-  /** Een naam uit de catalogus van de provincie, Nederlandstalig. */
-  theirs?: boolean;
-}) {
-  const en = locale === 'en';
-  const lang = theirs && en ? 'nl-BE' : undefined;
-  return (
-    <li>
-      <div className="flex items-center justify-between gap-3">
-        <span className="min-w-0 truncate text-vtk-muted">
-          <span lang={lang}>{name}</span> × {quantity}
-        </span>
-        {locked ? (
-          <span className="shrink-0 text-xs font-semibold text-vtk-muted">
-            {catalogCopy[locale].lockedLabel}
-          </span>
-        ) : onRemove ? (
-          <button
-            type="button"
-            onClick={onRemove}
-            aria-label={`${en ? 'Remove' : 'Verwijderen'}: ${name}`}
-            className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-base font-semibold text-vtk-danger transition hover:bg-vtk-danger-soft hover:text-vtk-danger"
-          >
-            ×
-          </button>
+          </>
+        }
+      >
+        {itemCount === 0 ? (
+          <Quiet>
+            {en ? 'Nothing yet. What you add appears here.' : 'Nog niets. Wat je toevoegt, staat meteen hier.'}
+          </Quiet>
         ) : null}
-      </div>
-      {warning ? <p className="text-xs text-vtk-warn">{warning}</p> : null}
-      {!locked && onNote ? (
-        <input
-          type="text"
-          value={note ?? ''}
-          onChange={(e) => onNote(e.target.value)}
-          placeholder={en ? 'Note (optional)' : 'Opmerking (optioneel)'}
-          aria-label={`${en ? 'Note' : 'Opmerking'}: ${name}`}
-          className="mt-0.5 h-8 w-full rounded-lg border border-vtk-navy/15 bg-vtk-field px-2 text-xs text-vtk-ink"
-        />
-      ) : null}
-    </li>
+        {loodsCart.length > 0 ? (
+          <div>
+            {/* Twee groepen zodra er meer dan één bron is (D15): wat uit
+                de loods komt en wat Logistiek bij de provincie bestelt. */}
+            {showCartGroups ? (
+              <h3 className="text-[12.5px] font-semibold text-vtk-muted">{t.cartLoods}</h3>
+            ) : null}
+            <ul className="divide-y divide-vtk-navy/10">
+              {loodsCart.map((item) => (
+                <CartLine
+                  key={item.id}
+                  name={item.name}
+                  quantity={quantities[item.id] ?? 0}
+                  onRemove={() => setQuantity(item.id, 0)}
+                  note={lineNotes[item.id] ?? ''}
+                  onNote={(value) => setLineNotes((prev) => ({ ...prev, [item.id]: value }))}
+                  locale={locale}
+                />
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {depotCart.length > 0 || lockedDepotLines.length > 0 ? (
+          <div className="grid gap-1">
+            <h3 className="text-[12.5px] font-semibold text-vtk-muted">{t.cartDepot}</h3>
+            {preselected && depotCart.length === 1 && depotCart[0].itemId === preselected.id ? (
+              <p role="status" className="kit-quiet">
+                <span lang={en ? 'nl-BE' : undefined}>{t.preselected(preselected.name)}</span>
+              </p>
+            ) : null}
+            <ul className="divide-y divide-vtk-navy/10">
+              {lockedDepotLines.map((line) => (
+                <CartLine key={line.itemId} name={line.name} quantity={line.quantity} locked locale={locale} theirs />
+              ))}
+              {depotCart.map((line) => (
+                <CartLine
+                  key={line.itemId}
+                  name={line.name}
+                  quantity={line.quantity}
+                  onRemove={() => setDepotQuantity(line.itemId, 0)}
+                  note={depotLineNotes[line.itemId] ?? ''}
+                  onNote={(value) => setDepotLineNotes((prev) => ({ ...prev, [line.itemId]: value }))}
+                  warning={line.entry ? null : t.notInCatalogue}
+                  locale={locale}
+                  theirs
+                />
+              ))}
+            </ul>
+            {lockedDepotLines.length > 0 && lockedDepotNote ? (
+              <p className="text-xs leading-5 text-vtk-muted">{lockedDepotNote}</p>
+            ) : null}
+            {/* Drie weken op voorhand voor het depot (D14): een waarschuwing,
+                geen blokkade. Dezelfde berekening als "Kort dag" in het beheer. */}
+            {depotCart.length > 0 && mode === 'member' ? (
+              depotShortDays !== null ? (
+                <Notice size="small" icon="clock" role="status">
+                  {t.shortNotice(depotShortDays)}
+                </Notice>
+              ) : !pickupDate ? (
+                <p className="text-xs leading-5 text-vtk-muted">{t.leadTime}</p>
+              ) : null
+            ) : null}
+          </div>
+        ) : null}
+        <Field label="Extra info" optional={en ? 'optional' : 'optioneel'}>
+          <textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            rows={3}
+            placeholder={en ? 'Anything the team should know' : 'Iets dat het team moet weten'}
+            className={fieldClass}
+          />
+        </Field>
+      </RequestSummary>
+    </RequestColumns>
   );
 }

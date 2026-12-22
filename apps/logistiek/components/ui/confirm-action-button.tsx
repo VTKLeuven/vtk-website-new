@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Button, ConfirmDialog } from '@vtk/ui';
+import { ConfirmDialog } from '@vtk/ui';
 import { useToast } from '@vtk/ui/toast';
 import type { ActionResult } from '@/app/actions/uitleen';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
@@ -47,6 +47,7 @@ export function ConfirmActionButton({
   dialogDescription?: ReactNode;
   confirm?: boolean;
   destructive?: boolean;
+  /** `primary` is de ene belangrijke knop van een scherm en is groter dan de rest. */
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
   icon?: ReactNode;
 }) {
@@ -71,20 +72,27 @@ export function ConfirmActionButton({
     });
   }
 
+  // Dezelfde vormen als `IconButton` en `ActionButton` uit de kit; daar is het
+  // icoon een naam, hier geeft de aanroeper een element mee.
+  const danger = variant === 'danger' || (destructive && Boolean(icon));
+
   return (
     <>
-      <Button
+      <button
         type="button"
-        variant={variant}
-        size="sm"
         disabled={pending}
         onClick={() => (confirm ? setOpen(true) : run())}
-        className={icon ? 'w-8 !px-0' : undefined}
+        className={icon ? 'kit-round' : 'kit-button'}
+        data-variant={
+          icon || variant === 'primary' ? undefined : danger ? 'danger' : variant === 'secondary' ? 'yellow' : 'light'
+        }
+        data-size={!icon && variant === 'primary' ? undefined : 'small'}
+        data-tone={icon && danger ? 'danger' : undefined}
         aria-label={icon ? (srLabel ?? label) : srLabel}
         title={icon ? label : undefined}
       >
         {icon ?? label}
-      </Button>
+      </button>
       {confirm ? (
         <ConfirmDialog
           open={open}

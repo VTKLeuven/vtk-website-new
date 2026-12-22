@@ -3,12 +3,10 @@ import { PageShell } from '@/components/page-shell';
 import { FeedTokens } from '@/components/feed-tokens';
 import { driverColorVar } from '@/lib/driver-colors';
 import { copy, getLocale } from '@/lib/i18n';
-import type { LogistiekLocale } from '@/lib/i18n-shared';
 import { canManage, getSession } from '@/lib/session';
 import {
   formatBrusselsTime,
   helperPhoneFor,
-  isoWeekNumber,
   onTripForNotes,
   startOfWeek,
   toBrusselsDateValue,
@@ -27,58 +25,14 @@ import {
   type DriverTrip,
 } from '@/lib/uitleen-server';
 import { vehicleIconName } from '@/lib/vehicle-icon';
+import { Notice } from '@/components/kit';
+import { monthTitle, tileDay, weekRange, weekTitle } from '@/lib/kit-dates';
 import type { TripMonth, TripView, TripWeek } from './trip-view';
 import { TripsAgenda } from './trips-agenda';
 import { withoutRequester } from '@/lib/trip-post-members';
 import { localizedTitle } from '@/lib/page-title';
 
 export const generateMetadata = localizedTitle({ nl: copy.nl.navTrips, en: copy.en.navTrips });
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** Zonder de punt die `nl-BE` achter een afgekorte dag of maand zet. */
-function short(text: string): string {
-  return text.replace(/\./g, '');
-}
-
-function capitalize(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-/**
- * De woorden rond een datum, in Belgische tijd. Eén plek, zodat de tegel, de
- * week en de maand dezelfde afkortingen gebruiken.
- */
-function dateWords(locale: LogistiekLocale) {
-  const tag = locale === 'en' ? 'en-GB' : 'nl-BE';
-  const brussels = { timeZone: 'Europe/Brussels' } as const;
-  const weekday = new Intl.DateTimeFormat(tag, { ...brussels, weekday: 'short' });
-  const day = new Intl.DateTimeFormat(tag, { ...brussels, day: 'numeric' });
-  const long = new Intl.DateTimeFormat(tag, { ...brussels, weekday: 'long', day: 'numeric', month: 'long' });
-  const month = new Intl.DateTimeFormat(tag, { ...brussels, month: 'long', year: 'numeric' });
-  // Een week is een date-only op UTC-middernacht (`startOfWeek`): die lees je in UTC.
-  const rangeDay = new Intl.DateTimeFormat(tag, { timeZone: 'UTC', day: 'numeric' });
-  const rangeDayMonth = new Intl.DateTimeFormat(tag, { timeZone: 'UTC', day: 'numeric', month: 'short' });
-
-  return {
-    weekday: (date: Date) => short(weekday.format(date)),
-    day: (date: Date) => day.format(date),
-    long: (date: Date) => long.format(date),
-    month: (date: Date) => capitalize(month.format(date)),
-    /** "16–22 nov", of "30 nov – 6 dec" over een maandgrens. */
-    weekRange(monday: Date) {
-      const sunday = new Date(monday.getTime() + 6 * DAY_MS);
-      return monday.getUTCMonth() === sunday.getUTCMonth()
-        ? `${rangeDay.format(monday)}–${short(rangeDayMonth.format(sunday))}`
-        : `${short(rangeDayMonth.format(monday))} – ${short(rangeDayMonth.format(sunday))}`;
-    },
-  };
-}
-
-/** Het eerste stuk van een adres, voor in de rij: "Brouwerij Haacht". */
-function firstPart(address: string | null): string {
-  return address ? address.split(',')[0].trim() : '';
-}
 
 /**
  * "Mijn ritten": de ritten die jij rijdt en die van je post, als één agenda per
@@ -169,7 +123,6 @@ export default async function RittenPage({ searchParams }: { searchParams: Promi
     postMemberNames(pickGroupIds),
   ]);
 
-  const words = dateWords(locale);
   const today = toBrusselsDateValue(now);
   const thisMonday = startOfWeek(now);
 
@@ -193,19 +146,20 @@ export default async function RittenPage({ searchParams }: { searchParams: Promi
             ? { kind: 'none' }
             : { kind: 'notNeeded' };
     const post = postIds.has(trip.id);
-    const dayLong = words.long(trip.startAt);
+    const day = tileDay(trip.startAt, locale);
+    const end = tileDay(trip.endAt, locale);
 
     return {
       id: trip.id,
       weekKey: '',
-      dayShort: words.weekday(trip.startAt),
-      dayNumber: words.day(trip.startAt),
-      dayLong,
+      dayShort: day.top,
+      dayNumber: day.number,
+      dayLong: day.long,
       today: !isPast && (toBrusselsDateValue(trip.startAt) === today || trip.startAt <= now),
       hours: `${formatBrusselsTime(trip.startAt, locale)}–${formatBrusselsTime(trip.endAt, locale)}`,
       hoursUntil: sameDay
         ? null
-        : `${en ? 'until' : 'tot'} ${words.weekday(trip.endAt)} ${words.day(trip.endAt)}`,
+        : `${en ? 'until' : 'tot'} ${end.top} ${end.number}`,
       vehicleName: en ? trip.vehicle.nameEn : trip.vehicle.nameNl,
       vehicleIcon: vehicleIconName(trip.vehicle),
       purpose: trip.purpose,
@@ -262,7 +216,7 @@ export default async function RittenPage({ searchParams }: { searchParams: Promi
         trip.driver?.name,
         trip.cargoNote,
         en ? trip.vehicle.nameEn : trip.vehicle.nameNl,
-        dayLong,
+        day.long,
         ...trip.helpers.map((helper) => helper.name),
       ]
         .filter(Boolean)
@@ -280,20 +234,10 @@ export default async function RittenPage({ searchParams }: { searchParams: Promi
     const key = monday.toISOString().slice(0, 10);
     let week = weeks.find((entry) => entry.key === key);
     if (!week) {
-      const offset = Math.round((monday.getTime() - thisMonday.getTime()) / (7 * DAY_MS));
       week = {
         key,
-        label:
-          offset === 0
-            ? en
-              ? 'This week'
-              : 'Deze week'
-            : offset === 1
-              ? en
-                ? 'Next week'
-                : 'Volgende week'
-              : `Week ${isoWeekNumber(monday)}`,
-        range: words.weekRange(monday),
+        label: weekTitle(monday, locale, now),
+        range: weekRange(monday, locale),
         trips: [],
       };
       weeks.push(week);
@@ -306,7 +250,7 @@ export default async function RittenPage({ searchParams }: { searchParams: Promi
     const key = toBrusselsDateValue(trip.startAt).slice(0, 7);
     let month = months.find((entry) => entry.key === key);
     if (!month) {
-      month = { key, label: words.month(trip.startAt), trips: [] };
+      month = { key, label: monthTitle(trip.startAt, locale), trips: [] };
       months.push(month);
     }
     month.trips.push(view(trip, true));
@@ -335,13 +279,17 @@ export default async function RittenPage({ searchParams }: { searchParams: Promi
          M13 is Beschikbaarheid een tabblad onder "Mijn", net onder de titel. */
     >
       {!driver && trips.length === 0 && groupTrips.length === 0 ? (
-        <p className="rounded-[16px] border border-vtk-navy/10 bg-vtk-surface px-5 py-4 text-sm leading-7 text-vtk-body">
-          {en ? 'You are not a driver for Logistics. Would you like to drive? Mail ' : 'Je bent geen chauffeur bij Logistiek. Wil je rijden? Mail '}
-          <a href="mailto:logistiek@vtk.be" className="font-medium text-vtk-navy underline underline-offset-4">
-            logistiek@vtk.be
-          </a>
-          .
-        </p>
+        <Notice tone="info" icon="driver">
+          <span>
+            {en
+              ? 'You are not a driver for Logistics. Would you like to drive? Mail '
+              : 'Je bent geen chauffeur bij Logistiek. Wil je rijden? Mail '}
+            <a href="mailto:logistiek@vtk.be" className="font-medium text-vtk-navy underline underline-offset-4">
+              logistiek@vtk.be
+            </a>
+            .
+          </span>
+        </Notice>
       ) : null}
 
       <div className="grid gap-8">
@@ -367,6 +315,7 @@ export default async function RittenPage({ searchParams }: { searchParams: Promi
         {/* Je ritten in je eigen agenda (A1). Enkel voor wie chauffeur is. */}
         {driver ? (
           <FeedTokens
+            locale={locale}
             canTeam={false}
             canDriver
             tokens={feedTokens

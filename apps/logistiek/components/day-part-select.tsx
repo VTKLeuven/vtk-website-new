@@ -1,6 +1,7 @@
 'use client';
 
 import { useId } from 'react';
+import { fieldClass } from '@/components/kit';
 import { DAY_PARTS, dayPartLabel } from '@/lib/uitleen';
 import type { LogistiekLocale } from '@/lib/i18n-shared';
 
@@ -32,7 +33,7 @@ export function DayPartSelect({
       value={value}
       aria-label={label}
       onChange={(event) => onChange(event.target.value)}
-      className="h-10 rounded-lg border border-vtk-navy/15 bg-vtk-field px-2 text-sm text-vtk-ink"
+      className={`${fieldClass} w-auto! pl-3!`}
     >
       <option value="">{en ? 'Time of day?' : 'Dagdeel?'}</option>
       {DAY_PARTS.map((part) => (
@@ -43,8 +44,6 @@ export function DayPartSelect({
     </select>
   );
 }
-
-const DATE_CLASS = 'h-10 min-w-0 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-vtk-ink';
 
 /**
  * Een datum met het dagdeel ernaast, zoals "Afhalen op" en "Klaarzetten tegen".
@@ -64,7 +63,7 @@ export function DateWithDayPart({
   dayPartLabel: partLabel,
   locale,
   dataField,
-  invalid = false,
+  error = null,
   required = false,
   errorId,
 }: {
@@ -79,7 +78,8 @@ export function DateWithDayPart({
   locale: LogistiekLocale;
   /** Waar `focusField` naartoe springt wanneer de datum ontbreekt. */
   dataField?: string;
-  invalid?: boolean;
+  /** Wat er aan de datum ontbreekt; staat onder het veld, met een rode rand. */
+  error?: string | null;
   /** Verplicht (U4). Als `aria-required` en niet als `required`: de browser
    *  zou anders zijn eigen ballon tonen in plaats van de melding van het formulier. */
   required?: boolean;
@@ -87,12 +87,14 @@ export function DateWithDayPart({
   errorId?: string;
 }) {
   const id = useId();
+  const invalid = Boolean(error);
   return (
-    <div className="grid gap-1 text-sm">
-      <label htmlFor={id} className="font-medium text-vtk-ink">
+    <div className="kit-field">
+      <label htmlFor={id} className="kit-field-label">
         {label}
       </label>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+      {/* Onder elkaar zodra de datum anders afgekapt wordt (een scherm van 320px). */}
+      <div className="flex flex-wrap gap-2">
         <input
           id={id}
           type="date"
@@ -103,10 +105,16 @@ export function DateWithDayPart({
           aria-invalid={invalid || undefined}
           aria-required={required || undefined}
           aria-describedby={invalid ? errorId : undefined}
-          className={invalid ? `${DATE_CLASS} border-vtk-danger! ring-1 ring-vtk-danger` : DATE_CLASS}
+          className={`${fieldClass} w-auto! min-w-[9.5rem]! flex-1 ${invalid ? 'border-vtk-danger! ring-1 ring-vtk-danger' : ''}`}
         />
         <DayPartSelect value={dayPart} onChange={onDayPartChange} locale={locale} label={partLabel} />
       </div>
+      {/* Een schermlezer hoort dit al via `errorId`, de melding bij de knop. */}
+      {error ? (
+        <p className="kit-field-error" aria-hidden>
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import { Button } from '@vtk/ui';
 import { addTripNoteAction, editTripNoteAction, removeTripNoteAction } from '@/app/actions/uitleen';
 import { ConfirmActionButton } from '@/components/ui/confirm-action-button';
+import { AddButton, Field, fieldClass } from '@/components/kit';
 import { LinkedText } from '@/components/linked-text';
 import { LogisticsIcon } from '@/components/logistics-icon';
 import { Avatar } from '@/components/person-avatar';
@@ -122,8 +123,7 @@ export function TripNotes({
 
   const form = (
     <div className="grid gap-2 rounded-[12px] border border-dashed border-vtk-navy/25 p-3">
-      <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-        {en ? 'Note' : 'Nota'}
+      <Field label={en ? 'Note' : 'Nota'}>
         <textarea
           rows={3}
           value={draft.text}
@@ -134,16 +134,16 @@ export function TripNotes({
               ? 'e.g. the gate at the back is locked, ring at number 12'
               : 'bv. de poort achteraan zit op slot, bellen aan nummer 12'
           }
-          className="w-full rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 py-2 text-sm text-vtk-ink placeholder:text-vtk-muted"
+          className={fieldClass}
           autoFocus
         />
-      </label>
+      </Field>
 
       {/* De drie keuzes onder elkaar en niet naast elkaar: dit leeft in een
           kaartje van 352px en in een zijbalk, en drie knoppen naast elkaar
           worden daar drie afgekapte woorden. */}
       <fieldset className="grid gap-1">
-        <legend className="mb-1 text-xs font-medium text-vtk-muted">
+        <legend className="kit-field-label mb-1">
           {en ? 'Who may read this?' : 'Wie mag dit lezen?'}
         </legend>
         {TRIP_NOTE_VISIBILITIES.map((value) => (
@@ -207,21 +207,21 @@ export function TripNotes({
     return (
       <>
         {notes.length > 0 ? (
-          <ul className="trips-thread">
+          <ul className="kit-thread">
             {notes.map((note) =>
               editing === note.id ? (
                 <li key={note.id}>{form}</li>
               ) : (
-                <li key={note.id} className="trips-bubble">
+                <li key={note.id} className="kit-bubble">
                   {note.mine ? <Avatar me en={en} size="small" /> : <Avatar name={note.authorName} size="small" />}
-                  <div className="trips-bubble-text">
-                    <span className="trips-bubble-meta">
+                  <div className="kit-bubble-text">
+                    <span className="kit-bubble-meta">
                       {note.mine ? (en ? 'You' : 'Jij') : note.authorName}
                       <span className="trips-visibility" title={en ? 'Who may read this' : 'Wie dit mag lezen'}>
                         <LogisticsIcon name="show" className="h-3 w-3" strokeWidth={2.2} />
                         {en ? CHIPS[note.visibility].en : CHIPS[note.visibility].nl}
                       </span>
-                      {note.mine ? noteActions(note, 'trips-text-button') : null}
+                      {note.mine ? noteActions(note, 'kit-text-button') : null}
                     </span>
                     <LinkedText text={note.text} locale={locale} />
                   </div>
@@ -232,9 +232,7 @@ export function TripNotes({
         ) : null}
         {editing === 'nieuw' ? form : null}
         {canWrite && editing === null ? (
-          <button type="button" onClick={() => open(null)} className="trips-add">
-            {en ? '+ Note' : '+ Nota'}
-          </button>
+          <AddButton onClick={() => open(null)}>{en ? 'Note' : 'Nota'}</AddButton>
         ) : null}
       </>
     );
@@ -286,13 +284,7 @@ export function TripNotes({
       {editing === 'nieuw' ? form : null}
 
       {canWrite && editing === null ? (
-        <button
-          type="button"
-          onClick={() => open(null)}
-          className="justify-self-start rounded-full border border-vtk-navy/15 px-3 py-1 text-sm font-medium text-vtk-ink transition hover:border-vtk-navy/40"
-        >
-          {en ? '+ Add note' : '+ Nota toevoegen'}
-        </button>
+        <AddButton onClick={() => open(null)}>{en ? 'Add note' : 'Nota toevoegen'}</AddButton>
       ) : null}
     </div>
   );

@@ -29,7 +29,7 @@ export function Avatar({
   en?: boolean;
   size?: 'normal' | 'small';
 }) {
-  const className = `trips-avatar${size === 'small' ? ' trips-avatar-small' : ''}${me ? ' trips-avatar-me' : ''}`;
+  const className = `kit-avatar${size === 'small' ? ' kit-avatar-small' : ''}${me ? ' kit-avatar-me' : ''}`;
   return (
     <span
       className={className}

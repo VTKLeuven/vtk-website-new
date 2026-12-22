@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useToast } from '@vtk/ui/toast';
-import { LogisticsIcon } from '@/components/logistics-icon';
+import { ActionButton } from '@/components/kit';
 
 /**
  * Kopieert een stuk platte tekst naar het klembord. Het vinkje blijft in de knop
@@ -23,13 +23,8 @@ export function CopyTextButton({ text, label }: { text: string; label: string })
   }
 
   return (
-    <button
-      type="button"
-      onClick={copy}
-      className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-vtk-navy/15 px-3.5 text-sm font-medium text-vtk-ink transition hover:border-vtk-navy/40"
-    >
-      <LogisticsIcon name={copied ? 'check' : 'note'} className="h-4 w-4" />
+    <ActionButton variant="light" size="small" icon={copied ? 'check' : 'copy'} onClick={copy}>
       {copied ? 'Gekopieerd' : label}
-    </button>
+    </ActionButton>
   );
 }

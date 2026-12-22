@@ -1,3 +1,4 @@
+import { Stack } from '@/components/kit';
 import { requireManage } from '@/lib/session';
 import { matchableItems, provincieCatalogue, provincieImageStats } from '@/lib/provincie/server';
 import { provincieSyncProgress, readProvincieSyncState } from '@/lib/provincie/sync';
@@ -29,7 +30,7 @@ export default async function BeheerProvinciePage() {
   );
 
   return (
-    <div className="grid gap-8">
+    <Stack>
       <SyncStatus
         state={state}
         running={sync.running}
@@ -41,6 +42,6 @@ export default async function BeheerProvinciePage() {
         linked={rows.filter((row) => row.matches.length > 0).length}
       />
       <ProvincieCatalogue rows={rows} items={items} warehouses={warehouses} categories={categories} />
-    </div>
+    </Stack>
   );
 }

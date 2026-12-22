@@ -2,6 +2,8 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { saveTripsWantedAction } from '@/app/actions/ritten-per-week';
+import { Button } from '@vtk/ui';
+import { fieldClass } from '@/components/kit';
 import { SaveForm } from '@/components/ui/save-form';
 import { MAX_TRIPS_PER_WEEK, wantedForWeek } from '@/lib/driver-load';
 import { useAvailabilityCopy } from './copy';
@@ -104,20 +106,16 @@ export function TripsWanted({
             footer={({ submitButton }) => (
               <div className="flex items-center gap-3 sm:col-span-2">
                 {submitButton}
-                <button
-                  type="button"
-                  onClick={close}
-                  className="text-sm font-medium text-vtk-muted underline underline-offset-4"
-                >
+                <Button type="button" variant="ghost" size="sm" onClick={close}>
                   {t.cancel}
-                </button>
+                </Button>
               </div>
             )}
           >
             <input type="hidden" name="week" value={week} />
             <div className="grid content-start gap-2">
-              <label className="grid gap-1 text-sm font-medium text-vtk-ink">
-                {t.tripsPerWeekLabel}
+              <label className="grid gap-1.5">
+                <span className="kit-field-label">{t.tripsPerWeekLabel}</span>
                 <span className="flex items-center gap-2">
                   <input
                     ref={firstField}
@@ -128,19 +126,21 @@ export function TripsWanted({
                     inputMode="numeric"
                     defaultValue={perWeek ?? ''}
                     aria-describedby={`${panelId}-hint`}
-                    className="h-9 w-20 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm tabular-nums text-vtk-ink"
+                    className={fieldClass}
+                    data-size="small"
+                    style={{ width: '5rem' }}
                   />
                   <span className="text-sm font-normal text-vtk-muted">{t.tripsPerWeekUnit}</span>
                 </span>
               </label>
-              <p id={`${panelId}-hint`} className="text-xs leading-5 text-vtk-muted">
+              <p id={`${panelId}-hint`} className="kit-field-hint">
                 {t.tripsHint}
               </p>
             </div>
 
             <div className="grid content-start gap-2">
               <fieldset className="grid gap-1.5">
-                <legend className="mb-1 text-sm font-medium text-vtk-ink">{weekLabel}</legend>
+                <legend className="kit-field-label mb-1.5">{weekLabel}</legend>
                 <label className="flex items-center gap-2 text-sm text-vtk-body">
                   <input
                     type="radio"
@@ -171,13 +171,15 @@ export function TripsWanted({
                     defaultValue={thisWeek ?? ''}
                     aria-label={t.tripsThisWeekField}
                     onFocus={() => setMode('custom')}
-                    className="h-8 w-16 rounded-lg border border-vtk-navy/15 bg-vtk-field px-2 text-sm tabular-nums text-vtk-ink"
+                    className={fieldClass}
+                    data-size="small"
+                    style={{ width: '4.5rem' }}
                   />
                   {t.tripsPerWeekUnitShort}
                 </label>
               </fieldset>
 
-              <p className="text-xs text-vtk-muted">{t.tripsDone(done)}</p>
+              <p className="kit-field-hint">{t.tripsDone(done)}</p>
             </div>
           </SaveForm>
         </div>

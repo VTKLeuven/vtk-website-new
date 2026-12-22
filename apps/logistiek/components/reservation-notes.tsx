@@ -11,8 +11,10 @@ import {
   removeReservationNoteAction,
 } from '@/app/actions/opmerkingen';
 import { ConfirmActionButton } from '@/components/ui/confirm-action-button';
+import { AddButton, Count, Field, FieldSet, fieldClass, FormActions, IconButton, Quiet, Tag } from '@/components/kit';
 import { LinkedText } from '@/components/linked-text';
 import { LogisticsIcon } from '@/components/logistics-icon';
+import { Avatar } from '@/components/person-avatar';
 import {
   MAX_RESERVATION_NOTE,
   RESERVATION_NOTE_VISIBILITIES,
@@ -50,6 +52,7 @@ export function ReservationNotes({
   team,
   canWrite = true,
   locale = 'nl',
+  as: Heading = 'h3',
 }: {
   reservationId: string;
   /** Al gefilterd op wat deze persoon mag lezen; zie `reservationNotesFor`. */
@@ -60,6 +63,8 @@ export function ReservationNotes({
   team: boolean;
   canWrite?: boolean;
   locale?: 'nl' | 'en';
+  /** `h2` wanneer het blok rechtstreeks onder de paginatitel staat. */
+  as?: 'h2' | 'h3';
 }) {
   const en = locale === 'en';
   const router = useRouter();
@@ -107,9 +112,8 @@ export function ReservationNotes({
   }
 
   const form = (
-    <div className="grid gap-3 rounded-[12px] border border-dashed border-vtk-navy/25 p-3">
-      <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-        {en ? 'Comment' : 'Opmerking'}
+    <div className="grid gap-3">
+      <Field label={en ? 'Comment' : 'Opmerking'}>
         <textarea
           rows={3}
           value={draft.text}
@@ -118,18 +122,17 @@ export function ReservationNotes({
           placeholder={
             en ? 'e.g. one crate came back broken' : 'bv. box 3 kwam kapot terug, de klink zit los'
           }
-          className="w-full rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 py-2 text-sm text-vtk-ink placeholder:text-vtk-muted"
+          className={fieldClass}
           autoFocus
         />
-      </label>
+      </Field>
 
       {items.length > 0 ? (
-        <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-          {en ? 'About' : 'Gaat over'}
+        <Field label={en ? 'About' : 'Gaat over'}>
           <select
             value={draft.itemId}
             onChange={(event) => setDraft((current) => ({ ...current, itemId: event.target.value }))}
-            className="h-10 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink"
+            className={fieldClass}
           >
             <option value="">{en ? 'The whole request' : 'De hele aanvraag'}</option>
             {items.map((item) => (
@@ -138,150 +141,132 @@ export function ReservationNotes({
               </option>
             ))}
           </select>
-        </label>
+        </Field>
       ) : null}
 
       {team ? (
-        <fieldset className="grid gap-1">
-          <legend className="mb-1 text-xs font-medium text-vtk-muted">Wie mag dit lezen?</legend>
-          {RESERVATION_NOTE_VISIBILITIES.map((value) => (
-            <label key={value} className="flex items-start gap-2 text-sm text-vtk-ink">
-              <input
-                type="radio"
-                name={`zichtbaarheid-${formId}`}
-                checked={draft.visibility === value}
-                onChange={() => setDraft((current) => ({ ...current, visibility: value }))}
-                className="mt-1 shrink-0"
-              />
-              <span className="min-w-0">
-                <span className="font-medium">{LABELS[value].nl}</span>
-                <br />
-                <span className="text-xs text-vtk-muted">{HINTS[value]}</span>
-              </span>
-            </label>
-          ))}
-        </fieldset>
+        <FieldSet legend="Wie mag dit lezen?">
+          <div className="grid gap-2">
+            {RESERVATION_NOTE_VISIBILITIES.map((value) => (
+              <label key={value} className="flex items-start gap-2.5 text-sm text-vtk-ink">
+                <input
+                  type="radio"
+                  name={`zichtbaarheid-${formId}`}
+                  checked={draft.visibility === value}
+                  onChange={() => setDraft((current) => ({ ...current, visibility: value }))}
+                  className="mt-1 shrink-0"
+                />
+                <span className="min-w-0">
+                  <span className="block font-medium">{LABELS[value].nl}</span>
+                  <span className="block text-[12.5px] text-vtk-muted">{HINTS[value]}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </FieldSet>
       ) : (
-        <p className="text-xs text-vtk-muted">
+        <Quiet>
           {en
             ? 'Logistics reads this, and you can read it back here.'
             : 'Logistiek leest dit, en je leest het hier zelf terug.'}
-        </p>
+        </Quiet>
       )}
 
-      <div className="flex items-center gap-2">
+      <FormActions>
         <Button type="button" size="sm" onClick={save} disabled={pending || !draft.text.trim()}>
           {pending ? (en ? 'Saving...' : 'Opslaan...') : en ? 'Save' : 'Opslaan'}
         </Button>
-        <button
-          type="button"
-          onClick={() => setEditing(null)}
-          className="text-sm font-medium text-vtk-muted underline underline-offset-4"
-        >
+        <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(null)}>
           {en ? 'Cancel' : 'Annuleren'}
-        </button>
-      </div>
+        </Button>
+      </FormActions>
     </div>
   );
 
   return (
-    <section aria-labelledby={`${formId}-titel`} className="grid gap-2">
-      <h3 id={`${formId}-titel`} className="text-sm font-semibold text-vtk-ink">
+    <section aria-labelledby={`${formId}-titel`} className="grid gap-3">
+      <Heading id={`${formId}-titel`} className="kit-card-title">
         {en ? 'Comments' : 'Opmerkingen'}
-        {notes.length > 0 ? <span className="font-normal text-vtk-muted"> ({notes.length})</span> : null}
-      </h3>
+        {notes.length > 0 ? <Count>{notes.length}</Count> : null}
+      </Heading>
 
       {notes.length === 0 && editing === null ? (
-        <p className="text-sm text-vtk-muted">
+        <Quiet>
           {team
             ? 'Nog niets. Iets kapot of iets om te onthouden? Zet het hier, bij de aanvraag.'
             : en
               ? 'Nothing yet.'
               : 'Nog niets.'}
-        </p>
+        </Quiet>
       ) : null}
 
       {notes.length > 0 ? (
-        <ul className="grid gap-2">
-          {notes.map((note) =>
-            editing === note.id ? (
-              <li key={note.id}>{form}</li>
-            ) : (
-              <li key={note.id} className="rounded-lg bg-vtk-paper px-3 py-2 text-sm text-vtk-body">
-                <div className="flex items-start gap-2">
-                  <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="text-xs font-medium text-vtk-ink">
-                      {note.mine ? (en ? 'You' : 'Jij') : (note.authorName ?? (en ? 'Former member' : 'Oud-lid'))}
+        <ul className="kit-thread">
+          {notes.map((note) => {
+            if (editing === note.id) return <li key={note.id}>{form}</li>;
+            const author = note.authorName ?? (en ? 'Former member' : 'Oud-lid');
+            return (
+              <li key={note.id} className="kit-bubble">
+                {note.mine ? <Avatar me en={en} size="small" /> : <Avatar name={author} size="small" />}
+                <div className="kit-bubble-text">
+                  <div className="flex items-start justify-between gap-2 whitespace-normal">
+                    <span className="kit-bubble-meta">
+                      <span className="text-vtk-ink">{note.mine ? (en ? 'You' : 'Jij') : author}</span>
+                      <span className="font-normal tabular-nums">
+                        {note.createdAt}
+                        {note.edited ? (en ? ', edited' : ', aangepast') : ''}
+                      </span>
+                      {team ? (
+                        <Tag icon={note.visibility === 'TEAM' ? 'hide' : 'show'}>
+                          {note.visibility === 'TEAM' ? 'enkel Logistiek' : 'ook de aanvrager'}
+                        </Tag>
+                      ) : null}
+                      {note.itemName ? <Tag srPrefix={en ? 'about ' : 'over '}>{note.itemName}</Tag> : null}
                     </span>
-                    <span className="text-xs tabular-nums text-vtk-muted">
-                      {note.createdAt}
-                      {note.edited ? (en ? ', edited' : ', aangepast') : ''}
-                    </span>
-                    {team ? (
-                      <span className="rounded-full bg-vtk-navy/8 px-2 py-0.5 text-[10px] font-semibold text-vtk-navy">
-                        {note.visibility === 'TEAM' ? 'enkel Logistiek' : 'ook de aanvrager'}
+                    {canWrite && (note.mine || note.removable) ? (
+                      <span className="-mr-1 flex shrink-0 items-center gap-1">
+                        {note.mine ? (
+                          <IconButton
+                            icon="edit"
+                            size="small"
+                            label={en ? 'Edit' : 'Bewerken'}
+                            srLabel={en ? `Edit comment from ${note.createdAt}` : `Opmerking van ${note.createdAt} bewerken`}
+                            onClick={() => open(note)}
+                          />
+                        ) : null}
+                        {note.removable ? (
+                          <ConfirmActionButton
+                            label={en ? 'Remove' : 'Weghalen'}
+                            srLabel={en ? `Remove comment from ${note.createdAt}` : `Opmerking van ${note.createdAt} weghalen`}
+                            confirmLabel={en ? 'Remove' : 'Weghalen'}
+                            cancelLabel={en ? 'Cancel' : 'Annuleren'}
+                            icon={<LogisticsIcon name="trash" className="h-3.5 w-3.5" />}
+                            action={removeReservationNoteAction.bind(null, note.id)}
+                            successMessage={en ? 'Comment removed.' : 'Opmerking weggehaald.'}
+                            destructive
+                            dialogTitle={en ? 'Remove comment?' : 'Opmerking weghalen?'}
+                            dialogDescription={
+                              en
+                                ? 'This comment disappears for everyone who could read it. The request itself and its other comments stay as they are.'
+                                : `Deze opmerking${note.mine ? '' : ` van ${note.authorName ?? 'een oud-lid'}`} verdwijnt voor iedereen die ze kon lezen. De aanvraag zelf en de andere opmerkingen blijven zoals ze zijn.`
+                            }
+                          />
+                        ) : null}
                       </span>
                     ) : null}
-                    {note.itemName ? (
-                      <span className="rounded-full border border-vtk-navy/15 px-2 py-0.5 text-[10px] font-semibold text-vtk-ink">
-                        {en ? 'About' : 'Over'}: {note.itemName}
-                      </span>
-                    ) : null}
-                  </p>
-                  {canWrite && (note.mine || note.removable) ? (
-                    <span className="flex shrink-0 items-center gap-1">
-                      {note.mine ? (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="w-8 !px-0"
-                          onClick={() => open(note)}
-                          aria-label={en ? `Edit comment from ${note.createdAt}` : `Opmerking van ${note.createdAt} bewerken`}
-                          title={en ? 'Edit' : 'Bewerken'}
-                        >
-                          <LogisticsIcon name="edit" className="h-4 w-4" />
-                        </Button>
-                      ) : null}
-                      {note.removable ? (
-                        <ConfirmActionButton
-                          label={en ? `Remove comment from ${note.createdAt}` : `Opmerking van ${note.createdAt} weghalen`}
-                          confirmLabel={en ? 'Remove' : 'Weghalen'}
-                          cancelLabel={en ? 'Cancel' : 'Annuleren'}
-                          icon={<LogisticsIcon name="trash" className="h-4 w-4" />}
-                          action={removeReservationNoteAction.bind(null, note.id)}
-                          successMessage={en ? 'Comment removed.' : 'Opmerking weggehaald.'}
-                          destructive
-                          dialogTitle={en ? 'Remove comment?' : 'Opmerking weghalen?'}
-                          dialogDescription={
-                            en
-                              ? 'This comment disappears for everyone who could read it. The request itself and its other comments stay as they are.'
-                              : `Deze opmerking${note.mine ? '' : ` van ${note.authorName ?? 'een oud-lid'}`} verdwijnt voor iedereen die ze kon lezen. De aanvraag zelf en de andere opmerkingen blijven zoals ze zijn.`
-                          }
-                        />
-                      ) : null}
-                    </span>
-                  ) : null}
-                </div>
-                <p className="mt-1 whitespace-pre-wrap">
+                  </div>
                   <LinkedText text={note.text} locale={locale} />
-                </p>
+                </div>
               </li>
-            )
-          )}
+            );
+          })}
         </ul>
       ) : null}
 
       {editing === 'nieuw' ? form : null}
 
       {canWrite && editing === null ? (
-        <button
-          type="button"
-          onClick={() => open(null)}
-          className="justify-self-start rounded-full border border-vtk-navy/15 px-3 py-1 text-sm font-medium text-vtk-ink transition hover:border-vtk-navy/40"
-        >
-          {en ? '+ Add comment' : '+ Opmerking toevoegen'}
-        </button>
+        <AddButton onClick={() => open(null)}>{en ? 'Add comment' : 'Opmerking toevoegen'}</AddButton>
       ) : null}
     </section>
   );

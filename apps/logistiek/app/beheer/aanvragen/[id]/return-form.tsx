@@ -7,6 +7,7 @@ import { markReturnedAction } from '@/app/actions/beheer';
 import { addReservationNoteAction } from '@/app/actions/opmerkingen';
 import type { NoteItemOption } from '@/lib/reservation-notes';
 import { useToast } from '@vtk/ui/toast';
+import { Block, Field, fieldClass, Section } from '@/components/kit';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
 
 type FlesserkeLine = { id: string; itemName: string; quantity: number };
@@ -71,62 +72,67 @@ export function ReturnForm({
   }
 
   return (
-    <div className="grid gap-3 rounded-[14px] border border-vtk-navy/10 bg-vtk-surface p-4">
-      <p className="text-sm font-semibold text-vtk-ink">Terugbrengen</p>
-      {flesserkeLines.length > 0 ? (
-        <div className="grid gap-2">
-          <p className="text-xs text-vtk-muted">Hoeveel komt er (gesloten) terug per flesserke-item?</p>
-          {flesserkeLines.map((line) => (
-            <label key={line.id} className="flex items-center justify-between gap-3 text-sm">
-              <span className="text-vtk-ink">
-                {line.itemName} <span className="text-vtk-muted">(uit: {line.quantity})</span>
-              </span>
-              <input
-                type="number"
-                min={0}
-                max={line.quantity}
-                value={returned[line.id] ?? '0'}
-                onChange={(e) => setReturned((prev) => ({ ...prev, [line.id]: e.target.value }))}
-                className="h-9 w-20 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink"
-              />
-            </label>
-          ))}
-        </div>
-      ) : null}
-      <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-        Schade of opmerking (optioneel)
-        <textarea
-          rows={2}
-          value={damage}
-          onChange={(event) => setDamage(event.target.value)}
-          maxLength={1000}
-          placeholder="bv. box 3 kwam kapot terug"
-          className="w-full rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 py-2 text-sm text-vtk-ink placeholder:text-vtk-muted"
-        />
-      </label>
-      {damage.trim() && noteItems.length > 0 ? (
-        <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-          Gaat over
-          <select
-            value={damageItem}
-            onChange={(event) => setDamageItem(event.target.value)}
-            className="h-9 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink"
+    <Section title="Terugbrengen" note="Vul in wat er terug is en sluit de aanvraag af.">
+      <div className={`grid gap-x-8 gap-y-6 ${flesserkeLines.length > 0 ? 'md:grid-cols-2' : ''}`}>
+        {flesserkeLines.length > 0 ? (
+          <Block title="Hoeveel komt er gesloten terug?">
+            <div className="divide-y divide-vtk-navy/10">
+              {flesserkeLines.map((line) => (
+                <label key={line.id} className="flex items-center justify-between gap-4 py-2 text-sm">
+                  <span className="min-w-0 font-semibold text-vtk-ink">
+                    {line.itemName}{' '}
+                    <span className="font-normal text-vtk-muted">{line.quantity} meegegeven</span>
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={line.quantity}
+                    value={returned[line.id] ?? '0'}
+                    onChange={(e) => setReturned((prev) => ({ ...prev, [line.id]: e.target.value }))}
+                    className={`${fieldClass} !w-20 shrink-0 text-center tabular-nums`}
+                    data-size="small"
+                  />
+                </label>
+              ))}
+            </div>
+          </Block>
+        ) : null}
+        <div className="grid content-start gap-4">
+          <Field
+            label="Schade of opmerking"
+            optional="optioneel"
+            hint={damage.trim() ? 'Komt bij de opmerkingen, enkel voor Logistiek.' : undefined}
           >
-            <option value="">De hele aanvraag</option>
-            {noteItems.map((item) => (
-              <option key={item.itemId} value={item.itemId}>
-                {item.itemName}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : null}
-      {damage.trim() ? (
-        <p className="text-xs text-vtk-muted">Komt bij de opmerkingen, enkel voor Logistiek.</p>
-      ) : null}
-      <Button type="button" size="sm" onClick={submit} disabled={pending}>
-        Markeer als teruggebracht
-      </Button>
-    </div>
+            <textarea
+              rows={2}
+              value={damage}
+              onChange={(event) => setDamage(event.target.value)}
+              maxLength={1000}
+              placeholder="bv. box 3 kwam kapot terug"
+              className={fieldClass}
+            />
+          </Field>
+          {damage.trim() && noteItems.length > 0 ? (
+            <Field label="Gaat over">
+              <select
+                value={damageItem}
+                onChange={(event) => setDamageItem(event.target.value)}
+                className={fieldClass}
+              >
+                <option value="">De hele aanvraag</option>
+                {noteItems.map((item) => (
+                  <option key={item.itemId} value={item.itemId}>
+                    {item.itemName}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          ) : null}
+          <Button type="button" onClick={submit} disabled={pending} className="justify-self-start">
+            Markeer als teruggebracht
+          </Button>
+        </div>
+      </div>
+    </Section>
   );
 }

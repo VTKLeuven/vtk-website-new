@@ -10,7 +10,15 @@ import type { ReactNode } from 'react';
 type IconKey =
   | 'tools'
   | 'deco'
+  | 'light'
   | 'sound'
+  | 'video'
+  | 'stage'
+  | 'game'
+  | 'learn'
+  | 'display'
+  | 'access'
+  | 'table'
   | 'cook'
   | 'power'
   | 'drink'
@@ -28,8 +36,16 @@ function iconFor(categoryName: string | null | undefined): IconKey {
   const n = (categoryName ?? '').toLowerCase();
   if (/werk|gereedschap|tool/.test(n)) return 'tools';
   if (/decor/.test(n)) return 'deco';
-  if (/licht|geluid|sound|light|audio/.test(n)) return 'sound';
-  if (/kook|keuken|cook|kitchen/.test(n)) return 'cook';
+  if (/licht|light|lamp/.test(n)) return 'light';
+  if (/geluid|sound|audio/.test(n)) return 'sound';
+  if (/video|beeld|scherm|project/.test(n)) return 'video';
+  if (/podi|stage/.test(n)) return 'stage';
+  if (/spel|sport|game/.test(n)) return 'game';
+  if (/educat|boek|learn/.test(n)) return 'learn';
+  if (/tentoonstel|expo|display/.test(n)) return 'display';
+  if (/toegankelijk|access/.test(n)) return 'access';
+  if (/organisat|tafel|stoel|meubel|furniture/.test(n)) return 'table';
+  if (/kook|keuken|cater|cook|kitchen/.test(n)) return 'cook';
   if (/elek|stroom|power|kabel/.test(n)) return 'power';
   if (/drank|drink|glaz|beker|bar\b/.test(n)) return 'drink';
   if (/veilig|signal|safety/.test(n)) return 'safety';
@@ -51,6 +67,57 @@ const PATHS: Record<IconKey, ReactNode> = {
     <>
       <path d="M12 3.2l1.9 4.9 4.9 1.9-4.9 1.9L12 16.8l-1.9-4.9L5.2 10l4.9-1.9z" />
       <path d="M18.3 15l.7 1.9 1.9.7-1.9.7-.7 1.9-.7-1.9-1.9-.7 1.9-.7z" />
+    </>
+  ),
+  light: (
+    <>
+      <path d="M9 17.5h6M10 20.5h4" />
+      <path d="M8.8 14.6a6 6 0 1 1 6.4 0c-.5.4-.7.9-.7 1.4h-5c0-.5-.2-1-.7-1.4z" />
+    </>
+  ),
+  video: (
+    <>
+      <path d="M4 5h16v11H4z" />
+      <path d="M12 16v4M8.5 20h7" />
+      <path d="M10.5 8.2v4.6l3.8-2.3z" />
+    </>
+  ),
+  stage: (
+    <>
+      <path d="M3 11h18v3H3z" />
+      <path d="M5.5 14v5M18.5 14v5M12 14v5" />
+      <path d="M5.5 19 12 14l6.5 5" />
+    </>
+  ),
+  game: (
+    <>
+      <path d="M5 5h14v14H5z" />
+      <path d="M9 9h.01M15 9h.01M12 12h.01M9 15h.01M15 15h.01" />
+    </>
+  ),
+  learn: (
+    <>
+      <path d="M12 7c-2-1.4-4.6-1.8-8-1.5v12c3.4-.3 6 .1 8 1.5 2-1.4 4.6-1.8 8-1.5v-12c-3.4-.3-6 .1-8 1.5z" />
+      <path d="M12 7v12" />
+    </>
+  ),
+  display: (
+    <>
+      <path d="M5 4h14v10H5z" />
+      <path d="M9.5 14 7 20.5M14.5 14l2.5 6.5M12 14v4" />
+    </>
+  ),
+  access: (
+    <>
+      <path d="M10.5 4.5h.01" />
+      <path d="M10.5 8v5.5h4.5l2 5" />
+      <path d="M8 11.2a4.8 4.8 0 1 0 6.3 6" />
+    </>
+  ),
+  table: (
+    <>
+      <path d="M3 8h18" />
+      <path d="M5.5 8v10.5M18.5 8v10.5M5.5 13h13" />
     </>
   ),
   sound: (
@@ -135,6 +202,31 @@ const PATHS: Record<IconKey, ReactNode> = {
   ),
 };
 
+/** De tekening alleen, voor in een `Tile` van de kit. */
+export function CategoryIcon({
+  categoryName,
+  className = 'h-6 w-6',
+}: {
+  categoryName?: string | null;
+  className?: string;
+}) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden
+    >
+      {PATHS[iconFor(categoryName)]}
+    </svg>
+  );
+}
+
+/** Het vlak in de plaats van een foto. */
 export function CategoryThumb({
   categoryName,
   className,
@@ -144,18 +236,7 @@ export function CategoryThumb({
 }) {
   return (
     <div className={`grid h-full w-full place-items-center bg-vtk-paper-2 ${className ?? ''}`}>
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.4}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="h-[38%] max-h-16 min-h-9 w-auto text-vtk-navy/30"
-        aria-hidden
-      >
-        {PATHS[iconFor(categoryName)]}
-      </svg>
+      <CategoryIcon categoryName={categoryName} className="h-[38%] max-h-16 min-h-9 w-auto text-vtk-navy/45" />
     </div>
   );
 }

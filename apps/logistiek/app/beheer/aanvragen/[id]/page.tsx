@@ -1,4 +1,5 @@
-import Link from '@vtk/ui/link';
+import type { ReactNode } from 'react';
+import { InfoTip } from '@vtk/ui/info-tip';
 import { notFound, redirect } from 'next/navigation';
 import { prisma } from '@vtk/db';
 import {
@@ -11,26 +12,20 @@ import {
   undoPickedUpAction,
   undoReturnedAction,
 } from '@/app/actions/beheer';
-import type { ActionResult } from '@/app/actions/uitleen';
 import { requesterOptions } from '@/app/materiaal/event-values';
-import { AuditTimeline } from '@/components/audit-timeline';
-import { EventLink } from '@/components/event-link';
+import { Group, GroupTitle, Meta, Panel, Row, Stack, Tag, Tile } from '@/components/kit';
 import { ConfirmActionButton } from '@/components/ui/confirm-action-button';
-import { ReservationStatusBadge } from '@/components/status-badge';
-import { GrantBadge } from '@/components/grant-badge';
+import { LineGrantBadge } from '@/components/grant-badge';
 import { reservationGrant } from '@/lib/line-grant';
+import { thumbUrl } from '@/lib/photo-url';
 import { BLOCKING_PAYMENT_STATUSES } from '@/app/actions/beheer/shared';
 import { requireManage } from '@/lib/session';
 import {
   chargesRequester,
-  DEFAULT_LAST_MINUTE_DAYS,
   formatDateOnly,
   formatDateTime,
-  formatDateWithPart,
   formatEuro,
-  eventOptions,
   itemLocation,
-  REQUESTER_TYPE_LABELS,
   toDateInputValue,
   toDatetimeLocalValue,
   tripWindowFor,
@@ -42,12 +37,10 @@ import {
   reservationConflicts,
   selectableEvents,
   getCatalog,
-  getFlesserkeCatalog,
   getLogistiekSettings,
   hasSucceededPayment,
   reservedQuantities,
 } from '@/lib/uitleen-server';
-import { AdminFlesserkeEditor } from './admin-flesserke-form';
 import { AdminReservationEditor } from './admin-edit-form';
 import { DecisionForms } from './decision-forms';
 import { EditingProvider } from './editing-context';
@@ -60,13 +53,24 @@ import { PrepareList } from './prepare-list';
 import { DeliveryPanel } from './delivery-panel';
 import { SaveTemplateForm } from './save-template-form';
 import { ReturnForm } from './return-form';
+import {
+  RequestExtras,
+  RequestFacts,
+  RequestHead,
+  requesterLabelOf,
+  StepCard,
+  type UndoStep,
+} from './request-parts';
 import { manageTitle } from '@/lib/page-title';
-import { ReservationNotes } from '@/components/reservation-notes';
 import { noteItemOptions } from '@/lib/reservation-notes';
 import { reservationNotesFor } from '@/lib/uitleen-server/opmerkingen';
-import { CollectGoOrderLines } from '@/components/collectgo-order-lines';
 import { collectGoOrdersForReservation } from '@/lib/collectgo-link';
-import { flesserkeRequestHref, isFlesserkeOnly } from '@/lib/request-href';
+import {
+  FLESSERKE_REQUESTS_PATH,
+  flesserkeRequestHref,
+  isFlesserkeOnly,
+  MATERIAL_REQUESTS_PATH,
+} from '@/lib/request-href';
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -140,26 +144,33 @@ export default async function BeheerAanvraagDetailPage({
     note: reservation.deliveryNote ?? '',
   };
 
-  // Een aanvraag is materiaal- of flesserke-type; elk heeft zijn eigen editor,
-  // want de lijnen en de voorraadcheck verschillen.
-  const isFlesserke =
-    reservation.flesserkeLines.length > 0 && reservation.lines.length === 0 && reservation.depotLines.length === 0;
   // Depotlijnen (D14) staan in dezelfde aanvraag als de loods (D15). Het team
   // stuurt ze per lijn bij in hun eigen blok (balie, besteld); het formulier
   // "Aanvraag bewerken" toont ze, maar laat ze staan.
   const isDepot = reservation.depotLines.length > 0;
   // Terug naar de lijst waar je vandaan kwam (M4). Een gemengde aanvraag staat
   // in beide; de lijst van flesserke geeft `?lijst=flesserke` mee.
-  const backToFlesserke = isFlesserke || (lijst === 'flesserke' && reservation.flesserkeLines.length > 0);
+  const backToFlesserke = lijst === 'flesserke' && reservation.flesserkeLines.length > 0;
   const editable = reservation.status === 'REQUESTED' || reservation.status === 'APPROVED';
-  const [catalog, flesserkeCatalog, groups, settings] = editable
-    ? await Promise.all([
-        isFlesserke ? Promise.resolve([]) : getCatalog(),
-        isFlesserke ? getFlesserkeCatalog() : Promise.resolve([]),
-        activeGroups(),
-        getLogistiekSettings(),
-      ])
-    : [[], [], [], { showRentPrices: false, lastMinuteDays: DEFAULT_LAST_MINUTE_DAYS }];
+  const [editData, lineItems, depotItems] = await Promise.all([
+    editable ? Promise.all([getCatalog(), activeGroups(), getLogistiekSettings()]) : Promise.resolve(null),
+    // Enkel voor het beeld bij een lijn: de foto, of het icoon van de categorie.
+    prisma.uitleenItem.findMany({
+      where: { id: { in: reservation.lines.map((line) => line.itemId) } },
+      select: { id: true, photoKey: true, category: { select: { name: true } } },
+    }),
+    prisma.provincieItem.findMany({
+      where: { id: { in: reservation.depotLines.map((line) => line.provincieItemId) } },
+      select: { id: true, categoryName: true, subcategoryName: true },
+    }),
+  ]);
+  const showRentPrices = editData?.[2].showRentPrices ?? false;
+  const itemById = new Map(lineItems.map((item) => [item.id, item]));
+  const depotItemById = new Map(depotItems.map((item) => [item.id, item]));
+  const picture = (itemId: string) => {
+    const item = itemById.get(itemId);
+    return { photo: item?.photoKey ? thumbUrl(item.photoKey) : null, categoryName: item?.category?.name ?? null };
+  };
 
   // Klaarzetten gebeurt tussen goedkeuring en afhaling. Bij een aanvraag die nog
   // beslist moet worden is er niets om klaar te zetten, en na het terugbrengen is
@@ -190,22 +201,14 @@ export default async function BeheerAanvraagDetailPage({
   const charged = chargesRequester(reservation.requesterType);
   const owesMoney = charged && reservation.totalPriceCents > 0;
 
-  const requesterLabel =
-    reservation.requesterType === 'INTERN'
-      ? (reservation.group?.nameNl ?? REQUESTER_TYPE_LABELS.INTERN)
-      : (reservation.requesterName ?? REQUESTER_TYPE_LABELS[reservation.requesterType]);
+  const requesterLabel = requesterLabelOf(reservation);
 
   /**
    * Wat er op dit moment terug kan. Eén stap per keer, in de volgorde van de
    * flow. Een geslaagde online betaling staat er niet bij: die draai je terug
    * bij de betaalprovider, niet hier (zie de acties zelf).
    */
-  const undoable: Array<{
-    label: string;
-    success: string;
-    description: string;
-    action: () => Promise<ActionResult>;
-  }> = [];
+  const undoable: UndoStep[] = [];
 
   if (reservation.status === 'APPROVED' || reservation.status === 'REJECTED') {
     undoable.push({
@@ -287,283 +290,297 @@ export default async function BeheerAanvraagDetailPage({
     }
   }
 
+  /** Wie een betwist artikel vasthoudt, naast de lijn waar het over gaat. */
+  const holders = new Map(
+    conflicts.map((conflict) => [
+      conflict.itemId,
+      conflict.clashes.map((clash) => ({ id: clash.id, label: clash.eventName, quantity: clash.quantity })),
+    ])
+  );
+
+  /** Wat er nu met de aanvraag moet gebeuren: één kaart, met één volle knop. */
+  let nextStep: ReactNode = null;
+  if (reservation.status === 'REQUESTED') {
+    nextStep = (
+      <DecisionForms reservationId={reservation.id} totalCents={reservation.totalPriceCents} charged={charged} />
+    );
+  } else if (reservation.status === 'APPROVED') {
+    nextStep = (
+      <StepCard
+        title="Afhaling"
+        note={
+          owesMoney && !paid
+            ? `Nog niet betaald${reservation.paymentMode === 'OFFLINE' ? '; reken af bij afhaling.' : ' (online).'}`
+            : undefined
+        }
+      >
+        {owesMoney && !paid ? (
+          <ConfirmActionButton
+            label="Markeer als betaald"
+            successMessage="Gemarkeerd als betaald."
+            action={markPaidOfflineAction.bind(null, reservation.id)}
+            dialogTitle="Betaling registreren?"
+            dialogDescription={`Je bevestigt dat ${formatEuro(reservation.totalPriceCents)} betaald is (cash of Payconiq). Dit is niet omkeerbaar in dit scherm.`}
+          />
+        ) : null}
+        <ConfirmActionButton
+          label="Markeer als afgehaald"
+          successMessage="Gemarkeerd als afgehaald."
+          action={markPickedUpAction.bind(null, reservation.id)}
+          confirm={false}
+          variant="primary"
+        />
+      </StepCard>
+    );
+  } else if (reservation.status === 'PICKED_UP') {
+    nextStep = (
+      <ReturnForm
+        reservationId={reservation.id}
+        noteItems={noteItems}
+        flesserkeLines={reservation.flesserkeLines.map((l) => ({
+          id: l.id,
+          itemName: l.itemName,
+          quantity: l.quantity,
+        }))}
+      />
+    );
+  } else if (
+    charged &&
+    reservation.status === 'RETURNED' &&
+    reservation.totalDepositCents > 0 &&
+    !reservation.depositReturnedAt
+  ) {
+    nextStep = (
+      <StepCard title="Waarborg" note={`${formatEuro(reservation.totalDepositCents)} moet nog terug naar de aanvrager.`}>
+        <ConfirmActionButton
+          label="Waarborg teruggegeven"
+          successMessage="Waarborg gemarkeerd als teruggegeven."
+          action={markDepositReturnedAction.bind(null, reservation.id)}
+          dialogTitle="Waarborg teruggeven?"
+          dialogDescription={`Je bevestigt dat de waarborg van ${formatEuro(reservation.totalDepositCents)} terug bij het lid is.`}
+          variant="primary"
+        />
+      </StepCard>
+    );
+  }
+
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
-      <section className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6">
-        {/* Het aantal is per lijn of in "Aanvraag bewerken" te wijzigen, nooit op
-            beide plaatsen tegelijk (U7, `editing-context.tsx`). */}
-        <EditingProvider>
-          {/* N2: wie hier via een evenement belandde, wil terug naar dat
-              evenement en niet naar de volledige aanvragenlijst. Beide staan er,
-              zodat geen van de twee wegen doodloopt. */}
-          <p className="flex flex-wrap items-center gap-2 text-sm text-vtk-muted">
-            <Link
-              href={backToFlesserke ? '/beheer/flesserke/aanvragen' : '/beheer/aanvragen'}
-              className="hover:underline"
-            >
-              {backToFlesserke ? '← Flesserke-aanvragen' : '← Materiaalaanvragen'}
-            </Link>
-            {reservation.event ? (
-              <>
-                <span aria-hidden="true">·</span>
-                <Link
-                  href={`/beheer/evenementen#${reservation.event.id}`}
-                  className="hover:underline"
-                >
-                  ← {reservation.event.name}
-                </Link>
-              </>
-            ) : null}
-          </p>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-xl font-semibold tracking-tight text-vtk-ink">{reservation.eventName}</h2>
-              <p className="text-sm text-vtk-muted">
-                {reservation.user.name} · {reservation.user.email}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              {reservation.lines.length > 0 || reservation.flesserkeLines.length > 0 || isDepot ? (
-                <Link
-                  href={`/beheer/aanvragen/${reservation.id}/print`}
-                  className="rounded-full border border-vtk-navy/15 px-3.5 py-1.5 text-sm font-medium text-vtk-ink transition hover:border-vtk-navy/40"
-                >
-                  Printblad
-                </Link>
-              ) : null}
-              {/* Het blad om aan te tikken, met Klaar en Mee per lijn (Logikot, M28). */}
-              {reservation.status === 'APPROVED' || reservation.status === 'PICKED_UP' ? (
-                <Link
-                  href={`/beheer/logikot/${reservation.id}`}
-                  className="rounded-full border border-vtk-navy/15 px-3.5 py-1.5 text-sm font-medium text-vtk-ink transition hover:border-vtk-navy/40"
-                >
-                  Digitale lijst
-                </Link>
-              ) : null}
-              <GrantBadge grant={grant} />
-              <ReservationStatusBadge status={reservation.status} />
-            </div>
-          </div>
+    // Het aantal is per lijn of in "Aanvraag bewerken" te wijzigen, nooit op
+    // beide plaatsen tegelijk (U7, `editing-context.tsx`).
+    <EditingProvider>
+      <Stack>
+        <RequestHead
+          reservation={reservation}
+          grant={grant}
+          list={
+            backToFlesserke
+              ? { href: FLESSERKE_REQUESTS_PATH, label: 'Flesserke-aanvragen' }
+              : { href: MATERIAL_REQUESTS_PATH, label: 'Materiaalaanvragen' }
+          }
+          printHref={
+            reservation.lines.length > 0 || reservation.flesserkeLines.length > 0 || isDepot
+              ? `${MATERIAL_REQUESTS_PATH}/${reservation.id}/print`
+              : null
+          }
+          editable={editable}
+        />
 
-          <div className="mt-4">
-            <EventLink
-              target={{ kind: 'reservation', id: reservation.id }}
-              events={eventOptions(events)}
-              current={reservation.event}
-            />
-          </div>
+        {editData ? (
+          <AdminReservationEditor
+            reservationId={reservation.id}
+            catalog={editData[0]}
+            depotLines={reservation.depotLines.map((line) => ({
+              itemId: line.provincieItemId,
+              name: line.itemName,
+              quantity: line.quantity,
+            }))}
+            groups={requesterOptions(editData[1], 'nl')}
+            showRentPrices={showRentPrices}
+            initial={{
+              event: {
+                requesterType: reservation.requesterType,
+                groupId: reservation.groupId ?? '',
+                requesterName: reservation.requesterName ?? '',
+                eventName: reservation.eventName,
+                eventLocation: reservation.eventLocation ?? '',
+                eventStart: reservation.eventStart ? toDatetimeLocalValue(reservation.eventStart) : '',
+                expectedAttendance: reservation.expectedAttendance?.toString() ?? '',
+                contactName: reservation.contactName ?? '',
+                contactPhone: reservation.contactPhone ?? '',
+                notifyEmail: reservation.notifyEmail ?? '',
+                delivery: reservation.delivery,
+                deliveryNote: reservation.deliveryNote ?? '',
+              },
+              pickupDate: toDateInputValue(reservation.pickupDate),
+              returnDate: toDateInputValue(reservation.returnDate),
+              pickupPart: reservation.pickupPart ?? '',
+              returnPart: reservation.returnPart ?? '',
+              note: reservation.memberNote ?? '',
+              quantities: Object.fromEntries(reservation.lines.map((l) => [l.itemId, l.quantity])),
+              lineNotes: Object.fromEntries(
+                reservation.lines.flatMap((l) => (l.note ? [[l.itemId, l.note] as const] : []))
+              ),
+              flesserkeQuantities: Object.fromEntries(
+                reservation.flesserkeLines.map((l) => [l.flesserkeItemId, l.quantity])
+              ),
+            }}
+          />
+        ) : null}
 
-          <dl className="mt-5 grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
-            <div className="flex justify-between gap-4">
-              <dt className="text-vtk-muted">Namens</dt>
-              <dd className="text-right font-medium text-vtk-ink">
-                {requesterLabel} ({REQUESTER_TYPE_LABELS[reservation.requesterType]})
-              </dd>
-            </div>
-            {reservation.eventLocation ? (
-              <div className="flex justify-between gap-4">
-                <dt className="text-vtk-muted">Locatie</dt>
-                <dd className="text-right font-medium text-vtk-ink">{reservation.eventLocation}</dd>
-              </div>
-            ) : null}
-            {reservation.eventStart ? (
-              <div className="flex justify-between gap-4">
-                <dt className="text-vtk-muted">Startuur</dt>
-                <dd className="text-right font-medium text-vtk-ink">{formatDateTime(reservation.eventStart)}</dd>
-              </div>
-            ) : null}
-            {reservation.expectedAttendance != null ? (
-              <div className="flex justify-between gap-4">
-                <dt className="text-vtk-muted">Verwachte opkomst</dt>
-                <dd className="text-right font-medium text-vtk-ink">{reservation.expectedAttendance}</dd>
-              </div>
-            ) : null}
-            {reservation.contactName || reservation.contactPhone ? (
-              <div className="flex justify-between gap-4">
-                <dt className="text-vtk-muted">Contact</dt>
-                <dd className="text-right font-medium text-vtk-ink">
-                  {[reservation.contactName, reservation.contactPhone].filter(Boolean).join(' · ')}
-                </dd>
-              </div>
-            ) : null}
-            {reservation.delivery ? (
-              <div className="flex justify-between gap-4">
-                <dt className="text-vtk-muted">Levering</dt>
-                <dd className="text-right font-medium text-vtk-ink">{reservation.deliveryNote || 'Ja'}</dd>
-              </div>
-            ) : null}
-            <div className="flex justify-between gap-4">
-              <dt className="text-vtk-muted">Afhalen</dt>
-              <dd className="font-medium text-vtk-ink">
-                {formatDateWithPart(reservation.pickupDate, reservation.pickupPart)}
-              </dd>
-            </div>
-            <div className="flex justify-between gap-4">
-              <dt className="text-vtk-muted">Terugbrengen</dt>
-              <dd className="font-medium text-vtk-ink">
-                {formatDateWithPart(reservation.returnDate, reservation.returnPart)}
-              </dd>
-            </div>
-            {/* Een post of werkgroep betaalt niet (R4): geen bedragen en geen
-                betaalstatus, ook niet in het beheer. Anders staat hier een
-                openstaand bedrag dat niemand ooit gaat innen. */}
-            {charged && settings.showRentPrices ? (
-              <div className="flex justify-between gap-4">
-                <dt className="text-vtk-muted">Huurprijs</dt>
-                <dd className="font-medium text-vtk-ink">{formatEuro(reservation.totalPriceCents)}</dd>
-              </div>
-            ) : null}
-            {charged ? (
-              <div className="flex justify-between gap-4">
-                <dt className="text-vtk-muted">Waarborg</dt>
-                <dd className="font-medium text-vtk-ink">{formatEuro(reservation.totalDepositCents)}</dd>
-              </div>
-            ) : null}
-            {charged && reservation.paymentMode ? (
-              <div className="flex justify-between gap-4">
-                <dt className="text-vtk-muted">Betaling</dt>
-                <dd className="font-medium text-vtk-ink">
-                  {paid
-                    ? paidOnline
-                      ? 'Online betaald'
-                      : 'Betaald bij afhaling'
-                    : reservation.paymentMode === 'ONLINE'
-                      ? 'Online, nog niet betaald'
-                      : 'Bij afhaling, nog niet betaald'}
-                </dd>
-              </div>
-            ) : null}
-            {charged && reservation.depositReturnedAt ? (
-              <div className="flex justify-between gap-4">
-                <dt className="text-vtk-muted">Waarborg terug</dt>
-                <dd className="font-medium text-vtk-ink">Ja</dd>
-              </div>
-            ) : null}
-          </dl>
+        {/* Een post of werkgroep betaalt niet (R4): geen bedragen en geen
+            betaalstatus, ook niet in het beheer. Anders staat hier een openstaand
+            bedrag dat niemand ooit gaat innen. */}
+        <RequestFacts
+          reservation={reservation}
+          events={events}
+          money={
+            charged
+              ? [
+                  showRentPrices
+                    ? { icon: 'euro', label: 'Huurprijs', value: formatEuro(reservation.totalPriceCents) }
+                    : null,
+                  {
+                    icon: 'euro',
+                    label: 'Waarborg',
+                    value: formatEuro(reservation.totalDepositCents),
+                    note: reservation.depositReturnedAt ? 'Teruggegeven' : undefined,
+                  },
+                  reservation.paymentMode
+                    ? {
+                        icon: 'check',
+                        label: 'Betaling',
+                        value: paid
+                          ? paidOnline
+                            ? 'Online betaald'
+                            : 'Betaald bij afhaling'
+                          : reservation.paymentMode === 'ONLINE'
+                            ? 'Online, nog niet betaald'
+                            : 'Bij afhaling, nog niet betaald',
+                      }
+                    : null,
+                ]
+              : undefined
+          }
+        />
 
-          {/* Zodra er klaargezet kan worden, is de klaarzetlijst hieronder dezelfde
-              lijst met vinkjes erbij; ze twee keer tonen leest als twee lijsten. */}
-          {reservation.lines.length > 0 && !preparable ? (
-            <>
-              <h3 className="mt-6 text-sm font-semibold text-vtk-ink">{isDepot ? 'Uit de loods' : 'Materiaal'}</h3>
-              {/* Per lijn beslissen en een nota van het team achterlaten (M1, M3).
-                  Enkel zolang de aanvraag nog loopt: na het terugbrengen is de
-                  lijst geschiedenis. */}
-              <LineDecisions
-                quantityEditable={quantityEditable}
-                lines={reservation.lines.map((line) => ({
-                  id: line.id,
-                  itemName: line.itemName,
-                  quantity: line.quantity,
-                  requestedQuantity: line.requestedQuantity,
-                  note: line.note,
-                  adminNote: line.adminNote,
-                  lineStatus: line.lineStatus,
-                  inCatalogue: line.item.active,
-                  available: reserved ? line.item.quantity - (reserved.get(line.itemId) ?? 0) : null,
-                }))}
-              />
-            </>
-          ) : null}
-
-          {conflicts.length > 0 ? (
-            <ConflictPanel
-              lines={conflicts.map((conflict) => ({
-                itemName: conflict.itemName,
-                requested: conflict.requested,
-                available: conflict.available,
-              }))}
-              parties={conflictParties}
-            />
-          ) : null}
-
-          {/* Klaarzetten hoort bij een aanvraag die goedgekeurd is en nog moet
-              vertrekken; daarna is de lijst geschiedenis en staat ze hierboven. */}
-          {preparable ? (
-            <PrepareList
-              reservationId={reservation.id}
-              lines={grantedLines.map((line) => ({
+        {/* Zodra er klaargezet kan worden, is de klaarzetlijst hieronder dezelfde
+            lijst met vinkjes erbij; ze twee keer tonen leest als twee lijsten.
+            Per lijn beslissen en een nota achterlaten (M1, M3). */}
+        {reservation.lines.length > 0 && !preparable ? (
+          <Group labelledBy="lijnen">
+            <GroupTitle id="lijnen" title={isDepot ? 'Uit de loods' : 'Materiaal'} count={reservation.lines.length} />
+            <LineDecisions
+              label={isDepot ? 'Uit de loods' : 'Materiaal'}
+              settled={reservation.status === 'RETURNED' || reservation.status === 'CANCELLED'}
+              quantityEditable={quantityEditable}
+              lines={reservation.lines.map((line) => ({
                 id: line.id,
                 itemName: line.itemName,
                 quantity: line.quantity,
                 requestedQuantity: line.requestedQuantity,
-                lineStatus: line.lineStatus,
                 note: line.note,
-                location: itemLocation(line.item),
-                preparedLabel: line.preparedAt
-                  ? `Klaargezet op ${formatDateTime(line.preparedAt)}${
-                      line.preparedBy ? ` door ${line.preparedBy.name}` : ''
-                    }`
-                  : null,
+                adminNote: line.adminNote,
+                lineStatus: line.lineStatus,
+                inCatalogue: line.item.active,
+                available: reserved ? line.item.quantity - (reserved.get(line.itemId) ?? 0) : null,
+                holders: holders.get(line.itemId),
+                ...picture(line.itemId),
               }))}
             />
-          ) : null}
+          </Group>
+        ) : null}
 
-          {/* Niet toegekend materiaal blijft staan (E7): apart van wat wél
-              meegaat, doorstreept, met de reden erbij en een weg terug. Het uit de
-              lijst laten verdwijnen liet de aanvrager achter met een aanvraag
-              waarin iets ontbrak zonder dat ergens stond wat, of waarom. */}
-          {preparable && rejectedLines.length > 0 ? (
-            <>
-              <h3 className="mt-6 text-sm font-semibold text-vtk-ink">Niet toegekend</h3>
-              <LineDecisions
-                lines={rejectedLines.map((line) => ({
-                  id: line.id,
-                  itemName: line.itemName,
-                  quantity: line.quantity,
-                  requestedQuantity: line.requestedQuantity,
-                  note: line.note,
-                  adminNote: line.adminNote,
-                  lineStatus: line.lineStatus,
-                  inCatalogue: line.item.active,
-                  available: null,
-                }))}
-              />
-            </>
-          ) : null}
+        {conflicts.length > 0 ? (
+          <ConflictPanel
+            lines={conflicts.map((conflict) => ({
+              itemName: conflict.itemName,
+              requested: conflict.requested,
+              available: conflict.available,
+            }))}
+            parties={conflictParties}
+          />
+        ) : null}
 
-          {reservation.flesserkeLines.length > 0 ? (
-            <>
-              <h3 className="mt-6 text-sm font-semibold text-vtk-ink">Flesserke</h3>
-              <ul className="mt-2 divide-y divide-vtk-navy/10">
-                {reservation.flesserkeLines.map((line) => (
-                  <li key={line.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                    <span className="text-vtk-ink">
-                      {line.quantity}× {line.itemName}
-                    </span>
-                    {line.returnedQuantity != null ? (
-                      <span className="text-vtk-muted">
-                        {line.quantity - line.returnedQuantity} verbruikt
-                      </span>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : null}
+        {/* Klaarzetten hoort bij een aanvraag die goedgekeurd is en nog moet
+            vertrekken; daarna is de lijst geschiedenis en staat ze hierboven. */}
+        {preparable ? (
+          <PrepareList
+            reservationId={reservation.id}
+            lines={grantedLines.map((line) => ({
+              id: line.id,
+              itemName: line.itemName,
+              quantity: line.quantity,
+              requestedQuantity: line.requestedQuantity,
+              lineStatus: line.lineStatus,
+              note: line.note,
+              location: itemLocation(line.item),
+              preparedLabel: line.preparedAt
+                ? `Klaargezet op ${formatDateTime(line.preparedAt)}${
+                    line.preparedBy ? ` door ${line.preparedBy.name}` : ''
+                  }`
+                : null,
+            }))}
+          />
+        ) : null}
 
-          {/* Het depot van de provincie (D14), onder een eigen kop. Neemt geen
-              voorraad van VTK in; Logistiek bestelt het na het goedkeuren zelf
-              op de site van de provincie en zet daarna "Besteld". */}
-          {isDepot ? (
-            <>
-              <h3 className="mt-6 flex flex-wrap items-center gap-2 text-sm font-semibold text-vtk-ink">
-                Uit het depot (provincie)
-                {depotShortNotice(reservation.pickupDate, reservation.createdAt) ? (
-                  <span className="rounded-lg bg-vtk-danger-soft px-2 py-0.5 text-[11px] font-semibold text-vtk-danger">
-                    Kort dag: {depotDaysAhead(reservation.pickupDate, reservation.createdAt)} dagen op voorhand aangevraagd,
-                    minder dan {DEPOT_LEAD_DAYS / 7} weken
-                  </span>
-                ) : null}
-              </h3>
-              <p className="mt-1 max-w-2xl text-xs leading-5 text-vtk-muted">
-                Kies per artikel de balie, keur de aanvraag goed, bestel op de site van de provincie met het account van
-                VTK en vink daarna &quot;Besteld&quot; aan. De post haalt het af in de loods op de afhaaldag.
-              </p>
-              <DepotLines
-                editable={editable}
-                approved={reservation.status === 'APPROVED'}
-                lines={reservation.depotLines.map((line) => ({
+        {/* Niet toegekend materiaal blijft staan (E7): apart van wat wél meegaat,
+            doorstreept, met de reden erbij en een weg terug. Het uit de lijst
+            laten verdwijnen liet de aanvrager achter met een aanvraag waarin iets
+            ontbrak zonder dat ergens stond wat, of waarom. */}
+        {preparable && rejectedLines.length > 0 ? (
+          <Group labelledBy="niet-toegekend">
+            <GroupTitle id="niet-toegekend" title="Niet toegekend" count={rejectedLines.length} />
+            <LineDecisions
+              label="Niet toegekend"
+              lines={rejectedLines.map((line) => ({
+                id: line.id,
+                itemName: line.itemName,
+                quantity: line.quantity,
+                requestedQuantity: line.requestedQuantity,
+                note: line.note,
+                adminNote: line.adminNote,
+                lineStatus: line.lineStatus,
+                inCatalogue: line.item.active,
+                available: null,
+                ...picture(line.itemId),
+              }))}
+            />
+          </Group>
+        ) : null}
+
+        {/* Het depot van de provincie (D14), onder een eigen kop. Neemt geen
+            voorraad van VTK in; Logistiek bestelt het na het goedkeuren zelf op de
+            site van de provincie en zet daarna "Besteld". */}
+        {isDepot ? (
+          <Group labelledBy="lijnen-depot">
+            <GroupTitle
+              id="lijnen-depot"
+              title={
+                <>
+                  Uit het depot (provincie)
+                  {depotShortNotice(reservation.pickupDate, reservation.createdAt) ? (
+                    <Tag tone="danger">
+                      Kort dag: {depotDaysAhead(reservation.pickupDate, reservation.createdAt)} dagen op voorhand
+                    </Tag>
+                  ) : null}
+                </>
+              }
+              info={
+                <InfoTip label="Hoe je bij de provincie bestelt">
+                  <p>
+                    Kies per artikel de balie, keur de aanvraag goed, bestel op de site van de provincie met het account
+                    van VTK en vink daarna &quot;Besteld&quot; aan. De post haalt het af in de loods op de afhaaldag.
+                  </p>
+                  <p>Kort dag: minder dan {DEPOT_LEAD_DAYS / 7} weken op voorhand aangevraagd.</p>
+                </InfoTip>
+              }
+            />
+            <DepotLines
+              editable={editable}
+              approved={reservation.status === 'APPROVED'}
+              lines={reservation.depotLines.map((line) => {
+                const item = depotItemById.get(line.provincieItemId);
+                return {
                   id: line.id,
                   itemName: line.itemName,
                   rentMagicId: line.rentMagicId,
@@ -582,143 +599,37 @@ export default async function BeheerAanvraagDetailPage({
                     ? `Besteld op ${formatDateTime(line.orderedAt)}${line.orderedBy ? ` door ${line.orderedBy.name}` : ''}`
                     : null,
                   missing: line.provincieItem.missingSince !== null,
-                }))}
-              />
-            </>
-          ) : null}
-
-          {/* Een eigen kop, los van Flesserke: wat de post zelf bij Collect&Go
-              bestelde, is geen voorraad van Logistiek (M10). Zonder ordernummer
-              staat hier niets. */}
-          <CollectGoOrderLines
-            orderNumber={reservation.collectGoOrderNumber}
-            orders={collectGoOrders}
-            locale="nl"
-            team={{ reservationId: reservation.id, eventId: reservation.eventId, pickupDate: reservation.pickupDate }}
-          />
-
-          {reservation.memberNote ? (
-            <p className="mt-4 rounded-lg bg-vtk-paper px-4 py-3 text-sm text-vtk-body">
-              <span className="font-medium text-vtk-ink">Nota van het lid:</span>{' '}
-              {reservation.memberNote}
-            </p>
-          ) : null}
-          {reservation.adminNote ? (
-            <p className="mt-3 rounded-lg bg-vtk-paper px-4 py-3 text-sm text-vtk-body">
-              <span className="font-medium text-vtk-ink">Nota van het team:</span>{' '}
-              {reservation.adminNote}
-            </p>
-          ) : null}
-
-          <div className="mt-6 border-t border-vtk-navy/10 pt-4">
-            <ReservationNotes
-              reservationId={reservation.id}
-              notes={notes.map(({ createdAtDate: _createdAt, ...note }) => note)}
-              items={noteItems}
-              team
+                  categoryName: item?.subcategoryName ?? item?.categoryName ?? null,
+                };
+              })}
             />
-          </div>
-
-          {editable && isFlesserke ? (
-            <div className="mt-5 border-t border-vtk-navy/10 pt-4">
-              <AdminFlesserkeEditor
-                reservationId={reservation.id}
-                catalog={flesserkeCatalog}
-                groups={requesterOptions(groups, 'nl')}
-                lastMinuteDays={settings.lastMinuteDays}
-                initial={{
-                  event: {
-                    requesterType: reservation.requesterType,
-                    groupId: reservation.groupId ?? '',
-                    requesterName: reservation.requesterName ?? '',
-                    eventName: reservation.eventName,
-                    eventLocation: reservation.eventLocation ?? '',
-                    eventStart: reservation.eventStart ? toDatetimeLocalValue(reservation.eventStart) : '',
-                    expectedAttendance: reservation.expectedAttendance?.toString() ?? '',
-                    contactName: reservation.contactName ?? '',
-                    contactPhone: reservation.contactPhone ?? '',
-                    notifyEmail: reservation.notifyEmail ?? '',
-                    delivery: reservation.delivery,
-                    deliveryNote: reservation.deliveryNote ?? '',
-                  },
-                  pickupDate: toDateInputValue(reservation.pickupDate),
-                  returnDate: toDateInputValue(reservation.returnDate),
-                  pickupPart: reservation.pickupPart ?? '',
-                  note: reservation.memberNote ?? '',
-                  quantities: Object.fromEntries(
-                    reservation.flesserkeLines.map((l) => [l.flesserkeItemId, l.quantity])
-                  ),
-                }}
-              />
-            </div>
-          ) : null}
-
-          {editable && !isFlesserke ? (
-            <div className="mt-5 border-t border-vtk-navy/10 pt-4">
-              <AdminReservationEditor
-                reservationId={reservation.id}
-                catalog={catalog}
-                depotLines={reservation.depotLines.map((line) => ({
-                  itemId: line.provincieItemId,
-                  name: line.itemName,
-                  quantity: line.quantity,
-                }))}
-                groups={requesterOptions(groups, 'nl')}
-                showRentPrices={settings.showRentPrices}
-                initial={{
-                  event: {
-                    requesterType: reservation.requesterType,
-                    groupId: reservation.groupId ?? '',
-                    requesterName: reservation.requesterName ?? '',
-                    eventName: reservation.eventName,
-                    eventLocation: reservation.eventLocation ?? '',
-                    eventStart: reservation.eventStart ? toDatetimeLocalValue(reservation.eventStart) : '',
-                    expectedAttendance: reservation.expectedAttendance?.toString() ?? '',
-                    contactName: reservation.contactName ?? '',
-                    contactPhone: reservation.contactPhone ?? '',
-                    notifyEmail: reservation.notifyEmail ?? '',
-                    delivery: reservation.delivery,
-                    deliveryNote: reservation.deliveryNote ?? '',
-                  },
-                  pickupDate: toDateInputValue(reservation.pickupDate),
-                  returnDate: toDateInputValue(reservation.returnDate),
-                  pickupPart: reservation.pickupPart ?? '',
-                  returnPart: reservation.returnPart ?? '',
-                  note: reservation.memberNote ?? '',
-                  quantities: Object.fromEntries(reservation.lines.map((l) => [l.itemId, l.quantity])),
-                  lineNotes: Object.fromEntries(
-                    reservation.lines.flatMap((l) => (l.note ? [[l.itemId, l.note] as const] : []))
-                  ),
-                  flesserkeQuantities: Object.fromEntries(
-                    reservation.flesserkeLines.map((l) => [l.flesserkeItemId, l.quantity])
-                  ),
-                }}
-              />
-            </div>
-          ) : null}
-
-          {/* Deze lijst vaker nodig? Dan is ze een sjabloon. Enkel bij materiaal,
-              uit de loods of het depot (D15): flesserke is verbruik en verandert
-              per keer. */}
-          {reservation.lines.length > 0 || reservation.depotLines.length > 0 ? (
-            <div className="mt-5 border-t border-vtk-navy/10 pt-4">
-              <SaveTemplateForm reservationId={reservation.id} />
-            </div>
-          ) : null}
-        </EditingProvider>
-      </section>
-
-      <aside className="grid h-fit gap-4">
-        {reservation.status === 'REQUESTED' ? (
-          <DecisionForms
-            reservationId={reservation.id}
-            totalCents={reservation.totalPriceCents}
-            charged={charged}
-          />
+          </Group>
         ) : null}
 
-        {/* Een gevraagde levering stond enkel als regel tussen de gegevens en
-            werd nooit een rit; hier schuif je ze door naar vervoer. */}
+        {/* Flesserke in een oude, gemengde aanvraag. */}
+        {reservation.flesserkeLines.length > 0 ? (
+          <Group labelledBy="lijnen-flesserke">
+            <GroupTitle id="lijnen-flesserke" title="Flesserke" count={reservation.flesserkeLines.length} />
+            <Panel>
+              {reservation.flesserkeLines.map((line) => (
+                <Row
+                  key={line.id}
+                  lead={<Tile icon="bottle" />}
+                  title={`${line.quantity}× ${line.itemName}`}
+                  tags={<LineGrantBadge line={line} />}
+                  side={
+                    line.returnedQuantity != null ? (
+                      <Meta>{line.quantity - line.returnedQuantity} verbruikt</Meta>
+                    ) : undefined
+                  }
+                />
+              ))}
+            </Panel>
+          </Group>
+        ) : null}
+
+        {nextStep}
+
         {reservation.delivery ? (
           <DeliveryPanel
             reservationId={reservation.id}
@@ -729,92 +640,19 @@ export default async function BeheerAanvraagDetailPage({
           />
         ) : null}
 
-        {reservation.status === 'APPROVED' ? (
-          <div className="grid gap-3 rounded-[14px] border border-vtk-navy/10 bg-vtk-surface p-4">
-            <p className="text-sm font-semibold text-vtk-ink">Afhaling</p>
-            {owesMoney && !paid ? (
-              <p className="text-sm text-vtk-muted">
-                Nog niet betaald
-                {reservation.paymentMode === 'OFFLINE' ? '; reken af bij afhaling.' : ' (online).'}
-              </p>
-            ) : null}
-            {owesMoney && !paid ? (
-              <ConfirmActionButton
-                label="Markeer als betaald"
-                successMessage="Gemarkeerd als betaald."
-                action={markPaidOfflineAction.bind(null, reservation.id)}
-                dialogTitle="Betaling registreren?"
-                dialogDescription={`Je bevestigt dat ${formatEuro(reservation.totalPriceCents)} betaald is (cash of Payconiq). Dit is niet omkeerbaar in dit scherm.`}
-              />
-            ) : null}
-            <ConfirmActionButton
-              label="Markeer als afgehaald"
-              successMessage="Gemarkeerd als afgehaald."
-              action={markPickedUpAction.bind(null, reservation.id)}
-              confirm={false}
-              variant="primary"
-            />
-          </div>
-        ) : null}
-
-        {reservation.status === 'PICKED_UP' ? (
-          <ReturnForm
-            reservationId={reservation.id}
-            noteItems={noteItems}
-            flesserkeLines={reservation.flesserkeLines.map((l) => ({
-              id: l.id,
-              itemName: l.itemName,
-              quantity: l.quantity,
-            }))}
-          />
-        ) : null}
-
-        {charged &&
-        reservation.status === 'RETURNED' &&
-        reservation.totalDepositCents > 0 &&
-        !reservation.depositReturnedAt ? (
-          <div className="grid gap-3 rounded-[14px] border border-vtk-navy/10 bg-vtk-surface p-4">
-            <p className="text-sm font-semibold text-vtk-ink">Waarborg</p>
-            <ConfirmActionButton
-              label="Waarborg teruggegeven"
-              successMessage="Waarborg gemarkeerd als teruggegeven."
-              action={markDepositReturnedAction.bind(null, reservation.id)}
-              dialogTitle="Waarborg teruggeven?"
-              dialogDescription={`Je bevestigt dat de waarborg van ${formatEuro(reservation.totalDepositCents)} terug bij het lid is.`}
-            />
-          </div>
-        ) : null}
-
-        {/* Eén stap terug. Staat apart en onderaan: het is de uitzondering, niet
-            de gewone weg door de flow. */}
-        {undoable.length > 0 ? (
-          <div className="grid gap-3 rounded-[14px] border border-dashed border-vtk-navy/25 bg-vtk-paper/60 p-4">
-            <p className="text-sm font-semibold text-vtk-ink">Rechtzetten</p>
-            {undoable.map((undo) => (
-              <ConfirmActionButton
-                key={undo.label}
-                label={undo.label}
-                successMessage={undo.success}
-                action={undo.action}
-                dialogTitle={undo.label + '?'}
-                dialogDescription={undo.description}
-              />
-            ))}
-          </div>
-        ) : null}
-
-        <AuditTimeline
-          entries={reservation.auditLogs}
-          notes={notes.map((note) => ({
-            id: note.id,
-            createdAt: note.createdAtDate,
-            text: note.text,
-            itemName: note.itemName,
-            authorName: note.authorName,
-            visibility: note.visibility,
-          }))}
-        />
-      </aside>
-    </div>
+        <RequestExtras
+          reservation={reservation}
+          notes={notes}
+          noteItems={noteItems}
+          collectGoOrders={collectGoOrders}
+          undoable={undoable}
+        >
+          {/* Deze lijst vaker nodig? Dan is ze een sjabloon. Enkel bij materiaal,
+              uit de loods of het depot (D15): flesserke is verbruik en verandert
+              per keer. */}
+          {reservation.lines.length > 0 || isDepot ? <SaveTemplateForm reservationId={reservation.id} /> : null}
+        </RequestExtras>
+      </Stack>
+    </EditingProvider>
   );
 }

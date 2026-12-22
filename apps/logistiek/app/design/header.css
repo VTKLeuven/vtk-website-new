@@ -349,3 +349,22 @@
     gap: 12px;
   }
 }
+
+/* Op 320 px (een klein toestel, of 400% zoom: WCAG 1.4.10) viel de knop van het
+   account rechts van het scherm. Het woord "Menu" gaat daar weg voor het oog;
+   het icoon en de naam voor een schermlezer blijven. */
+@media (max-width: 379px) {
+  .vtk-site-header .nav-inner,
+  .vtk-site-header .nav-right {
+    gap: 4px;
+  }
+
+  .vtk-site-header .nav-menu-trigger span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

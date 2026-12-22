@@ -1,5 +1,6 @@
 'use client';
 
+import { Notice } from '@/components/kit';
 import { isLastMinute } from '@/lib/uitleen';
 
 /**
@@ -27,10 +28,18 @@ export function LastMinuteNotice({
 
   const en = locale === 'en';
   return (
-    <p className="rounded-lg border border-vtk-yellow bg-vtk-yellow/20 px-3 py-2 text-xs leading-5 text-vtk-ink">
+    <Notice
+      size="small"
+      icon="clock"
+      title={
+        en
+          ? `Last minute: you are collecting within ${days} days`
+          : `Last minute: je haalt binnen de ${days} dagen af`
+      }
+    >
       {en
-        ? `This is a last-minute request: you are collecting within ${days} days. Logistics handles it as a priority case and may refuse it if the equipment is already promised.`
-        : `Dit is een last-minute aanvraag: je haalt binnen de ${days} dagen af. Logistiek behandelt ze als voorrangsgeval en mag ze weigeren wanneer het materiaal al beloofd is.`}
-    </p>
+        ? 'Logistics handles your request as a priority case and may refuse it if the equipment is already promised.'
+        : 'Logistiek behandelt je aanvraag als voorrangsgeval en mag ze weigeren wanneer het materiaal al beloofd is.'}
+    </Notice>
   );
 }

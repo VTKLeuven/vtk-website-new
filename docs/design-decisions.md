@@ -13222,12 +13222,15 @@ navigatie herhaalden, een rij "Zo werkt het" in drie icoontjes en een band "Goed
 geregeld" waarvan de titel halverwege een zin afbrak ("Van eerste aanvraag
 tot"). Niets daarvan vertelde een lid dat terugkomt iets wat het niet al wist.
 
-- **Eerst wat loopt.** Je openstaande aanvragen en ritten (ook die van je post),
+- **Bovenaan drie compacte links in één rij** om iets nieuws aan te vragen:
+  materiaal, transport, en flesserke voor wie bij een post of werkgroep hoort. Ze
+  stonden tot december 2026 onder wat loopt; met tien openstaande aanvragen moest
+  je daarvoor scrollen, terwijl een nieuwe aanvraag de meest voorkomende reden is
+  om hier te komen. Eén lage rij, zodat wat loopt er meteen onder staat. De
+  uitleg onder de eerste twee blijft bewerkbaar op /beheer/teksten.
+- **Dan wat loopt.** Je openstaande aanvragen en ritten (ook die van je post),
   op hun eerste dag en met hun status, en een link naar al je aanvragen. Dan de
   ritten die jij of je post rijdt, voor wie chauffeur is of er een heeft staan.
-- **Dan drie compacte knoppen** om iets nieuws aan te vragen: materiaal,
-  transport, en flesserke voor wie bij een post of werkgroep hoort. De uitleg
-  onder de eerste twee blijft bewerkbaar op /beheer/teksten.
 - **Geen stappen en geen afsluitende band**, en hun teksten zijn uit
   /beheer/teksten weg. Hoe aanvragen werkt, staat bij het formulier zelf.
 
@@ -13329,6 +13332,57 @@ donker). In het donker is `--emphasis` licht, dus de ring blijft zichtbaar.
 De regel staat in `@layer base` en in `:where()`: een onderdeel met een eigen
 ring (een tekstveld met zijn gele gloed) of een Tailwind-klasse wint. Buiten een
 laag zou de regel van elke utility winnen, hoe specifiek die ook is.
+
+## Eén kit voor elk scherm van de uitleendienst
+
+Tot december 2026 zag "Mijn ritten" er anders uit dan de rest van de
+uitleendienst: datumtegels, rijen met een haarlijn ertussen en één filterbalk,
+terwijl een aanvraag vijf schermen verder een omkaderd blok was met EVENEMENT,
+INHOUD, PERIODE en STATUS in hoofdletters erboven. Elk scherm had zijn eigen kop,
+zijn eigen pillen en zijn eigen weeknavigatie, en ongeveer twintig bestanden
+hadden een eigen `inputClass`. Logistiek vroeg om overal de stijl van "Mijn
+ritten".
+
+**De opmaak staat één keer, in `app/design/kit.css`, en de onderdelen in
+`components/kit`.** Een scherm bouwt zijn lijst, zijn kop of zijn formulier
+daarmee op en heeft geen eigen variant. Ontbreekt er iets, dan komt het in de kit
+en niet in het scherm.
+
+- **Een lijst is één paneel met rijen** (`Panel`, `Row`, `FoldRow`), geen kaart
+  per rij. Vooraan een datumtegel wanneer de dag telt, anders een tegel met een
+  icoon of een aantal; dan de titel met de post als label, en daaronder één regel
+  met iconen. Rechts wie of welke status. Groepen (een week, een soort) krijgen
+  een kop boven het paneel (`GroupTitle`).
+- **Geen kolomkoppen boven rijen die zichzelf uitleggen.** Een klokje bij een uur
+  en een persoon bij een naam zeggen het al; een schermlezer krijgt het woord
+  (`label` op `Meta`, `srPrefix` op `Tag`). Waar je cijfers onder elkaar
+  vergelijkt (statistieken, voorraad), blijft het een tabel (`kit-table`).
+- **Wat leeg is, valt weg**: geen kopje "Inhoud" zonder inhoud, geen streepje.
+  Behalve wanneer net het lege telt: "Nog niemand" bij een rit zonder chauffeur.
+- **Eén kop per beheerscherm** (`AdminHead`): de titel, hoogstens één regel stand,
+  rechts de acties. Leden houden de donkere paginakop (`PageShell`), zonder
+  "VTK Logistiek" erboven: dat zegt het logo al.
+- **Uitleg staat achter een "i"** (`InfoTip` uit `@vtk/ui/info-tip`). Onder een
+  veld staat hoogstens één korte zin.
+- **Geel is "nu" of "wacht op jou"**: vandaag, een open beslissing, een nota van
+  Logistiek. Het is geen versiering, en het staat nergens als streep langs een
+  afgeronde rij.
+- **Een status is een teken en een woord** (`Status`), nooit enkel een kleur.
+- **Rij-acties zijn ronde iconen** (`IconButton`, `IconLink`), met `srLabel`.
+- **Nooit een kaart in een kaart.** Binnen een `Section` scheiden een haarlijn of
+  wit de delen.
+- **De drie aanvraagformulieren stellen dezelfde vragen in dezelfde volgorde**:
+  "Waarvoor is het?", "Wanneer?", "Wat heb je nodig?". De datums staan dus bij de
+  vragen en niet meer in het mandje ernaast; "Jouw aanvraag" toont enkel wat je
+  koos en de knop om in te dienen. Wie materiaal kent, vindt zo ook flesserke en
+  transport.
+- **"Lopend" is in de aanvraaglijst gesplitst in "Goedgekeurd" en "Buiten"**, elk
+  met zijn eigen bulk-actie. Meegeven en terugnemen zijn twee ander soort werk,
+  en in één groep stond de knop die je nodig had naast rijen waar hij niet bij
+  hoorde. Een bulk-actie neemt enkel de rijen die je ziet: wat de zoekterm
+  verbergt, gaat niet mee.
+- **De planning zelf (`transport-calendar`) valt erbuiten**: dat is een rooster
+  met een eigen opmaak.
 
 ## Lange beheerschermen op een telefoon
 
@@ -16818,7 +16872,10 @@ wat mee is. De techniek staat in `docs/uitleendienst.md`, "Logikot".
   voorbij zijn, staan dichtgeklapt onderaan.
 - **Afdrukken: de week, een dag, een evenement of één aanvraag**, telkens het
   gewone blad aan het rek, één A4 per aanvraag, in de afdrukdialoog van de
-  browser. De week-PDF blijft ernaast staan, voor wie ze wil bewaren of
+  browser. Een lijst die niet past, loopt door op een extra blad, maar het
+  volgende evenement begint altijd bovenaan een nieuw blad (Maxime, 22 december
+  2026): elk blad hangt aan zijn eigen rek, en twee evenementen op één blad kan
+  je niet uit elkaar halen. De week-PDF blijft ernaast staan, voor wie ze wil bewaren of
   doorsturen.
 - **De digitale lijst is gemaakt voor een telefoon in één hand aan het rek.**
   - Bovenaan een keuze: Klaarzetten of Meegeven. Eén tik op een rij zet het

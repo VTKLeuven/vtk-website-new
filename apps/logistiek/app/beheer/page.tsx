@@ -1,8 +1,26 @@
 import Link from '@vtk/ui/link';
-import { formatDateOnly, todayDateOnly } from '@/lib/uitleen';
+import {
+  AdminHead,
+  Empty,
+  Group,
+  GroupTitle,
+  Meta,
+  Panel,
+  RouteLine,
+  Row,
+  Stack,
+  Tag,
+  TextLink,
+  Tile,
+  Who,
+} from '@/components/kit';
+import { driverColorVar } from '@/lib/driver-colors';
+import { shortDay } from '@/lib/kit-dates';
+import { dayPartLabel, todayDateOnly, tripHoursLabel } from '@/lib/uitleen';
+import { vehicleIconName } from '@/lib/vehicle-icon';
 import { requireManage } from '@/lib/session';
 import { copy, getLocale } from '@/lib/i18n';
-import { adminAgenda, adminWorkCounts, flesserkeExpiringCount } from '@/lib/uitleen-server';
+import { adminAgenda, adminWorkCounts, driverColorOverrides, flesserkeExpiringCount } from '@/lib/uitleen-server';
 import { beheerRequestHref } from '@/lib/request-href';
 
 // Absoluut: de pagina deelt haar segment met de layout van het beheer, en een
@@ -25,15 +43,17 @@ export default async function BeheerDashboardPage() {
   await requireManage();
 
   const today = todayDateOnly();
-  const [work, agenda, expiring] = await Promise.all([
+  const [work, agenda, expiring, driverColors] = await Promise.all([
     adminWorkCounts(),
     adminAgenda(today, today),
     flesserkeExpiringCount(),
+    driverColorOverrides(),
   ]);
 
-  const tasks: Array<{ label: string; hint: string; count: number; href: string; urgent?: boolean }> = [
+  const tasks: Array<{ label: string; short: string; hint: string; count: number; href: string; urgent?: boolean }> = [
     {
       label: 'Materiaalaanvragen te beslissen',
+      short: 'Materiaal',
       hint: 'Materiaal dat op een ja of nee wacht.',
       count: work.decideMaterial,
       href: '/beheer/aanvragen',
@@ -41,6 +61,7 @@ export default async function BeheerDashboardPage() {
     },
     {
       label: 'Flesserke-aanvragen te beslissen',
+      short: 'Flesserke',
       hint: 'Drank en verbruiksgoederen die op een ja of nee wachten.',
       count: work.decideFlesserke,
       href: '/beheer/flesserke/aanvragen',
@@ -48,6 +69,7 @@ export default async function BeheerDashboardPage() {
     },
     {
       label: 'Ritaanvragen te beslissen',
+      short: 'Ritten',
       hint: 'Heen en terug tellen als één aanvraag.',
       count: work.decideTrips,
       href: '/beheer/vervoer',
@@ -55,6 +77,7 @@ export default async function BeheerDashboardPage() {
     },
     {
       label: 'Te laat terug',
+      short: 'Te laat terug',
       hint: 'Afgehaald materiaal waarvan de terugbrengdag voorbij is.',
       count: work.overdue,
       href: '/beheer/aanvragen',
@@ -62,6 +85,7 @@ export default async function BeheerDashboardPage() {
     },
     {
       label: 'Ritten zonder chauffeur',
+      short: 'Chauffeurs',
       hint: 'Goedgekeurd, nog niet gereden, en Logistiek rijdt het voertuig.',
       count: work.noDriver,
       href: '/beheer/vervoer',
@@ -69,12 +93,14 @@ export default async function BeheerDashboardPage() {
     },
     {
       label: 'Nog niet betaald',
+      short: 'Betalingen',
       hint: 'Goedgekeurde aanvragen en ritten van externen zonder betaling.',
       count: work.unpaid,
       href: '/beheer/aanvragen',
     },
     {
       label: 'Waarborg terug te geven',
+      short: 'Waarborgen',
       hint: 'Teruggebracht door een externe, waarborg nog niet terug.',
       count: work.deposits,
       href: '/beheer/aanvragen',
@@ -85,6 +111,7 @@ export default async function BeheerDashboardPage() {
       ? [
           {
             label: 'Flesserke dat binnen een maand vervalt',
+            short: 'Vervaldatums',
             hint: 'Of zijn al vervallen. Opent de flesserke-lijst met enkel die producten.',
             count: expiring,
             href: '/beheer/flesserke?vervalt=maand',
@@ -95,100 +122,119 @@ export default async function BeheerDashboardPage() {
 
   const nothingToday =
     agenda.pickups.length === 0 && agenda.returns.length === 0 && agenda.vanBookings.length === 0;
+  // Een taak met nul is geen taak: die staat samen op één regel onderaan, zodat
+  // je ze nog kan openen maar niet moet lezen.
+  const open = tasks.filter((task) => task.count > 0);
+  const done = tasks.filter((task) => task.count === 0);
 
   return (
-    <div className="grid gap-8">
-      <section aria-labelledby="overview-title">
-        <h2 id="overview-title" className="text-lg font-semibold tracking-tight text-vtk-ink">
-          Overzicht
-        </h2>
-        <ul className="mt-3 overflow-hidden rounded-[18px] border border-vtk-navy/10 bg-vtk-surface">
-          {tasks.map((task) => {
-            const attention = task.count > 0 && task.urgent;
-            return (
-              <li key={task.label} className="border-b border-vtk-navy/10 last:border-b-0">
-                <Link
-                  href={task.href}
-                  className={`flex items-center gap-4 px-4 py-3 transition hover:bg-vtk-navy/[0.03] ${
-                    attention ? 'bg-vtk-yellow/10' : ''
-                  }`}
-                >
-                  <span
-                    className={`w-10 shrink-0 text-right text-xl font-semibold tabular-nums tracking-[-0.03em] ${
-                      task.count > 0 ? 'text-vtk-ink' : 'text-vtk-muted'
-                    }`}
-                  >
-                    {task.count}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className={`block font-medium ${task.count > 0 ? 'text-vtk-ink' : 'text-vtk-muted'}`}>
-                      {task.label}
-                    </span>
-                    <span className="block text-xs text-vtk-muted">{task.hint}</span>
-                  </span>
-                  <span aria-hidden className="text-vtk-muted">
-                    →
-                  </span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+    <Stack>
+      <AdminHead title="Overzicht" />
 
-      <section aria-labelledby="today-title">
-        <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <h2 id="today-title" className="text-lg font-semibold tracking-tight text-vtk-ink">
-            Vandaag <span className="font-normal text-vtk-muted">· {formatDateOnly(today)}</span>
-          </h2>
-          <Link
-            href="/beheer/kalender"
-            className="text-sm font-semibold text-vtk-navy underline decoration-vtk-yellow underline-offset-4"
-          >
-            Volledige kalender
-          </Link>
-        </div>
-        {nothingToday ? (
-          <p className="mt-3 text-sm text-vtk-muted">Niets gepland vandaag.</p>
+      <Group labelledBy="tasks-title">
+        <GroupTitle id="tasks-title" title="Te doen" />
+        {open.length === 0 ? (
+          <Empty>Alles is bij. Een nieuwe aanvraag verschijnt hier vanzelf.</Empty>
         ) : (
-          <ul className="mt-3 overflow-hidden rounded-[18px] border border-vtk-navy/10 bg-vtk-surface text-sm">
-            {agenda.pickups.map((reservation) => (
-              <TodayRow
-                key={`p-${reservation.id}`}
-                href={beheerRequestHref(reservation)}
-                kind="Afhaling"
-                tone="bg-vtk-yellow/40 text-vtk-ink"
-                title={reservation.eventName}
-                who={reservation.group?.nameNl ?? reservation.user.name}
-                detail={todayDetail(reservation)}
+          <Panel>
+            {open.map((task) => (
+              <Row
+                key={task.label}
+                href={task.href}
+                lead={<Tile tone={task.urgent ? 'yellow' : undefined}>{task.count}</Tile>}
+                title={task.label}
+                meta={task.hint}
               />
             ))}
-            {agenda.returns.map((reservation) => (
-              <TodayRow
-                key={`r-${reservation.id}`}
+          </Panel>
+        )}
+        {done.length > 0 ? (
+          <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-vtk-muted">
+            <span>Niets te doen bij</span>
+            {done.map((task) => (
+              <Link key={task.label} href={task.href} className="font-medium underline underline-offset-4 hover:text-vtk-ink">
+                {task.short}
+              </Link>
+            ))}
+          </p>
+        ) : null}
+      </Group>
+
+      <Group labelledBy="today-title">
+        <GroupTitle
+          id="today-title"
+          title="Vandaag"
+          note={shortDay(today, 'nl', { dateOnly: true })}
+          action={<TextLink href="/beheer/kalender">Volledige kalender</TextLink>}
+        />
+        {nothingToday ? (
+          <Empty>Niets gepland vandaag.</Empty>
+        ) : (
+          <Panel>
+            {agenda.pickups.map((reservation) => (
+              <Row
+                key={`p-${reservation.id}`}
                 href={beheerRequestHref(reservation)}
-                kind="Terugbrengen"
-                tone="bg-vtk-paper-2 text-vtk-navy"
+                lead={<Tile icon="box" tone="yellow" />}
                 title={reservation.eventName}
-                who={reservation.group?.nameNl ?? reservation.user.name}
-                detail={todayDetail(reservation)}
+                tags={reservation.group ? <Tag srPrefix="voor ">{reservation.group.nameNl}</Tag> : null}
+                meta={
+                  <>
+                    <Meta strong>Afhalen</Meta>
+                    {reservation.pickupPart ? <Meta icon="clock">{dayPartLabel(reservation.pickupPart)}</Meta> : null}
+                  </>
+                }
+                middle={todayDetail(reservation)}
+                side={<Who name={reservation.user.name} label="Aanvrager" />}
               />
             ))}
             {agenda.vanBookings.map((booking) => (
-              <TodayRow
+              <Row
                 key={`v-${booking.id}`}
                 href={`/beheer/vervoer?rit=${booking.id}`}
-                kind="Rit"
-                tone="bg-vtk-navy text-vtk-on-emphasis"
+                lead={<Tile icon={vehicleIconName(booking.vehicle)} />}
                 title={booking.purpose.split('\n')[0]}
-                who={booking.group?.nameNl ?? booking.user.name}
-                detail={`${booking.vehicle.nameNl} · chauffeur: ${booking.driver?.name ?? 'nog te kiezen'}`}
+                tags={<Tag srPrefix="voor ">{booking.group?.nameNl ?? booking.user.name}</Tag>}
+                meta={
+                  <>
+                    <Meta strong icon="clock">
+                      {tripHoursLabel(booking.startAt, booking.endAt)}
+                    </Meta>
+                    <Meta>{booking.vehicle.nameNl}</Meta>
+                  </>
+                }
+                middle={<RouteLine pickup={booking.pickupAddress} destination={booking.destination} />}
+                side={
+                  <Who
+                    name={booking.driver?.name}
+                    color={booking.driver ? driverColorVar(booking.driver.id, driverColors) : undefined}
+                    empty="Nog niemand"
+                    label="Chauffeur"
+                  />
+                }
               />
             ))}
-          </ul>
+            {agenda.returns.map((reservation) => (
+              <Row
+                key={`r-${reservation.id}`}
+                href={beheerRequestHref(reservation)}
+                lead={<Tile icon="undo" />}
+                title={reservation.eventName}
+                tags={reservation.group ? <Tag srPrefix="voor ">{reservation.group.nameNl}</Tag> : null}
+                meta={
+                  <>
+                    <Meta strong>Terugbrengen</Meta>
+                    {reservation.returnPart ? <Meta icon="clock">{dayPartLabel(reservation.returnPart)}</Meta> : null}
+                  </>
+                }
+                middle={todayDetail(reservation)}
+                side={<Who name={reservation.user.name} label="Aanvrager" />}
+              />
+            ))}
+          </Panel>
         )}
-      </section>
-    </div>
+      </Group>
+    </Stack>
   );
 }
 
@@ -204,35 +250,4 @@ function todayDetail(reservation: {
   return [...reservation.lines.filter((line) => line.lineStatus !== 'REJECTED'), ...reservation.flesserkeLines]
     .map((line) => `${line.quantity}× ${line.itemName}`)
     .join(', ');
-}
-
-/** Eén regel van vandaag, als link naar de aanvraag of de rit. */
-function TodayRow({
-  href,
-  kind,
-  tone,
-  title,
-  who,
-  detail,
-}: {
-  href: string;
-  kind: string;
-  tone: string;
-  title: string;
-  who: string;
-  detail: string;
-}) {
-  return (
-    <li className="border-b border-vtk-navy/10 last:border-b-0">
-      <Link href={href} className="flex items-start gap-3 px-4 py-3 transition hover:bg-vtk-navy/[0.03]">
-        <span className={`mt-0.5 shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${tone}`}>{kind}</span>
-        <span className="min-w-0 flex-1">
-          <span className="block font-medium text-vtk-ink">
-            {title} <span className="font-normal text-vtk-muted">· {who}</span>
-          </span>
-          <span className="block truncate text-vtk-muted">{detail}</span>
-        </span>
-      </Link>
-    </li>
-  );
 }

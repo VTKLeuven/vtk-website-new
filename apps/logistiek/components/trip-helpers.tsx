@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import { Button } from '@vtk/ui';
 import { addTripHelperAction, removeTripHelperAction } from '@/app/actions/uitleen';
 import { ConfirmActionButton } from '@/components/ui/confirm-action-button';
+import { AddButton, Field, fieldClass } from '@/components/kit';
 import { LogisticsIcon } from '@/components/logistics-icon';
 import { Avatar } from '@/components/person-avatar';
 import { PhoneLink } from '@/components/phone-link';
@@ -162,8 +163,6 @@ export function TripHelpers({
     );
   }
 
-  const inputClass = 'h-9 w-full rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink';
-
   const showPicker = pickable.length > 0 && !typing;
   const form = (
     <div className="grid gap-2 rounded-[12px] border border-dashed border-vtk-navy/25 p-3">
@@ -184,9 +183,11 @@ export function TripHelpers({
                   type="button"
                   disabled={pending}
                   onClick={() => pick(member)}
-                  className="inline-flex min-h-8 items-center gap-1 rounded-full border border-vtk-navy/15 bg-vtk-surface px-3 text-sm font-medium text-vtk-ink transition hover:border-vtk-navy/40 disabled:opacity-60"
+                  className="kit-button"
+                  data-variant="light"
+                  data-size="small"
                 >
-                  <span aria-hidden>+</span>
+                  <LogisticsIcon name="plus" className="h-3.5 w-3.5" strokeWidth={2.4} />
                   {pickingId === member.id ? (en ? 'Adding...' : 'Toevoegen...') : member.name}
                 </button>
               </li>
@@ -196,7 +197,7 @@ export function TripHelpers({
             <button
               type="button"
               onClick={() => setTyping(true)}
-              className="text-sm font-medium text-vtk-navy underline decoration-vtk-yellow underline-offset-4"
+              className="kit-link"
             >
               {en ? 'Someone else' : 'Iemand anders'}
             </button>
@@ -211,25 +212,25 @@ export function TripHelpers({
         </>
       ) : (
         <>
-          <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-            {en ? 'Name' : 'Naam'}
+          <Field label={en ? 'Name' : 'Naam'}>
             <input
               type="text"
               value={draft.name}
               onChange={(event) => setDraft((c) => ({ ...c, name: event.target.value }))}
-              className={inputClass}
+              className={fieldClass}
+              data-size="small"
             />
-          </label>
-          <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-            {en ? 'Phone (optional)' : 'Telefoon (optioneel)'}
+          </Field>
+          <Field label={en ? 'Phone' : 'Telefoon'} optional={en ? 'optional' : 'optioneel'}>
             <input
               type="tel"
               value={draft.phone}
               onChange={(event) => setDraft((c) => ({ ...c, phone: event.target.value }))}
               placeholder="+32 4.."
-              className={inputClass}
+              className={fieldClass}
+              data-size="small"
             />
-          </label>
+          </Field>
           <div className="flex items-center gap-2">
             <Button type="button" size="sm" onClick={() => add(draft)} disabled={pending || !draft.name.trim()}>
               {pending ? (en ? 'Adding...' : 'Toevoegen...') : en ? 'Add' : 'Toevoegen'}
@@ -274,26 +275,26 @@ export function TripHelpers({
       <>
         {members ? (
           <>
-            <p className="trips-quiet">{membersIntro}</p>
-            <ul className="trips-people" id={membersId}>
+            <p className="kit-quiet">{membersIntro}</p>
+            <ul className="kit-people" id={membersId}>
               {shownMembers.map((member) => {
                 const call = member.phone ? `${en ? 'Call' : 'Bel'} ${member.name.split(' ')[0]}: ${member.phone}` : '';
                 const role = en ? `Member of ${members.groupName}` : `Lid van ${members.groupName}`;
                 return (
-                  <li key={member.id} className="trips-person">
+                  <li key={member.id} className="kit-person">
                     <Avatar name={member.name} />
-                    <span className="trips-person-text">
-                      <span className="trips-person-name">{member.name}</span>
-                      <span className="trips-person-role">
+                    <span className="kit-person-text">
+                      <span className="kit-person-name">{member.name}</span>
+                      <span className="kit-person-role">
                         {member.phone ? role : `${role}, ${en ? 'no number' : 'geen nummer'}`}
                       </span>
                     </span>
-                    <span className="trips-person-actions">
-                      {ridesAlongButton(member, 'trips-add')}
+                    <span className="kit-person-actions">
+                      {ridesAlongButton(member, 'kit-add')}
                       {member.phone ? (
                         <a
                           href={`tel:${member.phone.replace(/[^\d+]/g, '')}`}
-                          className="trips-round"
+                          className="kit-round"
                           title={call}
                           aria-label={call}
                         >
@@ -305,19 +306,19 @@ export function TripHelpers({
                 );
               })}
             </ul>
-            {moreButton('trips-add')}
+            {moreButton('kit-add')}
           </>
         ) : null}
         {helpers.length > 0 || legacyNote ? (
-          <ul className="trips-people">
+          <ul className="kit-people">
             {helpers.map((helper) => {
               const call = helper.phone ? `${en ? 'Call' : 'Bel'} ${helper.name.split(' ')[0]}: ${helper.phone}` : '';
               return (
-                <li key={helper.id} className="trips-person">
+                <li key={helper.id} className="kit-person">
                   <Avatar name={helper.name} />
-                  <span className="trips-person-text">
-                    <span className="trips-person-name">{helper.name}</span>
-                    <span className="trips-person-role">
+                  <span className="kit-person-text">
+                    <span className="kit-person-name">{helper.name}</span>
+                    <span className="kit-person-role">
                       {helper.phone
                         ? en
                           ? 'Passenger'
@@ -327,11 +328,11 @@ export function TripHelpers({
                           : 'Bijrijder, geen nummer'}
                     </span>
                   </span>
-                  <span className="trips-person-actions">
+                  <span className="kit-person-actions">
                     {helper.phone ? (
                       <a
                         href={`tel:${helper.phone.replace(/[^\d+]/g, '')}`}
-                        className="trips-round"
+                        className="kit-round"
                         title={call}
                         aria-label={call}
                       >
@@ -343,16 +344,14 @@ export function TripHelpers({
                 </li>
               );
             })}
-            {legacyNote ? <li className="trips-quiet italic">{legacyNote}</li> : null}
+            {legacyNote ? <li className="kit-quiet italic">{legacyNote}</li> : null}
           </ul>
         ) : null}
         {canEdit ? (
           open ? (
             form
           ) : (
-            <button type="button" onClick={() => setOpen(true)} className="trips-add">
-              {en ? '+ Passenger' : '+ Bijrijder'}
-            </button>
+            <AddButton onClick={() => setOpen(true)}>{en ? 'Passenger' : 'Bijrijder'}</AddButton>
           )
         ) : null}
       </>
@@ -421,13 +420,7 @@ export function TripHelpers({
         open ? (
           form
         ) : (
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            className="justify-self-start rounded-full border border-vtk-navy/15 px-3 py-1 text-sm font-medium text-vtk-ink transition hover:border-vtk-navy/40"
-          >
-            {en ? '+ Add passenger' : '+ Bijrijder toevoegen'}
-          </button>
+          <AddButton onClick={() => setOpen(true)}>{en ? 'Add passenger' : 'Bijrijder toevoegen'}</AddButton>
         )
       ) : null}
     </div>

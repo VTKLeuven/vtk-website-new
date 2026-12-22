@@ -37,6 +37,9 @@ export const Button = forwardRef<HTMLButtonElement, Props>(function Button(
   return (
     <button
       ref={ref}
+      // Een houvast voor een app met een eigen knopstijl: de uitleendienst geeft
+      // deze knop in `kit.css` de kleuren van haar kit. Elders doet het niets.
+      data-ui-button={variant}
       className={cn(
         "inline-flex items-center justify-center gap-2 text-center font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vtk-ink",
         variants[variant],

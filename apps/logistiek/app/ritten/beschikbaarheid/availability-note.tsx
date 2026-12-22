@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { setAvailabilityNoteAction } from '@/app/actions/uitleen';
+import { fieldClass } from '@/components/kit';
 import { useToast } from '@vtk/ui/toast';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
 import { useAvailabilityCopy } from './copy';
@@ -94,10 +95,11 @@ export function AvailabilityNote({
         maxLength={500}
         placeholder={t.notePlaceholderShort}
         aria-label={t.noteLabel}
-        className="min-w-0 flex-1 rounded-full border border-vtk-navy/15 bg-vtk-field px-3 py-1 text-xs text-vtk-ink placeholder:text-vtk-muted"
+        className={`${fieldClass} min-w-0 flex-1`}
+        data-size="small"
       />
       {/* Vaste breedte, anders springt het veld ernaast bij elke wissel. */}
-      <span className="w-14 shrink-0 text-right text-[10px] text-vtk-muted" aria-live="polite">
+      <span className="w-14 shrink-0 text-right text-[11px] text-vtk-muted" aria-live="polite">
         {statusLabel}
       </span>
     </div>

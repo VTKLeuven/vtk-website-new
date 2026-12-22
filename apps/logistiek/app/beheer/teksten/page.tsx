@@ -1,5 +1,7 @@
 import { savePublicCopyAction } from '@/app/actions/public-copy';
+import { AdminHead, Field, FieldGrid, Section, Stack, fieldClass } from '@/components/kit';
 import { SaveForm } from '@/components/ui/save-form';
+import { InfoTip } from '@vtk/ui/info-tip';
 import {
   getPublicCopyByLocale,
   PUBLIC_COPY_MAX_LENGTH,
@@ -48,25 +50,26 @@ const SECTIONS: Array<{
   },
 ];
 
-const textareaClass =
-  'min-h-20 w-full resize-y rounded-[10px] border border-vtk-navy/15 bg-vtk-field px-3 py-2 text-sm leading-6 text-vtk-ink';
+const LOCALE_LABELS = { nl: 'Nederlands', en: 'Engels' } as const;
 
 export default async function BeheerTekstenPage() {
   await requireManage();
   const content = await getPublicCopyByLocale();
 
   return (
-    <div className="grid gap-6">
-      <section className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-5 sm:p-6">
-        <p className="text-sm text-vtk-muted">Frontend</p>
-        <h2 className="mt-1 text-2xl font-semibold tracking-[-0.03em] text-vtk-ink">
-          Teksten
-        </h2>
-        <p className="mt-2 max-w-3xl text-sm leading-6 text-vtk-body">
-          Pas hier de informatieve teksten van de publieke uitleendienst aan. Knoppen,
-          paginatitels, statussen en foutmeldingen blijven vaste interface-elementen.
-        </p>
-      </section>
+    <Stack>
+      <AdminHead
+        title="Teksten"
+        note="De uitleg die leden op de uitleendienst lezen."
+        info={
+          <InfoTip label="Wat je hier aanpast">
+            <p>
+              Enkel de informatieve teksten. Knoppen, paginatitels, statussen en foutmeldingen blijven vaste
+              interface-elementen.
+            </p>
+          </InfoTip>
+        }
+      />
 
       <SaveForm
         action={savePublicCopyAction}
@@ -76,46 +79,39 @@ export default async function BeheerTekstenPage() {
         errorMessages={{
           TEXT_TOO_LONG: `Een tekst mag maximaal ${PUBLIC_COPY_MAX_LENGTH} tekens bevatten.`,
         }}
-        className="grid gap-6"
+        className="grid gap-[18px]"
       >
         {SECTIONS.map((section) => (
-          <section
-            key={section.title}
-            className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-5 sm:p-6"
-          >
-            <h3 className="text-lg font-semibold tracking-tight text-vtk-ink">
-              {section.title}
-            </h3>
-            <p className="mt-1 text-sm leading-6 text-vtk-muted">{section.description}</p>
-
-            <div className="mt-5 grid gap-5">
+          <Section key={section.title} title={section.title} note={section.description}>
+            <div className="grid divide-y divide-vtk-navy/10">
               {section.fields.map((field) => (
-                <fieldset key={field.key}>
-                  <legend className="mb-2 text-sm font-semibold text-vtk-ink">
-                    {field.label}
+                <fieldset key={field.key} className="grid gap-2.5 py-4 first:pt-0 last:pb-0">
+                  <legend className="contents">
+                    <span className="block text-[13.5px] font-semibold text-vtk-ink">{field.label}</span>
                   </legend>
-                  <div className="grid gap-3 lg:grid-cols-2">
+                  <FieldGrid>
                     {(['nl', 'en'] as const).map((locale) => (
-                      <label key={locale} className="grid gap-1">
-                        <span className="text-xs font-semibold uppercase tracking-[0.08em] text-vtk-muted">
-                          {locale}
-                        </span>
+                      <Field
+                        key={locale}
+                        label={<span className="font-normal text-vtk-muted">{LOCALE_LABELS[locale]}</span>}
+                      >
                         <textarea
                           name={`${locale}.${field.key}`}
                           defaultValue={content[locale][field.key]}
-                          rows={field.rows ?? 1}
+                          rows={(field.rows ?? 1) + 1}
                           maxLength={PUBLIC_COPY_MAX_LENGTH}
-                          className={textareaClass}
+                          lang={locale === 'en' ? 'en' : undefined}
+                          className={fieldClass}
                         />
-                      </label>
+                      </Field>
                     ))}
-                  </div>
+                  </FieldGrid>
                 </fieldset>
               ))}
             </div>
-          </section>
+          </Section>
         ))}
       </SaveForm>
-    </div>
+    </Stack>
   );
 }

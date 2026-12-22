@@ -4,9 +4,9 @@ import { LogisticsIcon } from '@/components/logistics-icon';
 const VARIANTS = {
   card: {
     box: 'rounded-card border border-vtk-navy/10 bg-vtk-surface',
-    summary: 'rounded-card p-5 sm:px-6',
-    title: 'text-lg font-semibold tracking-tight text-vtk-ink',
-    body: 'px-5 pb-5 sm:px-6 sm:pb-6',
+    summary: 'rounded-card px-[22px] py-4',
+    title: 'kit-card-title',
+    body: 'px-[22px] pb-[22px]',
   },
   row: {
     box: 'rounded-card border border-vtk-navy/10 bg-vtk-paper/50',
@@ -65,10 +65,9 @@ export function Disclosure({
           <Heading className={style.title}>{title}</Heading>
           {summary ? <span className="mt-0.5 block text-sm text-vtk-muted">{summary}</span> : null}
         </span>
-        <LogisticsIcon
-          name="chevron"
-          className="h-5 w-5 shrink-0 text-vtk-muted transition-transform group-open:rotate-180"
-        />
+        <span className="kit-chevron group-open:bg-vtk-navy group-open:text-vtk-on-emphasis" aria-hidden>
+          <LogisticsIcon name="chevron" className="h-5 w-5 group-open:rotate-180" />
+        </span>
       </summary>
       <div className={style.body}>{children}</div>
     </details>

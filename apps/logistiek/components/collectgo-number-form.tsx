@@ -2,6 +2,7 @@
 
 import { useId, useMemo, useState } from 'react';
 import { setCollectGoNumberAction } from '@/app/actions/collectgo-number';
+import { fieldClass, Quiet } from '@/components/kit';
 import { SaveForm } from '@/components/ui/save-form';
 import type { LogistiekLocale } from '@/lib/i18n-shared';
 import { COLLECTGO_NUMBER_ERRORS, collectGoNumberIntent } from '@/lib/member-collectgo';
@@ -96,13 +97,14 @@ function NumberForm({ reservationId, current, linked, locale, context, showHint 
             }
           : null
       }
-      className="mt-3 flex flex-wrap items-end gap-x-3 gap-y-2"
+      className="flex flex-wrap items-end gap-x-3 gap-y-2"
       footer={({ submitButton, confirmDialog }) => (
         <>
-          {submitButton}
+          {/* Even hoog als het veld ernaast. */}
+          <span className="[&>button]:min-h-11">{submitButton}</span>
           {confirmDialog}
           {showHint ? (
-            <p id={hintId} className="basis-full text-xs leading-5 text-vtk-muted">
+            <p id={hintId} className="kit-field-hint basis-full">
               {en
                 ? 'The number is in the Collect&Go confirmation mail. You can still pass it on or correct it after pickup.'
                 : 'Het nummer staat in de bevestigingsmail van Collect&Go. Ook na het afhalen kan je het nog doorgeven of verbeteren.'}
@@ -111,8 +113,8 @@ function NumberForm({ reservationId, current, linked, locale, context, showHint 
         </>
       )}
     >
-      <label htmlFor={inputId} className="grid gap-1 text-sm">
-        <span className="font-medium text-vtk-ink">
+      <label htmlFor={inputId} className="grid gap-1.5">
+        <span className="kit-field-label">
           {en ? 'Collect&Go order number' : 'Collect&Go-ordernummer'}
           {context ? <span className="sr-only">{`, ${context}`}</span> : null}
         </span>
@@ -126,7 +128,7 @@ function NumberForm({ reservationId, current, linked, locale, context, showHint 
           onChange={(field) => setDraft(field.target.value)}
           placeholder={en ? 'E.g. 40288042' : 'Bv. 40288042'}
           aria-describedby={showHint ? hintId : undefined}
-          className="h-10 w-full rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm tabular-nums text-vtk-ink sm:w-56"
+          className={`${fieldClass} tabular-nums sm:!w-56`}
         />
       </label>
     </SaveForm>
@@ -144,18 +146,19 @@ export function RequestCollectGoNumber({
   current,
   linked,
   locale,
-}: Omit<Props, 'context'>) {
+  as: Heading = 'h3',
+}: Omit<Props, 'context'> & { as?: 'h2' | 'h3' }) {
   const en = locale === 'en';
   return (
-    <div>
+    <div className="grid gap-3">
       {current ? null : (
         <>
-          <h3 className="mt-6 text-sm font-semibold text-vtk-ink">Collect&amp;Go</h3>
-          <p className="mt-1 text-sm text-vtk-muted">
+          <Heading className="kit-card-title">Collect&amp;Go</Heading>
+          <Quiet>
             {en
               ? 'Ordered groceries for this activity at Collect&Go? Pass on the order number; the products then appear with this request.'
               : 'Boodschappen besteld bij Collect&Go voor deze activiteit? Geef het ordernummer door; de producten komen dan bij deze aanvraag.'}
-          </p>
+          </Quiet>
         </>
       )}
       <CollectGoNumberForm reservationId={reservationId} current={current} linked={linked} locale={locale} />

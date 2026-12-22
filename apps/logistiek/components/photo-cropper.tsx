@@ -115,11 +115,11 @@ export function PhotoCropper({
       onClick={onCancel}
     >
       <div
-        className="w-full max-w-md rounded-[18px] border border-vtk-navy/15 bg-vtk-surface p-5"
+        className="w-full max-w-md rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-5 shadow-lg"
         onClick={(event) => event.stopPropagation()}
       >
-        <h2 className="text-base font-semibold text-vtk-ink">Thumbnail bijsnijden</h2>
-        <p className="mt-1 text-xs text-vtk-muted">
+        <h2 className="kit-card-title">Thumbnail bijsnijden</h2>
+        <p className="kit-card-note">
           Sleep de foto en zoom tot het juiste stuk in het kader staat. De originele foto blijft
           bewaard voor de detailpagina.
         </p>
@@ -166,7 +166,7 @@ export function PhotoCropper({
           />
         </div>
 
-        <label className="mt-3 grid gap-1 text-xs font-medium text-vtk-muted">
+        <label className="mt-4 grid gap-1.5 text-[13.5px] font-semibold text-vtk-ink">
           Zoom
           <input
             type="range"
@@ -181,7 +181,7 @@ export function PhotoCropper({
           />
         </label>
 
-        <div className="mt-4 flex flex-wrap gap-2">
+        <div className="mt-5 flex flex-wrap gap-2">
           <Button type="button" size="sm" onClick={crop} disabled={busy || !loaded}>
             {busy ? 'Bijsnijden…' : 'Als thumbnail gebruiken'}
           </Button>

@@ -1,15 +1,25 @@
 'use client';
 
-import { useCallback, useEffect, useId, useOptimistic, useRef, useState, useSyncExternalStore, useTransition } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useOptimistic,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+  type ReactNode,
+} from 'react';
 import { useRouter } from 'next/navigation';
-import Link from '@vtk/ui/link';
 import { Button, ConfirmDialog } from '@vtk/ui';
 import { useToast } from '@vtk/ui/toast';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
 import { markPickedUpAction } from '@/app/actions/beheer';
 import { setLogikotAllAction, setLogikotLineAction } from '@/app/actions/beheer/logikot';
 import type { ActionResult } from '@/app/actions/uitleen';
-import { LogisticsIcon } from '@/components/logistics-icon';
+import { Facts, IconLink, Meta, Notice, Progress, Quiet, RoundGroup, TextLink } from '@/components/kit';
+import { LogisticsIcon, type IconName } from '@/components/logistics-icon';
 import {
   isComplete,
   LOGIKOT_CHECKS,
@@ -55,6 +65,7 @@ type Change =
 const MODE_LABELS: Record<LogikotCheck, string> = { klaar: 'Klaarzetten', mee: 'Meegeven' };
 const DONE_WORD: Record<LogikotCheck, string> = { klaar: 'Klaar', mee: 'Mee' };
 const NOT_YET: Record<LogikotCheck, string> = { klaar: 'Nog niet klaar', mee: 'Nog niet mee' };
+const KIND_ICONS: Record<LogikotKind, IconName> = { loods: 'material', depot: 'building', flesserke: 'bottle' };
 const JUST: Record<LogikotCheck, string> = { klaar: 'net klaargezet', mee: 'net meegegeven' };
 
 /** Hoe vaak de lijst ververst zolang ze in beeld is: genoeg om een tweede telefoon te volgen. */
@@ -188,7 +199,8 @@ export function LogikotChecklist({
   initialMode,
 }: {
   title: string;
-  subtitle: string;
+  /** `Meta`s: voor wie, door wie, en wanneer het afgehaald wordt. */
+  subtitle: ReactNode;
   printHref: string;
   printLabel: string;
   requests: ChecklistRequest[];
@@ -267,25 +279,23 @@ export function LogikotChecklist({
   const multiple = optimistic.length > 1;
 
   return (
-    <div className="grid gap-4" data-ready={hydrated ? '' : undefined}>
+    <div className="grid gap-[22px]" data-ready={hydrated ? '' : undefined}>
       {/* De kop blijft staan terwijl je scrolt: welk evenement, voor wie, wanneer, en hoever. */}
-      <div className="sticky top-[var(--vtk-header-height)] z-20 -mx-1 grid gap-2 border-b border-vtk-navy/15 bg-vtk-paper px-1 pb-3 pt-2">
+      <div className="sticky top-[var(--vtk-header-height)] z-20 -mx-1 grid gap-2 border-b border-vtk-navy/10 bg-vtk-paper px-1 pb-3 pt-2">
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <h2 className="text-lg font-semibold leading-snug tracking-tight text-vtk-ink sm:text-xl">{title}</h2>
-            <p className="text-sm text-vtk-muted">{subtitle}</p>
+            <h2 className="kit-head-title max-sm:text-xl">{title}</h2>
+            <div className="kit-meta mt-1.5">{subtitle}</div>
           </div>
-          <Link
-            href={printHref}
-            title={printLabel}
-            aria-label={printLabel}
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-vtk-navy/15 bg-vtk-surface text-vtk-ink transition hover:border-vtk-navy/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vtk-ink"
-          >
-            <LogisticsIcon name="print" className="h-5 w-5" />
-          </Link>
+          <RoundGroup>
+            {optimistic.length === 1 ? (
+              <IconLink icon="box" href={`/beheer/aanvragen/${optimistic[0].id}`} label="Aanvraag openen" />
+            ) : null}
+            <IconLink icon="print" href={printHref} label={printLabel} />
+          </RoundGroup>
         </div>
 
-        <fieldset className="grid grid-cols-2 gap-1 rounded-full border border-vtk-navy/15 bg-vtk-surface p-1">
+        <fieldset className="grid grid-cols-2 gap-1 rounded-full border border-vtk-navy/10 bg-vtk-surface p-1">
           <legend className="sr-only">Wat tik je aan</legend>
           {LOGIKOT_CHECKS.map((check) => {
             const active = mode === check;
@@ -371,88 +381,94 @@ function RequestBlock({
   return (
     <section
       aria-labelledby={headingId}
-      className={`grid gap-3 ${separated ? 'mt-3 border-t-2 border-vtk-navy/15 pt-5' : ''}`}
+      className={`grid gap-4 ${separated ? 'border-t border-vtk-navy/15 pt-[22px]' : ''}`}
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h3 id={headingId} className={showHead ? 'text-base font-semibold text-vtk-ink' : 'sr-only'}>
+      {showHead ? (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <div className="min-w-0">
+            <h3 id={headingId} className="kit-title">
+              {request.requester}
+            </h3>
+            <p className="kit-meta mt-1">
+              <Meta strong icon="clock" label="Afhalen">
+                {request.pickupLabel}
+              </Meta>
+              <Meta icon="person" label="Aanvrager">
+                {request.userName}
+              </Meta>
+            </p>
+          </div>
+          <TextLink href={`/beheer/aanvragen/${request.id}`}>Aanvraag openen</TextLink>
+        </div>
+      ) : (
+        <h3 id={headingId} className="sr-only">
           {request.requester}
-          <span className="font-normal text-vtk-muted">
-            {' '}
-            · {request.userName} · afhalen {request.pickupLabel}
-          </span>
         </h3>
-        <Link
-          href={`/beheer/aanvragen/${request.id}`}
-          className="text-sm font-semibold text-vtk-navy underline decoration-vtk-yellow underline-offset-4"
-        >
-          Aanvraag openen
-        </Link>
-      </div>
+      )}
 
       {request.pickedUpLabel ? (
-        <p className="flex items-start gap-2 rounded-[14px] border border-vtk-success-line bg-vtk-success-soft px-4 py-3 text-sm text-vtk-ink">
-          <LogisticsIcon name="check" className="mt-0.5 h-4 w-4 shrink-0 text-vtk-success" />
-          <span>
-            <span className="font-semibold">{request.pickedUpLabel}.</span> {request.lockedReason}
-          </span>
-        </p>
+        <Notice size="small" tone="success" icon="check" title={`${request.pickedUpLabel}.`}>
+          {request.lockedReason ? ` ${request.lockedReason}` : null}
+        </Notice>
       ) : request.lockedReason ? (
-        <p className="rounded-[14px] border border-vtk-warn-line bg-vtk-warn-soft px-4 py-3 text-sm text-vtk-warn">
-          {request.lockedReason}
-        </p>
+        <Notice size="small">{request.lockedReason}</Notice>
       ) : null}
 
       <RequestFacts request={request} />
 
-      {request.sections.length === 0 ? (
-        <p className="text-sm text-vtk-muted">Er gaat niets mee: elke lijn is niet toegekend.</p>
-      ) : null}
+      {request.sections.length === 0 ? <Quiet>Er gaat niets mee: elke lijn is niet toegekend.</Quiet> : null}
 
-      {request.sections.map((section) => {
-        const sectionDone = section.lines.filter((line) => line[mode].done).length;
-        return (
-          <div
-            key={section.kind}
-            className="overflow-hidden rounded-[16px] border border-vtk-navy/15 bg-vtk-surface"
-          >
-            <h4 className="flex items-baseline justify-between gap-3 border-b border-vtk-navy/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-vtk-muted">
+      {request.sections.map((section) => (
+        <div key={section.kind} className="kit-group">
+          <div className="kit-group-head">
+            <h4 className="kit-group-title">
+              <LogisticsIcon name={KIND_ICONS[section.kind]} className="h-4 w-4 self-center" />
               {LOGIKOT_KIND_LABELS[section.kind]}
-              <span className="tabular-nums tracking-normal">
-                {sectionDone}/{section.lines.length} {mode === 'klaar' ? 'klaar' : 'mee'}
-              </span>
             </h4>
-            <ul className="divide-y divide-vtk-navy/10">
-              {section.lines.map((line) => (
-                <CheckRow
-                  key={`${line.kind}:${line.id}`}
-                  line={line}
-                  mode={mode}
-                  locked={locked}
-                  onToggle={() => onToggle(line)}
-                />
-              ))}
-            </ul>
+            <Progress
+              value={section.lines.filter((line) => line[mode].done).length}
+              total={section.lines.length}
+              label={mode === 'klaar' ? 'klaar' : 'mee'}
+            />
           </div>
-        );
-      })}
+          <ul className="kit-panel">
+            {section.lines.map((line) => (
+              <CheckRow
+                key={`${line.kind}:${line.id}`}
+                line={line}
+                mode={mode}
+                locked={locked}
+                onToggle={() => onToggle(line)}
+              />
+            ))}
+          </ul>
+        </div>
+      ))}
 
       {request.collectGo.length > 0 ? (
-        <div className="rounded-[16px] border border-vtk-navy/15 bg-vtk-surface px-4 py-3">
-          <h4 className="text-xs font-semibold uppercase tracking-[0.14em] text-vtk-muted">Collect&amp;Go</h4>
-          <p className="mt-0.5 text-xs text-vtk-muted">Staat op het blad, zonder vinkjes hier.</p>
-          {request.collectGo.map((order) => (
-            <div key={order.id} className="mt-2">
-              <p className="text-sm font-medium text-vtk-ink">{order.label}</p>
-              <ul className="mt-1 grid gap-0.5 text-sm text-vtk-body">
-                {order.rows.map((row) => (
-                  <li key={row.id} className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-2">
-                    <span className="text-right tabular-nums text-vtk-ink">{row.quantity}</span>
-                    <span>{row.name}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+        <div className="kit-group">
+          <div className="kit-group-head">
+            <h4 className="kit-group-title">
+              <LogisticsIcon name="basket" className="h-4 w-4 self-center" />
+              Collect&amp;Go
+              <span className="kit-group-note">Staat op het blad, zonder vinkjes hier.</span>
+            </h4>
+          </div>
+          <ul className="kit-panel">
+            {request.collectGo.map((order) => (
+              <li key={order.id} className="px-[18px] py-3.5">
+                <p className="kit-block-title">{order.label}</p>
+                <ul className="mt-1.5 grid gap-1 text-sm text-vtk-body">
+                  {order.rows.map((row) => (
+                    <li key={row.id} className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-3">
+                      <span className="text-right font-semibold tabular-nums text-vtk-ink">{row.quantity}</span>
+                      <span>{row.name}</span>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
         </div>
       ) : null}
 
@@ -464,20 +480,18 @@ function RequestBlock({
 }
 
 function RequestFacts({ request }: { request: ChecklistRequest }) {
-  const facts: Array<{ label: string; value: string }> = [];
-  if (request.contact) facts.push({ label: 'Contact', value: request.contact });
-  if (request.delivery) facts.push({ label: 'Levering', value: request.delivery });
-  for (const note of request.notes) facts.push({ label: note.label, value: note.text });
-  if (facts.length === 0) return null;
   return (
-    <dl className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
-      {facts.map((fact) => (
-        <div key={fact.label} className="contents">
-          <dt className="text-vtk-muted">{fact.label}</dt>
-          <dd className="whitespace-pre-line text-vtk-ink">{fact.value}</dd>
-        </div>
-      ))}
-    </dl>
+    <Facts
+      items={[
+        request.contact ? { icon: 'phone', label: 'Contact', value: request.contact } : null,
+        request.delivery ? { icon: 'van', label: 'Levering', value: request.delivery } : null,
+        ...request.notes.map((note) => ({
+          icon: 'note' as const,
+          label: note.label,
+          value: <span className="whitespace-pre-line">{note.text}</span>,
+        })),
+      ]}
+    />
   );
 }
 
@@ -500,34 +514,36 @@ function CheckRow({
     <>
       <span
         aria-hidden="true"
-        className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 transition-colors ${
-          state.done ? 'border-vtk-success bg-vtk-success text-vtk-surface' : 'border-vtk-navy/35 bg-vtk-surface text-transparent'
+        className={`grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 transition-colors ${
+          state.done
+            ? 'border-vtk-success bg-vtk-success text-vtk-surface'
+            : 'border-vtk-navy/35 bg-vtk-surface text-transparent'
         }`}
       >
         <LogisticsIcon name="check" className="h-5 w-5" strokeWidth={2.6} />
       </span>
-      <span className="min-w-0 flex-1">
-        <span className="flex flex-wrap items-baseline gap-x-2">
-          <span className="text-xl font-bold tabular-nums text-vtk-ink">{line.quantity}×</span>
-          <span
-            className={`text-base font-semibold ${
-              state.done ? 'text-vtk-muted line-through decoration-2' : 'text-vtk-ink'
-            }`}
-          >
-            {line.name}
-          </span>
+      <span className="min-w-[2.6rem] shrink-0 pt-1 text-right text-xl font-bold leading-7 tabular-nums text-vtk-ink">
+        {line.quantity}×
+      </span>
+      <span className="grid min-w-0 flex-1 gap-1 pt-1">
+        <span className={`text-base font-semibold leading-7 ${state.done ? 'text-vtk-body' : 'text-vtk-ink'}`}>
+          {line.name}
         </span>
-        {line.location ? (
-          <span className="block text-xs font-semibold uppercase tracking-wide text-vtk-muted">{line.location}</span>
-        ) : null}
         {line.notes.map((note) => (
-          <span key={note} className="block text-sm italic text-vtk-body">
+          <span key={note} className="text-sm text-vtk-body">
             {note}
           </span>
         ))}
         {/* Altijd een regel, ook zonder vinkje: zo wordt een rij niet hoger
             wanneer je ze aantikt, en schuift de volgende niet onder je vinger weg. */}
-        <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
+        <span className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-[13px]">
+          {line.location ? (
+            <span className="inline-flex items-center gap-1 font-semibold text-vtk-ink">
+              <LogisticsIcon name="pin" className="h-3.5 w-3.5 text-vtk-muted" />
+              <span className="sr-only">Ligt op </span>
+              {line.location}
+            </span>
+          ) : null}
           <span className={state.done ? 'font-semibold text-vtk-success' : 'text-vtk-muted'}>
             {state.done ? `${DONE_WORD[mode]}${state.label ? `: ${state.label}` : ''}` : NOT_YET[mode]}
           </span>
@@ -636,17 +652,9 @@ function PickupPanel({ request }: { request: ChecklistRequest }) {
   }
 
   return (
-    <div className="grid gap-3 rounded-[16px] border border-vtk-ink bg-vtk-surface p-4">
-      <p className="flex items-center gap-2 font-semibold text-vtk-ink">
-        <LogisticsIcon name="check" className="h-5 w-5 text-vtk-success" />
-        Alles is mee.
-      </p>
-      {request.paymentNote ? (
-        <p className="flex items-start gap-2 text-sm text-vtk-warn">
-          <LogisticsIcon name="alert" className="mt-0.5 h-4 w-4 shrink-0" />
-          {request.paymentNote}.
-        </p>
-      ) : null}
+    <div className="grid gap-3">
+      <Notice size="small" tone="success" icon="check" title="Alles is mee." />
+      {request.paymentNote ? <Notice size="small">{request.paymentNote}.</Notice> : null}
       <Button type="button" size="lg" className="w-full" disabled={pending} onClick={() => setOpen(true)}>
         Markeer als afgehaald
       </Button>

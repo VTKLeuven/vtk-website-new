@@ -1,13 +1,13 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { Button } from '@vtk/ui';
 import { saveLineDecisionAction, saveLineQuantityAction } from '@/app/actions/beheer';
 import { useToast } from '@vtk/ui/toast';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
+import { ActionButton, IconButton, Meta, QuantityStepper, Tag } from '@/components/kit';
 import { LineGrantBadge } from '@/components/grant-badge';
-import { QuantityInput } from '@/components/quantity-input';
 import { useEditing } from './editing-context';
+import { LineList, LineNote, LineRow, LineStock } from './line-row';
 
 /**
  * De materiaallijnen van een aanvraag, met per lijn een beslissing en een nota
@@ -38,29 +38,46 @@ export type DecisionLine = {
   inCatalogue: boolean;
   /** Vrij in deze periode, of null wanneer dat hier niet berekend wordt. */
   available: number | null;
+  /** Wie dit artikel in die periode vasthoudt, zodra het te weinig is. */
+  holders?: Array<{ id: string; label: string; quantity: number }>;
+  photo?: string | null;
+  categoryName?: string | null;
 };
 
 export function LineDecisions({
   lines,
+  label,
   quantityEditable = false,
+  settled = false,
 }: {
   lines: DecisionLine[];
+  label: string;
+  /** Afgehandeld: de server neemt geen beslissing of nota meer aan. */
+  settled?: boolean;
   /** Enkel zolang de aanvraag open of goedgekeurd is en er nog niet betaald is. */
   quantityEditable?: boolean;
 }) {
   return (
-    <ul className="mt-2 divide-y divide-vtk-navy/10">
+    <LineList label={label}>
       {lines.map((line) => (
-        <LineRow key={line.id} line={line} quantityEditable={quantityEditable} />
+        <DecisionRow key={line.id} line={line} quantityEditable={quantityEditable} settled={settled} />
       ))}
-    </ul>
+    </LineList>
   );
 }
 
 /** Een aantal moet een tikfout overleven, geen voorraad: die controle doet de server. */
 const STEPPER_MAX = 9999;
 
-function LineRow({ line, quantityEditable }: { line: DecisionLine; quantityEditable: boolean }) {
+function DecisionRow({
+  line,
+  quantityEditable,
+  settled,
+}: {
+  line: DecisionLine;
+  quantityEditable: boolean;
+  settled: boolean;
+}) {
   const showToast = useToast();
   const [pending, startTransition] = useTransition();
   const [note, setNote] = useState(line.adminNote ?? '');
@@ -68,7 +85,6 @@ function LineRow({ line, quantityEditable }: { line: DecisionLine; quantityEdita
   const rejected = line.lineStatus === 'REJECTED';
   const dirty = note.trim() !== (line.adminNote ?? '').trim();
   const quantityDirty = quantity !== line.quantity;
-  const short = line.available !== null && !rejected && quantity > line.available;
   // Staat "Aanvraag bewerken" open, dan is het aantal daar te wijzigen en niet
   // ook nog hier (U7): twee velden voor hetzelfde aantal, en wie het laatst
   // opslaat wint.
@@ -119,118 +135,113 @@ function LineRow({ line, quantityEditable }: { line: DecisionLine; quantityEdita
   }
 
   return (
-    <li className="py-2.5 text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+    <LineRow
+      photo={line.photo}
+      categoryName={line.categoryName}
+      title={canStep ? line.itemName : `${line.quantity}× ${line.itemName}`}
+      struck={rejected}
+      tint={rejected ? 'danger' : undefined}
+      tags={
+        rejected ? (
+          <Tag tone="danger">Niet toegekend</Tag>
+        ) : (
+          <LineGrantBadge
+            line={{ lineStatus: line.lineStatus, quantity: line.quantity, requestedQuantity: line.requestedQuantity }}
+          />
+        )
+      }
+      meta={
+        line.note || !line.inCatalogue || (!rejected && line.holders?.length) ? (
+          <>
+            {!line.inCatalogue ? <Meta icon="hide">Niet meer in de catalogus</Meta> : null}
+            {rejected
+              ? null
+              : line.holders?.map((holder) => (
+                  <Meta key={holder.id} icon="reservation" tone="danger">
+                    {holder.label} houdt er {holder.quantity} vast
+                  </Meta>
+                ))}
+            {line.note ? (
+              <Meta icon="person" label="Nota van het lid">
+                {line.note}
+              </Meta>
+            ) : null}
+          </>
+        ) : null
+      }
+      amount={
+        <>
           {canStep ? (
-            <span className="flex shrink-0 items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                disabled={pending || quantity <= 1}
-                aria-label={`Minder: ${line.itemName}`}
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-vtk-navy/25 text-lg font-medium text-vtk-navy transition hover:bg-vtk-navy/5 disabled:opacity-30"
-              >
-                −
-              </button>
-              <QuantityInput
-                value={quantity}
-                max={STEPPER_MAX}
-                onChange={setQuantity}
-                label={`Aantal: ${line.itemName}`}
-              />
-              <button
-                type="button"
-                onClick={() => setQuantity((q) => Math.min(STEPPER_MAX, q + 1))}
-                disabled={pending}
-                aria-label={`Meer: ${line.itemName}`}
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-vtk-navy text-lg font-medium text-vtk-on-emphasis transition hover:bg-vtk-ink disabled:opacity-30"
-              >
-                +
-              </button>
-              <span className={rejected ? 'text-vtk-muted line-through' : 'text-vtk-ink'}>{line.itemName}</span>
-            </span>
-          ) : (
-            <span className={rejected ? 'text-vtk-muted line-through' : 'text-vtk-ink'}>
-              {line.quantity}× {line.itemName}
-            </span>
-          )}
-          {!line.inCatalogue ? (
-            <span className="text-xs text-vtk-muted">(niet meer in catalogus)</span>
-          ) : null}
-          {/* Afgewezen staat al als pil rechts; hier enkel wat het team aan het
-              aantal veranderde. */}
-          {!rejected ? (
-            <LineGrantBadge
-              line={{ lineStatus: line.lineStatus, quantity: line.quantity, requestedQuantity: line.requestedQuantity }}
+            <QuantityStepper
+              value={quantity}
+              min={1}
+              max={STEPPER_MAX}
+              onChange={setQuantity}
+              name={line.itemName}
+              disabled={pending}
             />
           ) : null}
-          {/* Dezelfde knop als "Nota bewaren": hij verschijnt pas zodra het
-              aantal anders is dan wat er staat. */}
+          {line.available !== null ? (
+            <LineStock available={line.available} quantity={quantity} counts={!rejected} period />
+          ) : null}
+          {/* Pas zichtbaar zodra het aantal anders is dan wat er staat. */}
           {canStep && quantityDirty ? (
-            <Button type="button" size="sm" variant="secondary" disabled={pending} onClick={saveQuantity}>
+            <ActionButton size="small" variant="yellow" disabled={pending} onClick={saveQuantity}>
               Aantal bewaren
-            </Button>
+            </ActionButton>
           ) : null}
-        </span>
-        <span className="flex flex-wrap items-center gap-3">
-          {rejected ? (
-            <span className="rounded-full bg-vtk-paper-2 px-2 py-0.5 text-[11px] font-semibold text-vtk-navy">
-              Niet toegekend
-            </span>
-          ) : line.available !== null ? (
-            <span className={short ? 'font-semibold text-vtk-danger' : 'text-vtk-muted'}>
-              {line.available} beschikbaar in deze periode
-            </span>
-          ) : null}
-          <Button
-            type="button"
-            size="sm"
-            variant={rejected ? 'secondary' : 'ghost'}
+        </>
+      }
+      note={
+        settled ? (
+          line.adminNote ? (
+            <Meta icon="note" label="Nota van Logistiek">
+              {line.adminNote}
+            </Meta>
+          ) : null
+        ) : (
+          <LineNote
+            // De knop verschijnt pas zodra er iets veranderd is: een knop die altijd
+            // staat te wachten, laat je twijfelen of je nog moet opslaan.
+            after={
+              dirty ? (
+                <ActionButton
+                  size="small"
+                  variant="yellow"
+                  disabled={pending}
+                  onClick={() => save({ lineStatus: line.lineStatus })}
+                >
+                  Nota bewaren
+                </ActionButton>
+              ) : null
+            }
+          >
+            {/* De naam draagt het item (U6): anders weet een screenreader niet bij
+                welke lijn het notaveld hoort. */}
+            <input
+              type="text"
+              aria-label={`Logi-nota: ${line.itemName}`}
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              placeholder={rejected ? 'Waarom niet toegekend?' : 'Nota bij deze lijn'}
+              className="kit-input"
+              data-size="small"
+            />
+          </LineNote>
+        )
+      }
+      actions={
+        settled ? null : (
+          <IconButton
+            icon={rejected ? 'undo' : 'close'}
+            tone={rejected ? undefined : 'danger'}
+            label={rejected ? 'Toch toekennen' : 'Niet toekennen'}
+            srLabel={`${rejected ? 'Toch toekennen' : 'Niet toekennen'}: ${line.itemName}`}
             disabled={pending}
             onClick={() => save({ lineStatus: rejected ? 'APPROVED' : 'REJECTED' })}
-          >
-            {rejected ? 'Toch toekennen' : 'Niet toekennen'}
-          </Button>
-        </span>
-      </div>
-
-      {line.note ? (
-        <p className="mt-0.5 text-xs italic text-vtk-body">
-          <span className="font-semibold not-italic">Lid:</span> {line.note}
-        </p>
-      ) : null}
-
-      <div className="mt-1.5 flex flex-wrap items-center gap-2">
-        <label className="flex min-w-0 flex-1 items-center gap-2 text-xs text-vtk-muted">
-          <span className="shrink-0 font-semibold text-vtk-ink">Logi:</span>
-          {/* Zichtbaar kort, maar de naam draagt het item (U6): anders heet
-              elk notaveld "Logi:" en weet een screenreader niet bij welke lijn. */}
-          <input
-            type="text"
-            aria-label={`Logi-nota: ${line.itemName}`}
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            placeholder={
-              rejected ? 'Waarom niet toegekend?' : 'Bv. staat al klaar bij het rek'
-            }
-            className="h-8 min-w-0 flex-1 rounded-lg border border-vtk-navy/15 bg-vtk-field px-2.5 text-xs text-vtk-ink"
           />
-        </label>
-        {/* De knop verschijnt pas zodra er iets veranderd is: een knop die altijd
-            staat te wachten, laat je twijfelen of je nog moet opslaan. */}
-        {dirty ? (
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            disabled={pending}
-            onClick={() => save({ lineStatus: line.lineStatus })}
-          >
-            Nota bewaren
-          </Button>
-        ) : null}
-      </div>
-    </li>
+        )
+      }
+    />
   );
 }

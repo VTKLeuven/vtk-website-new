@@ -1,0 +1,2177 @@
+/*
+ * De bouwstenen van de uitleendienst, voor elk scherm dezelfde.
+ *
+ * Deze vormen komen uit "Mijn ritten" (docs/design-decisions.md, "Eén kit voor
+ * elk scherm"): een datumtegel, een titel met een regel iconen eronder, een
+ * rondje per persoon, en één paneel per groep met rijen die een haarlijn delen.
+ * De componenten staan in `components/kit`; gebruik die, en schrijf deze klassen
+ * niet met de hand over in een pagina. Ontbreekt er iets, zet het dan hier bij.
+ *
+ * Enkel tokens uit theme.css: alles draait mee in de donkere modus.
+ *
+ * De smalle stand hangt aan de breedte van het paneel zelf (container query) en
+ * niet aan het venster, zodat ze ook klopt naast de zijbalk van het beheer en in
+ * een halve kolom.
+ */
+
+/* --- Pagina: stapel van blokken ------------------------------------------ */
+.kit {
+  container: kit / inline-size;
+  display: grid;
+  gap: 22px;
+}
+
+.kit > * {
+  min-width: 0;
+}
+
+/* --- Kop van een beheerscherm -------------------------------------------- */
+.kit-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.kit-head-text {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.kit-head-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 0;
+  color: var(--ink);
+  font-size: 28px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.kit-head-note {
+  max-width: 70ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.kit-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.kit-back {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 6px;
+  min-height: 28px;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.kit-back:hover {
+  color: var(--ink);
+}
+
+.logistics-page-head .kit-back {
+  color: var(--on-chrome-muted);
+}
+
+.logistics-page-head .kit-back:hover {
+  color: var(--on-chrome);
+}
+
+/* --- Melding: wat er nu van je verwacht wordt ----------------------------- */
+.kit-alert {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 14px;
+  padding: 12px 14px 12px 12px;
+  border: 1px solid var(--warn-line);
+  border-radius: 16px;
+  background: var(--warn-soft);
+}
+
+.kit-alert-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--yellow);
+  color: var(--on-yellow);
+}
+
+.kit-alert-text {
+  display: grid;
+  flex: 1 1 220px;
+  gap: 1px;
+  min-width: 0;
+  margin: 0;
+  color: var(--body);
+  font-size: 13.5px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.kit-alert-text strong {
+  color: var(--ink);
+  font-size: 14.5px;
+}
+
+.kit-alert[data-tone='info'] {
+  border-color: var(--line);
+  background: var(--surface);
+}
+
+.kit-alert[data-tone='info'] .kit-alert-icon {
+  background: var(--paper-2);
+  color: var(--emphasis);
+}
+
+.kit-alert[data-tone='danger'] {
+  border-color: var(--danger-line);
+  background: var(--danger-soft);
+}
+
+.kit-alert[data-tone='danger'] .kit-alert-icon {
+  background: var(--danger-fill);
+  color: var(--danger);
+}
+
+.kit-alert[data-tone='success'] {
+  border-color: var(--success-line);
+  background: var(--success-soft);
+}
+
+.kit-alert[data-tone='success'] .kit-alert-icon {
+  background: var(--surface);
+  color: var(--success);
+}
+
+/* Binnen een kaart of rij: één regel hoog, met een klein icoon. */
+.kit-alert[data-size='small'] {
+  gap: 8px 10px;
+  padding: 8px 12px 8px 8px;
+  border-radius: 12px;
+}
+
+.kit-alert[data-size='small'] .kit-alert-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+
+.kit-alert[data-size='small'] .kit-alert-text strong {
+  font-size: 13.5px;
+}
+
+/* --- Knoppen -------------------------------------------------------------- */
+.kit-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 18px;
+  border: 1px solid var(--emphasis);
+  border-radius: 999px;
+  background: var(--emphasis);
+  color: var(--on-emphasis);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+  /* Een lang opschrift loopt op een smalle telefoon over twee regels in plaats
+     van buiten het scherm; op een breed scherm is er plaats genoeg. */
+  flex-shrink: 0;
+  max-width: 100%;
+  cursor: pointer;
+  transition: filter 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.kit-button:hover {
+  filter: brightness(1.15);
+}
+
+.kit-button:disabled {
+  opacity: 0.5;
+}
+
+.kit-button[data-variant='light'] {
+  border-color: var(--line-2);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.kit-button[data-variant='light']:hover {
+  border-color: var(--emphasis);
+  filter: none;
+}
+
+.kit-button[data-variant='yellow'] {
+  border-color: var(--yellow);
+  background: var(--yellow);
+  color: var(--on-yellow);
+}
+
+.kit-button[data-variant='yellow']:hover {
+  filter: brightness(0.95);
+}
+
+.kit-button[data-variant='danger'] {
+  border-color: var(--danger-line);
+  background: var(--surface);
+  color: var(--danger);
+}
+
+.kit-button[data-variant='danger']:hover {
+  background: var(--danger-soft);
+  filter: none;
+}
+
+/* `Button` uit `@vtk/ui`: die zit in elke `SaveForm` en elke dialoog. Hier krijgt
+   hij de kleuren van `.kit-button`, anders staan er twee soorten knoppen naast
+   elkaar. Enkel kleur, rand en gewicht: de maat hoort bij de knop zelf, want
+   `className` op een formulierknop (`w-full`, `min-h-11`) moet blijven winnen. */
+[data-ui-button] {
+  box-shadow: none;
+  font-weight: 600;
+}
+
+[data-ui-button='primary'] {
+  border-color: var(--emphasis);
+  background: var(--emphasis);
+  color: var(--on-emphasis);
+}
+
+[data-ui-button='primary']:hover {
+  filter: brightness(1.15);
+}
+
+[data-ui-button='ghost'],
+[data-ui-button='dangerOutline'] {
+  background: var(--surface);
+}
+
+[data-ui-button='ghost'] {
+  border-color: var(--line-2);
+}
+
+[data-ui-button='ghost']:hover {
+  border-color: var(--emphasis);
+}
+
+[data-ui-button='dangerOutline']:hover {
+  background: var(--danger-soft);
+}
+
+.kit-button[data-size='small'] {
+  min-height: 34px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
+/* Een ronde icoonknop: bellen, mailen, afdrukken, bewerken. */
+.kit-round {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--line-2);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--emphasis);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.kit-round:hover:not(:disabled) {
+  border-color: var(--emphasis);
+  background: var(--emphasis);
+  color: var(--on-emphasis);
+}
+
+.kit-round:disabled {
+  opacity: 0.45;
+}
+
+.kit-round[data-tone='danger'] {
+  color: var(--danger);
+}
+
+.kit-round[data-tone='danger']:hover:not(:disabled) {
+  border-color: var(--danger-line);
+  background: var(--danger-fill);
+  color: var(--danger);
+}
+
+.kit-round[data-size='small'] {
+  width: 32px;
+  height: 32px;
+}
+
+.kit-round-group {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Iets toevoegen op de plek waar het terechtkomt: "+ Bijrijder", "+ Nota". */
+.kit-add {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px dashed var(--line-2);
+  border-radius: 999px;
+  color: var(--emphasis);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.kit-add:hover {
+  border-style: solid;
+  border-color: var(--emphasis);
+}
+
+.kit-text-button {
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.kit-link {
+  /* Minstens 24px hoog om op te tikken (WCAG 2.5.8), zonder de regel uit te rekken. */
+  display: inline-block;
+  padding-block: 2px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--yellow);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+/* --- Filter en zoeken ----------------------------------------------------- */
+.kit-toolbar {
+  container: kit-toolbar / inline-size;
+}
+
+.kit-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.kit-bar-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.kit-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 100%;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: var(--surface);
+}
+
+.kit-seg-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  color: var(--body);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.kit-seg-button:hover {
+  background: var(--surface-2);
+}
+
+.kit-seg-button[aria-pressed='true'],
+.kit-seg-button[aria-current] {
+  background: var(--emphasis);
+  color: var(--on-emphasis);
+}
+
+.kit-seg[data-size='small'] {
+  padding: 3px;
+}
+
+.kit-seg[data-size='small'] .kit-seg-button {
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+.kit-count {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--paper-2);
+  color: var(--emphasis);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.kit-count[data-tone='yellow'],
+.kit-seg-button[aria-pressed='true'] .kit-count,
+.kit-seg-button[aria-current] .kit-count {
+  background: var(--yellow);
+  color: var(--on-yellow);
+}
+
+/* Op de paginagrond is `--paper-2` nauwelijks te zien. */
+.kit-group-title .kit-count:not([data-tone='yellow']),
+.kit-fold-toggle .kit-count:not([data-tone='yellow']) {
+  background: var(--surface);
+}
+
+.kit-search {
+  display: flex;
+  flex: 0 1 340px;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--field);
+  color: var(--muted);
+}
+
+.kit-search[data-wide='true'] {
+  flex: 1 1 260px;
+}
+
+.kit-search:focus-within {
+  border-color: var(--emphasis);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--yellow) 32%, transparent);
+}
+
+.kit-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+  font-size: 14px;
+}
+
+/* De ring zit al om de pil; `input:focus` in controls.css zou er een tweede in
+   tekenen. */
+.kit-search input:focus {
+  box-shadow: none;
+}
+
+.kit-search input::placeholder {
+  color: var(--muted);
+}
+
+/* Het pijltje van elke keuzelijst. Het eigen pijltje van de browser plakt tegen
+   de rand. Twee verlopen en geen afbeelding: een afbeelding kan geen token lezen
+   en zou in de donkere modus verdwijnen. */
+.kit-select,
+select.kit-input {
+  appearance: none;
+  background-color: var(--field);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position:
+    right 19px center,
+    right 14px center;
+  background-repeat: no-repeat;
+  background-size: 5px 5px;
+  cursor: pointer;
+}
+
+@media (forced-colors: active) {
+  .kit-select,
+  select.kit-input {
+    appearance: auto;
+  }
+}
+
+/* Een keuzelijst als pil, naast het zoekveld. */
+.kit-select {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 0 34px 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* Pillen waarvan er meer tegelijk aan mogen staan. Aan is een vinkje met een
+   inktrand, geen volle vlek: vaak staan ze allemaal aan. */
+.kit-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kit-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 13px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.kit-chip:hover {
+  color: var(--ink);
+}
+
+.kit-chip[data-on='true'] {
+  border-color: var(--emphasis);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.kit-chip[data-disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.kit-chip:has(:focus-visible) {
+  outline: 2px solid var(--emphasis);
+  outline-offset: 2px;
+}
+
+/* Vorige, waar je bent, volgende. */
+.kit-period {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+.kit-period-step {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: var(--emphasis);
+  cursor: pointer;
+}
+
+.kit-period-step:hover {
+  background: var(--paper-2);
+}
+
+.kit-period-now {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  color: var(--body);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.kit-period-now:hover {
+  background: var(--paper-2);
+}
+
+.kit-period-now[aria-current] {
+  background: var(--emphasis);
+  color: var(--on-emphasis);
+}
+
+/* --- Leeg ----------------------------------------------------------------- */
+.kit-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--body);
+  font-size: 14px;
+}
+
+.kit-empty p {
+  margin: 0;
+}
+
+.kit-quiet {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+/* --- Groepen: een week, een dag, een status ------------------------------- */
+.kit-group {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.kit-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 14px;
+}
+
+.kit-group-text {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.kit-group-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  margin: 0;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.kit-group-title > .kit-count {
+  align-self: center;
+}
+
+.kit-group-note {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.kit-month-title {
+  margin: 4px 0 -2px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Een groep die dicht staat tot je ze nodig hebt: gereden ritten, een archief. */
+.kit-fold {
+  display: grid;
+  gap: 12px;
+}
+
+.kit-fold-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-align: left;
+  list-style: none;
+  cursor: pointer;
+}
+
+.kit-fold-toggle::-webkit-details-marker {
+  display: none;
+}
+
+.kit-fold-toggle .kit-chevron {
+  margin-left: auto;
+}
+
+details.kit-fold {
+  display: block;
+}
+
+.kit-fold-body {
+  display: grid;
+  gap: 12px;
+  padding-top: 6px;
+}
+
+/* --- Paneel met rijen ----------------------------------------------------- */
+.kit-panel {
+  container: kit / inline-size;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  list-style: none;
+}
+
+.kit-panel > * + * {
+  border-top: 1px solid var(--line);
+}
+
+/* Bovenaan uitlijnen wanneer een rij uit een mail of een melding geopend wordt,
+   onder de kleverige kop. */
+.kit-item {
+  scroll-margin-top: 84px;
+}
+
+.kit-item[data-open='true'],
+details.kit-item[open] {
+  background: var(--surface-2);
+}
+
+/* Een rij met een vakje ervoor of met icoonknoppen erachter: die staan naast de
+   link en niet erin. */
+.kit-item[data-tools] {
+  display: grid;
+  grid-template-columns: var(--kit-select,) minmax(0, 1fr) var(--kit-tools,);
+  align-items: center;
+}
+
+.kit-item[data-select] {
+  --kit-select: auto;
+}
+
+.kit-item[data-actions] {
+  --kit-tools: auto;
+}
+
+.kit-item-select {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  padding-left: 18px;
+}
+
+.kit-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 14px;
+}
+
+.kit-item-below {
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding: 0 18px 14px;
+}
+
+.kit-item[data-lead] .kit-item-below {
+  padding-left: 90px;
+}
+
+/* --- Eén rij -------------------------------------------------------------- */
+/* De titel met zijn regel iconen is het langst en krijgt de meeste plaats; een
+   adres, de inhoud of een status is korter. Overal dezelfde verhouding, zodat een
+   rit er in de kalender uitziet zoals in "Mijn ritten". */
+.kit-row {
+  display: grid;
+  grid-template-columns:
+    var(--kit-c-lead,) minmax(0, 1.25fr) var(--kit-c-mid,) var(--kit-c-side,)
+    var(--kit-c-end,);
+  align-items: center;
+  gap: 8px 20px;
+  width: 100%;
+  padding: 12px 18px;
+  color: inherit;
+  text-align: left;
+  list-style: none;
+}
+
+.kit-row[data-lead] {
+  --kit-c-lead: var(--kit-lead-width, 52px);
+}
+
+.kit-row[data-mid] {
+  --kit-c-mid: var(--kit-mid-width, minmax(0, 0.85fr));
+}
+
+.kit-row[data-side] {
+  --kit-c-side: var(--kit-side-width, minmax(180px, 215px));
+}
+
+.kit-row[data-end] {
+  --kit-c-end: 28px;
+}
+
+/* Een rij zonder pijl tussen rijen met een pijl houdt die plaats vrij, anders
+   verspringt haar laatste kolom. */
+.kit-panel:has(> li > .kit-row > .kit-chevron, > li > details > .kit-row > .kit-chevron)
+  > li
+  > .kit-row:not([data-end]) {
+  --kit-c-end: 28px;
+}
+
+.kit-row::-webkit-details-marker {
+  display: none;
+}
+
+a.kit-row,
+button.kit-row,
+summary.kit-row {
+  cursor: pointer;
+}
+
+a.kit-row:hover,
+button.kit-row:hover,
+summary.kit-row:hover {
+  background: var(--surface-2);
+}
+
+.kit-row:focus-visible {
+  outline: 2px solid var(--emphasis);
+  outline-offset: -2px;
+}
+
+.kit-row[data-dim='true'] .kit-title {
+  color: var(--muted);
+}
+
+.kit-main {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.kit-mid {
+  min-width: 0;
+  color: var(--body);
+  font-size: 13.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.kit-side {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.kit-title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.kit-title {
+  color: var(--ink);
+  font-size: 15.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+/* De regel onder de titel: uur, voertuig, aantal, plaats. Een icoon zegt wat het
+   is, geen label en geen middenpunt ertussen. */
+.kit-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  color: var(--body);
+  font-size: 13px;
+}
+
+.kit-meta-item {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 5px;
+  min-width: 0;
+  color: var(--muted);
+  /* Ook hier, voor een los stuk buiten een regel (op een kaart van de catalogus). */
+  font-size: 13px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+/* Naast de eerste regel, ook wanneer de tekst op een telefoon over drie regels
+   loopt. */
+.kit-meta-item > svg {
+  flex: 0 0 auto;
+  margin-top: calc((1lh - 14px) / 2);
+  color: var(--muted);
+}
+
+.kit-meta-item[data-strong='true'] {
+  color: var(--emphasis);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.kit-meta-item[data-tone='danger'],
+.kit-meta-item[data-tone='danger'] svg {
+  color: var(--danger);
+}
+
+.kit-meta-item[data-tone='warn'],
+.kit-meta-item[data-tone='warn'] svg {
+  color: var(--warn);
+}
+
+.kit-meta-item small {
+  margin-left: 2px;
+  color: var(--muted);
+  font-size: inherit;
+  font-weight: 500;
+}
+
+.kit-chevron {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: var(--muted);
+}
+
+.kit-chevron svg {
+  transition: transform 0.15s ease;
+}
+
+.kit-chevron[data-direction='right'] svg {
+  transform: rotate(-90deg);
+}
+
+a.kit-row:hover .kit-chevron[data-direction='right'] {
+  background: var(--paper-2);
+  color: var(--emphasis);
+}
+
+.kit-item[data-open='true'] > .kit-row .kit-chevron,
+details.kit-item[open] > .kit-row .kit-chevron,
+details.kit-fold[open] > .kit-fold-toggle .kit-chevron,
+.kit-fold-toggle[aria-expanded='true'] .kit-chevron {
+  background: var(--emphasis);
+  color: var(--on-emphasis);
+}
+
+.kit-item[data-open='true'] > .kit-row .kit-chevron svg,
+details.kit-item[open] > .kit-row .kit-chevron svg,
+details.kit-fold[open] > .kit-fold-toggle .kit-chevron svg,
+.kit-fold-toggle[aria-expanded='true'] .kit-chevron svg {
+  transform: rotate(180deg);
+}
+
+/* --- Datumtegel, icoontegel, foto ----------------------------------------- */
+.kit-date {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  width: 52px;
+  height: 56px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--surface);
+  line-height: 1;
+}
+
+.kit-date-day {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.kit-date-number {
+  margin-top: 4px;
+  color: var(--ink);
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.kit-date[data-today='true'] {
+  border-color: var(--yellow);
+  background: var(--yellow);
+}
+
+.kit-date[data-today='true'] .kit-date-day,
+.kit-date[data-today='true'] .kit-date-number {
+  color: var(--on-yellow);
+}
+
+.kit-date[data-past='true'] {
+  border-color: transparent;
+  background: var(--paper-2);
+}
+
+.kit-date[data-late='true'] {
+  border-color: var(--danger-line);
+  background: var(--danger-soft);
+}
+
+.kit-date[data-late='true'] .kit-date-day,
+.kit-date[data-late='true'] .kit-date-number {
+  color: var(--danger);
+}
+
+/* Zelfde maat als de datumtegel, voor een rij die niet aan een dag hangt. */
+.kit-tile {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--paper-2);
+  color: var(--emphasis);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.kit-tile[data-tone='yellow'] {
+  background: var(--yellow);
+  color: var(--on-yellow);
+}
+
+.kit-tile[data-tone='danger'] {
+  background: var(--danger-fill);
+  color: var(--danger);
+}
+
+.kit-tile[data-tone='quiet'] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--muted);
+}
+
+.kit-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.kit-tile[data-size='small'] {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  font-size: 13px;
+}
+
+/* --- Label, status, teller ------------------------------------------------ */
+.kit-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 20px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--paper-2);
+  color: var(--emphasis);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.kit-tag svg {
+  flex: 0 0 auto;
+}
+
+.kit-tag[data-tone='yellow'] {
+  background: var(--yellow);
+  color: var(--on-yellow);
+}
+
+.kit-tag[data-tone='warn'] {
+  background: var(--warn-fill);
+  color: var(--warn);
+}
+
+.kit-tag[data-tone='danger'] {
+  background: var(--danger-fill);
+  color: var(--danger);
+}
+
+.kit-tag[data-tone='success'] {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+/* Een status is een rondje met een teken en het woord ernaast, zoals een
+   persoon: geen gekleurde pil per rij. Het woord draagt de betekenis, de kleur
+   helpt enkel om er snel door te gaan. */
+.kit-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.kit-status-mark {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--paper-2);
+  color: var(--emphasis);
+}
+
+.kit-status[data-tone='wait'] .kit-status-mark {
+  background: var(--yellow);
+  color: var(--on-yellow);
+}
+
+.kit-status[data-tone='ok'] .kit-status-mark {
+  background: var(--success-soft);
+  box-shadow: inset 0 0 0 1px var(--success-line);
+  color: var(--success);
+}
+
+.kit-status[data-tone='busy'] .kit-status-mark {
+  background: var(--emphasis);
+  color: var(--on-emphasis);
+}
+
+.kit-status[data-tone='no'] .kit-status-mark {
+  background: var(--danger-fill);
+  color: var(--danger);
+}
+
+.kit-status[data-tone='done'],
+.kit-status[data-tone='off'] {
+  color: var(--muted);
+}
+
+.kit-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.kit-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--paper-2);
+  color: var(--emphasis);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.kit-flag[data-tone='yellow'] {
+  padding: 0 5px;
+  background: var(--yellow);
+  color: var(--on-yellow);
+}
+
+.kit-flag[data-tone='danger'] {
+  background: var(--danger-fill);
+  color: var(--danger);
+}
+
+/* Klaar en mee, toegekend en open: een rechte balk met het getal ernaast. */
+.kit-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--body);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.kit-progress-track {
+  display: block;
+  flex: 0 0 auto;
+  width: 64px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--paper-2);
+}
+
+.kit-progress-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--yellow-dark);
+  transition: width 200ms ease;
+}
+
+.kit-progress[data-done='true'] .kit-progress-track > span {
+  background: var(--success);
+}
+
+/* --- Route: open bolletje is vertrek, geel is bestemming ------------------ */
+.kit-route {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: var(--body);
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+
+.kit-route-line {
+  position: relative;
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr);
+  align-items: start;
+  gap: 9px;
+  overflow-wrap: anywhere;
+}
+
+.kit-route-line .kit-dot {
+  margin-top: 4px;
+}
+
+.kit-route-line:first-child:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 15px;
+  left: 4px;
+  height: calc(100% - 7px);
+  border-left: 2px dotted var(--line-2);
+}
+
+.kit-dot {
+  display: block;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--emphasis);
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.kit-dot-end {
+  background: var(--yellow);
+}
+
+.kit-timeline {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kit-timeline li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+.kit-timeline .kit-dot {
+  width: 12px;
+  height: 12px;
+  margin-top: 4px;
+}
+
+.kit-timeline li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 19px;
+  bottom: -15px;
+  left: 5px;
+  border-left: 2px dotted var(--line-2);
+}
+
+.kit-place {
+  display: block;
+  color: var(--ink);
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.kit-address {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.kit-maps {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: start;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 20px 0 9px;
+  border-radius: 999px;
+  background: var(--maps);
+  color: var(--on-maps);
+  font-size: 14px;
+  font-weight: 600;
+  box-shadow: var(--shadow-1);
+  transition: background 0.15s ease;
+}
+
+.kit-maps:hover {
+  background: var(--maps-hover);
+  color: var(--on-maps);
+}
+
+.kit-maps-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--on-maps);
+  color: var(--maps);
+}
+
+/* --- Mensen --------------------------------------------------------------- */
+.kit-who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.kit-who-name {
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.kit-avatar {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--driver-ink);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.kit-avatar-small {
+  width: 28px;
+  height: 28px;
+  font-size: 10px;
+}
+
+.kit-avatar-me {
+  background: var(--yellow);
+  color: var(--on-yellow);
+}
+
+.kit-avatar-empty {
+  border: 1.5px dashed var(--line-2);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* Een rondje, de naam, wat die persoon hier doet, en belknoppen. */
+.kit-people {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kit-person {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.kit-person-text {
+  min-width: 0;
+}
+
+.kit-person-name {
+  display: block;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.kit-person-role {
+  display: block;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.kit-person-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* --- Kaart en feiten ------------------------------------------------------ */
+.kit-card {
+  container: kit / inline-size;
+  min-width: 0;
+  padding: 20px 22px 22px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+}
+
+.kit-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin-bottom: 14px;
+}
+
+.kit-card-title {
+  display: flex;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.kit-card-note {
+  max-width: 68ch;
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+/* Feiten van één ding: icoontegel, het woord klein, de waarde eronder. */
+.kit-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
+  /* Alle labels van een rij op dezelfde hoogte, ook naast een feit met een noot. */
+  align-items: start;
+  gap: 14px 20px;
+  margin: 0;
+}
+
+.kit-facts[data-layout='stack'] {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.kit-fact {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  color: var(--ink);
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+
+.kit-fact-icon {
+  display: grid;
+  align-self: start;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--paper-2);
+  color: var(--emphasis);
+}
+
+.kit-facts .kit-fact {
+  position: relative;
+  display: block;
+  min-height: 30px;
+  padding-left: 40px;
+}
+
+.kit-facts .kit-fact-icon {
+  position: absolute;
+  top: 1px;
+  left: 0;
+}
+
+.kit-fact dt {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.kit-fact dd {
+  margin: 0;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.kit-fact dd small {
+  display: block;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+
+/* --- Het opengeklapte deel van een rij ------------------------------------ */
+.kit-detail {
+  display: grid;
+  gap: 16px;
+  padding: 4px 18px 22px;
+}
+
+/* Onder de titel en niet onder de datum: 18 + 52 + 20. */
+.kit-row[data-lead] + .kit-detail {
+  padding-left: calc(38px + var(--kit-lead-width, 52px));
+}
+
+.kit-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+}
+
+.kit-block {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+  padding: 2px 22px 2px 0;
+}
+
+.kit-block + .kit-block {
+  padding-left: 22px;
+  border-left: 1px solid var(--line);
+}
+
+.kit-block-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 650;
+  letter-spacing: -0.005em;
+}
+
+.kit-collapse {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  border-radius: 999px;
+  background: var(--paper-2);
+  color: var(--emphasis);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* --- Nota's: die van Logistiek in het gele vlak, de rest als ballon ------- */
+.kit-logistics-note {
+  display: grid;
+  gap: 4px;
+  padding: 11px 14px;
+  border: 1px solid var(--warn-line);
+  border-radius: 14px;
+  background: var(--warn-soft);
+  color: var(--ink);
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+}
+
+.kit-logistics-note-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--warn);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.kit-thread {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kit-bubble {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+}
+
+.kit-bubble-text {
+  padding: 8px 12px;
+  border-radius: 4px 14px 14px 14px;
+  background: var(--paper-2);
+  color: var(--ink);
+  font-size: 13.5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.kit-bubble-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: normal;
+}
+
+/* --- Formulieren ---------------------------------------------------------- */
+.kit-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 16px 18px;
+  align-items: start;
+}
+
+.kit-field {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.kit-field[data-span='full'] {
+  grid-column: 1 / -1;
+}
+
+.kit-field-label {
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.kit-field-label small {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+
+.kit-field-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.kit-field-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.kit-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background-color: var(--field);
+  color: var(--ink);
+  font-size: 14px;
+}
+
+select.kit-input {
+  padding-right: 34px;
+}
+
+textarea.kit-input {
+  min-height: 88px;
+  padding-block: 11px;
+  line-height: 1.5;
+}
+
+.kit-input::placeholder {
+  color: var(--muted);
+}
+
+.kit-input:disabled {
+  opacity: 0.6;
+}
+
+.kit-input[data-size='small'] {
+  min-height: 36px;
+  padding: 4px 12px;
+  border-radius: 10px;
+}
+
+/* Een keuze met een icoon: welk voertuig, welke bron, wat je aanvraagt. Een
+   gekozen tegel krijgt een inktrand en een vinkje, geen volle vlek. */
+.kit-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 10px;
+}
+
+.kit-choice {
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 68px;
+  padding: 11px 40px 11px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.kit-choice:hover {
+  border-color: var(--emphasis);
+}
+
+.kit-choice input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.kit-choice:has(input:focus-visible) {
+  outline: 2px solid var(--emphasis);
+  outline-offset: 2px;
+}
+
+.kit-choice-title {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.kit-choice-note {
+  display: block;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.kit-choice-mark {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid var(--line-2);
+  border-radius: 50%;
+  color: transparent;
+  transform: translateY(-50%);
+}
+
+.kit-choice:has(input:checked),
+.kit-choice[aria-pressed='true'],
+.kit-choice[aria-current] {
+  border-color: var(--emphasis);
+  box-shadow: inset 0 0 0 1px var(--emphasis);
+}
+
+.kit-choice:has(input:checked) .kit-tile,
+.kit-choice[aria-pressed='true'] .kit-tile,
+.kit-choice[aria-current] .kit-tile {
+  background: var(--yellow);
+  color: var(--on-yellow);
+}
+
+.kit-choice:has(input:checked) .kit-choice-mark,
+.kit-choice[aria-pressed='true'] .kit-choice-mark,
+.kit-choice[aria-current] .kit-choice-mark {
+  border-color: var(--emphasis);
+  background: var(--emphasis);
+  color: var(--on-emphasis);
+}
+
+.kit-choice:has(input:disabled) {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Min, het aantal, plus: één bediening in plaats van drie losse knoppen. */
+.kit-stepper {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+/* Zonder de pijltjes van de browser, die ook onzichtbaar plaats innemen en het
+   getal uit het midden duwen. De knoppen ernaast doen hetzelfde. */
+.kit-stepper input {
+  appearance: textfield;
+}
+
+.kit-stepper input::-webkit-inner-spin-button,
+.kit-stepper input::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
+}
+
+.kit-stepper-button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--emphasis);
+}
+
+.kit-stepper-button:hover:not(:disabled) {
+  background: var(--paper-2);
+}
+
+.kit-stepper-button:disabled {
+  color: var(--line-2);
+}
+
+.kit-stepper[data-active='true'] {
+  border-color: var(--emphasis);
+}
+
+/* Aan of uit, meteen bewaard. */
+.kit-switch {
+  position: relative;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--line-2);
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.kit-switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+  transition: transform 0.15s ease;
+}
+
+.kit-switch[aria-checked='true'] {
+  background: var(--emphasis);
+}
+
+.kit-switch[aria-checked='true']::after {
+  transform: translateX(18px);
+}
+
+.kit-switch:disabled {
+  opacity: 0.5;
+}
+
+/* De knoppen onderaan een formulier. */
+.kit-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+/* --- Tabel ---------------------------------------------------------------- */
+.kit-table-wrap {
+  position: relative;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+}
+
+.kit-table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--body);
+  font-size: 14px;
+}
+
+.kit-table th {
+  padding: 12px 10px 10px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.kit-table td {
+  padding: 10px;
+  border-top: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.kit-table th:first-child,
+.kit-table td:first-child {
+  padding-left: 18px;
+}
+
+.kit-table th:last-child,
+.kit-table td:last-child {
+  padding-right: 18px;
+}
+
+.kit-table tbody tr:hover {
+  background: var(--surface-2);
+}
+
+.kit-table [data-num] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.kit-table strong,
+.kit-table .kit-title {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kit-chevron svg,
+  .kit-progress-track > span,
+  .kit-switch,
+  .kit-switch::after {
+    transition: none;
+  }
+}
+
+/* --- Smal: een telefoon, of een smalle kolom ------------------------------ */
+@container kit-toolbar (max-width: 720px) {
+  .kit-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .kit-seg {
+    display: flex;
+  }
+
+  .kit-seg-button {
+    flex: 1 1 auto;
+    padding: 0 10px;
+  }
+
+  .kit-search,
+  .kit-search[data-wide='true'] {
+    flex: 1 1 auto;
+  }
+}
+
+@container kit (max-width: 720px) {
+  /* De datum links; titel en uur bovenaan, het midden eronder en de persoon of
+     de status op een eigen regel. Naast elkaar kreeg de titel nog de helft van
+     de breedte. */
+  .kit-row {
+    grid-template-columns: var(--kit-c-lead,) minmax(0, 1fr) var(--kit-c-end,);
+    align-items: start;
+    gap: 0 12px;
+    padding: 12px 14px;
+  }
+
+  .kit-row[data-lead] {
+    --kit-c-lead: var(--kit-lead-width-small, 46px);
+  }
+
+  .kit-row > .kit-lead {
+    grid-row: 1 / span 3;
+    grid-column: 1;
+  }
+
+  .kit-row > .kit-main {
+    grid-row: 1;
+  }
+
+  .kit-row > .kit-mid,
+  .kit-row > .kit-side {
+    grid-column: 1 / -1;
+    margin-top: 8px;
+  }
+
+  .kit-row[data-lead] > .kit-mid,
+  .kit-row[data-lead] > .kit-side {
+    grid-column: 2 / -1;
+  }
+
+  .kit-row > .kit-mid {
+    grid-row: 2;
+  }
+
+  .kit-row > .kit-side {
+    grid-row: 3;
+    gap: 8px;
+  }
+
+  .kit-row > .kit-chevron {
+    grid-row: 1;
+    grid-column: -2 / -1;
+  }
+
+  .kit-date {
+    width: 46px;
+    height: 52px;
+  }
+
+  .kit-date-number {
+    font-size: 19px;
+  }
+
+  .kit-title {
+    font-size: 15px;
+  }
+
+  .kit-row .kit-avatar {
+    width: 28px;
+    height: 28px;
+    font-size: 10px;
+  }
+
+  .kit-detail,
+  .kit-row[data-lead] + .kit-detail {
+    padding: 2px 14px 16px;
+  }
+
+  .kit-item-select {
+    padding-left: 14px;
+  }
+
+  .kit-item-below,
+  .kit-item[data-lead] .kit-item-below {
+    padding: 0 14px 12px;
+  }
+
+  .kit-block {
+    padding: 16px 0;
+  }
+
+  .kit-block + .kit-block {
+    padding-left: 0;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+
+  .kit-maps {
+    justify-self: stretch;
+    min-height: 48px;
+  }
+
+  .kit-collapse {
+    display: flex;
+  }
+}
+
+@media (max-width: 719px) {
+  .kit-head-title {
+    font-size: 24px;
+  }
+
+  .kit-card {
+    padding: 16px 16px 18px;
+  }
+}

@@ -1,16 +1,22 @@
-import Link from '@vtk/ui/link';
 import { notFound } from 'next/navigation';
 import { LoginGate } from '@/components/login-gate';
-import { PageShell } from '@/components/page-shell';
-import { ReservationStatusBadge, VanStatusBadge } from '@/components/status-badge';
-import { getSession } from '@/lib/session';
 import {
-  formatDateWithPart,
-  formatEventMoment,
-  toBrusselsDateValue,
-  toBrusselsTimeValue,
-  tripHoursLabel,
-} from '@/lib/uitleen';
+  BackLink,
+  ButtonLink,
+  Empty,
+  Group,
+  GroupTitle,
+  LogisticsNote,
+  Meta,
+  Panel,
+  Stack,
+  Tag,
+} from '@/components/kit';
+import { PageShell } from '@/components/page-shell';
+import { ContentsLine, ReservationRow, TripRow, type RequestKind } from '@/components/request-rows';
+import { memberFlesserkeLines } from '@/lib/flesserke-decision';
+import { getSession } from '@/lib/session';
+import { formatEventMoment, toBrusselsDateValue, toBrusselsTimeValue } from '@/lib/uitleen';
 import { memberEvent } from '@/lib/uitleen-server';
 import { getLocale } from '@/lib/i18n';
 import { EventExtraItems } from './extra-items';
@@ -48,155 +54,147 @@ export default async function EvenementDetailPage({
   // `memberEvent`: die beslist of dit lid het evenement mag zien.
   const collectGoRequests = await collectGoNumbersForEvent(event.id);
 
-  const material = event.reservations.filter((r) => r.lines.length > 0);
-  const drinks = event.reservations.filter((r) => r.flesserkeLines.length > 0);
   const moment = formatEventMoment(event, locale);
+
+  // Materiaal, drank en ritten in één lijst op hun eerste dag, zoals op "Mijn
+  // aanvragen". Een aanvraag met allebei staat er één keer.
+  const requests = [
+    ...event.reservations.map((reservation) => {
+      const hasMaterial = reservation.lines.length > 0 || reservation.depotLines.length > 0;
+      const hasDrinks = reservation.flesserkeLines.length > 0;
+      const kinds: Array<Exclude<RequestKind, 'transport'>> =
+        hasDrinks && hasMaterial ? ['material', 'flesserke'] : hasDrinks ? ['flesserke'] : ['material'];
+      const drinks = memberFlesserkeLines(reservation.status, reservation.flesserkeLines);
+      return {
+        kinds: kinds as RequestKind[],
+        at: reservation.pickupDate.getTime(),
+        row: (
+          <ReservationRow
+            key={reservation.id}
+            reservation={reservation}
+            kinds={kinds}
+            named={false}
+            locale={locale}
+            tile="month"
+            past={['RETURNED', 'REJECTED', 'CANCELLED'].includes(reservation.status)}
+            meta={
+              <Meta icon="person" label={en ? 'Requested by' : 'Aangevraagd door'}>
+                {reservation.user.name}
+              </Meta>
+            }
+            middle={
+              <ContentsLine
+                locale={locale}
+                lines={[
+                  ...reservation.lines,
+                  ...reservation.depotLines.map((line) => ({ ...line, itemName: `${line.itemName} (depot)` })),
+                  ...(drinks.granted.length > 0 ? drinks.granted : drinks.refused).map((line) => ({
+                    ...line,
+                    quantity: line.shown,
+                  })),
+                ]}
+              />
+            }
+          />
+        ),
+      };
+    }),
+    ...event.transport.map((booking) => ({
+      kinds: ['transport'] as RequestKind[],
+      at: booking.startAt.getTime(),
+      row: (
+        <TripRow
+          key={booking.id}
+          trip={booking}
+          status={booking.status}
+          locale={locale}
+          tile="month"
+          past={['COMPLETED', 'REJECTED', 'CANCELLED'].includes(booking.status)}
+          tags={
+            booking.tripLeg ? (
+              <Tag>
+                {booking.tripLeg === 'HEEN' ? (en ? 'outbound' : 'heen') : en ? 'return' : 'terug'}
+              </Tag>
+            ) : null
+          }
+          meta={
+            <Meta icon="driver" label={en ? 'Driver' : 'Chauffeur'}>
+              {booking.driver?.name ?? (en ? 'no driver yet' : 'nog geen chauffeur')}
+            </Meta>
+          }
+        />
+      ),
+    })),
+  ].sort((a, b) => a.at - b.at);
+
+  // Enkel wat er nog niet is: wie al materiaal vroeg, past die aanvraag aan.
+  const missing = (
+    [
+      { kind: 'material', href: '/materiaal', icon: 'material', label: en ? 'Request equipment' : 'Materiaal aanvragen' },
+      { kind: 'flesserke', href: '/flesserke', icon: 'bottle', label: en ? 'Request drinks' : 'Flesserke aanvragen' },
+      { kind: 'transport', href: '/vervoer', icon: 'van', label: en ? 'Request a trip' : 'Een rit aanvragen' },
+    ] as const
+  ).filter((option) => !requests.some((request) => request.kinds.includes(option.kind)));
+  const missingLinks =
+    missing.length > 0 ? (
+      <div className="flex flex-wrap gap-2">
+        {missing.map((option) => (
+          <ButtonLink key={option.kind} href={option.href} size="small" variant="light" icon={option.icon}>
+            {option.label}
+          </ButtonLink>
+        ))}
+      </div>
+    ) : null;
 
   return (
     <PageShell
-      kicker={
-        <Link href="/evenementen" className="hover:underline">
-          ← {en ? 'My events' : 'Mijn evenementen'}
-        </Link>
-      }
+      kicker={<BackLink href="/evenementen">{en ? 'My events' : 'Mijn evenementen'}</BackLink>}
       title={event.name}
-      intro={[moment, event.location].filter(Boolean).join(' · ') || undefined}
+      intro={[moment, event.location].filter(Boolean).join(', ') || undefined}
     >
-      <div className="grid gap-6">
-        <MemberEventForm
-          en={en}
-          event={{
-            id: event.id,
-            location: event.location ?? '',
-            startDate: event.startAt ? toBrusselsDateValue(event.startAt) : '',
-            startTime: event.startAt && event.startTimeKnown ? toBrusselsTimeValue(event.startAt) : '',
-            endDate: event.endAt ? toBrusselsDateValue(event.endAt) : '',
-            endTime: event.endAt ? toBrusselsTimeValue(event.endAt) : '',
-            expectedAttendance:
-              event.expectedAttendance === null ? '' : String(event.expectedAttendance),
-          }}
-        />
+      <Stack>
+        {/* Van Logistiek, dus niet in het formulier: de aanvrager kan ze niet wijzigen. */}
+        {event.note ? <LogisticsNote locale={locale}>{event.note}</LogisticsNote> : null}
 
-        <EventExtraItems
-          eventId={event.id}
-          en={en}
-          items={event.extraItems.map((item) => ({
-            id: item.id,
-            source: item.source,
-            itemName: item.itemName,
-            quantity: item.quantity,
-            note: item.note,
-          }))}
-        />
-
-        {/* De nota van het team hoort hier thuis en niet in het formulier: ze
-            komt van Logistiek en de aanvrager kan ze niet wijzigen. */}
-        {event.note ? (
-          <p className="rounded-[14px] border border-vtk-navy/10 bg-vtk-paper px-4 py-3 text-sm text-vtk-body">
-            <span className="font-semibold text-vtk-ink">Logistiek:</span> {event.note}
-          </p>
-        ) : null}
-
-        <section className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6">
-          <h2 className="text-lg font-semibold tracking-tight text-vtk-ink">
-            {en ? 'What is requested' : 'Wat er aangevraagd is'}
-          </h2>
-
-          <h3 className="mt-4 text-sm font-semibold text-vtk-ink">
-            {en ? 'Equipment' : 'Materiaal'}
-          </h3>
-          {material.length === 0 ? (
-            <p className="mt-1 text-sm text-vtk-muted">
-              {en ? 'Nothing requested. ' : 'Niets aangevraagd. '}
-              <Link href="/materiaal" className="font-medium underline underline-offset-4">
-                {en ? 'Request equipment' : 'Materiaal aanvragen'}
-              </Link>
-            </p>
+        <Group labelledBy="aangevraagd">
+          <GroupTitle id="aangevraagd" title={en ? 'What is requested' : 'Wat er aangevraagd is'} />
+          {requests.length > 0 ? (
+            <Panel>{requests.map((request) => request.row)}</Panel>
           ) : (
-            <ul className="mt-2 grid gap-2">
-              {material.map((reservation) => (
-                <li key={reservation.id}>
-                  <Link
-                    href={`/reservaties/${reservation.id}`}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-vtk-navy/10 px-3 py-2 text-sm transition hover:border-vtk-navy/30"
-                  >
-                    <span className="min-w-0">
-                      <span className="font-medium text-vtk-ink">{reservation.user.name}</span>
-                      <span className="block text-vtk-muted">
-                        {formatDateWithPart(reservation.pickupDate, reservation.pickupPart, locale)}{' '}
-                        {en ? 'to' : 'tot'}{' '}
-                        {formatDateWithPart(reservation.returnDate, reservation.returnPart, locale)}
-                      </span>
-                    </span>
-                    <ReservationStatusBadge status={reservation.status} locale={locale} />
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            <Empty>{en ? 'Nothing requested yet.' : 'Nog niets aangevraagd.'}</Empty>
           )}
+          {missingLinks}
+        </Group>
 
-          <h3 className="mt-5 text-sm font-semibold text-vtk-ink">Flesserke</h3>
-          {drinks.length === 0 ? (
-            <p className="mt-1 text-sm text-vtk-muted">
-              {en ? 'Nothing requested. ' : 'Niets aangevraagd. '}
-              <Link href="/flesserke" className="font-medium underline underline-offset-4">
-                {en ? 'Request drinks' : 'Flesserke aanvragen'}
-              </Link>
-            </p>
-          ) : (
-            <ul className="mt-2 grid gap-2">
-              {drinks.map((reservation) => (
-                <li key={reservation.id}>
-                  <Link
-                    href={`/reservaties/${reservation.id}`}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-vtk-navy/10 px-3 py-2 text-sm transition hover:border-vtk-navy/30"
-                  >
-                    <span className="min-w-0">
-                      <span className="font-medium text-vtk-ink">{reservation.user.name}</span>
-                      <span className="block text-vtk-muted">
-                        {formatDateWithPart(reservation.pickupDate, reservation.pickupPart, locale)}
-                      </span>
-                    </span>
-                    <ReservationStatusBadge status={reservation.status} locale={locale} />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          <h3 className="mt-5 text-sm font-semibold text-vtk-ink">Transport</h3>
-          {event.transport.length === 0 ? (
-            <p className="mt-1 text-sm text-vtk-muted">
-              {en ? 'Nothing requested. ' : 'Niets aangevraagd. '}
-              <Link href="/vervoer" className="font-medium underline underline-offset-4">
-                {en ? 'Request a trip' : 'Een rit aanvragen'}
-              </Link>
-            </p>
-          ) : (
-            <ul className="mt-2 grid gap-2">
-              {event.transport.map((booking) => (
-                <li key={booking.id}>
-                  <Link
-                    href={`/vervoer/${booking.id}`}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-vtk-navy/10 px-3 py-2 text-sm transition hover:border-vtk-navy/30"
-                  >
-                    <span className="min-w-0">
-                      <span className="font-medium text-vtk-ink">{booking.vehicle.nameNl}</span>
-                      <span className="block text-vtk-muted">
-                        {tripHoursLabel(booking.startAt, booking.endAt, locale)} ·{' '}
-                        {booking.driver?.name ?? (en ? 'no driver yet' : 'nog geen chauffeur')}
-                      </span>
-                    </span>
-                    <VanStatusBadge status={booking.status} locale={locale} />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <EventCollectGoNumbers requests={collectGoRequests} locale={locale} />
-      </div>
+        <div className="grid items-start gap-[22px] lg:grid-cols-2">
+          <div className="grid min-w-0 gap-[22px]">
+            <EventExtraItems
+              eventId={event.id}
+              en={en}
+              items={event.extraItems.map((item) => ({
+                id: item.id,
+                source: item.source,
+                itemName: item.itemName,
+                quantity: item.quantity,
+                note: item.note,
+              }))}
+            />
+            <EventCollectGoNumbers requests={collectGoRequests} locale={locale} />
+          </div>
+          <MemberEventForm
+            en={en}
+            event={{
+              id: event.id,
+              location: event.location ?? '',
+              startDate: event.startAt ? toBrusselsDateValue(event.startAt) : '',
+              startTime: event.startAt && event.startTimeKnown ? toBrusselsTimeValue(event.startAt) : '',
+              endDate: event.endAt ? toBrusselsDateValue(event.endAt) : '',
+              endTime: event.endAt ? toBrusselsTimeValue(event.endAt) : '',
+              expectedAttendance: event.expectedAttendance === null ? '' : String(event.expectedAttendance),
+            }}
+          />
+        </div>
+      </Stack>
     </PageShell>
   );
 }

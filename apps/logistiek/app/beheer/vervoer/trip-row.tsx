@@ -1,124 +1,148 @@
+import type { ReactNode } from 'react';
 import Link from '@vtk/ui/link';
+import { Chevron, DateTile, Meta, RouteLine, Tag, Who, type TagTone } from '@/components/kit';
 import { VanStatusBadge } from '@/components/status-badge';
+import type { VehicleIcon } from '@/lib/vehicle-icon';
+import { tileDay } from '@/lib/kit-dates';
 import { requesterLabel, tripEventName, tripTitle } from '@/lib/uitleen';
 import type { AdminTripRow } from '@/lib/uitleen-server';
-import { dateLabel, hoursLabel } from './trip-format';
+import { dateLabel, hoursLabel, isToday, weekdayLabel } from './trip-format';
 
-export type TripBadge = { label: string; tone: 'warn' | 'yellow' | 'quiet' };
-
-const BADGE_TONE: Record<TripBadge['tone'], string> = {
-  warn: 'bg-vtk-warn-fill text-vtk-warn',
-  yellow: 'bg-vtk-yellow text-vtk-on-yellow',
-  quiet: 'bg-vtk-paper-2 text-vtk-navy',
+/** Wat een rij toont en niet in `AdminTripRow` zit; de pagina haalt het erbij. */
+export type TripRowExtras = {
+  vehicleIcon: VehicleIcon;
+  pickupAddress: string | null;
+  destination: string | null;
+  /** De kleur van de chauffeur, zoals in de planning. */
+  driverColor?: string;
 };
 
 /**
- * Eén rit in de lijst: wie, wanneer, welk voertuig, de status, en verder niets
- * (P1, M1 uit de audit van november 2026).
+ * Het paneel met de rijen van een lijst.
+ *
+ * Zoals `Panel` uit de kit, maar zonder container query op de lijst zelf: een
+ * container kan het houvast worden van `position: fixed`, en dan zit het blad van
+ * de gekozen rit op een telefoon in de lijst gevangen in plaats van over het
+ * scherm te liggen. Elke rij is hier haar eigen container.
+ */
+export function TripList({ children }: { children: ReactNode }) {
+  return (
+    <ul className="kit-panel" style={{ containerType: 'normal' }}>
+      {children}
+    </ul>
+  );
+}
+
+/**
+ * Eén rit in de lijst: wanneer, waarvoor, voor wie, de route, en wie rijdt.
  *
  * De hele rij is een link naar `?rit=<id>`: daar opent het paneel met de
- * beslissing of het beheer van die ene rit. Eén opbouw voor elk scherm, en niet
- * meer een kaart voor de telefoon plús een tabelrij met allebei het volledige
- * paneel erin: op een telefoon was één rit zo duizend pixels hoog.
- *
- * Op een telefoon twee regels (wanneer en voertuig met de status; wie en
- * waarvoor), met de labels op een eigen regel: in de kop van de oude kaart
- * deelden ze een rij met de voertuignaam en werd "Gewijzigd t.o.v. aanvraag" een
- * blok van drie regels.
+ * beslissing of het beheer van die ene rit, onder deze rij (`children`). Nog eens
+ * klikken sluit het. `data-rit` staat op de link en niet op het hele item, want
+ * `ScrollToRit` kijkt of de rij in beeld staat, en met het paneel erbij is dat
+ * nooit zo.
  */
 export function TripRow({
   trip,
+  extras,
   href,
   selected,
   extraLegs = 0,
-  showDriver = true,
-  showStatus = true,
-  badges = [],
+  side,
+  warning,
+  children,
 }: {
   trip: AdminTripRow;
+  extras: TripRowExtras;
   href: string;
   selected: boolean;
   /** Andere helften van dezelfde aanvraag (heen en terug, of een tweede voertuig). */
   extraLegs?: number;
-  showDriver?: boolean;
-  showStatus?: boolean;
-  badges?: TripBadge[];
+  /** De laatste kolom: wie het vroeg, wie rijdt, of hoe het afliep. */
+  side: 'aanvrager' | 'chauffeur' | 'status';
+  /** Hoogstens één label naast de titel. */
+  warning?: { label: string; tone: TagTone } | null;
+  children?: ReactNode;
 }) {
   const event = tripEventName(trip);
+  const title = tripTitle(trip);
   const vehicle = `${trip.vehicle.nameNl}${
     trip.tripLeg ? ` (${trip.tripLeg === 'HEEN' ? 'heen' : 'terug'})` : extraLegs > 0 ? ` +${extraLegs}` : ''
   }`;
-  const driver = trip.driver?.name ?? (trip.vehicle.needsDriver ? 'nog geen' : 'niet nodig');
+  const started = trip.startAt.getTime() < Date.now();
+  const today = isToday(trip.startAt);
 
   return (
-    <li
-      data-rit={trip.id}
-      className={`border-b border-vtk-navy/10 ${selected ? 'bg-vtk-yellow/15' : ''}`}
-    >
-      <Link
-        href={href}
-        scroll={false}
-        aria-current={selected ? 'true' : undefined}
-        aria-label={`${tripTitle(trip)}, ${dateLabel(trip.startAt)} ${hoursLabel(trip)}, ${vehicle}, ${requesterLabel(trip)}`}
-        className="block px-3 py-2.5 transition hover:bg-vtk-navy/[0.04] focus-visible:-outline-offset-2"
-      >
-        {/* Breed scherm: de kolommen van de kop erboven. */}
-        <span className="hidden text-sm md:grid md:items-baseline md:gap-x-3 md:grid-cols-[6.5rem_8rem_8.5rem_minmax(0,1.2fr)_7.5rem_minmax(0,1.8fr)_7.5rem]">
-          <span className="font-medium text-vtk-ink">{dateLabel(trip.startAt)}</span>
-          <span className="tabular-nums text-vtk-body">{hoursLabel(trip)}</span>
-          <span className="text-vtk-body">{vehicle}</span>
-          <span className="min-w-0 text-vtk-body">
-            {requesterLabel(trip)}
-            <span className="block truncate text-xs text-vtk-muted">{trip.user.name}</span>
+    <li>
+      <div className="kit-item" data-open={selected ? 'true' : undefined} style={{ container: 'kit / inline-size' }}>
+        <Link
+          href={href}
+          scroll={false}
+          data-rit={trip.id}
+          aria-current={selected ? 'true' : undefined}
+          aria-label={`${title}, ${dateLabel(trip.startAt)} ${hoursLabel(trip)}, ${vehicle}, ${requesterLabel(trip)}`}
+          className="kit-row"
+          data-lead=""
+          data-mid=""
+          data-side=""
+          data-end=""
+        >
+          <span className="kit-lead">
+            <DateTile
+              day={tileDay(trip.startAt, 'nl', { top: 'month' })}
+              today={today}
+              late={started && !today && trip.status === 'REQUESTED'}
+              past={started && !today && trip.status !== 'REQUESTED'}
+            />
           </span>
-          <span className={trip.driver || !trip.vehicle.needsDriver ? 'text-vtk-body' : 'font-semibold text-vtk-ink'}>
-            {showDriver ? driver : null}
-          </span>
-          <span className="min-w-0 text-vtk-body">
-            <span className="line-clamp-2">{tripTitle(trip)}</span>
-            {event ? <span className="block truncate text-xs text-vtk-muted">{event}</span> : null}
-          </span>
-          <span>{showStatus ? <VanStatusBadge status={trip.status} /> : null}</span>
-        </span>
 
-        {/* Telefoon: twee regels. */}
-        <span className="grid gap-0.5 md:hidden">
-          <span className="flex items-baseline justify-between gap-3">
-            <span className="min-w-0 truncate text-sm font-medium text-vtk-ink">
-              {dateLabel(trip.startAt)} · <span className="tabular-nums">{hoursLabel(trip)}</span> · {vehicle}
+          <span className="kit-main">
+            <span className="kit-title-line">
+              <span className="kit-title">{title}</span>
+              <Tag srPrefix="voor ">{requesterLabel(trip)}</Tag>
+              {warning ? <Tag tone={warning.tone}>{warning.label}</Tag> : null}
             </span>
-            {showStatus ? <VanStatusBadge status={trip.status} /> : null}
+            <span className="kit-meta">
+              <Meta strong icon="clock">
+                {weekdayLabel(trip.startAt)} {hoursLabel(trip)}
+              </Meta>
+              <Meta icon={extras.vehicleIcon}>{vehicle}</Meta>
+              {event && event !== title ? (
+                <Meta icon="event" label="Evenement">
+                  {event}
+                </Meta>
+              ) : null}
+              {trip.reservation ? <Meta icon="box">Levering</Meta> : null}
+              {side === 'status' && trip.driver ? (
+                <Meta icon="driver" label="Chauffeur">
+                  {trip.driver.name}
+                </Meta>
+              ) : null}
+            </span>
           </span>
-          <span className="block truncate text-sm text-vtk-body">
-            {requesterLabel(trip)} · {tripTitle(trip)}
-          </span>
-        </span>
 
-        {badges.length > 0 ? (
-          <span className="mt-1.5 flex flex-wrap gap-1.5">
-            {badges.map((badge) => (
-              <span key={badge.label} className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${BADGE_TONE[badge.tone]}`}>
-                {badge.label}
-              </span>
-            ))}
+          <span className="kit-mid">
+            <RouteLine pickup={extras.pickupAddress} destination={extras.destination} />
           </span>
-        ) : null}
-      </Link>
+
+          <span className="kit-side">
+            {side === 'status' ? <VanStatusBadge status={trip.status} /> : null}
+            {side === 'aanvrager' ? <Who name={trip.user.name} label="Aanvrager" /> : null}
+            {side === 'chauffeur' ? (
+              <Who
+                name={trip.driver?.name}
+                color={extras.driverColor}
+                empty={trip.vehicle.needsDriver ? 'Nog niemand' : 'Geen chauffeur nodig'}
+                emptyMark={trip.vehicle.needsDriver ? '?' : '–'}
+                label="Chauffeur"
+              />
+            ) : null}
+          </span>
+
+          <Chevron />
+        </Link>
+      </div>
+      {children}
     </li>
-  );
-}
-
-/** De koppen boven de kolommen; enkel op een breed scherm. */
-export function TripRowHeader({ showDriver = true, showStatus = true }: { showDriver?: boolean; showStatus?: boolean }) {
-  return (
-    <div className="hidden border-b border-vtk-navy/10 px-3 pb-2 text-xs font-medium text-vtk-muted md:grid md:gap-x-3 md:grid-cols-[6.5rem_8rem_8.5rem_minmax(0,1.2fr)_7.5rem_minmax(0,1.8fr)_7.5rem]" aria-hidden>
-      <span>Wanneer</span>
-      <span>Uren</span>
-      <span>Voertuig</span>
-      <span>Aanvrager</span>
-      <span>{showDriver ? 'Chauffeur' : null}</span>
-      <span>Waarvoor</span>
-      <span>{showStatus ? 'Status' : null}</span>
-    </div>
   );
 }

@@ -1,3 +1,5 @@
+import type { IconName } from '@/components/logistics-icon';
+
 /**
  * Soorten regels in de beheerkalender.
  *
@@ -33,11 +35,11 @@ export const CONTENT_LABELS: Record<ContentKind, string> = {
   beide: 'Materiaal + flesserke',
 };
 
-/** De kleur van het bolletje voor die inhoud; de legende gebruikt dezelfde. */
-export const CONTENT_DOTS: Record<ContentKind, string> = {
-  materiaal: 'bg-vtk-navy',
-  flesserke: 'bg-vtk-yellow',
-  beide: 'bg-gradient-to-r from-vtk-navy to-vtk-yellow',
+/** Het icoon van die inhoud, overal met het woord erbij; bij allebei staan ze naast elkaar. */
+export const CONTENT_ICONS: Record<ContentKind, readonly IconName[]> = {
+  materiaal: ['material'],
+  flesserke: ['bottle'],
+  beide: ['material', 'bottle'],
 };
 
 export function contentKind(reservation: {

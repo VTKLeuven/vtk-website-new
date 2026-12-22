@@ -3,7 +3,9 @@
 import { useEffect, useState, useTransition } from 'react';
 import { Button } from '@vtk/ui';
 import { adminEditTransportAction } from '@/app/actions/beheer';
+import { LogisticsIcon } from '@/components/logistics-icon';
 import { QuarterDateTime } from '@/components/quarter-datetime';
+import { Field, Notice, fieldClass } from '@/components/kit';
 import { useToast } from '@vtk/ui/toast';
 import { materialListHref } from '@/lib/material-list-link';
 import { EXTERN_REQUESTER, OTHER_REQUESTER, requesterFromChoice } from '@/lib/uitleen';
@@ -22,9 +24,6 @@ import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
  * een object omdat het formulier gecontroleerde velden heeft (de uren zijn
  * kwartierkiezers, geen vrije invoer).
  */
-
-const inputClass =
-  'w-full rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 py-2 text-sm text-vtk-ink';
 
 export type TripEditValues = {
   startAt: string;
@@ -166,14 +165,14 @@ export function TripEditForm({
   }
 
   return (
-    <div className="grid gap-3">
+    <div className="grid gap-4">
       {/* Onder elkaar en niet naast elkaar: het paneel is 26rem breed, en een
           datumveld plus een uurkeuze naast elkaar knijpt de datum tot "02/09/2…". */}
-      <div className="grid gap-3">
+      <div className="grid gap-4">
         {/* Geen <label> rond datum en uur samen: dan las de datum de waarde
             van de urenlijst mee (U1). Elk veld krijgt zijn eigen naam. */}
-        <div className="grid gap-1 text-xs font-medium text-vtk-muted">
-          <span>Start</span>
+        <div className="kit-field">
+          <span className="kit-field-label">Start</span>
           <QuarterDateTime
             value={values.startAt}
             onChange={(value) => set('startAt', value)}
@@ -181,8 +180,8 @@ export function TripEditForm({
             timeLabel="Startuur"
           />
         </div>
-        <div className="grid gap-1 text-xs font-medium text-vtk-muted">
-          <span>Einde</span>
+        <div className="kit-field">
+          <span className="kit-field-label">Einde</span>
           <QuarterDateTime
             value={values.endAt}
             onChange={(value) => set('endAt', value)}
@@ -197,12 +196,11 @@ export function TripEditForm({
           dezelfde vraag als in het intekenformulier, waar ze ook bovenaan staat,
           en het is het eerste wat je nakijkt wanneer een rit op de verkeerde
           naam blijkt te staan. */}
-      <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-        Voor welke post of werkgroep
+      <Field label="Voor welke post of werkgroep">
         <select
           value={values.requesterChoice}
           onChange={(event) => set('requesterChoice', event.target.value)}
-          className={inputClass}
+          className={fieldClass}
         >
           <option value="">Logistiek zelf</option>
           {groups.map((group) => (
@@ -219,23 +217,22 @@ export function TripEditForm({
             <option value={EXTERN_REQUESTER}>Externe</option>
           ) : null}
         </select>
-      </label>
+      </Field>
 
       {freeName ? (
-        <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-          Voor wie dan
+        <Field label="Voor wie dan">
           <input
             type="text"
             value={values.requesterOther}
             onChange={(event) => set('requesterOther', event.target.value)}
             placeholder="bv. Alumni, een bevriende kring, de faculteit"
-            className={inputClass}
+            className={fieldClass}
           />
-        </label>
+        </Field>
       ) : null}
 
       {requesterDirty ? (
-        <p className="rounded-lg border border-vtk-navy/10 bg-vtk-paper px-3 py-2 text-xs leading-5 text-vtk-body">
+        <Notice size="small" tone="info" icon="people">
           Wie deze rit ziet bij "Ritten van mijn post" verandert mee. De post die zelf een chauffeur
           aanduidt, staat daar los van en blijft staan.
           {leavingExtern ? (
@@ -245,29 +242,27 @@ export function TripEditForm({
               en de betaalstatus verdwijnen wel van het scherm, omdat enkel een externe betaalt.
             </>
           ) : null}
-        </p>
+        </Notice>
       ) : null}
 
-      <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-        Waarvoor
+      <Field label="Waarvoor">
         <input
           type="text"
           value={values.purpose}
           onChange={(event) => set('purpose', event.target.value)}
-          className={inputClass}
+          className={fieldClass}
         />
-      </label>
+      </Field>
 
-      <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-        Lading
+      <Field label="Lading">
         <input
           type="text"
           value={values.cargoNote}
           onChange={(event) => set('cargoNote', event.target.value)}
           placeholder="bv. 20 bierbakken en 4 tafels"
-          className={inputClass}
+          className={fieldClass}
         />
-      </label>
+      </Field>
 
       {/* De link naar de materiaallijst erbij zetten, in één klik. Hij hoort in
           de lading omdat dat het veld is dat meereist naar "Mijn ritten": wie de
@@ -283,49 +278,47 @@ export function TripEditForm({
               `${values.cargoNote.trim() ? `${values.cargoNote.trim()} · ` : ''}Materiaallijst: ${materialListHref(reservationId)}`
             )
           }
-          className="justify-self-start text-xs font-semibold text-vtk-navy underline decoration-vtk-yellow underline-offset-4"
+          className="kit-add"
         >
+          <LogisticsIcon name="link" className="h-3.5 w-3.5" strokeWidth={2.2} />
           Link naar de materiaallijst invoegen
         </button>
       ) : null}
 
-      <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-        Laadadres
+      <Field label="Laadadres">
         <input
           type="text"
           value={values.pickupAddress}
           onChange={(event) => set('pickupAddress', event.target.value)}
-          className={inputClass}
+          className={fieldClass}
         />
-      </label>
+      </Field>
 
-      <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-        Bestemming
+      <Field label="Bestemming">
         <input
           type="text"
           value={values.destination}
           onChange={(event) => set('destination', event.target.value)}
-          className={inputClass}
+          className={fieldClass}
         />
-      </label>
+      </Field>
 
-      <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-        Extra info van Logistiek
+      <Field label="Extra info van Logistiek">
         <textarea
           rows={3}
           value={values.adminNote}
           onChange={(event) => set('adminNote', event.target.value)}
           placeholder="Staat mee in de mail naar de aanvrager"
-          className={inputClass}
+          className={fieldClass}
         />
-      </label>
+      </Field>
 
       {notesSlot ? <div className="border-t border-vtk-navy/10 pt-3">{notesSlot}</div> : null}
 
       {error ? (
-        <p role="alert" className="rounded-lg border border-vtk-danger-line bg-vtk-danger-soft px-3 py-2 text-sm text-vtk-danger">
+        <Notice size="small" tone="danger" role="alert">
           {error}
-        </p>
+        </Notice>
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
@@ -348,7 +341,7 @@ export function TripEditForm({
             type="button"
             onClick={() => setValues(initial)}
             disabled={pending}
-            className="text-sm font-medium text-vtk-muted underline underline-offset-4"
+            className="kit-text-button min-h-9 px-2 text-sm"
           >
             Ongedaan maken
           </button>

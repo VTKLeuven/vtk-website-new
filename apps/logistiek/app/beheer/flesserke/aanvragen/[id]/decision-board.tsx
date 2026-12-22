@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { UitleenReservationStatus } from '@prisma/client';
 import { Button, ConfirmDialog } from '@vtk/ui';
+import { InfoTip } from '@vtk/ui/info-tip';
 import { useToast } from '@vtk/ui/toast';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
 import {
@@ -14,14 +15,21 @@ import {
   setFlesserkeLineStatusAction,
 } from '@/app/actions/beheer';
 import type { FlesserkeLineState } from '@/app/actions/beheer/flesserke-aanvragen';
-import { CategoryThumb } from '@/components/category-thumb';
+import { useEditing } from '@/app/beheer/aanvragen/[id]/editing-context';
+import {
+  DecisionButton,
+  LineList,
+  LineNote,
+  LineRow,
+  LineStock,
+} from '@/app/beheer/aanvragen/[id]/line-row';
 import { FlesserkeItemName } from '@/components/flesserke-item-name';
 import { LineGrantBadge } from '@/components/grant-badge';
+import { fieldClass, Group, GroupTitle, Meta, Section, Tag } from '@/components/kit';
 import { LogisticsIcon } from '@/components/logistics-icon';
 import { QuantityInput } from '@/components/quantity-input';
 import { confirmOutcome, decisionProgress } from '@/lib/flesserke-decision';
 import { requestedOf, type LineStatus } from '@/lib/line-grant';
-import { useEditLock } from './edit-lock';
 
 /** Eén flesserke-lijn zoals de server ze aan het bord geeft. */
 export type BoardLine = {
@@ -67,7 +75,8 @@ function stateOf(line: BoardLine): LineState {
 
 /**
  * De lijnen van een flesserke-aanvraag, met per lijn goedkeuren, weigeren en
- * het aantal, en bovenaan de knoppen voor de hele aanvraag (M26).
+ * het aantal, en eronder de knoppen voor de hele aanvraag (M26), op dezelfde
+ * plaats als de beslissing over een materiaalaanvraag.
  *
  * Elke klik gaat meteen naar de server: wie de pagina herlaadt of na een
  * collega opent, ziet hoever het beslissen staat. Het bord toont de klik al
@@ -78,24 +87,14 @@ export function DecisionBoard({
   reservationId,
   status,
   lines,
-  teamNote,
-  memberNote,
-  approvedActions,
-  editor,
 }: {
   reservationId: string;
   status: UitleenReservationStatus;
   lines: BoardLine[];
-  teamNote: string | null;
-  memberNote: string | null;
-  /** "Markeer als afgehaald" bij een goedgekeurde aanvraag. */
-  approvedActions: ReactNode;
-  /** "Aanvraag bewerken", zolang dat kan. */
-  editor: ReactNode;
 }) {
   const router = useRouter();
   const showToast = useToast();
-  const { editing } = useEditLock();
+  const { editing } = useEditing();
   const open = status === 'REQUESTED';
   const interactive = open && !editing;
 
@@ -306,73 +305,17 @@ export function DecisionBoard({
   }
 
   return (
-    <section
-      aria-labelledby="lijnen-titel"
-      className="flk-board rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-5 md:p-6"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h3 id="lijnen-titel" className="min-w-[12rem] flex-1 text-base font-semibold tracking-tight text-vtk-ink">
-          {open ? 'Beslissen per lijn' : 'Lijnen'}
-        </h3>
-        {editor}
-        <div className="flex flex-wrap items-center gap-2">
-          {open ? (
-            <>
-              <RejectAllButton reservationId={reservationId} disabled={editing} onDone={() => router.refresh()} />
-              <ConfirmButton
-                reservationId={reservationId}
-                lines={current}
-                busy={busy}
-                disabled={editing}
-                onDone={() => router.refresh()}
-              />
-            </>
-          ) : (
-            approvedActions
-          )}
-        </div>
-      </div>
-      <Progress progress={progress} open={open} />
-
-      {open ? (
-        <p className="mt-3 max-w-2xl text-xs leading-5 text-vtk-muted">
-          Elke klik is meteen bewaard. Het lid ziet pas iets na Bevestigen; een lijn die nog open staat, gaat dan mee
-          zoals ze staat.
-        </p>
-      ) : null}
-
-      {memberNote || (!open && teamNote) ? (
-        <dl className="mt-4 grid gap-2 text-sm md:grid-cols-2">
-          {memberNote ? (
-            <div className="rounded-[12px] bg-vtk-paper px-4 py-3">
-              <dt className="text-xs font-semibold text-vtk-muted">Nota van het lid</dt>
-              <dd className="mt-0.5 text-vtk-body">{memberNote}</dd>
-            </div>
-          ) : null}
-          {!open && teamNote ? (
-            <div className="rounded-[12px] bg-vtk-paper px-4 py-3">
-              <dt className="text-xs font-semibold text-vtk-muted">Nota van het team</dt>
-              <dd className="mt-0.5 text-vtk-body">{teamNote}</dd>
-            </div>
-          ) : null}
-        </dl>
-      ) : null}
-
-      <div className="mt-5">
-        <div className="flk-head" aria-hidden="true">
-          <span>Product</span>
-          <span className="text-right">Gevraagd</span>
-          <span>Toegekend</span>
-          <span>{open ? 'Voorraad' : 'Verbruik'}</span>
-          <span className="text-right">Beslissing</span>
-        </div>
-        <ul className="flk-rows">
+    <>
+      <Group labelledBy="lijnen">
+        <GroupTitle id="lijnen" title="Flesserke" count={lines.length} />
+        <LineList label="Flesserke">
           {current.map((line) => (
-            <Row
+            <BoardRow
               key={line.id}
               line={line}
               interactive={interactive}
               open={open}
+              out={status === 'PICKED_UP'}
               note={notes[line.id] ?? ''}
               saving={(inflight[line.id] ?? 0) > 0 || Boolean(scheduled[line.id])}
               saved={Boolean(saved[line.id])}
@@ -387,74 +330,75 @@ export function DecisionBoard({
               }}
             />
           ))}
-        </ul>
-      </div>
+        </LineList>
 
-      {/* Eén plek voor een screenreader: "Jupiler: goedgekeurd, bewaard." */}
-      <p className="sr-only" aria-live="polite">
-        {announcement}
-      </p>
-    </section>
-  );
-}
+        {/* Eén plek voor een screenreader: "Jupiler: goedgekeurd, bewaard." */}
+        <p className="sr-only" aria-live="polite">
+          {announcement}
+        </p>
+      </Group>
 
-function Progress({ progress, open }: { progress: ReturnType<typeof decisionProgress>; open: boolean }) {
-  const percent = (count: number) => (progress.total === 0 ? 0 : (count / progress.total) * 100);
-  return (
-    <div className="mt-3 grid gap-2">
-      <p className="flex flex-wrap items-center gap-2 text-sm">
-        {open ? (
-          <span className="font-semibold tabular-nums text-vtk-ink">
-            {progress.decided} van {progress.total} beslist
-          </span>
-        ) : null}
-        <Chip tone="success" icon="check" label={`${progress.approved} goedgekeurd`} />
-        {progress.rejected > 0 || open ? (
-          <Chip tone="danger" icon="close" label={`${progress.rejected} geweigerd`} />
-        ) : null}
-        {open ? <Chip tone="neutral" icon="clock" label={`${progress.open} open`} /> : null}
-      </p>
       {open ? (
-        <div className="flk-meter" aria-hidden="true">
-          <span data-part="approved" style={{ width: `${percent(progress.approved)}%` }} />
-          <span data-part="rejected" style={{ width: `${percent(progress.rejected)}%` }} />
-        </div>
+        <Section
+          title="Beslissing"
+          info={
+            <InfoTip label="Wanneer het lid iets ziet">
+              <p>
+                Elke klik bij een lijn is meteen bewaard. Het lid ziet pas iets na Bevestigen; een lijn die nog open
+                staat, gaat dan mee zoals ze staat.
+              </p>
+            </InfoTip>
+          }
+        >
+          <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
+            <Decided progress={progress} />
+            <div className="flex flex-wrap items-center gap-2.5">
+              <ConfirmButton
+                reservationId={reservationId}
+                lines={current}
+                busy={busy}
+                disabled={editing}
+                onDone={() => router.refresh()}
+              />
+              <RejectAllButton reservationId={reservationId} disabled={editing} onDone={() => router.refresh()} />
+            </div>
+          </div>
+        </Section>
       ) : null}
-    </div>
+    </>
   );
 }
 
-const CHIP_TONES = {
-  success: 'border-vtk-success-line bg-vtk-success-soft text-vtk-success',
-  danger: 'border-vtk-danger-line bg-vtk-danger-soft text-vtk-danger',
-  neutral: 'border-vtk-navy/15 bg-vtk-paper-2 text-vtk-ink',
-} as const;
-
-function Chip({
-  tone,
-  icon,
-  label,
-}: {
-  tone: keyof typeof CHIP_TONES;
-  icon: 'check' | 'close' | 'clock';
-  label: string;
-}) {
+/** Hoever het beslissen staat: groen wat meegaat, rood wat geweigerd is. */
+function Decided({ progress }: { progress: ReturnType<typeof decisionProgress> }) {
+  const width = (count: number) => ({ width: `${progress.total === 0 ? 0 : (count / progress.total) * 100}%` });
   return (
-    <span
-      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold tabular-nums ${CHIP_TONES[tone]}`}
-    >
-      <LogisticsIcon name={icon} className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-      {label}
-    </span>
+    <div className="grid min-w-0 flex-[1_1_260px] gap-2 sm:max-w-md">
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <span className="font-semibold tabular-nums text-vtk-ink">
+          {progress.decided} van {progress.total} beslist
+        </span>
+        <span className="kit-meta">
+          {progress.approved > 0 ? <Meta icon="check">{progress.approved} goedgekeurd</Meta> : null}
+          {progress.rejected > 0 ? <Meta icon="close">{progress.rejected} geweigerd</Meta> : null}
+          {progress.open > 0 ? <Meta icon="clock">{progress.open} open</Meta> : null}
+        </span>
+      </div>
+      <span className="flex h-1.5 overflow-hidden rounded-full bg-vtk-paper-2" aria-hidden>
+        <span className="bg-vtk-success transition-[width] motion-reduce:transition-none" style={width(progress.approved)} />
+        <span className="bg-vtk-danger transition-[width] motion-reduce:transition-none" style={width(progress.rejected)} />
+      </span>
+    </div>
   );
 }
 
 type RowLine = BoardLine & LineState;
 
-function Row({
+function BoardRow({
   line,
   interactive,
   open,
+  out,
   note,
   saving,
   saved,
@@ -468,6 +412,8 @@ function Row({
   line: RowLine;
   interactive: boolean;
   open: boolean;
+  /** Staat het nu buiten? */
+  out: boolean;
   note: string;
   saving: boolean;
   saved: boolean;
@@ -482,254 +428,182 @@ function Row({
   const approved = line.lineStatus === 'APPROVED';
   const requested = requestedOf(line);
   const who = `${requested}× ${line.itemName}`;
-  const short = line.available !== null && !rejected && line.quantity > line.available;
   const canStep = interactive && !rejected;
+  const difference = line.quantity - requested;
+  const name = <FlesserkeItemName name={line.itemName} colruytUrl={line.colruytUrl} />;
 
   return (
-    <li className="flk-row" data-state={line.lineStatus}>
-      <div className="flk-row-main">
-        <div className="flk-cell flex min-w-0 items-start gap-3" data-col="product">
-          <span className="block h-10 w-10 shrink-0 overflow-hidden rounded-[10px]" aria-hidden="true">
-            <CategoryThumb categoryName={line.categoryName} />
-          </span>
-          <span className="min-w-0">
-            <span className="flk-label">Product</span>
-            <span className={`block font-medium ${rejected ? 'text-vtk-muted line-through' : 'text-vtk-ink'}`}>
-              <FlesserkeItemName name={line.itemName} colruytUrl={line.colruytUrl} />
-            </span>
-            {line.detail || line.location ? (
-              <span className="block text-xs text-vtk-muted">
-                {[line.detail, line.location ? `ligt in ${line.location}` : null].filter(Boolean).join('; ')}
-              </span>
+    <LineRow
+      categoryName={line.categoryName}
+      icon="bottle"
+      title={
+        canStep ? (
+          name
+        ) : (
+          <>
+            {rejected ? requested : line.quantity}× {name}
+          </>
+        )
+      }
+      struck={rejected}
+      tint={open ? (approved ? 'success' : rejected ? 'danger' : undefined) : undefined}
+      tags={
+        rejected ? (
+          <Tag tone="danger">{STATE_WORD.REJECTED}</Tag>
+        ) : open ? (
+          approved ? (
+            <Tag tone="success">{STATE_WORD.APPROVED}</Tag>
+          ) : null
+        ) : (
+          <LineGrantBadge line={line} />
+        )
+      }
+      meta={
+        line.detail || line.location || line.expiry ? (
+          <>
+            {line.detail ? <Meta>{line.detail}</Meta> : null}
+            {line.location ? (
+              <Meta icon="pin" label="Plaats in de kast">
+                {line.location}
+              </Meta>
             ) : null}
             {line.expiry ? (
-              <span
-                className={`mt-1 inline-flex items-center gap-1 rounded-[8px] border px-2 py-0.5 text-[11px] font-semibold ${
-                  line.expiry.tone === 'danger'
-                    ? 'border-vtk-danger-line bg-vtk-danger-soft text-vtk-danger'
-                    : 'border-vtk-warn-line bg-vtk-warn-soft text-vtk-warn'
-                }`}
-              >
-                <LogisticsIcon name="alert" className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <Meta icon="alert" tone={line.expiry.tone}>
                 {line.expiry.label}
-              </span>
+              </Meta>
             ) : null}
-          </span>
-        </div>
-
-        <div className="flk-cell flk-num text-right text-sm text-vtk-body" data-col="requested">
-          <span className="flk-label">Gevraagd</span>
-          {requested}
-        </div>
-
-        <div className="flk-cell">
-          <span className="flk-label">Toegekend</span>
+          </>
+        ) : null
+      }
+      amount={
+        <>
           {canStep ? (
-            <span className="flex items-center gap-1.5" onBlur={onQuantityBlur}>
-              <button
-                type="button"
-                onClick={() => onQuantity(Math.max(1, line.quantity - 1))}
-                disabled={line.quantity <= 1}
-                title="Eén minder"
-                aria-label={`Minder: ${line.itemName}`}
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-vtk-navy/25 text-lg font-medium text-vtk-navy transition hover:bg-vtk-navy/5 disabled:opacity-30"
-              >
-                −
-              </button>
-              <QuantityInput
-                value={line.quantity}
-                max={STEPPER_MAX}
-                onChange={onQuantity}
-                label={`Toegekend aantal: ${line.itemName}`}
-              />
-              <button
-                type="button"
-                onClick={() => onQuantity(Math.min(STEPPER_MAX, line.quantity + 1))}
-                title="Eén meer"
-                aria-label={`Meer: ${line.itemName}`}
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-vtk-navy text-lg font-medium text-vtk-on-emphasis transition hover:bg-vtk-ink disabled:opacity-30"
-              >
-                +
-              </button>
-            </span>
-          ) : (
-            <span className="flex flex-wrap items-center gap-2 text-sm">
-              <span className={`flk-num font-semibold ${rejected ? 'text-vtk-muted' : 'text-vtk-ink'}`}>
-                {rejected ? 0 : line.quantity}
-              </span>
-              {!rejected && !open ? <LineGrantBadge line={line} /> : null}
-            </span>
-          )}
-          {open && !rejected && line.quantity !== requested ? (
-            <span className="mt-1 block text-xs tabular-nums text-vtk-muted">
-              {line.quantity < requested ? `${requested - line.quantity} minder` : `${line.quantity - requested} meer`}{' '}
-              dan gevraagd
-            </span>
+            <GrantedStepper line={line} onQuantity={onQuantity} onBlur={onQuantityBlur} />
           ) : null}
-        </div>
-
-        <div className="flk-cell text-sm">
-          <span className="flk-label">{open ? 'Voorraad' : 'Verbruik'}</span>
           {open ? (
-            line.available === null ? (
-              <span className="text-vtk-muted">Onbekend</span>
-            ) : rejected ? (
-              <span className="text-vtk-muted">{line.available} vrij</span>
-            ) : short ? (
-              <span className="inline-flex items-center gap-1 font-semibold text-vtk-danger">
-                <LogisticsIcon name="alert" className="h-4 w-4 shrink-0" aria-hidden="true" />
-                {Math.max(0, line.available)} vrij, {line.quantity - Math.max(0, line.available)} te weinig
-              </span>
-            ) : (
-              <span className="tabular-nums text-vtk-body">{line.available} vrij</span>
-            )
-          ) : line.returnedQuantity !== null && !rejected ? (
-            <span className="tabular-nums text-vtk-body">
-              {line.quantity - line.returnedQuantity} verbruikt, {line.returnedQuantity} terug
+            <span className="grid gap-1">
+              {line.available === null ? null : (
+                <LineStock available={line.available} quantity={line.quantity} counts={!rejected} />
+              )}
+              {!rejected && difference !== 0 ? (
+                <Meta>
+                  {Math.abs(difference)} {difference < 0 ? 'minder' : 'meer'} dan gevraagd
+                </Meta>
+              ) : null}
             </span>
-          ) : (
-            <span className="text-vtk-muted">{rejected ? 'Ging niet mee' : 'Nog niet terug'}</span>
-          )}
-        </div>
-
-        <div className="flk-decide">
-          <span className="flk-label">Beslissing</span>
-          <span
-            className={`inline-flex items-center gap-1 text-xs font-semibold ${
-              approved ? 'text-vtk-success' : rejected ? 'text-vtk-danger' : 'text-vtk-muted'
-            }`}
-          >
-            {!interactive ? (
-              <LogisticsIcon
-                name={approved ? 'check' : rejected ? 'close' : 'clock'}
-                className="h-4 w-4 shrink-0"
-                aria-hidden="true"
-              />
-            ) : null}
-            {STATE_WORD[line.lineStatus]}
-          </span>
-          {interactive ? (
-            <>
-              <DecisionButton
-                icon="check"
-                pressed={approved}
-                tone="success"
-                title={approved ? 'Terug open zetten' : 'Goedkeuren'}
-                ariaLabel={`Goedkeuren: ${who}`}
-                onClick={() => onDecide(approved ? 'REQUESTED' : 'APPROVED')}
-              />
-              <DecisionButton
-                icon="close"
-                pressed={rejected}
-                tone="danger"
-                title={rejected ? 'Terug open zetten' : 'Weigeren'}
-                ariaLabel={`Weigeren: ${who}`}
-                onClick={() => onDecide(rejected ? 'REQUESTED' : 'REJECTED')}
-              />
-            </>
+          ) : rejected ? null : line.returnedQuantity !== null ? (
+            <Meta>
+              {line.quantity - line.returnedQuantity} verbruikt, {line.returnedQuantity} terug
+            </Meta>
+          ) : out ? (
+            <Meta>Nog niet terug</Meta>
           ) : null}
-        </div>
-      </div>
+        </>
+      }
+      note={
+        interactive ? (
+          <LineNote after={<SaveMark saving={saving} saved={saved} />}>
+            {/* De naam draagt het product (U6): anders weet een screenreader niet
+                bij welke lijn het notaveld hoort. */}
+            <input
+              type="text"
+              aria-label={`Nota voor het lid: ${line.itemName}`}
+              value={note}
+              maxLength={500}
+              onChange={(event) => onNote(event.target.value)}
+              onFocus={onNoteFocus}
+              onBlur={onNoteBlur}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') event.currentTarget.blur();
+              }}
+              placeholder={rejected ? 'Waarom niet?' : 'Nota voor het lid'}
+              className={fieldClass}
+              data-size="small"
+            />
+          </LineNote>
+        ) : line.adminNote ? (
+          <Meta icon="note" label="Nota van Logistiek">
+            {line.adminNote}
+          </Meta>
+        ) : null
+      }
+      actions={
+        interactive ? (
+          <>
+            <DecisionButton
+              icon="check"
+              pressed={approved}
+              tone="success"
+              title={approved ? 'Terug open zetten' : 'Goedkeuren'}
+              ariaLabel={`Goedkeuren: ${who}`}
+              onClick={() => onDecide(approved ? 'REQUESTED' : 'APPROVED')}
+            />
+            <DecisionButton
+              icon="close"
+              pressed={rejected}
+              tone="danger"
+              title={rejected ? 'Terug open zetten' : 'Weigeren'}
+              ariaLabel={`Weigeren: ${who}`}
+              onClick={() => onDecide(rejected ? 'REQUESTED' : 'REJECTED')}
+            />
+          </>
+        ) : null
+      }
+    />
+  );
+}
 
-      {interactive || line.adminNote ? (
-        <div className="flk-row-foot">
-          {interactive ? (
-            <label className="flex min-w-0 items-center gap-2 text-xs text-vtk-muted">
-              <span className="shrink-0 font-semibold text-vtk-ink">Logi:</span>
-              {/* De naam draagt het product (U6): anders heet elk notaveld
-                  "Logi:" en weet een screenreader niet bij welke lijn. */}
-              <input
-                type="text"
-                aria-label={`Nota voor het lid: ${line.itemName}`}
-                value={note}
-                maxLength={500}
-                onChange={(event) => onNote(event.target.value)}
-                onFocus={onNoteFocus}
-                onBlur={onNoteBlur}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') event.currentTarget.blur();
-                }}
-                placeholder={rejected ? 'Waarom niet? Het lid ziet dit na Bevestigen.' : 'Bv. nog 4 in de kelder'}
-                className="h-8 min-w-0 flex-1 rounded-lg border border-vtk-navy/15 bg-vtk-field px-2.5 text-xs text-vtk-ink"
-              />
-            </label>
-          ) : (
-            <p className="text-xs italic text-vtk-body">
-              <span className="font-semibold not-italic">Logistiek:</span> {line.adminNote}
-            </p>
-          )}
-          {interactive ? <SaveMark saving={saving} saved={saved} /> : null}
-        </div>
-      ) : null}
-    </li>
+/**
+ * Het toegekende aantal. Zelfde vorm als `QuantityStepper` uit de kit, maar met
+ * een eigen naam voor het veld ("Toegekend aantal") en `onBlur`: wie het veld
+ * verlaat, wil niet op de timer wachten.
+ */
+function GrantedStepper({
+  line,
+  onQuantity,
+  onBlur,
+}: {
+  line: RowLine;
+  onQuantity: (quantity: number) => void;
+  onBlur: () => void;
+}) {
+  return (
+    <span className="kit-stepper" data-active="true" onBlur={onBlur}>
+      <button
+        type="button"
+        className="kit-stepper-button"
+        onClick={() => onQuantity(Math.max(1, line.quantity - 1))}
+        disabled={line.quantity <= 1}
+        title="Eén minder"
+        aria-label={`Minder: ${line.itemName}`}
+      >
+        <LogisticsIcon name="minus" className="h-4 w-4" strokeWidth={2.2} />
+      </button>
+      <QuantityInput
+        value={line.quantity}
+        max={STEPPER_MAX}
+        onChange={onQuantity}
+        label={`Toegekend aantal: ${line.itemName}`}
+        className="!h-8 !w-12"
+      />
+      <button
+        type="button"
+        className="kit-stepper-button"
+        onClick={() => onQuantity(Math.min(STEPPER_MAX, line.quantity + 1))}
+        title="Eén meer"
+        aria-label={`Meer: ${line.itemName}`}
+      >
+        <LogisticsIcon name="plus" className="h-4 w-4" strokeWidth={2.2} />
+      </button>
+    </span>
   );
 }
 
 /** "Bewaren..." of "Bewaard" per rij; het woord draagt het, niet de kleur. */
 function SaveMark({ saving, saved }: { saving: boolean; saved: boolean }) {
-  if (saving) {
-    return (
-      <span className="inline-flex items-center gap-1 text-xs text-vtk-muted">
-        <LogisticsIcon name="clock" className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        Bewaren...
-      </span>
-    );
-  }
-  if (saved) {
-    return (
-      <span className="inline-flex items-center gap-1 text-xs text-vtk-muted">
-        <LogisticsIcon name="check" className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        Bewaard
-      </span>
-    );
-  }
-  return <span aria-hidden="true" />;
-}
-
-const PRESSED = {
-  success: 'border-vtk-success bg-vtk-success text-vtk-surface',
-  danger: 'border-vtk-danger bg-vtk-danger text-vtk-surface',
-} as const;
-
-const IDLE = {
-  success: 'border-vtk-navy/20 bg-vtk-surface text-vtk-ink hover:border-vtk-success hover:text-vtk-success',
-  danger: 'border-vtk-navy/20 bg-vtk-surface text-vtk-ink hover:border-vtk-danger hover:text-vtk-danger',
-} as const;
-
-/**
- * Goedkeuren of weigeren als icoonknop (CLAUDE.md): `title` is de tooltip,
- * `aria-label` noemt de lijn ("Goedkeuren: 6× Jupiler"), en `aria-pressed`
- * zegt of de lijn zo beslist is. Ingedrukt opnieuw klikken zet ze terug open.
- */
-function DecisionButton({
-  icon,
-  pressed,
-  tone,
-  title,
-  ariaLabel,
-  onClick,
-}: {
-  icon: 'check' | 'close';
-  pressed: boolean;
-  tone: 'success' | 'danger';
-  title: string;
-  ariaLabel: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      title={title}
-      aria-label={ariaLabel}
-      aria-pressed={pressed}
-      onClick={onClick}
-      className={`grid h-9 w-9 shrink-0 place-items-center rounded-full border transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vtk-navy ${
-        pressed ? PRESSED[tone] : IDLE[tone]
-      }`}
-    >
-      <LogisticsIcon name={icon} className="h-4 w-4 shrink-0" aria-hidden="true" />
-    </button>
-  );
+  if (saving) return <Meta icon="clock">Bewaren...</Meta>;
+  if (saved) return <Meta icon="check">Bewaard</Meta>;
+  return null;
 }
 
 /**
@@ -792,7 +666,6 @@ function ConfirmButton({
         <Button
           type="button"
           variant="primary"
-          size="sm"
           disabled={busy || disabled || pending || outcome.kind === 'EMPTY'}
           aria-describedby={busy ? `${noteId}-busy` : undefined}
           onClick={() => {
@@ -845,34 +718,19 @@ function ConfirmButton({
                 </ul>
               </>
             )}
-            <label htmlFor={noteId} className="grid gap-1">
-              <span className="text-vtk-ink">
-                {rejectAll ? 'Reden (verplicht, zichtbaar voor het lid)' : 'Nota voor het lid (optioneel)'}
-              </span>
-              <textarea
-                id={noteId}
-                value={note}
-                rows={2}
-                maxLength={1000}
-                aria-invalid={missing || undefined}
-                aria-describedby={missing ? `${noteId}-error` : undefined}
-                onChange={(event) => {
-                  setNote(event.target.value);
-                  setMissing(false);
-                }}
-                placeholder={
-                  rejectAll ? 'Bv. alles is al vergeven voor die week' : 'Bv. afhalen in de kelder vanaf 17u'
-                }
-                className={`rounded-lg border bg-vtk-field px-3 py-2 text-sm text-vtk-ink ${
-                  missing ? 'border-vtk-danger' : 'border-vtk-navy/15'
-                }`}
-              />
-              {missing ? (
-                <span id={`${noteId}-error`} className="text-xs font-semibold text-vtk-danger">
-                  Geef een reden mee; het lid ziet die bij de aanvraag en in de mail.
-                </span>
-              ) : null}
-            </label>
+            <NoteField
+              id={noteId}
+              label={rejectAll ? 'Reden (verplicht, zichtbaar voor het lid)' : 'Nota voor het lid (optioneel)'}
+              placeholder={
+                rejectAll ? 'Bv. alles is al vergeven voor die week' : 'Bv. afhalen in de kelder vanaf 17u'
+              }
+              value={note}
+              missing={missing}
+              onChange={(value) => {
+                setNote(value);
+                setMissing(false);
+              }}
+            />
           </div>
         }
       />
@@ -924,8 +782,7 @@ function RejectAllButton({
     <>
       <Button
         type="button"
-        variant="ghost"
-        size="sm"
+        variant="dangerOutline"
         disabled={disabled || pending}
         onClick={() => {
           setMissing(false);
@@ -949,33 +806,61 @@ function RejectAllButton({
               aanvragen. Het lid krijgt een mail met de reden. De aanvraag en haar historiek blijven bestaan;
               terugdraaien kan onder Rechtzetten.
             </p>
-            <label htmlFor={reasonId} className="grid gap-1">
-              <span className="text-vtk-ink">Reden (verplicht, zichtbaar voor het lid)</span>
-              <textarea
-                id={reasonId}
-                value={reason}
-                rows={2}
-                maxLength={1000}
-                aria-invalid={missing || undefined}
-                aria-describedby={missing ? `${reasonId}-error` : undefined}
-                onChange={(event) => {
-                  setReason(event.target.value);
-                  setMissing(false);
-                }}
-                placeholder="Bv. dubbel ingediend"
-                className={`rounded-lg border bg-vtk-field px-3 py-2 text-sm text-vtk-ink ${
-                  missing ? 'border-vtk-danger' : 'border-vtk-navy/15'
-                }`}
-              />
-              {missing ? (
-                <span id={`${reasonId}-error`} className="text-xs font-semibold text-vtk-danger">
-                  Geef een reden mee; het lid ziet die bij de aanvraag en in de mail.
-                </span>
-              ) : null}
-            </label>
+            <NoteField
+              id={reasonId}
+              label="Reden (verplicht, zichtbaar voor het lid)"
+              placeholder="Bv. dubbel ingediend"
+              value={reason}
+              missing={missing}
+              onChange={(value) => {
+                setReason(value);
+                setMissing(false);
+              }}
+            />
           </div>
         }
       />
     </>
+  );
+}
+
+/** Het tekstveld in de twee vensters, met de fout eraan zodra de reden ontbreekt. */
+function NoteField({
+  id,
+  label,
+  placeholder,
+  value,
+  missing,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  placeholder: string;
+  value: string;
+  missing: boolean;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="kit-field">
+      <label htmlFor={id} className="kit-field-label">
+        {label}
+      </label>
+      <textarea
+        id={id}
+        value={value}
+        rows={2}
+        maxLength={1000}
+        aria-invalid={missing || undefined}
+        aria-describedby={missing ? `${id}-error` : undefined}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        className={`${fieldClass} ${missing ? '!border-vtk-danger ring-1 ring-vtk-danger' : ''}`}
+      />
+      {missing ? (
+        <p id={`${id}-error`} className="kit-field-error">
+          Geef een reden mee; het lid ziet die bij de aanvraag en in de mail.
+        </p>
+      ) : null}
+    </div>
   );
 }

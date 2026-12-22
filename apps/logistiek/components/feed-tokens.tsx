@@ -2,7 +2,9 @@
 
 import { useState, useTransition } from 'react';
 import { Button } from '@vtk/ui';
+import { InfoTip } from '@vtk/ui/info-tip';
 import { createFeedTokenAction, revokeFeedTokenAction } from '@/app/actions/beheer';
+import { ActionButton, Field, fieldClass, Meta, Notice, Row, Section, Tile } from '@/components/kit';
 import { ConfirmActionButton } from '@/components/ui/confirm-action-button';
 import { LogisticsIcon } from '@/components/logistics-icon';
 import { useToast } from '@vtk/ui/toast';
@@ -28,21 +30,25 @@ export type FeedTokenRow = {
   expired: boolean;
 };
 
-const SCOPE_LABELS: Record<FeedTokenRow['scope'], string> = {
-  TEAM: 'De hele planning',
-  DRIVER: 'Enkel mijn ritten',
+const SCOPE_LABELS: Record<'nl' | 'en', Record<FeedTokenRow['scope'], string>> = {
+  nl: { TEAM: 'De hele planning', DRIVER: 'Enkel mijn ritten' },
+  en: { TEAM: 'The whole planning', DRIVER: 'Only my trips' },
 };
 
 export function FeedTokens({
   tokens,
   canTeam,
   canDriver,
+  locale = 'nl',
 }: {
   tokens: FeedTokenRow[];
   /** Mag deze persoon de volledige planning abonneren? Vraagt `logistiek.manage`. */
   canTeam: boolean;
   canDriver: boolean;
+  locale?: 'nl' | 'en';
 }) {
+  const en = locale === 'en';
+  const labels = SCOPE_LABELS[locale];
   const showToast = useToast();
   const [pending, startTransition] = useTransition();
   const [label, setLabel] = useState('');
@@ -58,7 +64,10 @@ export function FeedTokens({
         setFresh(result.url);
         setCopied(false);
         setLabel('');
-        showToast({ message: 'Abonnement aangemaakt. Kopieer de link nu.', variant: 'success' });
+        showToast({
+          message: en ? 'Subscription created. Copy the link now.' : 'Abonnement aangemaakt. Kopieer de link nu.',
+          variant: 'success',
+        });
       } else {
         showToast({ message: result.error, variant: 'error', duration: 0 });
       }
@@ -73,121 +82,169 @@ export function FeedTokens({
     } catch {
       // Geen klembord (onveilige oorsprong, of geweigerd): de link staat er
       // voluit, dus met de hand selecteren werkt nog.
-      showToast({ message: 'Kopiëren lukte niet; selecteer de link zelf.', variant: 'error' });
+      showToast({
+        message: en ? 'Copying did not work; select the link yourself.' : 'Kopiëren lukte niet; selecteer de link zelf.',
+        variant: 'error',
+      });
     }
   }
 
   if (!canTeam && !canDriver) return null;
 
   return (
-    <section className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6">
-      <h2 className="text-lg font-semibold tracking-tight text-vtk-ink">Agenda-abonnement</h2>
-      <p className="mt-1 max-w-2xl text-sm text-vtk-muted">
-        Zet de transportplanning in je eigen agenda (Google, Apple, Outlook). De link is een
-        geheim: wie hem heeft, ziet de ritten met adressen en telefoonnummers. Geef hem dus niet
-        door; maak liever een tweede abonnement en trek het in wanneer het niet meer nodig is.
-        Een abonnement stopt vanzelf wanneer je rechten wegvallen (na 15 juli, of uit de
-        chauffeurslijst) en wanneer je agenda het 90 dagen niet ophaalde.
-      </p>
-
-      {fresh ? (
-        <div className="mt-4 grid gap-2 rounded-[14px] border-2 border-vtk-yellow bg-vtk-yellow/10 p-4">
-          <p className="text-sm font-semibold text-vtk-ink">
-            Kopieer deze link nu; hij is hierna niet meer op te vragen.
-          </p>
-          <code className="block break-all rounded-lg bg-vtk-field px-3 py-2 text-xs text-vtk-ink">
-            {fresh}
-          </code>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" size="sm" onClick={copy}>
-              {copied ? (
-                <span className="inline-flex items-center gap-1.5">
-                  <LogisticsIcon name="check" className="h-4 w-4" />
-                  Gekopieerd
-                </span>
-              ) : (
-                'Kopieer link'
-              )}
-            </Button>
-            <button
-              type="button"
-              onClick={() => setFresh(null)}
-              className="text-sm font-medium text-vtk-muted underline underline-offset-4"
-            >
-              Klaar
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      <div className="mt-4 grid gap-3 rounded-[14px] border border-dashed border-vtk-navy/25 p-4 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-end">
-        <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-          Waarvoor
-          <input
-            type="text"
-            value={label}
-            onChange={(event) => setLabel(event.target.value)}
-            placeholder="bv. mijn gsm"
-            className="h-10 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink"
-          />
-        </label>
-        {canTeam && canDriver ? (
-          <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-            Wat erin staat
-            <select
-              value={scope}
-              onChange={(event) => setScope(event.target.value as FeedTokenRow['scope'])}
-              className="h-10 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink"
-            >
-              <option value="TEAM">{SCOPE_LABELS.TEAM}</option>
-              <option value="DRIVER">{SCOPE_LABELS.DRIVER}</option>
-            </select>
-          </label>
-        ) : null}
-        <Button type="button" size="sm" onClick={create} disabled={pending || !label.trim()}>
-          {pending ? 'Aanmaken...' : 'Abonnement aanmaken'}
-        </Button>
-      </div>
-
-      {tokens.length > 0 ? (
-        <ul className="mt-4 grid gap-2">
-          {tokens.map((token) => (
-            <li
-              key={token.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] bg-vtk-paper/60 px-3 py-2.5 text-sm"
-            >
-              <div className="min-w-0">
-                <p className="font-medium text-vtk-ink">{token.label}</p>
-                <p className="text-xs text-vtk-muted">
-                  {SCOPE_LABELS[token.scope]} · aangemaakt{' '}
-                  {formatDateTime(new Date(token.createdAt))} ·{' '}
-                  {token.lastUsedAt
-                    ? `laatst opgehaald ${formatDateTime(new Date(token.lastUsedAt))}`
-                    : 'nog nooit opgehaald'}
-                </p>
-                {token.expired ? (
-                  <p className="mt-1 text-xs font-medium text-vtk-danger">
-                    Verlopen: 90 dagen niet opgehaald. Maak een nieuw abonnement als je het nog
-                    nodig hebt.
-                  </p>
-                ) : null}
-              </div>
-              <ConfirmActionButton
-                label={`Intrekken: ${token.label}`}
-                confirmLabel="Abonnement intrekken"
-                icon={<LogisticsIcon name="close" className="h-4 w-4" />}
-                action={revokeFeedTokenAction.bind(null, token.id)}
-                successMessage="Abonnement ingetrokken."
-                destructive
-                dialogTitle="Abonnement intrekken?"
-                dialogDescription={`De agenda achter "${token.label}" krijgt geen ritten meer binnen; wat er al in staat, blijft er staan tot die agenda ze zelf opruimt. De ritten zelf veranderen niet, en je kan altijd een nieuw abonnement maken.`}
+    <Section
+      title={en ? 'Calendar subscription' : 'Agenda-abonnement'}
+      note={
+        en
+          ? 'Your trips in Google, Apple or Outlook, always up to date.'
+          : canTeam
+            ? 'De ritten in je eigen agenda (Google, Apple of Outlook), altijd bijgewerkt.'
+            : 'Je ritten in je eigen agenda (Google, Apple of Outlook), altijd bijgewerkt.'
+      }
+      info={
+        <InfoTip label={en ? 'What you should know about the link' : 'Wat je over de link moet weten'}>
+          {en ? (
+            <>
+              <p>
+                The link is a secret: whoever has it sees the trips with addresses and phone numbers. Do not pass it on;
+                make a second subscription instead and revoke it when it is no longer needed.
+              </p>
+              <p>
+                A subscription stops by itself when your permissions end (after 15 July, or when you leave the driver
+                list) and when your calendar has not fetched it for 90 days.
+              </p>
+            </>
+          ) : (
+            <>
+              <p>
+                De link is een geheim: wie hem heeft, ziet de ritten met adressen en telefoonnummers. Geef hem dus niet
+                door; maak liever een tweede abonnement en trek het in wanneer het niet meer nodig is.
+              </p>
+              <p>
+                Een abonnement stopt vanzelf wanneer je rechten wegvallen (na 15 juli, of uit de chauffeurslijst) en
+                wanneer je agenda het 90 dagen niet ophaalde.
+              </p>
+            </>
+          )}
+        </InfoTip>
+      }
+    >
+      <div className="grid gap-4">
+        <form
+          className="flex flex-wrap items-end gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (label.trim()) create();
+          }}
+        >
+          <div className="min-w-0 flex-[1_1_200px] sm:max-w-xs">
+            <Field label={en ? 'For which device' : 'Waarvoor'}>
+              <input
+                type="text"
+                value={label}
+                onChange={(event) => setLabel(event.target.value)}
+                placeholder={en ? 'e.g. my phone' : 'bv. mijn gsm'}
+                className={fieldClass}
               />
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="mt-3 text-sm text-vtk-muted">Je hebt nog geen abonnement.</p>
-      )}
-    </section>
+            </Field>
+          </div>
+          {canTeam && canDriver ? (
+            <div className="min-w-0 flex-[1_1_180px] sm:max-w-xs">
+              <Field label={en ? 'What is in it' : 'Wat erin staat'}>
+                <select
+                  value={scope}
+                  onChange={(event) => setScope(event.target.value as FeedTokenRow['scope'])}
+                  className={fieldClass}
+                >
+                  <option value="TEAM">{labels.TEAM}</option>
+                  <option value="DRIVER">{labels.DRIVER}</option>
+                </select>
+              </Field>
+            </div>
+          ) : null}
+          <Button type="submit" className="min-h-11" disabled={pending || !label.trim()}>
+            {pending ? (en ? 'Creating...' : 'Aanmaken...') : en ? 'Create subscription' : 'Abonnement aanmaken'}
+          </Button>
+        </form>
+
+        {fresh ? (
+          <Notice
+            icon="link"
+            title={
+              en
+                ? 'Copy this link now; you cannot retrieve it afterwards.'
+                : 'Kopieer deze link nu; hij is hierna niet meer op te vragen.'
+            }
+            action={
+              <span className="flex flex-wrap gap-2">
+                <ActionButton size="small" icon={copied ? 'check' : 'copy'} onClick={copy}>
+                  {copied ? (en ? 'Copied' : 'Gekopieerd') : en ? 'Copy link' : 'Kopieer link'}
+                </ActionButton>
+                <ActionButton size="small" variant="light" onClick={() => setFresh(null)}>
+                  {en ? 'Done' : 'Klaar'}
+                </ActionButton>
+              </span>
+            }
+          >
+            <code className="break-all text-xs text-vtk-ink">{fresh}</code>
+          </Notice>
+        ) : null}
+
+        {/* Rijen zonder eigen paneel: ze staan al in een kaart. */}
+        {tokens.length > 0 ? (
+          <ul className="-mx-[18px] -mb-3 divide-y divide-vtk-navy/10 border-t border-vtk-navy/10">
+            {tokens.map((token) => (
+              <Row
+                key={token.id}
+                lead={<Tile icon="reservation" tone={token.expired ? 'quiet' : undefined} />}
+                dim={token.expired}
+                title={token.label}
+                meta={
+                  <>
+                    <Meta icon={token.scope === 'TEAM' ? 'planning' : 'driver'}>{labels[token.scope]}</Meta>
+                    <Meta icon="plus" label={en ? 'Created' : 'Aangemaakt'}>
+                      {formatDateTime(new Date(token.createdAt), locale)}
+                    </Meta>
+                    {token.expired ? (
+                      <Meta icon="alert" tone="danger">
+                        {en
+                          ? 'Expired: not fetched for 90 days. Create a new one if you still need it.'
+                          : 'Verlopen: 90 dagen niet opgehaald. Maak een nieuw als je het nog nodig hebt.'}
+                      </Meta>
+                    ) : (
+                      <Meta icon="download">
+                        {token.lastUsedAt
+                          ? `${en ? 'last fetched' : 'laatst opgehaald'} ${formatDateTime(new Date(token.lastUsedAt), locale)}`
+                          : en
+                            ? 'never fetched yet'
+                            : 'nog nooit opgehaald'}
+                      </Meta>
+                    )}
+                  </>
+                }
+                actions={
+                  <ConfirmActionButton
+                    label={en ? 'Revoke' : 'Intrekken'}
+                    srLabel={`${en ? 'Revoke' : 'Intrekken'}: ${token.label}`}
+                    confirmLabel={en ? 'Revoke subscription' : 'Abonnement intrekken'}
+                    cancelLabel={en ? 'Cancel' : 'Annuleren'}
+                    icon={<LogisticsIcon name="trash" className="h-4 w-4" />}
+                    action={revokeFeedTokenAction.bind(null, token.id)}
+                    successMessage={en ? 'Subscription revoked.' : 'Abonnement ingetrokken.'}
+                    destructive
+                    dialogTitle={en ? 'Revoke subscription?' : 'Abonnement intrekken?'}
+                    dialogDescription={
+                      en
+                        ? `The calendar behind "${token.label}" gets no more trips; what is already in it stays until that calendar cleans it up. The trips themselves do not change, and you can always create a new subscription.`
+                        : `De agenda achter "${token.label}" krijgt geen ritten meer binnen; wat er al in staat, blijft er staan tot die agenda ze zelf opruimt. De ritten zelf veranderen niet, en je kan altijd een nieuw abonnement maken.`
+                    }
+                  />
+                }
+              />
+            ))}
+          </ul>
+        ) : null}
+      </div>
+    </Section>
   );
 }

@@ -4,21 +4,35 @@ import { useId, useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@vtk/ui';
 import { createVanBookingAction } from '@/app/actions/uitleen';
-import { formatDateTime, MAX_HELPERS } from '@/lib/uitleen';
+import { MAX_HELPERS } from '@/lib/uitleen';
 import { useFormDraft } from '@/lib/use-form-draft';
 import { EventPicker, type SelectableEvent } from '@/components/event-picker';
+import {
+  AddButton,
+  CheckRow,
+  Choice,
+  Choices,
+  Field,
+  fieldClass,
+  FieldGrid,
+  FieldSet,
+  FormActions,
+  Section,
+} from '@/components/kit';
+import type { VehicleIcon } from '@/lib/vehicle-icon';
 import { QuarterDateTime } from '@/components/quarter-datetime';
 import {
-  fieldClass,
+  fieldClass as markMissing,
   firstMissing,
   invalidAttrs,
   focusField,
   type MissingField,
 } from '@/lib/required-fields';
 import type { RequesterOption } from '@/app/materiaal/event-fields';
+import { DraftNotice, FormError, RequestMain } from '@/app/materiaal/form-parts';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
 
-type VehicleOption = { id: string; name: string };
+type VehicleOption = { id: string; name: string; icon: VehicleIcon };
 
 export function VanRequestForm({
   locale,
@@ -156,15 +170,29 @@ export function VanRequestForm({
     setNote(saved.note);
   }
 
+  /** Wie het aangewezen veld invult, hoeft de rode rand niet tot de volgende poging te zien. */
+  function clearMissing(name: string) {
+    if (missing?.name !== name) return;
+    setMissing(null);
+    setError(null);
+  }
+
   function submit() {
     setError(null);
-    // Eerst zeggen wat er ontbreekt (R7). De knop stond vroeger uitgeschakeld,
-    // en dat is geen feedback maar een raadsel.
+    // Eerst zeggen wat er ontbreekt (R7), in de volgorde van het scherm. De knop
+    // stond vroeger uitgeschakeld, en dat is geen feedback maar een raadsel.
     const missingField = firstMissing([
       {
-        name: 'vehicle',
-        ok: vehicleIds.length > 0,
-        message: en ? 'Pick a vehicle.' : 'Kies een voertuig.',
+        name: 'purpose',
+        ok: Boolean(purpose.trim()),
+        message: en ? 'Describe what the trip is for.' : 'Beschrijf waarvoor de rit dient.',
+      },
+      // Wie "Bewaar het als evenement" aanvinkt en de naam daarna weer wist, ziet
+      // het vakje niet meer; zonder naam deed het stil niets (F6.14).
+      {
+        name: 'eventName',
+        ok: !eventLink.createEvent || Boolean(eventName.trim()),
+        message: en ? 'Fill in the name of the new event.' : 'Vul de naam van het nieuwe evenement in.',
       },
       { name: 'startAt', ok: Boolean(startAt), message: en ? 'Fill in the start.' : 'Vul in wanneer de rit begint.' },
       { name: 'endAt', ok: Boolean(endAt), message: en ? 'Fill in the end.' : 'Vul in wanneer de rit eindigt.' },
@@ -179,18 +207,9 @@ export function VanRequestForm({
         message: en ? 'Fill in the return trip.' : 'Vul de terugrit in.',
       },
       {
-        name: 'purpose',
-        ok: Boolean(purpose.trim()),
-        message: en ? 'Describe what the trip is for.' : 'Beschrijf waarvoor de rit dient.',
-      },
-      // Het vakje "Maak hier een nieuw evenement van" gebruikt de naam hieronder; zonder
-      // naam deed het stil niets en leek de knop stuk (F6.14).
-      {
-        name: 'eventName',
-        ok: !eventLink.createEvent || Boolean(eventName.trim()),
-        message: en
-          ? 'Name the event, or untick "Create a new event for this".'
-          : 'Geef het evenement een naam, of vink "Maak hier een nieuw evenement van" uit.',
+        name: 'vehicle',
+        ok: vehicleIds.length > 0,
+        message: en ? 'Pick a vehicle.' : 'Kies een voertuig.',
       },
     ]);
     setMissing(missingField);
@@ -228,356 +247,351 @@ export function VanRequestForm({
     });
   }
 
-  const inputClass = 'h-10 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-vtk-ink';
+  const optional = en ? 'optional' : 'optioneel';
 
   return (
-    <section className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6">
-      <h2 className="text-lg font-semibold tracking-tight text-vtk-ink">
-        {en ? 'Request a trip' : 'Rit aanvragen'}
-      </h2>
-
+    <RequestMain onEdit={clearMissing}>
       {draft.found ? (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-vtk-navy/15 bg-vtk-paper px-4 py-3 text-sm">
-          <p className="text-vtk-body">
-            <span className="font-semibold text-vtk-ink">
-              {en ? 'You had a trip in progress' : 'Je had een rit in opbouw'}
-            </span>
-            {draft.savedAt ? (
-              <span className="text-vtk-muted">
-                {' '}
-                · {en ? 'saved' : 'bewaard'} {formatDateTime(draft.savedAt, locale)}
-              </span>
-            ) : null}
-          </p>
-          <div className="flex items-center gap-2">
-            <Button type="button" size="sm" onClick={restoreDraft}>
-              {en ? 'Continue' : 'Verder werken'}
-            </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={draft.discard}>
-              {en ? 'Discard' : 'Weggooien'}
-            </Button>
-          </div>
-        </div>
+        <DraftNotice
+          title={en ? 'You had a trip in progress' : 'Je had een rit in opbouw'}
+          savedAt={draft.savedAt}
+          onRestore={restoreDraft}
+          onDiscard={draft.discard}
+          locale={locale}
+        />
       ) : null}
 
-      {events ? (
-        <div className="mt-4">
-          <EventPicker
-            events={events}
-            eventId={eventLink.eventId}
-            createEvent={eventLink.createEvent}
-            onChange={chooseEvent}
-            locale={locale}
-            newEventName={eventName}
-            nameField={{ value: eventName, onChange: setEventName, invalid: missing?.name === 'eventName' }}
-          />
-        </div>
-      ) : null}
-
-      {groups.length > 1 ? (
-        <label className="mt-4 grid gap-1 text-sm">
-          <span className="font-medium text-vtk-ink">{en ? 'On behalf of' : 'Namens'}</span>
-          <select
-            value={groupId}
-            onChange={(event) => setGroupId(event.target.value)}
-            className={inputClass}
+      <Section title={en ? 'What is it for?' : 'Waarvoor is het?'}>
+        <FieldGrid>
+          <Field
+            label={en ? 'What is the trip for?' : 'Waarvoor dient de rit?'}
+            span="full"
+            error={missing?.name === 'purpose' ? <span aria-hidden>{missing.message}</span> : null}
           >
-            {groups.map((group) => (
-              <option key={group.id} value={group.id}>
-                {group.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : null}
-
-      <fieldset
-        className="mt-4"
-        aria-describedby={missing?.name === 'vehicle' ? errorId : undefined}
-      >
-        <legend className="text-sm font-medium text-vtk-ink">
-          {en ? 'Vehicle' : 'Voertuig'}
-        </legend>
-        {/* Meerdere voertuigen kiezen is met opzet mogelijk (zie
-            docs/design-decisions.md, § Meerdere voertuigen: één aanvraag, N
-            boekingen), dus dit blijven checkboxen en geen radiogroep. Wat wel
-            ontbrak, is dat je zíet dat er twee aan staan: een donkere pil erbij
-            valt nauwelijks op wanneer de vorige ook al donker is. Vandaar een
-            vinkje in de pil zelf en, zodra het er meer dan één is, een regel die
-            ze bij naam opsomt. (T12) */}
-        <div className="mt-2 flex flex-wrap gap-2" data-field="vehicle" tabIndex={-1}>
-          {vehicles.map((v) => {
-            const selected = vehicleIds.includes(v.id);
-            return (
-              <label
-                key={v.id}
-                className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm font-medium transition has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-vtk-navy ${
-                  selected
-                    ? 'border-vtk-navy bg-vtk-navy text-vtk-on-emphasis'
-                    : 'border-vtk-navy/15 text-vtk-ink hover:border-vtk-navy/40'
-                }`}
-              >
-                <input
-                  type="checkbox"
-                  name="vehicle"
-                  value={v.id}
-                  checked={selected}
-                  onChange={() => toggleVehicle(v.id)}
-                  className="sr-only"
-                />
-                <span aria-hidden="true" className={selected ? 'text-vtk-yellow' : 'text-vtk-muted'}>
-                  {selected ? '✓' : '+'}
-                </span>
-                {v.name}
-              </label>
-            );
-          })}
-        </div>
-        <p className="mt-1.5 text-xs text-vtk-muted" aria-live="polite">
-          {chosen.length > 1
-            ? en
-              ? `${chosen.length} vehicles selected: ${chosen.map((v) => v.name).join(', ')}. They are decided together.`
-              : `${chosen.length} voertuigen geselecteerd: ${chosen.map((v) => v.name).join(', ')}. Ze worden samen beslist.`
-            : en
-              ? 'You can pick more than one; they are decided together.'
-              : 'Je kan er meerdere kiezen; ze worden samen beslist.'}
-        </p>
-      </fieldset>
-
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <div className="grid gap-1 text-sm">
-          <span className="font-medium text-vtk-ink">
-            {en ? 'From' : 'Van'}
-          </span>
-          {/* Ritten worden op het kwartier gepland en de server weigert een ander
-              tijdstip, dus staan er ook enkel kwartieren in de lijst. */}
-          <QuarterDateTime
-            dateLabel={en ? 'From' : 'Van'}
-            value={startAt}
-            onChange={setStartAt}
-            dataField="startAt"
-            timeLabel={en ? 'Start time' : 'Startuur'}
-            invalid={missing?.name === 'startAt'}
-            required
-            describedBy={missing?.name === 'startAt' ? errorId : undefined}
-            className={fieldClass(inputClass, 'startAt', missing)}
-          />
-        </div>
-        <div className="grid gap-1 text-sm">
-          <span className="font-medium text-vtk-ink">
-            {en ? 'Until' : 'Tot'}
-          </span>
-          <QuarterDateTime
-            dateLabel={en ? 'Until' : 'Tot'}
-            value={endAt}
-            min={startAt || undefined}
-            onChange={setEndAt}
-            dataField="endAt"
-            timeLabel={en ? 'End time' : 'Einduur'}
-            invalid={missing?.name === 'endAt'}
-            required
-            describedBy={missing?.name === 'endAt' ? errorId : undefined}
-            className={fieldClass(inputClass, 'endAt', missing)}
-          />
-        </div>
-        <label className="flex items-center gap-2 text-sm sm:col-span-2">
-          <input
-            type="checkbox"
-            checked={roundTrip}
-            onChange={(e) => setRoundTrip(e.target.checked)}
-            className="h-4 w-4"
-          />
-          <span className="font-medium text-vtk-ink">
-            {en ? 'I also need a return trip' : 'Ik heb ook een terugrit nodig'}
-          </span>
-        </label>
-        {roundTrip ? (
-          <>
-            <div className="grid gap-1 text-sm">
-              <span className="font-medium text-vtk-ink">{en ? 'Back: from' : 'Terug: van'}</span>
-              <QuarterDateTime
-                dateLabel={en ? 'Back: from' : 'Terug: van'}
-                value={returnStartAt}
-                dataField="returnStartAt"
-                timeLabel={en ? 'Return start time' : 'Startuur terugrit'}
-                min={endAt || undefined}
-                onChange={setReturnStartAt}
-                invalid={missing?.name === 'returnStartAt'}
-                required
-                describedBy={missing?.name === 'returnStartAt' ? errorId : undefined}
-                className={fieldClass(inputClass, 'returnStartAt', missing)}
-              />
-            </div>
-            <div className="grid gap-1 text-sm">
-              <span className="font-medium text-vtk-ink">{en ? 'Back: until' : 'Terug: tot'}</span>
-              <QuarterDateTime
-                dateLabel={en ? 'Back: until' : 'Terug: tot'}
-                value={returnEndAt}
-                dataField="returnEndAt"
-                timeLabel={en ? 'Return end time' : 'Einduur terugrit'}
-                min={returnStartAt || undefined}
-                onChange={setReturnEndAt}
-                invalid={missing?.name === 'returnEndAt'}
-                required
-                describedBy={missing?.name === 'returnEndAt' ? errorId : undefined}
-                className={fieldClass(inputClass, 'returnEndAt', missing)}
-              />
-            </div>
-            <p className="text-xs text-vtk-muted sm:col-span-2">
-              {en
-                ? 'The vehicle is free in between, so this becomes two trips in one request. Logistics decides on both at once.'
-                : 'Tussenin is het voertuig vrij, dus dit worden twee ritten in één aanvraag. Logistiek beslist over allebei tegelijk.'}
-            </p>
-          </>
-        ) : null}
-        <label className="grid gap-1 text-sm sm:col-span-2">
-          <span className="font-medium text-vtk-ink">
-            {en ? 'What is the trip for?' : 'Waarvoor dient de rit?'}
-          </span>
-          <input
-            type="text"
-            value={purpose}
-            onChange={(e) => setPurpose(e.target.value)}
-            placeholder={en ? 'E.g. collect equipment for the 24-hour run' : 'Bv. materiaal ophalen voor de 24 urenloop'}
-            data-field="purpose"
-            aria-required="true"
-            {...invalidAttrs('purpose', missing, errorId)}
-            className={fieldClass(inputClass, 'purpose', missing)}
-          />
-        </label>
-        {/* Het evenement staat bovenaan, in het blok "Hoort dit bij een
-            evenement?" (L5). Enkel wie dat blok niet krijgt (een externe heeft
-            geen evenementen), tikt de naam hier. */}
-        {events ? null : (
-          <label className="grid gap-1 text-sm sm:col-span-2">
-            <span className="font-medium text-vtk-ink">{en ? 'Event (optional)' : 'Evenement (optioneel)'}</span>
             <input
               type="text"
-              value={eventName}
-              onChange={(e) => setEventName(e.target.value)}
-              data-field="eventName"
-              {...invalidAttrs('eventName', missing, errorId)}
-              className={fieldClass(inputClass, 'eventName', missing)}
+              value={purpose}
+              onChange={(e) => setPurpose(e.target.value)}
+              placeholder={en ? 'E.g. collect equipment for the 24-hour run' : 'Bv. materiaal ophalen voor de 24 urenloop'}
+              data-field="purpose"
+              aria-required="true"
+              {...invalidAttrs('purpose', missing, errorId)}
+              className={markMissing(fieldClass, 'purpose', missing)}
             />
-          </label>
-        )}
-        <label className="grid gap-1 text-sm">
-          <span className="font-medium text-vtk-ink">{en ? 'Loading address (optional)' : 'Laadadres (optioneel)'}</span>
-          <input type="text" value={pickupAddress} onChange={(e) => setPickupAddress(e.target.value)} className={inputClass} />
-        </label>
-        <label className="grid gap-1 text-sm">
-          <span className="font-medium text-vtk-ink">{en ? 'Destination (optional)' : 'Bestemming (optioneel)'}</span>
-          <input type="text" value={destination} onChange={(e) => setDestination(e.target.value)} className={inputClass} />
-        </label>
-        {/* V2: één rij per bijrijder, met een eigen nummer. Twee bijrijders met
-            elk hun gsm pasten niet in de twee losse velden die hier stonden, en
-            de chauffeur belde dan de aanvrager om het tweede nummer te vragen.
-            Ze mogen ook later nog: bij de rit staat dezelfde lijst. */}
-        <fieldset className="grid gap-2 text-sm sm:col-span-2">
-          <legend className="font-medium text-vtk-ink">
-            {en ? 'Co-drivers you provide (optional)' : 'Bijrijders die je voorziet (optioneel)'}
-          </legend>
-          <p className="text-xs text-vtk-muted">
-            {en
-              ? 'You can add or change them later, on the trip itself; a colleague from your post can too.'
-              : 'Je kan ze later nog toevoegen of wijzigen bij de rit zelf; een collega van je post kan dat ook.'}
-          </p>
-          {helpers.map((helper, index) => (
-            <div key={index} className="grid gap-2 sm:grid-cols-2">
+          </Field>
+          {/* Enkel wie de kiezer niet krijgt (een externe heeft geen
+              evenementen), tikt de naam in een los veld (L5). */}
+          {events ? (
+            <EventPicker
+              events={events}
+              eventId={eventLink.eventId}
+              createEvent={eventLink.createEvent}
+              onChange={chooseEvent}
+              locale={locale}
+              newEventName={eventName}
+              nameField={{ value: eventName, onChange: setEventName, invalid: missing?.name === 'eventName' }}
+            />
+          ) : (
+            <Field label={en ? 'Event' : 'Evenement'} optional={optional}>
               <input
                 type="text"
-                value={helper.name}
-                onChange={(e) => setHelper(index, { ...helper, name: e.target.value })}
-                placeholder={en ? `Name ${index + 1}` : `Naam ${index + 1}`}
-                aria-label={en ? `Co-driver ${index + 1}: name` : `Bijrijder ${index + 1}: naam`}
-                className={inputClass}
+                value={eventName}
+                onChange={(e) => setEventName(e.target.value)}
+                data-field="eventName"
+                {...invalidAttrs('eventName', missing, errorId)}
+                className={markMissing(fieldClass, 'eventName', missing)}
               />
+            </Field>
+          )}
+          {groups.length > 1 ? (
+            <Field label={en ? 'On behalf of' : 'Namens'}>
+              <select value={groupId} onChange={(event) => setGroupId(event.target.value)} className={fieldClass}>
+                {groups.map((group) => (
+                  <option key={group.id} value={group.id}>
+                    {group.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          ) : null}
+        </FieldGrid>
+      </Section>
+
+      <Section title={en ? 'When?' : 'Wanneer?'}>
+        <div className="grid gap-4">
+          <FieldGrid>
+            <Moment
+              label={en ? 'From' : 'Van'}
+              timeLabel={en ? 'Start time' : 'Startuur'}
+              name="startAt"
+              value={startAt}
+              onChange={setStartAt}
+              missing={missing}
+              errorId={errorId}
+            />
+            <Moment
+              label={en ? 'Until' : 'Tot'}
+              timeLabel={en ? 'End time' : 'Einduur'}
+              name="endAt"
+              value={endAt}
+              min={startAt}
+              onChange={setEndAt}
+              missing={missing}
+              errorId={errorId}
+            />
+          </FieldGrid>
+          <CheckRow
+            checked={roundTrip}
+            onChange={(e) => setRoundTrip(e.target.checked)}
+            label={en ? 'I also need a return trip' : 'Ik heb ook een terugrit nodig'}
+            note={
+              roundTrip
+                ? en
+                  ? 'The vehicle is free in between, so this becomes two trips in one request. Logistics decides on both at once.'
+                  : 'Tussenin is het voertuig vrij, dus dit worden twee ritten in één aanvraag. Logistiek beslist over allebei tegelijk.'
+                : null
+            }
+          />
+          {roundTrip ? (
+            <FieldGrid>
+              <Moment
+                label={en ? 'Back: from' : 'Terug: van'}
+                timeLabel={en ? 'Return start time' : 'Startuur terugrit'}
+                name="returnStartAt"
+                value={returnStartAt}
+                min={endAt}
+                onChange={setReturnStartAt}
+                missing={missing}
+                errorId={errorId}
+              />
+              <Moment
+                label={en ? 'Back: until' : 'Terug: tot'}
+                timeLabel={en ? 'Return end time' : 'Einduur terugrit'}
+                name="returnEndAt"
+                value={returnEndAt}
+                min={returnStartAt}
+                onChange={setReturnEndAt}
+                missing={missing}
+                errorId={errorId}
+              />
+            </FieldGrid>
+          ) : null}
+        </div>
+      </Section>
+
+      <Section title={en ? 'What do you need?' : 'Wat heb je nodig?'}>
+        <div className="grid gap-5">
+          {/* Meerdere voertuigen kiezen is met opzet mogelijk (zie
+              docs/design-decisions.md, § Meerdere voertuigen: één aanvraag, N
+              boekingen), dus dit blijven checkboxen en geen radiogroep. Zodra het
+              er meer dan één is, somt een regel ze bij naam op (T12). */}
+          <FieldSet
+            legend={en ? 'Vehicle' : 'Voertuig'}
+            hint={
+              <span aria-live="polite">
+                {chosen.length > 1
+                  ? en
+                    ? `${chosen.length} vehicles selected: ${chosen.map((v) => v.name).join(', ')}. They are decided together.`
+                    : `${chosen.length} voertuigen geselecteerd: ${chosen.map((v) => v.name).join(', ')}. Ze worden samen beslist.`
+                  : en
+                    ? 'You can pick more than one; they are decided together.'
+                    : 'Je kan er meerdere kiezen; ze worden samen beslist.'}
+              </span>
+            }
+          >
+            <div data-field="vehicle" tabIndex={-1} className="rounded-[14px]">
+              <Choices>
+                {vehicles.map((v) => (
+                  <Choice
+                    key={v.id}
+                    type="checkbox"
+                    icon={v.icon}
+                    title={v.name}
+                    name="vehicle"
+                    value={v.id}
+                    checked={vehicleIds.includes(v.id)}
+                    onChange={() => toggleVehicle(v.id)}
+                    {...invalidAttrs('vehicle', missing, errorId)}
+                  />
+                ))}
+              </Choices>
+            </div>
+            {missing?.name === 'vehicle' ? (
+              <p className="kit-field-error" aria-hidden>
+                {missing.message}
+              </p>
+            ) : null}
+          </FieldSet>
+          <FieldGrid>
+            <Field label={en ? 'Loading address' : 'Laadadres'} optional={optional}>
+              <input
+                type="text"
+                value={pickupAddress}
+                onChange={(e) => setPickupAddress(e.target.value)}
+                className={fieldClass}
+              />
+            </Field>
+            <Field label={en ? 'Destination' : 'Bestemming'} optional={optional}>
+              <input
+                type="text"
+                value={destination}
+                onChange={(e) => setDestination(e.target.value)}
+                className={fieldClass}
+              />
+            </Field>
+          </FieldGrid>
+          {/* V2: één rij per bijrijder, met een eigen nummer. Twee bijrijders met
+              elk hun gsm pasten niet in de twee losse velden die hier stonden, en
+              de chauffeur belde dan de aanvrager om het tweede nummer te vragen.
+              Ze mogen ook later nog: bij de rit staat dezelfde lijst. */}
+          <FieldSet
+            legend={
+              <>
+                {en ? 'Co-drivers you provide' : 'Bijrijders die je voorziet'} <small>({optional})</small>
+              </>
+            }
+            hint={
+              en
+                ? 'You or a colleague from your post can still add or change them later, on the trip itself.'
+                : 'Jij of een collega van je post kan ze later nog toevoegen of wijzigen, bij de rit zelf.'
+            }
+          >
+            <div className="grid gap-2.5">
+              {helpers.map((helper, index) => (
+                <div key={index} className="grid gap-2 @md:grid-cols-2">
+                  <input
+                    type="text"
+                    value={helper.name}
+                    onChange={(e) => setHelper(index, { ...helper, name: e.target.value })}
+                    placeholder={en ? `Name ${index + 1}` : `Naam ${index + 1}`}
+                    aria-label={en ? `Co-driver ${index + 1}: name` : `Bijrijder ${index + 1}: naam`}
+                    className={fieldClass}
+                  />
+                  <input
+                    type="tel"
+                    value={helper.phone}
+                    onChange={(e) => setHelper(index, { ...helper, phone: e.target.value })}
+                    placeholder="+32 4.."
+                    aria-label={en ? `Co-driver ${index + 1}: phone` : `Bijrijder ${index + 1}: telefoon`}
+                    className={fieldClass}
+                  />
+                </div>
+              ))}
+              {helpers.length < MAX_HELPERS ? (
+                <AddButton onClick={() => setHelpers([...helpers, { name: '', phone: '' }])}>
+                  {en ? 'Another co-driver' : 'Nog een bijrijder'}
+                </AddButton>
+              ) : null}
+            </div>
+          </FieldSet>
+        </div>
+      </Section>
+
+      <Section title={en ? 'How do we reach you?' : 'Hoe bereiken we je?'}>
+        <div className="grid gap-4">
+          <FieldGrid>
+            <Field
+              label={en ? 'Your phone number' : 'Jouw telefoonnummer'}
+              optional={optional}
+              hint={
+                en
+                  ? 'The driver calls this number if something changes on the road.'
+                  : 'De chauffeur belt dit nummer wanneer er onderweg iets wijzigt.'
+              }
+            >
               <input
                 type="tel"
-                value={helper.phone}
-                onChange={(e) => setHelper(index, { ...helper, phone: e.target.value })}
+                value={contactPhone}
+                onChange={(e) => setContactPhone(e.target.value)}
                 placeholder="+32 4.."
-                aria-label={en ? `Co-driver ${index + 1}: phone` : `Bijrijder ${index + 1}: telefoon`}
-                className={inputClass}
+                className={fieldClass}
               />
-            </div>
-          ))}
-          {helpers.length < MAX_HELPERS ? (
-            <button
-              type="button"
-              onClick={() => setHelpers([...helpers, { name: '', phone: '' }])}
-              className="justify-self-start text-sm font-semibold text-vtk-navy underline decoration-vtk-yellow underline-offset-4"
+            </Field>
+            <Field
+              label={en ? 'Email in copy' : 'E-mail in kopie'}
+              optional={optional}
+              hint={
+                en
+                  ? 'Gets every mail about this trip. Separate addresses with a comma.'
+                  : 'Krijgt elke mail over deze rit. Splits adressen met een komma.'
+              }
             >
-              {en ? '+ Another co-driver' : '+ Nog een bijrijder'}
-            </button>
-          ) : null}
-        </fieldset>
-        {/* Telefoon en kopie naast elkaar: over de volle breedte van het venster
-            werd elk een balk van 1400px voor één nummer of adres. */}
-        <label className="grid content-start gap-1 text-sm">
-          <span className="font-medium text-vtk-ink">
-            {en ? 'Your phone number (optional)' : 'Jouw telefoonnummer (optioneel)'}
-          </span>
-          <input
-            type="tel"
-            value={contactPhone}
-            onChange={(e) => setContactPhone(e.target.value)}
-            placeholder="+32 4.."
-            className={inputClass}
-          />
-          <span className="text-xs text-vtk-muted">
-            {en
-              ? 'The driver calls this number if something changes on the road.'
-              : 'De chauffeur belt dit nummer wanneer er onderweg iets wijzigt.'}
-          </span>
-        </label>
-        <label className="grid content-start gap-1 text-sm">
-          <span className="font-medium text-vtk-ink">
-            {en ? 'Email in copy (optional)' : 'E-mail in kopie (optioneel)'}
-          </span>
-          {/* `multiple`: meerdere adressen mogen, gescheiden door een komma
-              (T13). Zonder dat attribuut weigert de browser de tweede al voor
-              de server ze ziet. */}
-          <input
-            type="email"
-            multiple
-            value={notifyEmail}
-            onChange={(e) => setNotifyEmail(e.target.value)}
-            placeholder="bv. logistiek.existenz@vtk.be, sarah@vtk.be"
-            className={inputClass}
-          />
-          <span className="text-xs text-vtk-muted">
-            {en
-              ? 'Gets a copy of every mail about this trip. Separate addresses with a comma.'
-              : 'Krijgt elke mail over deze rit in kopie. Splits meerdere adressen met een komma.'}
-          </span>
-        </label>
-        <label className="grid gap-1 text-sm sm:col-span-2">
-          <span className="font-medium text-vtk-ink">{en ? 'Extra information (optional)' : 'Extra info (optioneel)'}</span>
-          <textarea
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            rows={3}
-            className="rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 py-2 text-vtk-ink"
-          />
-        </label>
-      </div>
+              {/* `multiple`: meerdere adressen mogen, gescheiden door een komma
+                  (T13). Zonder dat attribuut weigert de browser de tweede al voor
+                  de server ze ziet. */}
+              <input
+                type="email"
+                multiple
+                value={notifyEmail}
+                onChange={(e) => setNotifyEmail(e.target.value)}
+                placeholder="logistiek.existenz@vtk.be, sarah@vtk.be"
+                className={fieldClass}
+              />
+            </Field>
+          </FieldGrid>
+          <Field label="Extra info" optional={optional}>
+            <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} className={fieldClass} />
+          </Field>
+          <FormError id={errorId}>{error}</FormError>
+          <FormActions>
+            <Button type="button" size="lg" onClick={submit} disabled={pending}>
+              {pending ? (en ? 'Submitting...' : 'Indienen...') : en ? 'Request trip' : 'Rit aanvragen'}
+            </Button>
+          </FormActions>
+        </div>
+      </Section>
+    </RequestMain>
+  );
+}
 
-      {error ? (
-        <p id={errorId} role="alert" className="mt-4 rounded-lg border border-vtk-danger-line bg-vtk-danger-soft px-3 py-2 text-sm text-vtk-danger">
-          {error}
+/**
+ * Een datum en een kwartier onder één opschrift. Ritten worden op het kwartier
+ * gepland en de server weigert een ander tijdstip, dus staan er ook enkel
+ * kwartieren in de lijst. Geen `Field`: een `<label>` hoort bij één bediening.
+ */
+function Moment({
+  label,
+  timeLabel,
+  name,
+  value,
+  min,
+  onChange,
+  missing,
+  errorId,
+}: {
+  label: string;
+  timeLabel: string;
+  name: string;
+  value: string;
+  min?: string;
+  onChange: (value: string) => void;
+  missing: MissingField | null;
+  errorId: string;
+}) {
+  const invalid = missing?.name === name;
+  return (
+    <div className="kit-field">
+      <span className="kit-field-label" aria-hidden>
+        {label}
+      </span>
+      <QuarterDateTime
+        dateLabel={label}
+        timeLabel={timeLabel}
+        value={value}
+        min={min || undefined}
+        onChange={onChange}
+        dataField={name}
+        invalid={invalid}
+        required
+        describedBy={invalid ? errorId : undefined}
+        className={markMissing(fieldClass, name, missing)}
+      />
+      {/* Een schermlezer hoort dit al via `errorId`, de melding bij de knop. */}
+      {invalid ? (
+        <p className="kit-field-error" aria-hidden>
+          {missing?.message}
         </p>
       ) : null}
-
-      <Button
-        type="button"
-        size="lg"
-        className="mt-5"
-        onClick={submit}
-        disabled={pending}
-      >
-        {pending ? (en ? 'Submitting...' : 'Indienen...') : en ? 'Request trip' : 'Rit aanvragen'}
-      </Button>
-    </section>
+    </div>
   );
 }

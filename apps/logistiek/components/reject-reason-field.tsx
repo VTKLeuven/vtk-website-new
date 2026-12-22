@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import type { SaveState } from '@vtk/ui/save-state';
+import { fieldClass } from '@/components/kit';
 
 /**
  * Het redenveld bij Afwijzen, voor een aanvraag en voor een rit (U4, U5).
@@ -39,8 +40,8 @@ export function RejectReasonField({
   }, [missing, state]);
 
   return (
-    <div className="grid gap-1 text-sm">
-      <label htmlFor={id} className="text-vtk-muted">
+    <div className="kit-field">
+      <label htmlFor={id} className="kit-field-label">
         Reden (verplicht, zichtbaar voor het lid)
       </label>
       <input
@@ -55,12 +56,10 @@ export function RejectReasonField({
           if (invalid) setDismissed(state);
         }}
         placeholder={placeholder}
-        className={`h-10 rounded-lg border bg-vtk-field px-3 text-vtk-ink ${
-          invalid ? 'border-vtk-danger ring-1 ring-vtk-danger' : 'border-vtk-navy/15'
-        }`}
+        className={`${fieldClass} ${invalid ? '!border-vtk-danger ring-1 ring-vtk-danger' : ''}`}
       />
       {invalid ? (
-        <p id={errorId} className="text-xs font-medium text-vtk-danger">
+        <p id={errorId} className="kit-field-error">
           {message}
         </p>
       ) : null}

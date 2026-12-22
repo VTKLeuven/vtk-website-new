@@ -4,6 +4,8 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@vtk/ui';
 import { editVanBookingAction } from '@/app/actions/uitleen';
+import { Field, FieldGrid, fieldClass, FormActions, Notice, Section } from '@/components/kit';
+import { LogisticsIcon } from '@/components/logistics-icon';
 import { QuarterDateTime } from '@/components/quarter-datetime';
 import type { LogistiekLocale } from '@/lib/i18n-shared';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
@@ -41,12 +43,10 @@ export function EditTripForm({
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
-  const inputClass =
-    'h-10 w-full rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink';
-
   if (!open) {
     return (
-      <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(true)}>
+      <Button type="button" variant="ghost" size="sm" className="gap-2" onClick={() => setOpen(true)}>
+        <LogisticsIcon name="edit" className="h-3.5 w-3.5" strokeWidth={2.2} />
         {en ? 'Edit trip' : 'Rit aanpassen'}
       </Button>
     );
@@ -67,91 +67,83 @@ export function EditTripForm({
   }
 
   return (
-    <div className="mt-2 grid gap-3 rounded-[14px] border border-vtk-navy/10 bg-vtk-paper p-4">
-      {approved ? (
-        <p className="rounded-lg border border-vtk-warn-line bg-vtk-warn-soft px-3 py-2 text-sm text-vtk-warn">
-          {en
-            ? 'This trip is already approved. If you change it, Logistics has to approve it again and the driver may change.'
-            : 'Deze rit is al goedgekeurd. Pas je ze aan, dan moet Logistiek ze opnieuw goedkeuren en kan de chauffeur veranderen.'}
-        </p>
-      ) : null}
+    <div>
+      <Section title={en ? 'Edit trip' : 'Rit aanpassen'}>
+        <div className="grid gap-4">
+          {approved ? (
+            <Notice size="small">
+              {en
+                ? 'This trip is already approved. If you change it, Logistics has to approve it again and the driver may change.'
+                : 'Deze rit is al goedgekeurd. Pas je ze aan, dan moet Logistiek ze opnieuw goedkeuren en kan de chauffeur veranderen.'}
+            </Notice>
+          ) : null}
 
-      {/* Eén kolom. `sm:grid-cols-2` keek naar de breedte van het scherm, terwijl
-          dit formulier in een zijbalk van 340px staat: twee kolommen zijn daar
-          honderdvijftig pixels elk, en dan past er geen datumveld meer in. */}
-      <div className="grid gap-3">
-        <div className="grid gap-1 text-sm">
-          <span className="font-medium text-vtk-ink">{en ? 'From' : 'Van'}</span>
-          <QuarterDateTime
-            dateLabel={en ? 'From' : 'Van'}
-            value={values.startAt}
-            onChange={(next) => setValues({ ...values, startAt: next })}
-            timeLabel={en ? 'Start time' : 'Startuur'}
-            className={inputClass}
-          />
+          <FieldGrid>
+            {/* Geen Field: de twee keuzelijsten hebben elk hun eigen label, en een
+                label eromheen zou enkel de eerste benoemen. */}
+            <div className="grid content-start gap-1.5">
+              <span className="kit-field-label">{en ? 'From' : 'Van'}</span>
+              <QuarterDateTime
+                dateLabel={en ? 'From' : 'Van'}
+                value={values.startAt}
+                onChange={(next) => setValues({ ...values, startAt: next })}
+                timeLabel={en ? 'Start time' : 'Startuur'}
+                className={fieldClass}
+              />
+            </div>
+            <div className="grid content-start gap-1.5">
+              <span className="kit-field-label">{en ? 'To' : 'Tot'}</span>
+              <QuarterDateTime
+                dateLabel={en ? 'To' : 'Tot'}
+                value={values.endAt}
+                min={values.startAt || undefined}
+                onChange={(next) => setValues({ ...values, endAt: next })}
+                timeLabel={en ? 'End time' : 'Einduur'}
+                className={fieldClass}
+              />
+            </div>
+            <Field label={en ? 'What is the trip for?' : 'Waarvoor dient de rit?'} span="full">
+              <input
+                type="text"
+                value={values.purpose}
+                onChange={(field) => setValues({ ...values, purpose: field.target.value })}
+                className={fieldClass}
+              />
+            </Field>
+            <Field label={en ? 'Loading address' : 'Laadadres'}>
+              <input
+                type="text"
+                value={values.pickupAddress}
+                onChange={(field) => setValues({ ...values, pickupAddress: field.target.value })}
+                className={fieldClass}
+              />
+            </Field>
+            <Field label={en ? 'Destination' : 'Bestemming'}>
+              <input
+                type="text"
+                value={values.destination}
+                onChange={(field) => setValues({ ...values, destination: field.target.value })}
+                className={fieldClass}
+              />
+            </Field>
+          </FieldGrid>
+
+          {error ? (
+            <p role="alert" className="kit-field-error">
+              {error}
+            </p>
+          ) : null}
+
+          <FormActions>
+            <Button type="button" onClick={save} disabled={pending}>
+              {pending ? (en ? 'Saving...' : 'Opslaan...') : en ? 'Save changes' : 'Wijzigingen opslaan'}
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setOpen(false)} disabled={pending}>
+              {en ? 'Cancel' : 'Annuleren'}
+            </Button>
+          </FormActions>
         </div>
-        <div className="grid gap-1 text-sm">
-          <span className="font-medium text-vtk-ink">{en ? 'To' : 'Tot'}</span>
-          <QuarterDateTime
-            dateLabel={en ? 'To' : 'Tot'}
-            value={values.endAt}
-            min={values.startAt || undefined}
-            onChange={(next) => setValues({ ...values, endAt: next })}
-            timeLabel={en ? 'End time' : 'Einduur'}
-            className={inputClass}
-          />
-        </div>
-        <label className="grid gap-1 text-sm">
-          <span className="font-medium text-vtk-ink">
-            {en ? 'What is the trip for?' : 'Waarvoor dient de rit?'}
-          </span>
-          <input
-            type="text"
-            value={values.purpose}
-            onChange={(field) => setValues({ ...values, purpose: field.target.value })}
-            className={inputClass}
-          />
-        </label>
-        <label className="grid gap-1 text-sm">
-          <span className="font-medium text-vtk-ink">{en ? 'Loading address' : 'Laadadres'}</span>
-          <input
-            type="text"
-            value={values.pickupAddress}
-            onChange={(field) => setValues({ ...values, pickupAddress: field.target.value })}
-            className={inputClass}
-          />
-        </label>
-        <label className="grid gap-1 text-sm">
-          <span className="font-medium text-vtk-ink">{en ? 'Destination' : 'Bestemming'}</span>
-          <input
-            type="text"
-            value={values.destination}
-            onChange={(field) => setValues({ ...values, destination: field.target.value })}
-            className={inputClass}
-          />
-        </label>
-      </div>
-
-      {error ? (
-        <p role="alert" className="text-sm font-medium text-vtk-danger">
-          {error}
-        </p>
-      ) : null}
-
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" onClick={save} disabled={pending}>
-          {pending ? (en ? 'Saving...' : 'Opslaan...') : en ? 'Save changes' : 'Wijzigingen opslaan'}
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          onClick={() => setOpen(false)}
-          disabled={pending}
-        >
-          {en ? 'Cancel' : 'Annuleren'}
-        </Button>
-      </div>
+      </Section>
     </div>
   );
 }

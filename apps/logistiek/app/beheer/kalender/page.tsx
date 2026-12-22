@@ -1,8 +1,29 @@
-import Link from '@vtk/ui/link';
+import type { ReactNode } from 'react';
+import { ContentsLine } from '@/components/request-rows';
+import { prisma } from '@vtk/db';
+import {
+  AdminHead,
+  ButtonLink,
+  Empty,
+  Group,
+  GroupTitle,
+  IconLink,
+  Meta,
+  Panel,
+  Progress,
+  RouteLine,
+  Row,
+  SegLinks,
+  Stack,
+  Tag,
+  Tile,
+  Who,
+} from '@/components/kit';
+import { driverColorVar } from '@/lib/driver-colors';
 import { requireManage } from '@/lib/session';
+import { vehicleIconName } from '@/lib/vehicle-icon';
 import {
   dayPartLabel,
-  formatDateOnly,
   formatDateRange,
   parseDateOnly,
   requesterLabel,
@@ -12,21 +33,19 @@ import {
   tripEventName,
   tripTitle,
 } from '@/lib/uitleen';
-import { activeVehicles, adminAgenda } from '@/lib/uitleen-server';
+import { activeVehicles, adminAgenda, driverColorOverrides } from '@/lib/uitleen-server';
 import { WeekDownloadButton } from '@/components/week-download-button';
 import { KalenderFilters } from './kalender-filters';
 import { WeekView } from './week-view';
-import { LogisticsIcon } from '@/components/logistics-icon';
-import { prepareProgress, type PrepareProgress } from '@/lib/prepare-progress';
+import type { IconName } from '@/components/logistics-icon';
+import { prepareProgress } from '@/lib/prepare-progress';
 import {
   CALENDAR_KINDS,
-  CONTENT_DOTS,
-  CONTENT_KINDS,
+  CONTENT_ICONS,
   CONTENT_LABELS,
   KIND_LABELS,
   contentKind,
   type CalendarKind,
-  type ContentKind,
 } from './kalender-kinds';
 import { beheerRequestHref } from '@/lib/request-href';
 
@@ -34,6 +53,7 @@ export const metadata = { title: 'Kalender' };
 
 const DEFAULT_DAYS = 30;
 const PRESET_DAYS = [7, 30, 90];
+
 /** Grens tegen een verkeerd getypt jaartal in de datumvelden. */
 const MAX_DAYS = 400;
 
@@ -45,6 +65,8 @@ const timeFormatter = new Intl.DateTimeFormat('nl-BE', {
   minute: '2-digit',
 });
 
+const dayTitle = new Intl.DateTimeFormat('nl-BE', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' });
+
 const dayKeyFormatter = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Europe/Brussels',
   year: 'numeric',
@@ -54,9 +76,9 @@ const dayKeyFormatter = new Intl.DateTimeFormat('en-CA', {
 
 function parseKinds(value: string | undefined): CalendarKind[] {
   if (value === undefined) return [...CALENDAR_KINDS];
-  const parts = value.split(',').filter((part): part is CalendarKind =>
-    (CALENDAR_KINDS as readonly string[]).includes(part)
-  );
+  const parts = value
+    .split(',')
+    .filter((part): part is CalendarKind => (CALENDAR_KINDS as readonly string[]).includes(part));
   return parts;
 }
 
@@ -78,24 +100,41 @@ function parseRange(van: string | undefined, tot: string | undefined) {
  * shift de loods in. De week is om overlap te zien voor je goedkeurt.
  */
 function ViewSwitch({ view, week }: { view: 'lijst' | 'week'; week?: Date }) {
-  const base = 'rounded-full px-3 py-1.5 text-sm transition';
-  const current = `${base} bg-vtk-navy font-semibold text-vtk-on-emphasis`;
-  const other = `${base} font-medium text-vtk-ink hover:bg-vtk-paper-2`;
   return (
-    <nav aria-label="Weergave" className="inline-flex w-fit gap-1 rounded-full border border-vtk-navy/15 bg-vtk-surface p-1">
-      <Link href="/beheer/kalender" aria-current={view === 'lijst' ? 'page' : undefined} className={view === 'lijst' ? current : other}>
-        Lijst per dag
-      </Link>
-      <Link
-        href={`/beheer/kalender?weergave=week${week ? `&week=${toDateInputValue(week)}` : ''}`}
-        aria-current={view === 'week' ? 'page' : undefined}
-        className={view === 'week' ? current : other}
-      >
-        Week met krapte
-      </Link>
-    </nav>
+    <SegLinks
+      label="Weergave"
+      active={view}
+      items={[
+        { key: 'lijst', label: 'Lijst per dag', icon: 'checklist', href: '/beheer/kalender' },
+        {
+          key: 'week',
+          label: 'Week met krapte',
+          icon: 'planning',
+          href: `/beheer/kalender?weergave=week${week ? `&week=${toDateInputValue(week)}` : ''}`,
+        },
+      ]}
+    />
   );
 }
+
+/** Eén regel op een dag: een afhaling, een teruggave of een rit. */
+type Entry = {
+  key: string;
+  kind: CalendarKind;
+  href: string;
+  icon: IconName;
+  /** De evenementnaam, of waarvoor de rit dient. */
+  title: string;
+  /** De post of werkgroep, of de naam van een externe. */
+  requester: string;
+  /** Het uur van een rit, of het dagdeel; null wanneer er geen afgesproken is. */
+  time: string | null;
+  meta: ReactNode;
+  middle: ReactNode;
+  side: ReactNode;
+};
+
+type Granted = { quantity: number; itemName: string };
 
 export default async function BeheerKalenderPage({
   searchParams,
@@ -116,34 +155,30 @@ export default async function BeheerKalenderPage({
     // Elke dag in de URL wordt de maandag van haar week.
     const parsed = week ? parseDateOnly(week) : null;
     const monday = startOfWeek(parsed ?? todayDateOnly());
-    return (
-      <div className="grid gap-5">
-        <ViewSwitch view="week" />
-        <WeekView monday={monday} />
-      </div>
-    );
+    return <WeekView monday={monday} viewSwitch={<ViewSwitch view="week" />} />;
   }
 
   const kinds = parseKinds(soort);
   const vehicleFilter = voertuig ? voertuig.split(',').filter(Boolean) : [];
   const { from, to } = parseRange(van, tot);
 
-  const [agenda, vehicles] = await Promise.all([adminAgenda(from, to), activeVehicles()]);
+  const [agenda, vehicles, driverColors] = await Promise.all([
+    adminAgenda(from, to),
+    activeVehicles(),
+    driverColorOverrides(),
+  ]);
 
-  type Entry = {
-    kind: CalendarKind;
-    /** Post of werkgroep, plus het voertuig bij een rit. */
-    tags: string[];
-    /** Waar het over gaat: de evenementnaam, of het doel van de rit. */
-    title: string;
-    /** Wie het is en wat er meegaat. */
-    detail: string;
-    /** Materiaal, flesserke of allebei; null bij een rit (F3). */
-    content: ContentKind | null;
-    /** Hoeveel er klaarstaat (M8); enkel bij een afhaling die nog klaargezet wordt. */
-    prepared?: PrepareProgress | null;
-    href: string;
-  };
+  // Wat uit het depot van de provincie komt, zit niet in `adminAgenda`; zonder dit
+  // zou een aanvraag met enkel depotmateriaal hier een lege regel zijn.
+  const depotLines = await prisma.uitleenDepotLine.findMany({
+    where: {
+      reservationId: { in: [...agenda.pickups, ...agenda.returns].map((reservation) => reservation.id) },
+      lineStatus: { not: 'REJECTED' },
+    },
+    select: { reservationId: true, quantity: true, itemName: true },
+  });
+  const depotOf = (id: string) => depotLines.filter((line) => line.reservationId === id);
+
   const byDay = new Map<string, Entry[]>();
 
   function push(day: Date, entry: Entry) {
@@ -154,91 +189,99 @@ export default async function BeheerKalenderPage({
     byDay.set(key, list);
   }
 
-  const itemSummary = (lines: Array<{ quantity: number; itemName: string }>) =>
-    lines.map((line) => `${line.quantity}× ${line.itemName}`).join(', ');
-
   // Wat niet toegekend is (M3), gaat die dag ook niet mee; het hoort dus niet in
   // de daglijst waarmee een shift de loods in stapt.
-  const grantedOf = (reservation: {
-    lines: Array<{ quantity: number; itemName: string; lineStatus: string }>;
-  }) => reservation.lines.filter((line) => line.lineStatus !== 'REJECTED');
+  const grantedOf = <Line extends Granted & { lineStatus: string }>(reservation: { lines: Line[] }) =>
+    reservation.lines.filter((line) => line.lineStatus !== 'REJECTED');
 
-  // Het dagdeel hoort bij de tags en niet in de detailregel: op een dag met acht
-  // afhalingen is "namiddag" het eerste waarop je sorteert met je ogen.
-  const partTag = (part: string | null) => {
-    const label = dayPartLabel(part);
-    return label ? [label] : [];
-  };
+  function requestEntry(reservation: (typeof agenda.pickups)[number], kind: 'afhaling' | 'terugbrengen'): Entry {
+    const granted = grantedOf(reservation);
+    const depot = depotOf(reservation.id);
+    const content = contentKind({ ...reservation, lines: granted });
+    // Enkel zolang de aanvraag nog moet vertrekken: daarna is klaarzetten
+    // geschiedenis, net als op de detailpagina.
+    const prepared =
+      kind === 'afhaling' && reservation.status === 'APPROVED' && granted.length > 0
+        ? prepareProgress(reservation.lines)
+        : null;
+    return {
+      key: `${kind}-${reservation.id}`,
+      kind,
+      href: beheerRequestHref(reservation),
+      icon: kind === 'afhaling' ? 'box' : 'undo',
+      title: reservation.eventName,
+      requester: requesterLabel(reservation),
+      time: dayPartLabel(kind === 'afhaling' ? reservation.pickupPart : reservation.returnPart),
+      meta: (
+        <>
+          <Meta icon="person" label="Aanvrager">
+            {reservation.user.name}
+          </Meta>
+          {/* Materiaal, flesserke of allebei (F3), en het depot ernaast. */}
+          {content
+            ? CONTENT_ICONS[content].map((icon) => (
+                <Meta key={icon} icon={icon}>
+                  {CONTENT_LABELS[icon === 'bottle' ? 'flesserke' : 'materiaal']}
+                </Meta>
+              ))
+            : null}
+          {depot.length > 0 ? <Meta icon="building">Depot</Meta> : null}
+        </>
+      ),
+      middle: <ContentsLine locale="nl" lines={[...granted, ...depot, ...reservation.flesserkeLines]} />,
+      side: prepared ? <Progress value={prepared.done} total={prepared.total} label="klaargezet" /> : null,
+    };
+  }
 
-  for (const reservation of agenda.pickups) {
-    push(reservation.pickupDate, {
-      kind: 'afhaling',
-      tags: [requesterLabel(reservation), ...partTag(reservation.pickupPart)],
-      title: reservation.eventName,
-      detail: `${reservation.user.name}: ${itemSummary([
-        ...grantedOf(reservation),
-        ...reservation.flesserkeLines,
-      ])}`,
-      content: contentKind({ ...reservation, lines: grantedOf(reservation) }),
-      // Enkel zolang de aanvraag nog moet vertrekken: daarna is klaarzetten
-      // geschiedenis, net als op de detailpagina.
-      prepared:
-        reservation.status === 'APPROVED' && grantedOf(reservation).length > 0
-          ? prepareProgress(reservation.lines)
-          : null,
-      href: beheerRequestHref(reservation),
-    });
-  }
-  for (const reservation of agenda.returns) {
-    push(reservation.returnDate, {
-      kind: 'terugbrengen',
-      tags: [requesterLabel(reservation), ...partTag(reservation.returnPart)],
-      title: reservation.eventName,
-      detail: `${reservation.user.name}: ${itemSummary([
-        ...grantedOf(reservation),
-        ...reservation.flesserkeLines,
-      ])}`,
-      content: contentKind({ ...reservation, lines: grantedOf(reservation) }),
-      href: beheerRequestHref(reservation),
-    });
-  }
+  for (const reservation of agenda.pickups) push(reservation.pickupDate, requestEntry(reservation, 'afhaling'));
+  for (const reservation of agenda.returns) push(reservation.returnDate, requestEntry(reservation, 'terugbrengen'));
   for (const booking of agenda.vanBookings) {
     if (vehicleFilter.length > 0 && !vehicleFilter.includes(booking.vehicleId)) continue;
     const day = new Date(`${dayKeyFormatter.format(booking.startAt)}T00:00:00.000Z`);
     const event = tripEventName(booking);
+    const title = tripTitle(booking);
     push(day, {
+      key: `rit-${booking.id}`,
       kind: 'vervoer',
-      // Het evenement als tag naast voertuig en post: de titel zegt waarvoor de
-      // rit dient (`tripTitle`), en dat is op een drukke dag het onderscheid.
-      tags: [
-        booking.vehicle.nameNl,
-        requesterLabel(booking),
-        ...(event ? [event] : []),
-      ],
-      title: tripTitle(booking),
-      detail: `${timeFormatter.format(booking.startAt)}-${timeFormatter.format(booking.endAt)} · ${booking.user.name} · ${
-        booking.driver ? `chauffeur: ${booking.driver.name}` : 'nog geen chauffeur'
-      }`,
-      content: null,
       // Naar de rit zelf en niet naar de kale lijst (S3): die lijst kan twintig
       // ritten lang zijn, en dan begint het zoeken pas na de klik.
       href: `/beheer/vervoer?rit=${booking.id}#rit-${booking.id}`,
+      icon: vehicleIconName(booking.vehicle),
+      title,
+      requester: requesterLabel(booking),
+      time: `${timeFormatter.format(booking.startAt)}-${timeFormatter.format(booking.endAt)}`,
+      meta: (
+        <>
+          <Meta>{booking.vehicle.nameNl}</Meta>
+          {/* De titel zegt waarvoor de rit dient; bij welk evenement, is op een
+              drukke dag het onderscheid. */}
+          {event && event !== title ? (
+            <Meta icon="event" label="Evenement">
+              {event}
+            </Meta>
+          ) : null}
+          <Meta icon="person" label="Aanvrager">
+            {booking.user.name}
+          </Meta>
+        </>
+      ),
+      middle: <RouteLine pickup={booking.pickupAddress} destination={booking.destination} />,
+      side: (
+        <Who
+          name={booking.driver?.name}
+          color={booking.driver ? driverColorVar(booking.driver.id, driverColors) : undefined}
+          empty="Nog geen chauffeur"
+          label="Chauffeur"
+        />
+      ),
     });
   }
 
   const days = [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b));
-
-  const KIND_STYLES: Record<CalendarKind, string> = {
-    afhaling: 'bg-vtk-yellow/25 text-vtk-ink',
-    terugbrengen: 'bg-vtk-paper-2 text-vtk-navy',
-    vervoer: 'bg-vtk-navy text-vtk-on-emphasis',
-  };
+  const todayKey = toDateInputValue(todayDateOnly());
 
   const spanDays = Math.round((to.getTime() - from.getTime()) / DAY_MS);
-  const presetDays =
-    from.getTime() === todayDateOnly().getTime() && PRESET_DAYS.includes(spanDays)
-      ? spanDays
-      : null;
+  const presetDays = from.getTime() === todayDateOnly().getTime() && PRESET_DAYS.includes(spanDays) ? spanDays : null;
 
   // Wat er niet getoond wordt, zodat de lege lijst niet als "niets gepland" leest.
   const hiddenKinds = CALENDAR_KINDS.filter((kind) => !kinds.includes(kind));
@@ -253,10 +296,11 @@ export default async function BeheerKalenderPage({
   ].filter(Boolean);
 
   return (
-    <div className="grid gap-5">
-      <ViewSwitch view="lijst" week={from} />
+    <Stack>
+      <AdminHead title="Kalender" note={formatDateRange(from, to)} actions={<ViewSwitch view="lijst" week={from} />} />
+
       <KalenderFilters
-        vehicles={vehicles.map((v) => ({ id: v.id, name: v.nameNl }))}
+        vehicles={vehicles.map((v) => ({ id: v.id, name: v.nameNl, icon: vehicleIconName(v) }))}
         kinds={kinds}
         vehicleIds={vehicleFilter}
         from={toDateInputValue(from)}
@@ -264,130 +308,94 @@ export default async function BeheerKalenderPage({
         presetDays={presetDays}
       />
 
-      {/* Legende (F3): de kleuren zeggen niets zonder sleutel, en die sleutel
-          hoort bij de kalender en niet in iemands hoofd. */}
-      <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-vtk-muted">
-        {CONTENT_KINDS.map((kind) => (
-          <span key={kind} className="inline-flex items-center gap-1.5">
-            <span aria-hidden="true" className={`h-2 w-2 rounded-full ${CONTENT_DOTS[kind]}`} />
-            {CONTENT_LABELS[kind]}
-          </span>
-        ))}
-        <span className="inline-flex items-center gap-1.5">
-          <span
-            aria-hidden="true"
-            className="inline-block rounded-full bg-vtk-navy px-1.5 py-0.5 text-[9px] font-semibold text-vtk-on-emphasis"
-          >
-            Transport
-          </span>
-          rit met een voertuig
-        </span>
-      </p>
-
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <h2 className="text-lg font-semibold tracking-tight text-vtk-ink">
-          {formatDateRange(from, to)}
-        </h2>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          {/* M15: de week waarin het gekozen bereik begint. */}
-          <WeekDownloadButton day={from} />
-          {/* Afdrukken en aantikken per dag en per evenement staat in Logikot (M28). */}
-          <Link
-            href={`/beheer/logikot?week=${toDateInputValue(startOfWeek(from))}`}
-            className="text-sm font-semibold text-vtk-navy underline decoration-vtk-yellow underline-offset-4"
-          >
-            Logikot
-          </Link>
-          <Link
-            href="/beheer/vervoer/week"
-            className="text-sm font-semibold text-vtk-navy underline decoration-vtk-yellow underline-offset-4"
-          >
-            Weekoverzicht transport
-          </Link>
-        </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {/* M15: de week waarin het gekozen bereik begint. */}
+        <WeekDownloadButton day={from} />
+        {/* Afdrukken en aantikken per dag en per evenement staat in Logikot (M28). */}
+        <ButtonLink
+          variant="light"
+          icon="checklist"
+          href={`/beheer/logikot?week=${toDateInputValue(startOfWeek(from))}`}
+        >
+          Logikot
+        </ButtonLink>
+        <ButtonLink variant="light" icon="planning" href="/beheer/vervoer/week">
+          Weekoverzicht transport
+        </ButtonLink>
       </div>
 
       {days.length === 0 ? (
-        <p className="text-sm text-vtk-muted">
+        <Empty>
           Niets gepland in deze periode
           {hiddenNote.length > 0 ? ` (${hiddenNote.join('; ')} staan uit)` : ''}.
-        </p>
+        </Empty>
       ) : (
-        <div className="grid gap-5">
-          {days.map(([key, entries]) => (
-            <section key={key}>
-              <div className="flex flex-wrap items-baseline justify-between gap-3">
-                <h3 className="text-sm font-semibold text-vtk-ink">
-                  {formatDateOnly(new Date(`${key}T00:00:00.000Z`))}
-                </h3>
-                {/* De hele shift op één stapel papier; enkel waar die dag ook
-                    echt iets af te halen valt. */}
-                {entries.some((entry) => entry.kind === 'afhaling') ? (
-                  <Link
-                    href={`/beheer/aanvragen/print?datum=${key}`}
-                    className="text-xs font-semibold text-vtk-navy underline decoration-vtk-yellow underline-offset-4"
-                  >
-                    Print alle afhalingen van deze dag
-                  </Link>
-                ) : null}
-              </div>
-              <ul className="mt-2 grid gap-2">
-                {entries.map((entry, index) => (
-                  <li key={index}>
-                    <Link
-                      href={entry.href}
-                      className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 rounded-[14px] border border-vtk-navy/10 bg-vtk-surface px-4 py-2.5 text-sm transition hover:border-vtk-navy/25"
-                    >
-                      <span
-                        className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${KIND_STYLES[entry.kind]}`}
-                      >
-                        {KIND_LABELS[entry.kind]}
-                      </span>
-                      <span className="min-w-0">
-                        <span className="flex flex-wrap items-center gap-2 font-medium text-vtk-ink">
-                          {/* Materiaal of flesserke, met hetzelfde bolletje als in
-                              de legende hierboven (F3). */}
-                          {entry.content ? (
-                            <span className="inline-flex items-center gap-1.5 rounded-full bg-vtk-paper-2 px-2 py-0.5 text-[11px] font-semibold text-vtk-navy">
-                              <span
-                                aria-hidden="true"
-                                className={`h-2 w-2 rounded-full ${CONTENT_DOTS[entry.content]}`}
-                              />
-                              {CONTENT_LABELS[entry.content]}
-                            </span>
-                          ) : null}
-                          {entry.tags.map((tag) => (
-                            <span
-                              key={tag}
-                              className="rounded-full bg-vtk-paper-2 px-2 py-0.5 text-[11px] font-semibold text-vtk-navy"
-                            >
-                              {tag}
-                            </span>
-                          ))}
-                          {entry.title}
-                          {entry.prepared ? (
-                            <span
-                              className={`inline-flex items-center gap-1 text-xs tabular-nums ${
-                                entry.prepared.complete ? 'font-semibold text-vtk-ink' : 'font-normal text-vtk-muted'
-                              }`}
-                            >
-                              {entry.prepared.complete ? (
-                                <LogisticsIcon name="check" className="h-3.5 w-3.5 text-vtk-success" />
-                              ) : null}
-                              Klaargezet {entry.prepared.done}/{entry.prepared.total}
-                            </span>
-                          ) : null}
+        <>
+          {days.map(([key, entries]) => {
+            const title = dayTitle.format(new Date(`${key}T00:00:00.000Z`));
+            return (
+              <Group key={key} labelledBy={`dag-${key}`}>
+                <GroupTitle
+                  id={`dag-${key}`}
+                  as="h3"
+                  title={
+                    <>
+                      {key === todayKey ? (
+                        <span className="self-center">
+                          <Tag tone="yellow">Vandaag</Tag>
                         </span>
-                        <span className="mt-0.5 block truncate text-vtk-muted">{entry.detail}</span>
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
+                      ) : null}
+                      <span className="first-letter:uppercase">{title}</span>
+                    </>
+                  }
+                  count={entries.length}
+                  // De hele shift op één stapel papier; enkel waar die dag ook echt
+                  // iets af te halen valt.
+                  action={
+                    entries.some((entry) => entry.kind === 'afhaling') ? (
+                      <IconLink
+                        icon="print"
+                        href={`/beheer/aanvragen/print?datum=${key}`}
+                        label="Print alle afhalingen van deze dag"
+                        srLabel={`Print alle afhalingen van ${title}`}
+                      />
+                    ) : null
+                  }
+                />
+                <Panel>
+                  {entries.map((entry) => (
+                    <Row
+                      key={entry.key}
+                      href={entry.href}
+                      lead={<Tile icon={entry.icon} tone={entry.kind === 'afhaling' ? 'yellow' : undefined} />}
+                      title={entry.title}
+                      tags={<Tag srPrefix="voor ">{entry.requester}</Tag>}
+                      meta={
+                        <>
+                          {/* Bij een rit zeggen het voertuig en de route het al. */}
+                          {entry.kind === 'vervoer' ? (
+                            <span className="sr-only">{KIND_LABELS.vervoer}</span>
+                          ) : (
+                            <Meta strong>{KIND_LABELS[entry.kind]}</Meta>
+                          )}
+                          {entry.time ? (
+                            <Meta strong icon="clock">
+                              {entry.time}
+                            </Meta>
+                          ) : null}
+                          {entry.meta}
+                        </>
+                      }
+                      middle={entry.middle}
+                      side={entry.side}
+                    />
+                  ))}
+                </Panel>
+              </Group>
+            );
+          })}
+        </>
       )}
-    </div>
+    </Stack>
   );
 }

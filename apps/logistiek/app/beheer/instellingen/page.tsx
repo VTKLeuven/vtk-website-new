@@ -7,6 +7,7 @@ import {
   getWeekDownloadFormat,
   isDriver,
 } from '@/lib/uitleen-server';
+import { AdminHead, Group, GroupTitle, Panel, Stack } from '@/components/kit';
 import { PlanningShortcut } from './planning-shortcut';
 import { FeedTokens } from '@/components/feed-tokens';
 import { GeneralSettings, VehicleSettings } from './settings-forms';
@@ -27,7 +28,8 @@ export default async function BeheerInstellingenPage() {
   ]);
 
   return (
-    <div className="grid gap-6">
+    <Stack>
+      <AdminHead title="Instellingen" note="Wat voor heel Logistiek geldt, en onderaan wat enkel voor jou geldt." />
       <VehicleSettings vehicles={vehicles} />
       <GeneralSettings
         showRentPrices={settings.showRentPrices}
@@ -40,8 +42,13 @@ export default async function BeheerInstellingenPage() {
       {/* M15: een eigen blok met een eigen opslaan, los van Algemeen. */}
       <WeekDownloadSetting format={weekDownload} />
       {/* Wat enkel voor jou geldt, apart van wat voor het hele team geldt. */}
-      <PlanningShortcut initial={planningShortcut} />
-      <MyNotificationsCard userId={session.user.id} />
+      <Group labelledBy="voor-jezelf">
+        <GroupTitle id="voor-jezelf" title="Voor jezelf" />
+        <Panel label="Voor jezelf">
+          <PlanningShortcut initial={planningShortcut} />
+          <MyNotificationsCard userId={session.user.id} />
+        </Panel>
+      </Group>
       <FeedTokens
         canTeam
         canDriver={driver}
@@ -54,6 +61,6 @@ export default async function BeheerInstellingenPage() {
           expired: token.expired,
         }))}
       />
-    </div>
+    </Stack>
   );
 }

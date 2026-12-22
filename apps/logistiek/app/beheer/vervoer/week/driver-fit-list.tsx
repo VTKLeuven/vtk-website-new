@@ -5,10 +5,11 @@ import { useRouter } from 'next/navigation';
 import { useToast } from '@vtk/ui/toast';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
 import { assignDriverAction } from '@/app/actions/beheer';
-import { initials } from '@/components/transport-calendar/trip-block';
+import { ActionButton, Quiet } from '@/components/kit';
+import { Avatar } from '@/components/person-avatar';
 import type { AvailabilityBand } from '@/components/transport-calendar/types';
 import { availabilityFillClass, AVAILABILITY_KIND_SHORT } from '@/lib/availability-kinds';
-import { driverToneVar, type DriverColorOverrides } from '@/lib/driver-colors';
+import { driverColorVar, driverToneVar, type DriverColorOverrides } from '@/lib/driver-colors';
 import { FIT_SHORT, rankDriversForTrip, type DriverFit, type FitWindow } from '@/lib/driver-fit';
 import { isFull, loadFor, loadLabel, type DriverLoads } from '@/lib/driver-load';
 import type { DriverOption } from '@/lib/uitleen-server';
@@ -230,27 +231,20 @@ export function DriverFitList({
     return (
       <li
         key={fit.driverId}
-        className={`grid grid-cols-[1.375rem_minmax(0,1fr)_4.75rem_3.25rem] items-center gap-2 rounded-[10px] px-1.5 py-1.5 ${
+        className={`grid grid-cols-[1.75rem_minmax(0,1fr)_4.25rem_3.75rem] items-center gap-2 rounded-[12px] px-2 py-1.5 ${
           isCurrent ? 'bg-vtk-paper-2' : fit.level === 'kan' ? 'bg-vtk-success-soft' : ''
         }`}
       >
-        <span
-          aria-hidden
-          className="trip-chip trip-chip-lg"
-          style={{ backgroundColor: driverToneVar(fit.driverId, driverColors) }}
-        >
-          {initials(name)}
-        </span>
+        <Avatar name={name} color={driverColorVar(fit.driverId, driverColors)} size="small" />
         <span className="min-w-0">
-          <span className="block truncate text-sm font-semibold text-vtk-ink">{name}</span>
-          <span className={`block truncate text-xs ${isCurrent ? 'text-vtk-success' : LEVEL_CLASS[fit.level]}`}>
+          <span className="block text-sm font-semibold leading-5 text-vtk-ink [overflow-wrap:anywhere]">{name}</span>
+          <span className={`block text-xs ${isCurrent ? 'text-vtk-success' : LEVEL_CLASS[fit.level]}`}>
             {isCurrent && fit.level === 'onbekend' ? 'Rijdt deze rit' : describe(fit)}
           </span>
-          {/* Hoeveel hij deze week wil en al heeft (M17). Een eigen regel en
-              niet achter het niveau: dat wordt bij een smal paneel al afgekapt.
+          {/* Hoeveel hij deze week wil en al heeft (M17), op een eigen regel.
               "3 van 3" is geen rood: het is een voorkeur, geen limiet. */}
           {loadText ? (
-            <span className="block truncate text-xs tabular-nums text-vtk-muted">
+            <span className="block text-xs tabular-nums text-vtk-muted">
               {loadText}
             </span>
           ) : null}
@@ -258,7 +252,7 @@ export function DriverFitList({
         {/* Een paar uur rond de rit: het kader is de rit, de kleur is wanneer hij
             kan. Of het venster de hele rit dekt, zie je in één oogopslag; de
             tekst links zegt hetzelfde voor wie het tijdlijntje niet ziet. */}
-        <span aria-hidden className="relative h-2.5 rounded-full bg-vtk-paper-2">
+        <span aria-hidden className={`relative h-2.5 rounded-full ${isCurrent ? 'bg-vtk-surface' : 'bg-vtk-paper-2'}`}>
           {segments.map((window, index) => (
             <span
               key={index}
@@ -278,15 +272,15 @@ export function DriverFitList({
         {isCurrent ? (
           <span className="text-center text-xs font-semibold text-vtk-success">Rijdt</span>
         ) : canAssign && fit.level !== 'bezet' ? (
-          <button
-            type="button"
+          <ActionButton
+            variant="light"
+            size="small"
             disabled={pending}
             onClick={() => choose(fit.driverId)}
             aria-label={`${name} laten rijden: ${trip.title}`}
-            className="h-8 rounded-full border border-vtk-navy/20 bg-vtk-surface text-xs font-semibold text-vtk-ink transition-colors hover:border-vtk-navy hover:bg-vtk-navy hover:text-vtk-on-emphasis disabled:opacity-50"
           >
             Kies
-          </button>
+          </ActionButton>
         ) : (
           <span />
         )}
@@ -297,7 +291,7 @@ export function DriverFitList({
   return (
     <section aria-labelledby={`wie-kan-${trip.id}`} className="grid gap-2">
       <div className="flex items-baseline justify-between gap-2">
-        <h3 id={`wie-kan-${trip.id}`} className="text-sm font-semibold text-vtk-ink">
+        <h3 id={`wie-kan-${trip.id}`} className="kit-block-title">
           Wie kan er rijden?
         </h3>
         <span className="text-xs tabular-nums text-vtk-muted">
@@ -311,14 +305,14 @@ export function DriverFitList({
           {rows.map((fit) => renderRow(fit, false))}
         </ul>
       ) : (
-        <p className="text-sm text-vtk-body">
+        <Quiet>
           Niemand gaf dit moment door als beschikbaar. Je kan iedereen nog altijd vragen; de
           keuzelijst hieronder heeft de hele lijst.
-        </p>
+        </Quiet>
       )}
 
       {!canAssign ? (
-        <p className="text-xs text-vtk-muted">
+        <p className="kit-field-hint">
           Kies de chauffeur bij het goedkeuren hieronder; de keuzelijst zet dezelfde woorden achter
           elke naam.
         </p>

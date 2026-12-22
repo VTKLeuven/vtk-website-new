@@ -1,4 +1,5 @@
 import { ExternClosed } from '@/components/extern-closed';
+import { Empty } from '@/components/kit';
 import { LoginGate } from '@/components/login-gate';
 import { PageShell } from '@/components/page-shell';
 import { getSession } from '@/lib/session';
@@ -43,17 +44,10 @@ export default async function FlesserkePage() {
 
   return (
     <PageShell
-      title={
-        <>
-          {en ? 'Flesserke' : 'Flesserke'}{' '}
-          {en ? 'internal' : 'intern'}
-        </>
-      }
+      title={en ? 'Flesserke internal' : 'Flesserke intern'}
     >
       {catalog.length === 0 ? (
-        <p className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-7 text-vtk-body">
-          {en ? 'The flesserke list is empty for now.' : 'De flesserke-lijst is voorlopig leeg.'}
-        </p>
+        <Empty>{en ? 'The flesserke list is empty for now.' : 'De flesserke-lijst is voorlopig leeg.'}</Empty>
       ) : (
         <FlesserkeForm
           catalog={catalog}

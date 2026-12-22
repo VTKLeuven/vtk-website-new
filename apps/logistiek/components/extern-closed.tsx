@@ -1,3 +1,4 @@
+import { Section } from '@/components/kit';
 import { copy, type LogistiekLocale } from '@/lib/i18n';
 
 /**
@@ -36,19 +37,17 @@ export function ExternClosed({
         : [t.externClosedTitle, t.externClosedLead, t.externClosedAction];
   const [before, after] = action.split('logistiek@vtk.be');
   return (
-    <section className="grid gap-2 rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6 sm:p-7">
-      <h2 className="text-lg font-semibold tracking-tight text-vtk-ink">{title}</h2>
-      <p className="max-w-2xl leading-7 text-vtk-body">{lead}</p>
-      <p className="max-w-2xl leading-7 text-vtk-body">
-        {before}
-        <a
-          href="mailto:logistiek@vtk.be"
-          className="font-semibold text-vtk-navy underline decoration-vtk-yellow underline-offset-4"
-        >
-          logistiek@vtk.be
-        </a>
-        {after}
-      </p>
-    </section>
+    <Section title={title}>
+      <div className="grid max-w-2xl gap-2 text-[15px] leading-7 text-vtk-body">
+        <p>{lead}</p>
+        <p>
+          {before}
+          <a href="mailto:logistiek@vtk.be" className="kit-link">
+            logistiek@vtk.be
+          </a>
+          {after}
+        </p>
+      </div>
+    </Section>
   );
 }

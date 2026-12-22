@@ -1,4 +1,4 @@
-import Link from '@vtk/ui/link';
+import type { ReactNode } from 'react';
 import { requireManage } from '@/lib/session';
 import { activeGroups, adminVehicles, getLogistiekSettings } from '@/lib/uitleen-server';
 import {
@@ -11,6 +11,18 @@ import { currentWorkingYear, FIRST_WORKING_YEAR } from '@vtk/auth';
 import { parseDateOnly, toDateInputValue } from '@/lib/uitleen';
 import { TransportCharts } from './charts';
 import { Disclosure } from '@/components/disclosure';
+import {
+  ActionButton,
+  AdminHead,
+  ChipLinks,
+  Field,
+  Section,
+  SegLinks,
+  Stack,
+  TextLink,
+  fieldClass,
+} from '@/components/kit';
+import { InfoTip } from '@vtk/ui/info-tip';
 
 export const metadata = { title: 'Statistieken' };
 
@@ -96,15 +108,6 @@ export default async function StatistiekenPage({
     return hrefWith({ [key]: next.join(',') || null });
   };
 
-  // Op een telefoon 40 px hoog (M4): de chips waren 28 px, en wie een post
-  // aantikte, raakte even vaak de buur.
-  const chip = (active: boolean) =>
-    `inline-flex min-h-control items-center rounded-pill border px-3 py-1 text-sm font-medium transition md:min-h-0 ${
-      active
-        ? 'border-vtk-navy bg-vtk-navy text-vtk-on-emphasis'
-        : 'border-vtk-navy/15 text-vtk-ink hover:border-vtk-navy/40'
-    }`;
-
   const chosenGroups = groups.filter((group) => groupIds.includes(group.id));
 
   const thisYear = currentWorkingYear();
@@ -114,48 +117,46 @@ export default async function StatistiekenPage({
   const periods = PERIODS.filter((option) => option.key !== 'vorigjaar' || thisYear > FIRST_WORKING_YEAR);
 
   return (
-    <div className="grid gap-5">
-      <div>
-        <h2 className="text-lg font-semibold tracking-tight text-vtk-ink">Statistieken</h2>
-        <p className="text-sm text-vtk-muted">
-          {period.label} · {stats.totals.trips} ritten. De uren zijn het geboekte venster van een
-          rit, niet de tijd achter het stuur. Een rit langer dan {stats.maxTripHours} uur telt niet
-          mee, want zo lang rijdt niemand
-          {stats.totals.tooLong === 1
-            ? '; dat is er 1 in deze periode, en die staat onderaan met "telt niet mee"'
-            : stats.totals.tooLong > 1
-              ? `; dat zijn er ${stats.totals.tooLong} in deze periode, en ze staan onderaan met "telt niet mee"`
-              : ''}
-          .{' '}
-          <Link
-            href="/beheer/instellingen"
-            className="font-medium text-vtk-navy underline decoration-vtk-yellow underline-offset-4"
-          >
-            Grens aanpassen
-          </Link>
-        </p>
-      </div>
+    <Stack>
+      <AdminHead
+        title="Statistieken"
+        note={`${period.label}, ${stats.totals.trips} ${stats.totals.trips === 1 ? 'rit' : 'ritten'}`}
+        info={
+          <InfoTip label="Wat er meetelt">
+            <p>De uren zijn het geboekte venster van een rit, niet de tijd achter het stuur.</p>
+            <p>
+              Een rit langer dan {stats.maxTripHours} uur telt niet mee, want zo lang rijdt niemand
+              {stats.totals.tooLong === 1
+                ? '; dat is er 1 in deze periode, en die staat onderaan met "telt niet mee"'
+                : stats.totals.tooLong > 1
+                  ? `; dat zijn er ${stats.totals.tooLong} in deze periode, en ze staan onderaan met "telt niet mee"`
+                  : ''}
+              .
+            </p>
+            <p>
+              <TextLink href="/beheer/instellingen">Grens aanpassen</TextLink>
+            </p>
+          </InfoTip>
+        }
+      />
 
-      <section className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-5">
+      <Section>
         <div className="grid gap-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.06em] text-vtk-muted">Periode</p>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {periods.map((option) => (
-                <Link
-                  key={option.key}
-                  href={hrefWith({ periode: option.key === 'jaar' ? null : option.key })}
-                  aria-current={period.key === option.key ? 'true' : undefined}
-                  className={chip(period.key === option.key)}
-                >
-                  {option.key === 'jaar'
+          <FilterRow label="Periode">
+            <SegLinks
+              label="Periode"
+              active={period.key}
+              items={periods.map((option) => ({
+                key: option.key,
+                href: hrefWith({ periode: option.key === 'jaar' ? null : option.key }),
+                label:
+                  option.key === 'jaar'
                     ? `Werkingsjaar ${workingYearLabel(thisYear)}`
                     : option.key === 'vorigjaar'
                       ? `Werkingsjaar ${workingYearLabel(previousYear)}`
-                      : option.label}
-                </Link>
-              ))}
-            </div>
+                      : option.label,
+              }))}
+            />
             {period.key === 'aangepast' ? (
               // Een gewoon formulier met een GET: het zet twee datums in de
               // querystring, en daar hoort geen server action bij.
@@ -167,50 +168,41 @@ export default async function StatistiekenPage({
                 {groupIds.length > 0 ? (
                   <input type="hidden" name="post" value={groupIds.join(',')} />
                 ) : null}
-                <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-                  Van
+                <Field label="Van">
                   <input
                     type="date"
                     name="van"
                     defaultValue={query.van ?? toDateInputValue(period.from)}
-                    className="h-9 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink"
+                    data-size="small"
+                    className={fieldClass}
                   />
-                </label>
-                <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-                  Tot en met
+                </Field>
+                <Field label="Tot en met">
                   <input
                     type="date"
                     name="tot"
                     defaultValue={query.tot ?? toDateInputValue(new Date(period.to.getTime() - 86_400_000))}
-                    className="h-9 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink"
+                    data-size="small"
+                    className={fieldClass}
                   />
-                </label>
-                <button
-                  type="submit"
-                  className="h-9 rounded-full border border-vtk-navy bg-vtk-navy px-3.5 text-sm font-semibold text-vtk-on-emphasis transition hover:bg-vtk-ink"
-                >
+                </Field>
+                <ActionButton type="submit" size="small">
                   Toon
-                </button>
+                </ActionButton>
               </form>
             ) : null}
-          </div>
+          </FilterRow>
 
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.06em] text-vtk-muted">
-              Voertuig{vehicleIds.length === 0 ? <span className="ml-1.5 font-normal normal-case">alle</span> : null}
-            </p>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {vehicles.map((vehicle) => (
-                <Link
-                  key={vehicle.id}
-                  href={toggleHref('voertuig', vehicleIds, vehicle.id)}
-                  className={chip(vehicleIds.includes(vehicle.id))}
-                >
-                  {vehicle.nameNl}
-                </Link>
-              ))}
-            </div>
-          </div>
+          <FilterRow label="Voertuig" note={vehicleIds.length === 0 ? 'alle' : undefined}>
+            <ChipLinks
+              options={vehicles.map((vehicle) => ({
+                id: vehicle.id,
+                name: vehicle.nameNl,
+                href: toggleHref('voertuig', vehicleIds, vehicle.id),
+                active: vehicleIds.includes(vehicle.id),
+              }))}
+            />
+          </FilterRow>
 
           {/* Twintig posten en werkgroepen als chips waren op een telefoon een
               half scherm (M4). Dicht, met in de kop wat er gekozen is; open
@@ -225,22 +217,32 @@ export default async function StatistiekenPage({
                 : chosenGroups.map((group) => group.nameNl).join(', ')
             }
           >
-            <div className="flex flex-wrap gap-1.5">
-              {groups.map((group) => (
-                <Link
-                  key={group.id}
-                  href={toggleHref('post', groupIds, group.id)}
-                  className={chip(groupIds.includes(group.id))}
-                >
-                  {group.nameNl}
-                </Link>
-              ))}
-            </div>
+            <ChipLinks
+              options={groups.map((group) => ({
+                id: group.id,
+                name: group.nameNl,
+                href: toggleHref('post', groupIds, group.id),
+                active: groupIds.includes(group.id),
+              }))}
+            />
           </Disclosure>
         </div>
-      </section>
+      </Section>
 
       <TransportCharts stats={stats} periodLabel={period.label} />
+    </Stack>
+  );
+}
+
+function FilterRow({ label, note, children }: { label: string; note?: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-1.5 border-b border-vtk-navy/10 pb-4">
+      <p className="text-sm font-semibold text-vtk-ink">
+        {label}
+        {note ? <span className="ml-1.5 font-normal text-vtk-muted">{note}</span> : null}
+      </p>
+      <div className="min-w-0">{children}</div>
     </div>
   );
 }
+

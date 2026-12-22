@@ -2,12 +2,27 @@ import type { ReactNode } from 'react';
 import Link from '@vtk/ui/link';
 import { AuditTimeline } from '@/components/audit-timeline';
 import { EventLink } from '@/components/event-link';
+import {
+  Block,
+  DetailGrid,
+  Facts,
+  LogisticsNote,
+  MapsButton,
+  Notice,
+  People,
+  Person,
+  Quiet,
+  RouteStops,
+  Who,
+} from '@/components/kit';
 import { LinkedText } from '@/components/linked-text';
 import { LogisticsIcon } from '@/components/logistics-icon';
+import { Avatar } from '@/components/person-avatar';
 import { PhoneLink } from '@/components/phone-link';
 import { VanStatusBadge } from '@/components/status-badge';
 import { TripHelpers } from '@/components/trip-helpers';
 import { TripShift } from '@/components/trip-shift';
+import { driverColorVar, type DriverColorOverrides } from '@/lib/driver-colors';
 import type { TripShiftView } from '@/lib/uitleen-server/bijrijdshift';
 import { withoutRequester, type TripPostMembers } from '@/lib/trip-post-members';
 import {
@@ -25,6 +40,7 @@ import {
   adminTransportDetail,
   adminVehicles,
   approvedSameDay,
+  driverColorOverrides,
   driverOptions,
   hasSucceededPayment,
   postMembersWithPhones,
@@ -33,14 +49,15 @@ import {
   transportAuditLogsByBooking,
   tripShifts,
 } from '@/lib/uitleen-server';
-
-const SHIFT_URL = `${process.env.VTK_MAIN_URL || 'https://vtk.be'}/shift`;
+import { vehicleIconName, type VehicleIcon } from '@/lib/vehicle-icon';
 import { PanelEscape } from './panel-escape';
 import { TransportControls } from './transport-controls';
 import { TransportDecisionForms } from './transport-decision-forms';
 import { TransportDeleteButton } from './transport-delete';
 import { TransportUndoButtons } from './transport-undo';
 import { dateLabel, hoursLabel } from './trip-format';
+
+const SHIFT_URL = `${process.env.VTK_MAIN_URL || 'https://vtk.be'}/shift`;
 
 /**
  * Het paneel van één rit: de feiten, de beslissing of het beheer, de historiek
@@ -55,13 +72,22 @@ import { dateLabel, hoursLabel } from './trip-format';
  * erachter die sluit bij een tik; op een breed scherm staat het onder de rij
  * waarop je klikte.
  */
-export async function TripPanel({ id, closeHref }: { id: string; closeHref: string }) {
+export async function TripPanel({
+  id,
+  closeHref,
+  attached,
+}: {
+  id: string;
+  closeHref: string;
+  /** Onder zijn rij in de lijst: die zegt op een breed scherm de titel en de uren al. */
+  attached: boolean;
+}) {
   const group = await adminTransportDetail(id);
   const selected = group?.find((leg) => leg.id === id);
   if (!group || !selected) {
     return (
-      <PanelShell title="Rit niet gevonden" closeHref={closeHref}>
-        <p className="text-sm text-vtk-muted">Deze rit bestaat niet (meer). Misschien werd ze net verwijderd.</p>
+      <PanelShell title="Rit niet gevonden" closeHref={closeHref} attached={attached}>
+        <Quiet>Deze rit bestaat niet (meer). Misschien werd ze net verwijderd.</Quiet>
       </PanelShell>
     );
   }
@@ -72,7 +98,18 @@ export async function TripPanel({ id, closeHref }: { id: string; closeHref: stri
   const legs = selected.status === 'REQUESTED' ? group.filter((leg) => leg.status === 'REQUESTED') : [selected];
   const [first] = legs;
   const ids = legs.map((leg) => leg.id);
-  const [drivers, vehicles, groups, events, auditLogs, teamEdits, sameDay, postMembers, shifts] = await Promise.all([
+  const [
+    drivers,
+    vehicles,
+    groups,
+    events,
+    auditLogs,
+    teamEdits,
+    sameDay,
+    postMembers,
+    shifts,
+    driverColors,
+  ] = await Promise.all([
     driverOptions(),
     adminVehicles(),
     activeGroups(),
@@ -84,6 +121,7 @@ export async function TripPanel({ id, closeHref }: { id: string; closeHref: stri
     // beslist `TripHelpers` zelf.
     postMembersWithPhones([first.groupId]),
     tripShifts(ids),
+    driverColorOverrides(),
   ]);
   const postContacts: TripPostMembers | null =
     first.groupId && first.group
@@ -91,23 +129,33 @@ export async function TripPanel({ id, closeHref }: { id: string; closeHref: stri
       : null;
   const eventChoices = eventOptions(events);
   const vehicle = vehicles.find((entry) => entry.id === first.vehicleId);
+  const vehicleIconFor = (vehicleId: string): VehicleIcon => {
+    const found = vehicles.find((entry) => entry.id === vehicleId);
+    return found ? vehicleIconName(found) : 'van';
+  };
   // Heen en terug gaan samen weg, dus telt de hele groep (R1).
   const deletable = group.every(canDeleteTransport);
   const changes = [...new Set(legs.flatMap((leg) => teamEdits.get(leg.id) ?? []))];
 
+  const audit = legs.flatMap((leg) => auditLogs.get(leg.id) ?? []);
+
   return (
     <PanelShell
       title={tripTitle(first)}
-      subtitle={`${requesterLabel(first)} · ${first.user.name}`}
+      subtitle={`Voor ${requesterLabel(first)}, door ${first.user.name}`}
       status={<VanStatusBadge status={first.status} />}
       closeHref={closeHref}
+      attached={attached}
     >
-      {legs.map((leg) => (
+      {legs.map((leg, index) => (
         <LegFacts
           key={leg.id}
           leg={leg}
+          vehicleIcon={vehicleIconFor(leg.vehicleId)}
           showLegLabel={legs.length > 1}
+          first={index === 0}
           driverPhone={leg.driverId ? (drivers.find((driver) => driver.id === leg.driverId)?.phone ?? null) : null}
+          driverColors={driverColors}
           eventChoices={eventChoices}
           postMembers={postContacts}
           shifts={shifts.get(leg.id) ?? []}
@@ -115,14 +163,13 @@ export async function TripPanel({ id, closeHref }: { id: string; closeHref: stri
       ))}
 
       {changes.length > 0 ? (
-        <div className="rounded-[12px] bg-vtk-yellow/15 px-3 py-2 text-sm">
-          <p className="font-semibold text-vtk-ink">Logistiek paste de aanvraag aan</p>
-          <ul className="mt-1 list-disc pl-5 text-vtk-body">
+        <Notice size="small" tone="info" icon="edit" title="Logistiek paste de aanvraag aan">
+          <ul className="grid gap-0.5">
             {changes.map((line) => (
               <li key={line}>{line}</li>
             ))}
           </ul>
-        </div>
+        </Notice>
       ) : null}
 
       {first.status === 'REQUESTED' ? (
@@ -140,7 +187,7 @@ export async function TripPanel({ id, closeHref }: { id: string; closeHref: stri
                     new Set(legs.map((other) => other.vehicleId)).size > 1 ? leg.vehicle.nameNl : null,
                   ]
                     .filter(Boolean)
-                    .join(' · ') || 'Rit'
+                    .join(', ') || 'Rit'
                 : null,
           }))}
           drivers={drivers}
@@ -148,7 +195,7 @@ export async function TripPanel({ id, closeHref }: { id: string; closeHref: stri
           requesterType={first.requesterType}
           needsDriver={first.vehicle.needsDriver}
           needsVanDriver={vehicle?.needsVanDriver ?? false}
-          sameDayBookings={sameDay.map((other) => `${hoursLabel(other)} · ${tripTitle(other)}`)}
+          sameDayBookings={sameDay.map((other) => `${hoursLabel(other)}: ${tripTitle(other)}`)}
         />
       ) : null}
 
@@ -178,138 +225,178 @@ export async function TripPanel({ id, closeHref }: { id: string; closeHref: stri
           ))
         : null}
 
-      <TransportUndoButtons
-        bookingId={first.id}
-        status={first.status}
-        paidOffline={first.paidOfflineAt !== null}
-        paidOnline={hasSucceededPayment(first.payments)}
-      />
+      <AuditTimeline entries={audit} />
 
-      <AuditTimeline entries={legs.flatMap((leg) => auditLogs.get(leg.id) ?? [])} />
-
-      {/* Verwijderen helemaal onderaan en los van de beslissing (V3): afwijzen is
-          routine, verwijderen de ene onomkeerbare actie. Naast elkaar riepen ze
-          allebei even hard. */}
-      {deletable ? (
-        <TransportDeleteButton
+      {/* Rechtzetten en verwijderen helemaal onderaan en los van de beslissing
+          (V3): afwijzen is routine, verwijderen de ene onomkeerbare actie. */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-vtk-navy/10 pt-4 empty:hidden">
+        <TransportUndoButtons
           bookingId={first.id}
-          title={tripTitle(first)}
-          count={group.length}
-          description={transportDeleteDescription(group)}
+          status={first.status}
+          paidOffline={first.paidOfflineAt !== null}
+          paidOnline={hasSucceededPayment(first.payments)}
         />
-      ) : null}
+        {deletable ? (
+          <TransportDeleteButton
+            bookingId={first.id}
+            title={tripTitle(first)}
+            count={group.length}
+            description={transportDeleteDescription(group)}
+          />
+        ) : null}
+      </div>
     </PanelShell>
   );
 }
 
 type DetailLeg = NonNullable<Awaited<ReturnType<typeof adminTransportDetail>>>[number];
 
-/** De feiten van één helft: uren, voertuig, nummers, lading, nota's, evenement. */
+/** De feiten van één helft: de rit, de route en de nota's, en wie erbij hoort. */
 function LegFacts({
   leg,
+  vehicleIcon,
   showLegLabel,
+  first,
   driverPhone,
+  driverColors,
   eventChoices,
   postMembers,
   shifts,
 }: {
   leg: DetailLeg;
+  vehicleIcon: VehicleIcon;
   showLegLabel: boolean;
+  first: boolean;
   driverPhone: string | null;
+  driverColors: DriverColorOverrides;
   eventChoices: ReturnType<typeof eventOptions>;
   postMembers: TripPostMembers | null;
   shifts: TripShiftView[];
 }) {
-  const lines: Array<[string, ReactNode]> = [
-    ['Wanneer', `${dateLabel(leg.startAt)} · ${hoursLabel(leg)}`],
-    ['Voertuig', leg.vehicle.nameNl],
-    [
-      'Chauffeur',
-      leg.driver?.name ?? (leg.vehicle.needsDriver ? <strong key="none">nog geen</strong> : 'niet nodig'),
-    ],
-  ];
   // R4: enkel externen betalen; prijs en betaalstatus staan nergens bij een
   // interne aanvraag.
-  if (chargesRequester(leg.requesterType)) {
-    lines.push(['Prijs', formatPriceCents(leg.priceCents)]);
-    if (leg.paymentMode) {
-      const paid = hasSucceededPayment(leg.payments) || leg.paidOfflineAt !== null;
-      lines.push(['Betaald', paid ? 'ja' : 'nog niet']);
-    }
-  }
-  if (leg.reservation) {
-    lines.push([
-      'Levering voor',
-      <Link
-        key="reservation"
-        href={`/beheer/aanvragen/${leg.reservation.id}`}
-        className="font-medium text-vtk-navy underline underline-offset-2"
-      >
-        {leg.reservation.eventName}
-      </Link>,
-    ]);
-  }
-  if (leg.cargoNote) lines.push(['Lading', <LinkedText key="cargo" text={leg.cargoNote} />]);
-  if (leg.pickupAddress) lines.push(['Laadadres', leg.pickupAddress]);
-  if (leg.destination) lines.push(['Bestemming', leg.destination]);
-  // Bellen is bellen: de nummers staan bij elkaar, ook dat van de chauffeur.
-  if (driverPhone) lines.push(['Chauffeur bellen', <PhoneLink key="driverphone" number={driverPhone} />]);
-  if (leg.contactPhone) lines.push(['Aanvrager bellen', <PhoneLink key="contact" number={leg.contactPhone} />]);
-  if (leg.helpersPhone) lines.push(['Bijrijder bellen', <PhoneLink key="helpersphone" number={leg.helpersPhone} />]);
-  if (leg.memberNote) lines.push(['Nota van het lid', leg.memberNote]);
-  if (leg.adminNote) lines.push(['Nota van Logistiek', leg.adminNote]);
-  if (leg.kilometers !== null) lines.push(['Gereden', `${leg.kilometers} km`]);
-  lines.push([
-    'Hoort bij evenement',
-    <EventLink
-      key="event"
-      target={{ kind: 'transport', id: leg.id }}
-      events={eventChoices}
-      current={leg.event}
-      looseName={leg.event ? null : leg.eventName}
-      showLabel={false}
-    />,
-  ]);
+  const charged = chargesRequester(leg.requesterType);
+  const paid = hasSucceededPayment(leg.payments) || leg.paidOfflineAt !== null;
+  const legName = leg.tripLeg === 'TERUG' ? 'Terugrit' : leg.tripLeg === 'HEEN' ? 'Heenrit' : leg.vehicle.nameNl;
+  // De titel is enkel de eerste regel van "waarvoor".
+  const fullPurpose = leg.purpose.trim() === tripTitle(leg) ? null : leg.purpose;
 
   return (
-    <section className="rounded-[14px] bg-vtk-paper px-4 py-3">
-      {showLegLabel ? (
-        <p className="mb-1 text-xs font-semibold uppercase tracking-[0.06em] text-vtk-muted">
-          {leg.tripLeg === 'TERUG' ? 'Terugrit' : leg.tripLeg === 'HEEN' ? 'Heenrit' : leg.vehicle.nameNl}
-        </p>
-      ) : null}
-      <p className="whitespace-pre-line text-sm text-vtk-ink">{leg.purpose}</p>
-      <dl className="mt-2 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
-        {lines.map(([term, value], index) => (
-          <div key={`${term}-${index}`} className="flex gap-2">
-            <dt className="shrink-0 text-vtk-muted">{term}</dt>
-            <dd className="min-w-0 text-vtk-body">{value}</dd>
+    <div className={first ? undefined : 'border-t border-vtk-navy/10 pt-4'}>
+      <DetailGrid>
+        <Block title={showLegLabel ? legName : 'Rit'} as="h4">
+          {fullPurpose ? <p className="whitespace-pre-line text-sm text-vtk-body">{fullPurpose}</p> : null}
+          <Facts
+            layout="stack"
+            items={[
+              { icon: 'clock', label: 'Wanneer', value: `${dateLabel(leg.startAt)}, ${hoursLabel(leg)}` },
+              {
+                icon: vehicleIcon,
+                label: 'Voertuig',
+                value: leg.vehicle.nameNl,
+                note: leg.vehicle.needsDriver ? null : 'Geen chauffeur nodig',
+              },
+              charged && {
+                icon: 'euro',
+                label: 'Prijs',
+                value: formatPriceCents(leg.priceCents),
+                note: leg.paymentMode ? (paid ? 'Betaald' : 'Nog niet betaald') : null,
+              },
+              leg.reservation && {
+                icon: 'box',
+                label: 'Levering voor',
+                value: (
+                  <Link
+                    href={`/beheer/aanvragen/${leg.reservation.id}`}
+                    className="underline decoration-vtk-yellow decoration-2 underline-offset-4"
+                  >
+                    {leg.reservation.eventName}
+                  </Link>
+                ),
+              },
+              leg.cargoNote ? { icon: 'material', label: 'Lading', value: <LinkedText text={leg.cargoNote} /> } : null,
+              leg.kilometers !== null && { icon: 'forward', label: 'Gereden', value: `${leg.kilometers} km` },
+              {
+                icon: 'event',
+                label: 'Hoort bij evenement',
+                value: (
+                  <EventLink
+                    target={{ kind: 'transport', id: leg.id }}
+                    events={eventChoices}
+                    current={leg.event}
+                    looseName={leg.event ? null : leg.eventName}
+                    showLabel={false}
+                  />
+                ),
+              },
+            ]}
+          />
+        </Block>
+
+        <Block title="Route" as="h4">
+          <RouteStops pickup={leg.pickupAddress} destination={leg.destination} />
+          <MapsButton pickup={leg.pickupAddress} destination={leg.destination} />
+          {leg.adminNote ? (
+            <LogisticsNote>
+              <LinkedText text={leg.adminNote} />
+            </LogisticsNote>
+          ) : null}
+          {leg.memberNote ? (
+            <ul className="kit-thread">
+              <li className="kit-bubble">
+                <Avatar name={leg.user.name} size="small" />
+                <div className="kit-bubble-text">
+                  <span className="kit-bubble-meta">Nota van {leg.user.name}</span>
+                  <LinkedText text={leg.memberNote} />
+                </div>
+              </li>
+            </ul>
+          ) : null}
+        </Block>
+
+        <Block title="Mensen" as="h4">
+          <People>
+            <Person name={leg.user.name} role="Aanvrager" phone={leg.contactPhone} email={leg.user.email} />
+            {leg.driver ? (
+              <Person
+                name={leg.driver.name}
+                role="Chauffeur"
+                phone={driverPhone}
+                color={driverColorVar(leg.driver.id, driverColors)}
+              />
+            ) : leg.vehicle.needsDriver ? (
+              <li>
+                <Who empty="Nog geen chauffeur" />
+              </li>
+            ) : null}
+          </People>
+          <TripHelpers
+            variant="people"
+            bookingId={leg.id}
+            helpers={leg.helpers}
+            legacyNote={leg.helpersNote}
+            canEdit={leg.status === 'REQUESTED' || leg.status === 'APPROVED'}
+            postMembers={postMembers}
+          />
+          {leg.helpersPhone ? (
+            <p className="text-sm text-vtk-body">
+              Bijrijder bellen: <PhoneLink number={leg.helpersPhone} />
+            </p>
+          ) : null}
+          {/* Het team mag op elke rit een bijrijdshift zetten. */}
+          <div className="empty:hidden">
+            <TripShift
+              bookingId={leg.id}
+              trip={{ status: leg.status, startAt: leg.startAt.toISOString(), endAt: leg.endAt.toISOString() }}
+              shifts={shifts}
+              canCreate
+              groupName={leg.group?.nameNl ?? null}
+              shiftUrl={SHIFT_URL}
+            />
           </div>
-        ))}
-      </dl>
-      {/* Als eigen blok en niet als regel in de lijst: het blok draagt zijn eigen
-          kop, en als regel stond "Bijrijders" er twee keer (M1). */}
-      <div className="mt-3">
-        <TripHelpers
-          bookingId={leg.id}
-          helpers={leg.helpers}
-          legacyNote={leg.helpersNote}
-          canEdit={leg.status === 'REQUESTED' || leg.status === 'APPROVED'}
-          postMembers={postMembers}
-        />
-      </div>
-      {/* Het team mag op elke rit een bijrijdshift zetten. */}
-      <div className="mt-3 empty:hidden">
-        <TripShift
-          bookingId={leg.id}
-          trip={{ status: leg.status, startAt: leg.startAt.toISOString(), endAt: leg.endAt.toISOString() }}
-          shifts={shifts}
-          canCreate
-          groupName={leg.group?.nameNl ?? null}
-          shiftUrl={SHIFT_URL}
-        />
-      </div>
-    </section>
+        </Block>
+      </DetailGrid>
+    </div>
   );
 }
 
@@ -318,12 +405,14 @@ function PanelShell({
   subtitle,
   status,
   closeHref,
+  attached,
   children,
 }: {
   title: string;
   subtitle?: string;
   status?: ReactNode;
   closeHref: string;
+  attached: boolean;
   children: ReactNode;
 }) {
   return (
@@ -338,28 +427,30 @@ function PanelShell({
       />
       <section
         aria-label={`Rit: ${title}`}
-        className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-4 shadow-sm max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-50 max-md:max-h-[85dvh] max-md:overflow-y-auto max-md:rounded-b-none max-md:shadow-2xl md:my-3"
+        style={{ container: 'kit / inline-size' }}
+        className={`max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-50 max-md:max-h-[85dvh] max-md:overflow-y-auto max-md:rounded-t-[22px] max-md:bg-vtk-surface max-md:pb-6 max-md:shadow-2xl ${
+          attached ? 'md:border-t md:border-vtk-navy/10 md:pb-6' : 'md:rounded-[18px] md:border md:border-vtk-navy/10 md:bg-vtk-surface md:pb-6'
+        }`}
       >
         <PanelEscape closeHref={closeHref} />
-        <header className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h3 className="text-base font-semibold text-vtk-ink">{title}</h3>
-            {subtitle ? <p className="text-sm text-vtk-muted">{subtitle}</p> : null}
+        <header
+          className={`flex items-start justify-between gap-3 px-[18px] pb-3 pt-4 max-md:flex-wrap max-md:gap-y-2 max-md:sticky max-md:top-0 max-md:z-10 max-md:border-b max-md:border-vtk-navy/10 max-md:bg-vtk-surface max-md:px-4 ${
+            attached ? 'md:items-center' : ''
+          }`}
+        >
+          <div className="min-w-0 max-md:flex-1">
+            <h3 className={`kit-title ${attached ? 'md:sr-only' : ''}`}>{title}</h3>
+            {subtitle ? <p className="kit-quiet">{subtitle}</p> : null}
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {status}
-            <Link
-              href={closeHref}
-              scroll={false}
-              title="Sluiten (Esc)"
-              className="grid h-8 w-8 place-items-center rounded-full border border-vtk-navy/15 text-vtk-ink transition hover:border-vtk-navy/40"
-            >
-              <LogisticsIcon name="close" className="h-4 w-4" />
-              <span className="sr-only">Sluiten</span>
-            </Link>
-          </div>
+          {/* Op een telefoon staat de status onder de titel, anders houdt een lange titel
+              maar de helft van de breedte over. */}
+          {status ? <div className="shrink-0 max-md:order-last max-md:basis-full md:ml-auto">{status}</div> : null}
+          <Link href={closeHref} scroll={false} title="Sluiten (Esc)" className="kit-round">
+            <LogisticsIcon name="close" className="h-4 w-4" strokeWidth={2} />
+            <span className="sr-only">Sluiten</span>
+          </Link>
         </header>
-        <div className="mt-3 grid gap-3">{children}</div>
+        <div className="grid gap-5 px-[18px] max-md:px-4 max-md:pt-3">{children}</div>
       </section>
     </>
   );

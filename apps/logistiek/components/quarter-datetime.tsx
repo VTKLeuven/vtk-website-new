@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { fieldClass } from '@/components/kit';
 import { joinMoment, quarterOptions, splitMoment } from '@/lib/quarter-time';
 
 /**
@@ -25,7 +26,7 @@ export function QuarterDateTime({
   min,
   dataField,
   invalid,
-  className = '',
+  className = fieldClass,
   disabled,
   timeLabel,
   dateLabel,
@@ -42,6 +43,7 @@ export function QuarterDateTime({
   min?: string;
   dataField?: string;
   invalid?: boolean;
+  /** Voor een veld dat er anders uitziet; standaard het veld van de kit. */
   className?: string;
   disabled?: boolean;
   /** Toegankelijke naam voor de urenlijst ("Startuur"); het zichtbare label hoort bij de datum. */

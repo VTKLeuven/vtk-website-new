@@ -1,5 +1,7 @@
 'use client';
 
+import { Field, fieldClass } from '@/components/kit';
+
 /**
  * "Hoort deze rit bij een evenement?" in de beheerkant.
  *
@@ -30,24 +32,21 @@ const dayFormatter = new Intl.DateTimeFormat('nl-BE', {
 
 export function eventOptionLabel(event: TripEventOption): string {
   const when = dayFormatter.format(new Date(event.startAt));
-  return event.groupName ? `${event.name} · ${when} · ${event.groupName}` : `${event.name} · ${when}`;
+  return event.groupName ? `${event.name} (${when}, ${event.groupName})` : `${event.name} (${when})`;
 }
 
 export function TripEventSelect({
   events,
   value,
   onChange,
-  className,
 }: {
   events: TripEventOption[];
   value: string;
   onChange: (eventId: string) => void;
-  className?: string;
 }) {
   return (
-    <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-      Hoort bij evenement
-      <select value={value} onChange={(event) => onChange(event.target.value)} className={className}>
+    <Field label="Hoort bij evenement">
+      <select value={value} onChange={(event) => onChange(event.target.value)} className={fieldClass}>
         <option value="">Geen evenement</option>
         {events.map((event) => (
           <option key={event.id} value={event.id}>
@@ -62,6 +61,6 @@ export function TripEventSelect({
           <option value={value}>Het gekoppelde evenement (buiten deze periode)</option>
         ) : null}
       </select>
-    </label>
+    </Field>
   );
 }

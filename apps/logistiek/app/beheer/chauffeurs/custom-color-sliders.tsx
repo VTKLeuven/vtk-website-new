@@ -53,8 +53,8 @@ function ColorSlider({
 
   return (
     <div>
-      <div className="flex items-baseline justify-between gap-2 text-xs">
-        <label htmlFor={id} className="font-medium text-vtk-ink">
+      <div className="flex items-baseline justify-between gap-2 text-[13px]">
+        <label htmlFor={id} className="font-semibold text-vtk-ink">
           {label}
         </label>
         <span aria-hidden className="tabular-nums text-vtk-muted">
@@ -84,7 +84,7 @@ function ColorSlider({
         />
       </div>
       {minLabel || maxLabel ? (
-        <div className="mt-1 flex justify-between text-[10px] text-vtk-muted">
+        <div className="mt-1 flex justify-between text-[11px] text-vtk-muted">
           <span>{minLabel}</span>
           <span>{maxLabel}</span>
         </div>
@@ -177,7 +177,7 @@ export function CustomColorSliders({
       />
 
       <div
-        className="flex h-10 items-center rounded-lg px-3 text-xs font-medium ring-1 ring-vtk-navy/20"
+        className="flex h-10 items-center rounded-[10px] px-3 text-[13px] font-semibold ring-1 ring-vtk-navy/20"
         style={{ backgroundColor: current, color: 'var(--driver-ink)' }}
       >
         <span className="tabular-nums">08:30</span>

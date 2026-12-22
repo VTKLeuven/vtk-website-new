@@ -2,9 +2,10 @@
 
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Button, Input, Select } from '@vtk/ui';
+import { Button } from '@vtk/ui';
 import { useToast } from '@vtk/ui/toast';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
+import { Field, fieldClass } from '@/components/kit';
 import type { ActionResult } from '@/app/actions/uitleen';
 import type { ProvincieCatalogueRow } from '@/lib/provincie/server';
 
@@ -34,8 +35,6 @@ export function LinkDialog({
   onLink: (itemId: string) => Promise<ActionResult>;
 }) {
   const titleId = useId();
-  const searchId = useId();
-  const listId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
@@ -107,7 +106,7 @@ export function LinkDialog({
         event.preventDefault();
         if (!pending) onClose();
       }}
-      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-vtk-muted/60 bg-vtk-surface-elevated p-0 text-vtk-ink shadow-lg backdrop:bg-vtk-scrim/60"
+      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-vtk-navy/10 bg-vtk-surface-elevated p-0 text-vtk-ink shadow-lg backdrop:bg-vtk-scrim/60"
     >
       {row ? (
         <form
@@ -118,51 +117,44 @@ export function LinkDialog({
           }}
         >
           <div>
-            <h2 id={titleId} className="font-semibold text-vtk-ink">
+            <h2 id={titleId} className="kit-card-title">
               Koppel aan ons item
             </h2>
-            <p className="mt-1 text-sm text-vtk-muted">
+            <p className="kit-card-note">
               Bij welk item van ons hoort &quot;{row.name}&quot; van de provincie? Een lid ziet het dan op de pagina van
               dat item.
             </p>
           </div>
-          <div className="grid gap-1">
-            <label htmlFor={searchId} className="text-xs font-medium text-vtk-muted">
-              Zoek in onze items
-            </label>
-            <Input
+          <Field label="Zoek in onze items">
+            <input
               ref={searchRef}
-              id={searchId}
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               autoComplete="off"
+              className={fieldClass}
             />
-          </div>
-          <div className="grid gap-1">
-            <label htmlFor={listId} className="text-xs font-medium text-vtk-muted">
-              Item ({options.length})
-            </label>
-            <Select
-              id={listId}
+          </Field>
+          <Field label={`Item (${options.length})`}>
+            <select
               size={8}
               value={chosen}
               onChange={(event) => setSelected(event.target.value)}
               onDoubleClick={() => submit()}
-              className="h-auto"
+              className={`${fieldClass} h-auto!`}
             >
               {options.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.categoryName ? `${item.name} (${item.categoryName})` : item.name}
                 </option>
               ))}
-            </Select>
-            {options.length === 0 ? (
-              <p className="text-sm text-vtk-muted" role="status">
-                Geen item van ons met die naam.
-              </p>
-            ) : null}
-          </div>
+            </select>
+          </Field>
+          {options.length === 0 ? (
+            <p className="text-sm text-vtk-muted" role="status">
+              Geen item van ons met die naam.
+            </p>
+          ) : null}
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Button type="button" variant="ghost" size="sm" onClick={onClose} disabled={pending}>
               Annuleren

@@ -8,7 +8,7 @@ export type PageTabs = { label: string; items: Array<{ href: string; label: stri
 /* Gedeeld pagina-skelet. Functionele pagina's gebruiken dezelfde vaste donkere
    paginakop als vtk.be, zonder een eigen fotohero of afwijkende typografie. */
 export function PageShell({
-  kicker = 'VTK Logistiek',
+  kicker,
   title,
   intro,
   action,
@@ -16,6 +16,7 @@ export function PageShell({
   tabs,
   children,
 }: {
+  /** De weg terug (`BackLink`). Zonder terugweg blijft de regel weg: het logo erboven zegt al waar je bent. */
   kicker?: ReactNode;
   title: ReactNode;
   intro?: ReactNode;
@@ -51,9 +52,7 @@ export function PageShell({
         <div className="logistics-page-head-inner">
           <div className="logistics-page-head-row">
             <div className="min-w-0">
-              {/* Zonder het gele bolletje (C2): op elke pagina hetzelfde
-                  ornament, dat niets zei wat de kop zelf niet zegt. */}
-              <p className="logistics-eyebrow">{kicker}</p>
+              {kicker ? <div className="logistics-eyebrow">{kicker}</div> : null}
               <h1>{title}</h1>
               {intro ? <p className="logistics-page-intro">{intro}</p> : null}
             </div>

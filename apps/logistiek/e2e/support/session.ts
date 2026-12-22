@@ -19,6 +19,28 @@ export async function loginAs(page: Page, persona: Persona): Promise<void> {
   await expect(page.getByText(NAMES[persona]).first()).toBeVisible();
 }
 
+/**
+ * Opent een pagina en wacht tot React ze overgenomen heeft.
+ *
+ * De server stuurt formulieren en knoppen die er al zijn voor ze iets doen. Een
+ * test klikt sneller dan een mens: op een trage machine viel zo'n klik in dat
+ * gat, en dan gebeurde er niets, of verstuurde de browser het formulier zelf.
+ * React hangt een `__react...`-sleutel aan elk element dat het overneemt; staat
+ * die op elk formulier en elke knop in `main`, dan mag de test beginnen. Het
+ * laadskelet (`RouteSkeleton`, `aria-busy`) heeft geen knoppen en telt niet als
+ * klaar.
+ */
+export async function gotoReady(page: Page, path: string): Promise<void> {
+  await page.goto(path);
+  await page.waitForFunction(() => {
+    const main = document.querySelector('main');
+    if (!main || main.closest('[aria-busy="true"]') || main.querySelector('[aria-busy="true"]')) return false;
+    return [...main.querySelectorAll('form, button')].every((element) =>
+      Object.keys(element).some((key) => key.startsWith('__react')),
+    );
+  });
+}
+
 /** Een datum `days` dagen vanaf vandaag als `YYYY-MM-DD`, in Belgische tijd. */
 export function isoDay(days: number): string {
   const date = new Date(Date.now() + days * 24 * 60 * 60 * 1000);

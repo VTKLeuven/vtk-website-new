@@ -2,13 +2,34 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import Link from '@vtk/ui/link';
 import { Button } from '@vtk/ui';
+import { InfoTip } from '@vtk/ui/info-tip';
 import type { UitleenTransportBookingStatus } from '@prisma/client';
 import { createTransportForReservationAction } from '@/app/actions/beheer';
 import { useToast } from '@vtk/ui/toast';
+import {
+  ActionButton,
+  Choice,
+  Choices,
+  DateTile,
+  Field,
+  FieldGrid,
+  fieldClass,
+  FieldSet,
+  FormActions,
+  Group,
+  GroupTitle,
+  Meta,
+  Panel,
+  Quiet,
+  Row,
+  Section,
+  Tile,
+} from '@/components/kit';
 import { VanStatusBadge } from '@/components/status-badge';
 import { QuarterDateTime } from '@/components/quarter-datetime';
+import { tileDay } from '@/lib/kit-dates';
+import { vehicleIconName } from '@/lib/vehicle-icon';
 import { formatDateTime } from '@/lib/uitleen';
 import { materialListNote } from '@/lib/material-list-link';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
@@ -117,207 +138,125 @@ export function DeliveryPanel({
     });
   }
 
-  const inputClass = 'h-10 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink';
-
-  return (
-    <section className="rounded-[18px] border border-vtk-yellow bg-vtk-surface p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-base font-semibold tracking-tight text-vtk-ink">Levering gevraagd</h2>
-          <p className="mt-1 text-sm text-vtk-body">
-            {deliveryNote || 'Het lid vinkte "Levering nodig" aan, zonder verdere details.'}
-          </p>
-        </div>
-        {trips.length === 0 && !open ? (
-          <Button type="button" size="sm" onClick={() => setOpen(true)}>
-            Rit aanmaken
-          </Button>
-        ) : null}
-      </div>
-
-      {trips.length > 0 ? (
-        <ul className="mt-3 grid gap-2">
-          {trips.map((trip) => (
-            <li
-              key={trip.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-vtk-navy/10 bg-vtk-paper/60 px-3 py-2 text-sm"
-            >
-              <span className="text-vtk-ink">
-                <span className="font-medium">{trip.vehicle.nameNl}</span>
-                {trip.tripLeg ? (
-                  <span className="text-vtk-muted"> · {trip.tripLeg === 'HEEN' ? 'heen' : 'terug'}</span>
-                ) : null}
-                <span className="text-vtk-muted">
-                  {' '}
-                  · {formatDateTime(trip.startAt)} tot {formatDateTime(trip.endAt)}
-                </span>
-              </span>
-              <span className="flex items-center gap-3">
-                <VanStatusBadge status={trip.status} />
-                <Link
-                  href="/beheer/vervoer"
-                  className="text-sm font-semibold text-vtk-navy underline underline-offset-2"
-                >
-                  Naar transport
-                </Link>
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-
-      {open ? (
-        <div className="mt-4 grid gap-3 rounded-[14px] border border-vtk-navy/10 bg-vtk-paper/50 p-4">
-          <fieldset>
-            <legend className="text-sm font-medium text-vtk-ink">Voertuig</legend>
-            <div className="mt-2 flex flex-wrap gap-2">
+  if (open) {
+    return (
+      <Section
+        id="levering"
+        title="Levering: rit aanmaken"
+        note={deliveryNote || undefined}
+        info={
+          <InfoTip label="Wat er met de rit gebeurt">
+            <p>
+              De rit komt op naam van de aanvrager en staat op &ldquo;aangevraagd&rdquo;. Keur ze daarna goed bij
+              Transport: daar gebeurt de botsingscontrole per voertuig en kies je de betaalwijze en de chauffeur.
+            </p>
+          </InfoTip>
+        }
+      >
+        <div className="grid gap-5">
+          <FieldSet legend="Voertuig">
+            <Choices>
               {vehicles.map((vehicle) => (
-                <label
+                <Choice
                   key={vehicle.id}
-                  className={`cursor-pointer rounded-full border px-3.5 py-1.5 text-sm font-medium transition ${
-                    vehicleIds.includes(vehicle.id)
-                      ? 'border-vtk-navy bg-vtk-navy text-vtk-on-emphasis'
-                      : 'border-vtk-navy/15 text-vtk-ink hover:border-vtk-navy/40'
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={vehicleIds.includes(vehicle.id)}
-                    onChange={() => toggleVehicle(vehicle.id)}
-                    className="sr-only"
-                  />
-                  {vehicle.name}
-                </label>
+                  type="checkbox"
+                  icon={vehicleIconName({ code: vehicle.name })}
+                  title={vehicle.name}
+                  checked={vehicleIds.includes(vehicle.id)}
+                  onChange={() => toggleVehicle(vehicle.id)}
+                />
               ))}
-            </div>
-          </fieldset>
+            </Choices>
+          </FieldSet>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="grid gap-1 text-sm">
-              <span className="font-medium text-vtk-ink">Heen: van</span>
-              {/* Ritten worden op het kwartier gepland en de server weigert een
-                  ander tijdstip, dus staan er ook enkel kwartieren in de lijst. */}
-              <QuarterDateTime
-                dateLabel="Heen: van"
-                value={startAt}
-                onChange={setStartAt}
-                timeLabel="Heen: startuur"
-                className={inputClass}
+          <FieldGrid>
+            <TripMoment label="Heen: van" timeLabel="Heen: startuur" value={startAt} onChange={setStartAt} />
+            <TripMoment label="Heen: tot" timeLabel="Heen: einduur" value={endAt} min={startAt} onChange={setEndAt} />
+          </FieldGrid>
+          <label className="flex min-h-6 items-center gap-2.5 text-sm font-semibold text-vtk-ink">
+            <input
+              type="checkbox"
+              checked={roundTrip}
+              onChange={(event) => setRoundTrip(event.target.checked)}
+              className="h-5 w-5"
+            />
+            Ook terug ophalen
+          </label>
+          {roundTrip ? (
+            <FieldGrid>
+              <TripMoment
+                label="Terug: van"
+                timeLabel="Terug: startuur"
+                value={returnStartAt}
+                min={endAt}
+                onChange={setReturnStartAt}
               />
-            </div>
-            <div className="grid gap-1 text-sm">
-              <span className="font-medium text-vtk-ink">Heen: tot</span>
-              <QuarterDateTime
-                dateLabel="Heen: tot"
-                value={endAt}
-                min={startAt || undefined}
-                onChange={setEndAt}
-                timeLabel="Heen: einduur"
-                className={inputClass}
+              <TripMoment
+                label="Terug: tot"
+                timeLabel="Terug: einduur"
+                value={returnEndAt}
+                min={returnStartAt}
+                onChange={setReturnEndAt}
               />
-            </div>
-            <label className="flex items-center gap-2 text-sm sm:col-span-2">
-              <input
-                type="checkbox"
-                checked={roundTrip}
-                onChange={(event) => setRoundTrip(event.target.checked)}
-                className="h-4 w-4"
-              />
-              <span className="font-medium text-vtk-ink">Ook terug ophalen</span>
-            </label>
-            {roundTrip ? (
-              <>
-                <div className="grid gap-1 text-sm">
-                  <span className="font-medium text-vtk-ink">Terug: van</span>
-                  <QuarterDateTime
-                    dateLabel="Terug: van"
-                    value={returnStartAt}
-                    min={endAt || undefined}
-                    onChange={setReturnStartAt}
-                    timeLabel="Terug: startuur"
-                    className={inputClass}
-                  />
-                </div>
-                <div className="grid gap-1 text-sm">
-                  <span className="font-medium text-vtk-ink">Terug: tot</span>
-                  <QuarterDateTime
-                    dateLabel="Terug: tot"
-                    value={returnEndAt}
-                    min={returnStartAt || undefined}
-                    onChange={setReturnEndAt}
-                    timeLabel="Terug: einduur"
-                    className={inputClass}
-                  />
-                </div>
-              </>
-            ) : null}
-            <label className="grid gap-1 text-sm sm:col-span-2">
-              <span className="font-medium text-vtk-ink">Waarvoor dient de rit?</span>
+            </FieldGrid>
+          ) : null}
+
+          <FieldGrid>
+            <Field label="Waarvoor dient de rit?">
               <input
                 type="text"
                 value={purpose}
                 onChange={(event) => setPurpose(event.target.value)}
-                className={inputClass}
+                className={fieldClass}
               />
-            </label>
-            <label className="grid gap-1 text-sm sm:col-span-2">
-              <span className="font-medium text-vtk-ink">Lading</span>
+            </Field>
+            <Field label="Lading">
               <input
                 type="text"
                 value={cargoNote}
                 onChange={(event) => setCargoNote(event.target.value)}
                 placeholder="Wat moet er mee?"
-                className={inputClass}
+                className={fieldClass}
               />
-            </label>
-            <label className="grid gap-1 text-sm">
-              <span className="font-medium text-vtk-ink">Laadadres</span>
+            </Field>
+            <Field label="Laadadres">
               <input
                 type="text"
                 value={pickupAddress}
                 onChange={(event) => setPickupAddress(event.target.value)}
                 placeholder="Bv. de loods"
-                className={inputClass}
+                className={fieldClass}
               />
-            </label>
-            <label className="grid gap-1 text-sm">
-              <span className="font-medium text-vtk-ink">Bestemming</span>
+            </Field>
+            <Field label="Bestemming">
               <input
                 type="text"
                 value={destination}
                 onChange={(event) => setDestination(event.target.value)}
                 placeholder="Bv. Alma 2"
-                className={inputClass}
+                className={fieldClass}
               />
-            </label>
-            <label className="grid gap-1 text-sm sm:col-span-2">
-              <span className="font-medium text-vtk-ink">Telefoon van de aanvrager</span>
+            </Field>
+            <Field label="Telefoon van de aanvrager">
               <input
                 type="tel"
                 value={contactPhone}
                 onChange={(event) => setContactPhone(event.target.value)}
                 placeholder="+32 4.."
-                className={inputClass}
+                className={fieldClass}
               />
-            </label>
-            <label className="grid gap-1 text-sm sm:col-span-2">
-              <span className="font-medium text-vtk-ink">Extra info</span>
+            </Field>
+            <Field label="Extra info" span="full">
               <textarea
                 value={note}
                 onChange={(event) => setNote(event.target.value)}
                 rows={2}
-                className="rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 py-2 text-sm text-vtk-ink"
+                className={fieldClass}
               />
-            </label>
-          </div>
+            </Field>
+          </FieldGrid>
 
-          <p className="text-xs text-vtk-muted">
-            De rit komt op naam van de aanvrager en staat op &ldquo;aangevraagd&rdquo;. Keur ze
-            daarna goed bij Transport: daar gebeurt de botsingscontrole per voertuig en kies je de
-            betaalwijze en de chauffeur.
-          </p>
-
-          <div className="flex flex-wrap items-center gap-3">
+          <FormActions>
             <Button
               type="button"
               onClick={submit}
@@ -325,16 +264,91 @@ export function DeliveryPanel({
             >
               {pending ? 'Aanmaken...' : 'Rit aanmaken'}
             </Button>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              className="text-sm text-vtk-muted underline underline-offset-2"
-            >
+            <ActionButton variant="light" onClick={() => setOpen(false)}>
               Annuleren
-            </button>
-          </div>
+            </ActionButton>
+          </FormActions>
         </div>
+      </Section>
+    );
+  }
+
+  return (
+    <Group id="levering" labelledBy="levering-titel">
+      <GroupTitle id="levering-titel" title="Levering" />
+      <Panel>
+        {trips.length === 0 ? (
+          <Row
+            lead={<Tile icon="van" tone="yellow" />}
+            title="Nog geen rit"
+            meta={
+              <Meta icon="note">
+                {deliveryNote || 'Het lid vinkte "Levering nodig" aan, zonder verdere details.'}
+              </Meta>
+            }
+            side={
+              <span className="md:ml-auto">
+                <ActionButton variant="light" size="small" icon="plus" onClick={() => setOpen(true)}>
+                  Rit aanmaken
+                </ActionButton>
+              </span>
+            }
+          />
+        ) : (
+          trips.map((trip) => (
+            <Row
+              key={trip.id}
+              href={`/beheer/vervoer?rit=${trip.id}`}
+              lead={<DateTile day={tileDay(trip.startAt, 'nl', { top: 'month' })} />}
+              title={trip.tripLeg ? (trip.tripLeg === 'HEEN' ? 'Heen' : 'Terug') : 'Rit'}
+              meta={
+                <>
+                  <Meta icon="clock" strong>
+                    {formatDateTime(trip.startAt)} tot {formatDateTime(trip.endAt)}
+                  </Meta>
+                  <Meta icon={vehicleIconName({ code: trip.vehicle.nameNl })}>{trip.vehicle.nameNl}</Meta>
+                </>
+              }
+              side={<VanStatusBadge status={trip.status} />}
+            />
+          ))
+        )}
+      </Panel>
+      {trips.length > 0 && deliveryNote ? (
+        <Quiet>
+          <span className="font-semibold text-vtk-ink">Gevraagd:</span> {deliveryNote}
+        </Quiet>
       ) : null}
-    </section>
+    </Group>
+  );
+}
+
+/** Datum en uur onder één kop; geen `<label>` errond, want het zijn twee velden. */
+function TripMoment({
+  label,
+  timeLabel,
+  value,
+  min,
+  onChange,
+}: {
+  label: string;
+  timeLabel: string;
+  value: string;
+  min?: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="kit-field">
+      <span className="kit-field-label">{label}</span>
+      {/* Ritten worden op het kwartier gepland en de server weigert een ander
+          tijdstip, dus staan er ook enkel kwartieren in de lijst. */}
+      <QuarterDateTime
+        dateLabel={label}
+        timeLabel={timeLabel}
+        value={value}
+        min={min || undefined}
+        onChange={onChange}
+      />
+    </div>
   );
 }

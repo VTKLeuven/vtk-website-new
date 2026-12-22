@@ -140,10 +140,17 @@ function folded(value: string): string {
     .toLowerCase();
 }
 
-/** Merk en model op één regel; "Kenwood, Kenwood KMC45" wordt "Kenwood KMC45". */
+/**
+ * Merk en model op één regel; "Kenwood, Kenwood KMC45" wordt "Kenwood KMC45".
+ *
+ * Een model kwam bij de provincie soms als HTML binnen (`<p><span style=...`).
+ * De ronde kuist dat nu bij het ophalen, maar rijen van ervoor dragen het nog.
+ */
 export function brandAndModel(row: { brand: string | null; subtitle: string | null }): string {
-  if (row.brand && row.subtitle && folded(row.subtitle).includes(folded(row.brand))) return row.subtitle;
-  return [row.brand, row.subtitle].filter(Boolean).join(', ');
+  const brand = row.brand ? htmlToLine(row.brand) : '';
+  const subtitle = row.subtitle ? htmlToLine(row.subtitle) : '';
+  if (brand && subtitle && folded(subtitle).includes(folded(brand))) return subtitle;
+  return [brand, subtitle].filter(Boolean).join(', ');
 }
 
 export function sortWarehouses(ids: Iterable<string>): string[] {

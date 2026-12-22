@@ -1,13 +1,32 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import Link from '@vtk/ui/link';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { Button } from '@vtk/ui';
 import { importCollectEnGoOrderAction } from '@/app/actions/collectengo';
+import {
+  ActionButton,
+  AdminHead,
+  CheckRow,
+  Facts,
+  Field,
+  fieldClass,
+  Group,
+  GroupTitle,
+  Meta,
+  MetaLine,
+  Notice,
+  Panel,
+  Section,
+  Status,
+  type StatusTone,
+  Tag,
+  TextLink,
+  Toolbar,
+  ToolbarGroup,
+} from '@/components/kit';
 import { SaveForm } from '@/components/ui/save-form';
 import { splitProductName, type MatchSuggestion } from '@/lib/collectengo/match';
-import { CONTENT_UNITS, formatContentAmount, formatEuro } from '@/lib/uitleen';
+import { CONTENT_UNITS, GROCERY_STATUS_LABELS, formatContentAmount, formatEuro } from '@/lib/uitleen';
 
 type OrderView = {
   id: string;
@@ -77,7 +96,9 @@ const IMPORT_ERRORS = {
   NAME_REQUIRED: 'Geef elk nieuw item een naam.',
 };
 
-const inputClass = 'h-9 min-w-0 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink';
+const STATUS_TONES: Record<OrderView['status'], StatusTone> = { NEW: 'wait', IMPORTED: 'ok', IGNORED: 'off' };
+
+const euro = (cents: number | null) => (cents !== null ? formatEuro(cents) : '-');
 
 function dateTimeLabel(date: Date | null): string {
   if (!date) return '-';
@@ -115,6 +136,9 @@ export function ImportOrderForm({
   categories,
   suggestions,
   siblings,
+  back,
+  eventLink,
+  reservationNotice,
 }: {
   order: OrderView;
   lines: LineView[];
@@ -122,6 +146,9 @@ export function ImportOrderForm({
   categories: Array<{ id: string; name: string }>;
   suggestions: Record<string, MatchSuggestion | null>;
   siblings: Array<{ id: string; receivedAt: Date; status: string }>;
+  back: ReactNode;
+  eventLink: ReactNode;
+  reservationNotice: ReactNode;
 }) {
   const router = useRouter();
   const imported = order.status === 'IMPORTED';
@@ -216,52 +243,69 @@ export function ImportOrderForm({
   }
 
   return (
-    <div className="grid gap-6">
-      <section className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-5 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h2 className="text-2xl font-semibold tracking-[-0.03em] text-vtk-ink">
-              Bestelling {order.reservationNumber}
-            </h2>
-            <dl className="mt-3 grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
-              <div className="flex gap-2"><dt className="text-vtk-muted">Afhaalmoment</dt><dd className="text-vtk-ink">{pickupLabel(order)}</dd></div>
-              <div className="flex gap-2"><dt className="text-vtk-muted">Afhaalpunt</dt><dd className="text-vtk-ink">{order.pickupPoint ?? '-'}</dd></div>
-              <div className="flex gap-2"><dt className="text-vtk-muted">Besteld op</dt><dd className="text-vtk-ink">{dateTimeLabel(order.orderedAt)}</dd></div>
-              <div className="flex gap-2"><dt className="text-vtk-muted">Besteld door</dt><dd className="text-vtk-ink">{order.customerName ?? '-'}</dd></div>
-            </dl>
-          </div>
-          <dl className="grid gap-1 rounded-[14px] border border-vtk-navy/10 px-4 py-3 text-sm">
-            <div className="flex justify-between gap-6"><dt className="text-vtk-muted">Subtotaal</dt><dd className="tabular-nums text-vtk-ink">{order.subtotalCents !== null ? formatEuro(order.subtotalCents) : '-'}</dd></div>
-            <div className="flex justify-between gap-6"><dt className="text-vtk-muted">Kortingen</dt><dd className="tabular-nums text-vtk-ink">{order.discountCents !== null ? formatEuro(order.discountCents) : '-'}</dd></div>
-            <div className="flex justify-between gap-6"><dt className="text-vtk-muted">Servicekost</dt><dd className="tabular-nums text-vtk-ink">{order.serviceCostCents !== null ? formatEuro(order.serviceCostCents) : '-'}</dd></div>
-            <div className="flex justify-between gap-6 border-t border-vtk-navy/10 pt-1"><dt className="font-medium text-vtk-ink">Totaal</dt><dd className="tabular-nums font-medium text-vtk-ink">{order.totalCents !== null ? formatEuro(order.totalCents) : '-'}</dd></div>
-          </dl>
-        </div>
-      </section>
+    <>
+      <AdminHead
+        back={back}
+        title={`Bestelling ${order.reservationNumber}`}
+        tags={<Status tone={STATUS_TONES[order.status]}>{GROCERY_STATUS_LABELS[order.status]}</Status>}
+      />
+
+      {reservationNotice}
 
       {sumMismatch ? (
-        <p className="rounded-[14px] border border-vtk-navy/15 bg-vtk-yellow/25 px-4 py-3 text-sm text-vtk-ink">
-          De som van de lijnen ({formatEuro(lineSum)}) verschilt van het subtotaal in de mail
-          ({formatEuro(order.subtotalCents ?? 0)}). Kijk de lijst na voor je importeert: er is mogelijk een lijn
+        <Notice tone="danger" size="small">
+          De som van de lijnen ({formatEuro(lineSum)}) verschilt van het subtotaal in de mail (
+          {formatEuro(order.subtotalCents ?? 0)}). Kijk de lijst na voor je importeert: er is mogelijk een lijn
           verkeerd gelezen.
-        </p>
+        </Notice>
       ) : null}
 
       {siblings.length > 0 ? (
-        <p className="rounded-[14px] border border-vtk-navy/15 bg-vtk-paper/55 px-4 py-3 text-sm text-vtk-body">
-          Er {siblings.length === 1 ? 'is nog een mail' : `zijn nog ${siblings.length} mails`} met
-          reservatienummer {order.reservationNumber} (Collect&Go stuurt een nieuwe mail bij een wijziging).{' '}
-          {siblings.map((sibling, index) => (
-            <span key={sibling.id}>
-              {index > 0 ? ', ' : ''}
-              <Link href={`/beheer/collectengo/${sibling.id}`} className="underline underline-offset-2">
-                {dateTimeLabel(sibling.receivedAt)}
-              </Link>
-            </span>
-          ))}
-          .
-        </p>
+        <Notice size="small">
+          <p>
+            Er {siblings.length === 1 ? 'is nog een mail' : `zijn nog ${siblings.length} mails`} met reservatienummer{' '}
+            {order.reservationNumber} (Collect&amp;Go stuurt een nieuwe mail bij een wijziging).{' '}
+            {siblings.map((sibling, index) => (
+              <span key={sibling.id}>
+                {index > 0 ? ', ' : ''}
+                <TextLink href={`/beheer/collectengo/${sibling.id}`}>{dateTimeLabel(sibling.receivedAt)}</TextLink>
+              </span>
+            ))}
+            .
+          </p>
+        </Notice>
       ) : null}
+
+      <Section>
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_16rem] lg:gap-10">
+          <Facts
+            items={[
+              { icon: 'clock', label: 'Afhaalmoment', value: pickupLabel(order) },
+              { icon: 'pin', label: 'Afhaalpunt', value: order.pickupPoint ?? '-' },
+              { icon: 'person', label: 'Besteld door', value: order.customerName ?? '-', note: dateTimeLabel(order.orderedAt) },
+              { icon: 'event', label: 'Evenement', value: eventLink },
+            ]}
+          />
+          <dl className="grid content-start gap-1.5 text-sm [&_dd]:tabular-nums [&_dd]:text-vtk-ink [&_dt]:text-vtk-muted">
+            <div className="flex justify-between gap-6">
+              <dt>Subtotaal</dt>
+              <dd>{euro(order.subtotalCents)}</dd>
+            </div>
+            <div className="flex justify-between gap-6">
+              <dt>Kortingen</dt>
+              <dd>{euro(order.discountCents)}</dd>
+            </div>
+            <div className="flex justify-between gap-6">
+              <dt>Servicekost</dt>
+              <dd>{euro(order.serviceCostCents)}</dd>
+            </div>
+            <div className="flex justify-between gap-6 border-t border-vtk-navy/10 pt-2 font-semibold">
+              <dt className="text-vtk-ink!">Totaal</dt>
+              <dd>{euro(order.totalCents)}</dd>
+            </div>
+          </dl>
+        </div>
+      </Section>
 
       {imported ? (
         <ImportedSummary order={order} lines={lines} itemsById={itemsById} />
@@ -274,29 +318,39 @@ export function ImportOrderForm({
           errorMessages={IMPORT_ERRORS}
           submitDisabled={selectedCount === 0}
           onSuccess={() => router.refresh()}
-          className="grid gap-5"
+          className="kit"
         >
           <input type="hidden" name="orderId" value={order.id} />
 
-          <div className="flex flex-wrap items-end gap-3 rounded-[14px] border border-vtk-navy/10 bg-vtk-surface px-4 py-3">
-            <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-              Vervaldatum voor alle lijnen
-              <input type="date" value={bulkExpiry} onChange={(event) => setBulkExpiry(event.target.value)} className={inputClass} />
-            </label>
-            <Button type="button" variant="secondary" size="sm" onClick={applyBulkExpiry} disabled={!bulkExpiry}>
-              Zet op alle lijnen
-            </Button>
-            <label className="ml-auto flex items-center gap-2 text-sm text-vtk-body">
-              <input type="checkbox" checked={onlyAttention} onChange={(event) => setOnlyAttention(event.target.checked)} />
-              Enkel lijnen die aandacht vragen ({attentionCount})
-            </label>
+          <div className="grid gap-3">
+            <Toolbar>
+              <ToolbarGroup>
+                <label className="flex flex-wrap items-center gap-2 text-sm text-vtk-body">
+                  Vervaldatum voor alle lijnen
+                  <input
+                    type="date"
+                    value={bulkExpiry}
+                    onChange={(event) => setBulkExpiry(event.target.value)}
+                    data-size="small"
+                    className={`${fieldClass} w-40!`}
+                  />
+                </label>
+                <ActionButton variant="light" size="small" onClick={applyBulkExpiry} disabled={!bulkExpiry}>
+                  Zet op alle lijnen
+                </ActionButton>
+              </ToolbarGroup>
+              <CheckRow
+                checked={onlyAttention}
+                onChange={(event) => setOnlyAttention(event.target.checked)}
+                label={`Enkel lijnen die aandacht vragen (${attentionCount})`}
+              />
+            </Toolbar>
+            <p className="max-w-2xl text-[13.5px] leading-5 text-vtk-muted">
+              {selectedCount} van {lines.length} lijnen gaan naar de voorraad, waarvan {newCount} als nieuw item. De
+              prijzen blijven bij de bestelling staan; een lading krijgt enkel het aantal, de vervaldatum en een
+              verwijzing naar dit reservatienummer.
+            </p>
           </div>
-
-          <p className="text-sm text-vtk-body">
-            {selectedCount} van {lines.length} lijnen gaan naar de voorraad, waarvan {newCount} als nieuw item.
-            De prijzen blijven bij de bestelling staan; een lading krijgt enkel het aantal, de vervaldatum en een
-            verwijzing naar dit reservatienummer.
-          </p>
 
           {groups.map(([label, groupLines]) => {
             const visible = onlyAttention
@@ -305,16 +359,17 @@ export function ImportOrderForm({
             if (visible.length === 0) return null;
             const allSkipped = groupLines.every((line) => state[line.id]?.destination === SKIP);
             return (
-              <section key={label} className="rounded-[16px] border border-vtk-navy/10 bg-vtk-surface">
-                <header className="flex flex-wrap items-center justify-between gap-3 border-b border-vtk-navy/10 px-4 py-3">
-                  <h3 className="text-sm font-semibold text-vtk-ink">
-                    {label} <span className="font-normal text-vtk-muted">({groupLines.length})</span>
-                  </h3>
-                  <Button type="button" variant="ghost" size="sm" onClick={() => setGroup(groupLines, !allSkipped)}>
-                    {allSkipped ? 'Categorie toch importeren' : 'Hele categorie niet importeren'}
-                  </Button>
-                </header>
-                <ul className="divide-y divide-vtk-navy/10">
+              <Group key={label}>
+                <GroupTitle
+                  title={label}
+                  count={groupLines.length}
+                  action={
+                    <ActionButton variant="light" size="small" onClick={() => setGroup(groupLines, !allSkipped)}>
+                      {allSkipped ? 'Categorie toch importeren' : 'Hele categorie niet importeren'}
+                    </ActionButton>
+                  }
+                />
+                <Panel label={label}>
                   {visible.map((line) => (
                     <LineRow
                       key={line.id}
@@ -326,13 +381,13 @@ export function ImportOrderForm({
                       onChange={(patch) => update(line.id, patch)}
                     />
                   ))}
-                </ul>
-              </section>
+                </Panel>
+              </Group>
             );
           })}
         </SaveForm>
       )}
-    </div>
+    </>
   );
 }
 
@@ -356,25 +411,38 @@ function LineRow({
   const mode = skipped ? 'skip' : isNew ? 'new' : 'existing';
 
   return (
-    <li className={`grid gap-3 px-4 py-3 sm:grid-cols-[minmax(0,2fr)_5rem_minmax(0,2fr)_9rem] sm:items-start ${skipped ? 'opacity-60' : ''}`}>
+    <li
+      className={`kit-item grid! gap-x-4 gap-y-3 px-4 py-3.5 @min-[721px]/kit:grid-cols-[minmax(0,1.4fr)_5.5rem_minmax(0,1.6fr)_10rem] @min-[721px]/kit:items-start ${skipped ? 'opacity-60' : ''}`}
+    >
       <input type="hidden" name={`mode-${line.id}`} value={mode} />
       <input type="hidden" name={`item-${line.id}`} value={isNew || skipped ? '' : state.destination} />
 
-      <div className="min-w-0">
-        <p className="text-sm font-medium text-vtk-ink">{line.productName}</p>
-        <p className="mt-0.5 text-xs text-vtk-muted">
-          {line.unit === 'WEIGHT' ? `${line.quantityText ?? 'per gewicht'} - controleer het aantal` : `${line.quantity} stuk(s)`}
-          {line.unitPriceCents !== null ? ` - ${formatEuro(line.unitPriceCents)}/${line.unitPriceBasis ?? 'st'}` : ''}
-          {line.totalPriceCents !== null ? ` - totaal ${formatEuro(line.totalPriceCents)}` : ''}
-          {line.depositCents ? ` - leeggoed ${formatEuro(line.depositCents)}` : ''}
-        </p>
+      <div className="grid min-w-0 gap-1">
+        <p className="text-[15px] font-semibold text-vtk-ink">{line.productName}</p>
+        <MetaLine>
+          {line.unit === 'WEIGHT' ? (
+            <Meta icon="alert" tone="warn">
+              {line.quantityText ?? 'per gewicht'}, controleer het aantal
+            </Meta>
+          ) : (
+            <Meta strong>{line.quantity === 1 ? '1 stuk' : `${line.quantity} stuks`}</Meta>
+          )}
+          {line.unitPriceCents !== null ? (
+            <Meta>
+              {formatEuro(line.unitPriceCents)} per {line.unitPriceBasis ?? 'st'}
+            </Meta>
+          ) : null}
+          {line.totalPriceCents !== null ? <Meta>Totaal {formatEuro(line.totalPriceCents)}</Meta> : null}
+          {line.depositCents ? <Meta>Leeggoed {formatEuro(line.depositCents)}</Meta> : null}
+        </MetaLine>
         {line.note ? (
-          <p className="mt-1 inline-block rounded-full bg-vtk-yellow/35 px-2 py-0.5 text-xs text-vtk-ink">{line.note}</p>
+          <span>
+            <Tag tone="yellow">{line.note}</Tag>
+          </span>
         ) : null}
       </div>
 
-      <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-        <span className="sm:sr-only">Aantal</span>
+      <Field label="Aantal">
         <input
           type="number"
           min={1}
@@ -382,17 +450,29 @@ function LineRow({
           value={state.quantity}
           onChange={(event) => onChange({ quantity: event.target.value })}
           disabled={skipped}
-          className={inputClass}
+          data-size="small"
+          className={fieldClass}
         />
-      </label>
+      </Field>
 
-      <div className="grid gap-2">
-        <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-          <span className="sm:sr-only">Bestemming</span>
+      <div className="@container grid min-w-0 gap-3">
+        <Field
+          label="Bestemming"
+          hint={
+            suggestion && !skipped
+              ? suggestion.confidence === 'REMEMBERED'
+                ? 'Zo ging deze vorige keer.'
+                : suggestion.confidence === 'EXACT'
+                  ? 'Naam en inhoud komen overeen.'
+                  : 'Lijkt hierop; kijk zeker na.'
+              : undefined
+          }
+        >
           <select
             value={state.destination}
             onChange={(event) => onChange({ destination: event.target.value })}
-            className={inputClass}
+            data-size="small"
+            className={fieldClass}
           >
             <option value={SKIP}>Niet importeren</option>
             <option value={NEW}>Nieuw item aanmaken</option>
@@ -406,67 +486,92 @@ function LineRow({
               </optgroup>
             ))}
           </select>
-        </label>
-        {suggestion && !skipped ? (
-          <p className="text-xs text-vtk-muted">
-            {suggestion.confidence === 'REMEMBERED'
-              ? 'Zo ging deze vorige keer.'
-              : suggestion.confidence === 'EXACT'
-                ? 'Naam en inhoud komen overeen.'
-                : 'Lijkt hierop; kijk zeker na.'}
-          </p>
-        ) : null}
+        </Field>
         {isNew ? (
-          <div className="grid gap-2 rounded-[12px] border border-dashed border-vtk-navy/25 p-2 @container">
-            <div className="grid gap-2 sm:grid-cols-2">
-              <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-                Naam
-                <input type="text" name={`name-${line.id}`} value={state.name} onChange={(e) => onChange({ name: e.target.value })} className={inputClass} />
-              </label>
-              <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-                Merk
-                <input type="text" name={`brand-${line.id}`} value={state.brand} onChange={(e) => onChange({ brand: e.target.value })} className={inputClass} />
-              </label>
+          <div className="grid grid-cols-2 gap-3 @xs:grid-cols-4">
+            <div className="col-span-2">
+              <Field label="Naam">
+                <input
+                  type="text"
+                  name={`name-${line.id}`}
+                  value={state.name}
+                  onChange={(e) => onChange({ name: e.target.value })}
+                  data-size="small"
+                  className={fieldClass}
+                />
+              </Field>
             </div>
-            <div className="grid gap-2 sm:grid-cols-[5rem_6rem_minmax(0,1fr)]">
-              <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-                Inhoud
-                <input type="text" name={`contentAmount-${line.id}`} value={state.contentAmount} onChange={(e) => onChange({ contentAmount: e.target.value })} className={inputClass} />
-              </label>
-              <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-                Eenheid
-                <select name={`contentUnit-${line.id}`} value={state.contentUnit} onChange={(e) => onChange({ contentUnit: e.target.value })} className={inputClass}>
-                  <option value="">-</option>
-                  {CONTENT_UNITS.map((unit) => (
-                    <option key={unit} value={unit}>{unit}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-                Categorie
-                <select name={`category-${line.id}`} value={state.categoryId} onChange={(e) => onChange({ categoryId: e.target.value })} className={inputClass}>
+            <div className="col-span-2">
+              <Field label="Merk">
+                <input
+                  type="text"
+                  name={`brand-${line.id}`}
+                  value={state.brand}
+                  onChange={(e) => onChange({ brand: e.target.value })}
+                  data-size="small"
+                  className={fieldClass}
+                />
+              </Field>
+            </div>
+            <Field label="Inhoud">
+              <input
+                type="text"
+                name={`contentAmount-${line.id}`}
+                value={state.contentAmount}
+                onChange={(e) => onChange({ contentAmount: e.target.value })}
+                data-size="small"
+                className={fieldClass}
+              />
+            </Field>
+            <Field label="Eenheid">
+              <select
+                name={`contentUnit-${line.id}`}
+                value={state.contentUnit}
+                onChange={(e) => onChange({ contentUnit: e.target.value })}
+                data-size="small"
+                className={fieldClass}
+              >
+                <option value="">-</option>
+                {CONTENT_UNITS.map((unit) => (
+                  <option key={unit} value={unit}>
+                    {unit}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <div className="col-span-2">
+              <Field label="Categorie">
+                <select
+                  name={`category-${line.id}`}
+                  value={state.categoryId}
+                  onChange={(e) => onChange({ categoryId: e.target.value })}
+                  data-size="small"
+                  className={fieldClass}
+                >
                   <option value="">Overig</option>
                   {categories.map((category) => (
-                    <option key={category.id} value={category.id}>{category.name}</option>
+                    <option key={category.id} value={category.id}>
+                      {category.name}
+                    </option>
                   ))}
                 </select>
-              </label>
+              </Field>
             </div>
           </div>
         ) : null}
       </div>
 
-      <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-        <span className="sm:sr-only">Vervaldatum</span>
+      <Field label="Vervaldatum">
         <input
           type="date"
           name={`expiry-${line.id}`}
           value={state.expiry}
           onChange={(event) => onChange({ expiry: event.target.value })}
           disabled={skipped}
-          className={inputClass}
+          data-size="small"
+          className={fieldClass}
         />
-      </label>
+      </Field>
     </li>
   );
 }
@@ -483,49 +588,50 @@ function ImportedSummary({
 }) {
   const importedLines = lines.filter((line) => line.importedQuantity !== null);
   return (
-    <section className="rounded-[16px] border border-vtk-navy/10 bg-vtk-surface">
-      <header className="border-b border-vtk-navy/10 px-4 py-3">
-        <h3 className="text-sm font-semibold text-vtk-ink">
-          Geïmporteerd op {dateTimeLabel(order.importedAt)}
-          {order.importedByName ? ` door ${order.importedByName}` : ''}
-        </h3>
-        <p className="mt-1 text-xs text-vtk-muted">
-          {importedLines.length} van {lines.length} lijnen kregen een lading in de flesserke-voorraad.
-        </p>
-      </header>
-      {/* `relative` zodat sr-only tekst in deze scroller op de tabel ankert (CLAUDE.md). */}
-      <div className="relative overflow-x-auto px-4 py-3">
-        <table className="w-full min-w-[36rem] border-collapse text-sm">
+    <Group labelledBy="geimporteerd">
+      <GroupTitle
+        id="geimporteerd"
+        title={`Geïmporteerd op ${dateTimeLabel(order.importedAt)}${order.importedByName ? ` door ${order.importedByName}` : ''}`}
+        note={`${importedLines.length} van ${lines.length} lijnen kregen een lading in de flesserke-voorraad.`}
+      />
+      <div className="kit-table-wrap">
+        <table className="kit-table">
           <thead>
-            <tr className="border-b border-vtk-navy/10 text-left text-xs uppercase tracking-wide text-vtk-muted">
-              <th scope="col" className="py-2 pr-3 font-medium">Product</th>
-              <th scope="col" className="py-2 pr-3 font-medium">Aantal</th>
-              <th scope="col" className="py-2 pr-3 font-medium">Prijs</th>
-              <th scope="col" className="py-2 font-medium">In voorraad als</th>
+            <tr>
+              <th scope="col">Product</th>
+              <th scope="col">In voorraad als</th>
+              <th scope="col" data-num>
+                Aantal
+              </th>
+              <th scope="col" data-num>
+                Prijs
+              </th>
             </tr>
           </thead>
           <tbody>
             {lines.map((line) => {
               const item = line.flesserkeItemId ? itemsById.get(line.flesserkeItemId) : null;
               return (
-                <tr key={line.id} className="border-b border-vtk-navy/10 last:border-0">
-                  <td className="py-2 pr-3 text-vtk-ink">
-                    {line.productName}
+                <tr key={line.id}>
+                  <td>
+                    <span className="font-medium text-vtk-ink">{line.productName}</span>
                     {line.note ? <span className="block text-xs text-vtk-muted">{line.note}</span> : null}
                   </td>
-                  <td className="py-2 pr-3 tabular-nums text-vtk-body">{line.importedQuantity ?? '-'}</td>
-                  <td className="py-2 pr-3 tabular-nums text-vtk-body">
-                    {line.totalPriceCents !== null ? formatEuro(line.totalPriceCents) : '-'}
+                  <td>
+                    {item
+                      ? itemLabel(item)
+                      : line.importedQuantity !== null
+                        ? 'item niet meer in de lijst'
+                        : 'niet geïmporteerd'}
                   </td>
-                  <td className="py-2 text-vtk-body">
-                    {item ? itemLabel(item) : line.importedQuantity !== null ? 'item niet meer in de lijst' : 'niet geïmporteerd'}
-                  </td>
+                  <td data-num>{line.importedQuantity ?? '-'}</td>
+                  <td data-num>{euro(line.totalPriceCents)}</td>
                 </tr>
               );
             })}
           </tbody>
         </table>
       </div>
-    </section>
+    </Group>
   );
 }

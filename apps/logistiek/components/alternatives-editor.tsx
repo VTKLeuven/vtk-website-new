@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useMemo, useState } from 'react';
+import { ActionButton, fieldClass, RemovableChip } from '@/components/kit';
 
 /**
  * Kiest de items die als alternatief bij dit item horen ("geen actieve box meer?
@@ -42,20 +43,14 @@ export function AlternativesEditor({
       {chosen.length > 0 ? (
         <ul className="flex flex-wrap gap-2">
           {chosen.map((id) => (
-            <li
+            <RemovableChip
               key={id}
-              className="flex items-center gap-1.5 rounded-full bg-vtk-paper px-3 py-1 text-sm text-vtk-ink"
+              label="Alternatief verwijderen"
+              srLabel={`Alternatief verwijderen: ${nameOf(id)}`}
+              onRemove={() => setChosen((current) => current.filter((other) => other !== id))}
             >
               {nameOf(id)}
-              <button
-                type="button"
-                onClick={() => setChosen((current) => current.filter((other) => other !== id))}
-                aria-label={`Alternatief verwijderen: ${nameOf(id)}`}
-                className="text-vtk-muted transition hover:text-vtk-danger"
-              >
-                ×
-              </button>
-            </li>
+            </RemovableChip>
           ))}
         </ul>
       ) : null}
@@ -74,7 +69,8 @@ export function AlternativesEditor({
             }
           }}
           placeholder="Zoek een item..."
-          className="h-10 min-w-0 flex-1 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink"
+          aria-label="Alternatief zoeken"
+          className={`${fieldClass} flex-1`}
         />
         <datalist id={listId}>
           {options
@@ -83,13 +79,9 @@ export function AlternativesEditor({
               <option key={option.id} value={option.name} />
             ))}
         </datalist>
-        <button
-          type="button"
-          onClick={add}
-          className="rounded-full border border-vtk-navy/15 px-3 py-1.5 text-sm font-semibold text-vtk-ink transition hover:border-vtk-navy/40"
-        >
+        <ActionButton variant="light" size="small" onClick={add}>
           Toevoegen
-        </button>
+        </ActionButton>
       </div>
     </div>
   );

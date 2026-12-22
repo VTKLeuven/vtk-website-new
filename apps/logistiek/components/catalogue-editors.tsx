@@ -1,6 +1,8 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { AddButton, FieldSet, IconButton, fieldClass } from '@/components/kit';
+import { LogisticsIcon } from '@/components/logistics-icon';
 import { PhotoCropper } from '@/components/photo-cropper';
 import { mediaUrl, thumbUrl } from '@/lib/photo-url';
 
@@ -14,6 +16,9 @@ const UPLOAD_ERRORS: Record<string, string> = {
   unauthenticated: 'Je bent niet meer ingelogd. Log in een ander tabblad opnieuw in en probeer het dan nog eens.',
   forbidden: 'Enkel het Logistiek-team kan bestanden opladen.',
 };
+
+const photoActionClass =
+  'min-h-6 font-medium text-vtk-ink underline decoration-vtk-navy/30 underline-offset-4 transition hover:decoration-vtk-navy';
 
 class UploadFailed extends Error {}
 
@@ -84,66 +89,131 @@ export function PhotosEditor({ initial }: { initial: Array<{ key: string }> }) {
     }
   }
 
-  return <div className="grid gap-2">
-    {/* De eerste is de thumbnail, de rest is de galerij. */}
-    <input type="hidden" name="photoKey" value={photos[0]?.key ?? ''} />
-    <input type="hidden" name="photos" value={JSON.stringify(photos.slice(1))} />
-    <div className="flex flex-wrap gap-2">
-      {photos.map((photo, index) => (
-        <figure key={photo.key} className={`relative h-24 w-24 overflow-hidden rounded-lg border bg-vtk-paper-2 ${index === 0 ? 'border-vtk-yellow' : 'border-vtk-navy/15'}`}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={thumbUrl(photo.key)} alt={`Foto ${index + 1}`} loading="lazy" decoding="async" className="h-full w-full object-cover" />
-          <button type="button" onClick={() => setPhotos((all) => all.filter((p) => p.key !== photo.key))} className="absolute right-1 top-1 grid h-6 w-6 place-items-center rounded-full bg-vtk-scrim/80 text-white" aria-label={`Foto ${index + 1} verwijderen`}>×</button>
-          {index === 0 ? (
-            <figcaption className="absolute inset-x-0 bottom-0 grid bg-vtk-yellow text-center text-[10px] font-semibold text-vtk-ink">
-              <span className="py-0.5">Thumbnail</span>
+  return (
+    <FieldSet
+      legend="Foto’s"
+      span="full"
+      hint="De eerste foto is de thumbnail in de catalogus; de rest staat op de detailpagina."
+    >
+      {/* De eerste is de thumbnail, de rest is de galerij. */}
+      <input type="hidden" name="photoKey" value={photos[0]?.key ?? ''} />
+      <input type="hidden" name="photos" value={JSON.stringify(photos.slice(1))} />
+      <div className="flex flex-wrap gap-3">
+        {photos.map((photo, index) => (
+          <figure key={photo.key} className="grid w-32 gap-1.5">
+            <div
+              className={`relative h-24 overflow-hidden rounded-xl border bg-vtk-paper-2 ${index === 0 ? 'border-vtk-navy' : 'border-vtk-navy/15'}`}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={thumbUrl(photo.key)}
+                alt={`Foto ${index + 1}`}
+                loading="lazy"
+                decoding="async"
+                className="h-full w-full object-cover"
+              />
               <button
                 type="button"
-                onClick={() => setCropping(photo.key)}
-                className="border-t border-vtk-ink/15 py-0.5 transition hover:bg-vtk-yellow-dark"
+                onClick={() => setPhotos((all) => all.filter((p) => p.key !== photo.key))}
+                className="absolute right-1.5 top-1.5 grid h-7 w-7 place-items-center rounded-full bg-vtk-scrim/80 text-vtk-on-dark transition hover:bg-vtk-scrim"
+                title="Foto verwijderen"
+                aria-label={`Foto ${index + 1} verwijderen`}
               >
-                Bijsnijden
+                <LogisticsIcon name="close" className="h-3.5 w-3.5" strokeWidth={2.2} />
               </button>
+            </div>
+            {/* Onder de foto en altijd zichtbaar: op een tablet in de loods
+                bestaat hoveren niet. */}
+            <figcaption className="flex min-h-7 items-center justify-between gap-1 text-[12.5px]">
+              {index === 0 ? (
+                <>
+                  <span className="font-semibold text-vtk-ink">Thumbnail</span>
+                  <button type="button" onClick={() => setCropping(photo.key)} className={photoActionClass}>
+                    Bijsnijden
+                  </button>
+                </>
+              ) : (
+                <button type="button" onClick={() => makeCover(photo.key)} className={photoActionClass}>
+                  Thumbnail maken
+                </button>
+              )}
             </figcaption>
-          ) : (
-            // Altijd zichtbaar en niet enkel bij hoveren: op een tablet in de
-            // loods bestaat hoveren niet.
-            <button type="button" onClick={() => makeCover(photo.key)} className="absolute inset-x-0 bottom-0 bg-vtk-scrim/75 py-0.5 text-center text-[10px] font-semibold text-white transition hover:bg-vtk-scrim">
-              Thumbnail maken
-            </button>
-          )}
-        </figure>
-      ))}
-      <button type="button" onClick={() => inputRef.current?.click()} disabled={busy} className="h-24 rounded-lg border border-dashed border-vtk-navy/30 px-3 text-xs font-medium text-vtk-ink hover:border-vtk-navy/60 disabled:opacity-50">
-        {busy ? 'Uploaden…' : '+ Foto’s'}
-      </button>
-    </div>
-    <input ref={inputRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { add(e.target.files); e.target.value = ''; }} />
-    <p className="text-xs font-normal text-vtk-muted">De eerste foto is de thumbnail in de catalogus; de rest staat op de detailpagina.</p>
-    {error ? <p className="text-xs text-vtk-danger">{error}</p> : null}
-    {cropping ? (
-      <PhotoCropper
-        src={mediaUrl(cropping)}
-        onCancel={() => setCropping(null)}
-        onCropped={useCropped}
+          </figure>
+        ))}
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          disabled={busy}
+          className="grid h-24 w-32 place-content-center justify-items-center gap-1 rounded-xl border border-dashed border-vtk-navy/30 text-[13px] font-semibold text-vtk-ink transition hover:border-solid hover:border-vtk-navy disabled:opacity-50"
+        >
+          <LogisticsIcon name="image" className="h-5 w-5 text-vtk-muted" />
+          {busy ? 'Uploaden…' : 'Foto’s kiezen'}
+        </button>
+      </div>
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          add(e.target.files);
+          e.target.value = '';
+        }}
       />
-    ) : null}
-  </div>;
+      {error ? (
+        <p role="alert" className="text-[13px] font-semibold text-vtk-danger">
+          {error}
+        </p>
+      ) : null}
+      {cropping ? (
+        <PhotoCropper src={mediaUrl(cropping)} onCancel={() => setCropping(null)} onCropped={useCropped} />
+      ) : null}
+    </FieldSet>
+  );
 }
 
 type Property = { label: string; value: string };
 export function PropertiesEditor({ initial }: { initial: Property[] }) {
   const [rows, setRows] = useState<Property[]>(initial.length ? initial : [{ label: '', value: '' }]);
   const update = (index: number, change: Partial<Property>) => setRows((all) => all.map((row, i) => i === index ? { ...row, ...change } : row));
-  return <div className="grid gap-2">
-    <input type="hidden" name="properties" value={JSON.stringify(rows.filter((row) => row.label.trim() && row.value.trim()))} />
-    {rows.map((row, index) => <div key={index} className="flex gap-2">
-      <input value={row.label} onChange={(e) => update(index, { label: e.target.value })} placeholder="Bv. Afmetingen" className="h-10 min-w-0 flex-1 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm" />
-      <input value={row.value} onChange={(e) => update(index, { value: e.target.value })} placeholder="Bv. 40 × 30 cm" className="h-10 min-w-0 flex-[2] rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm" />
-      <button type="button" onClick={() => setRows((all) => all.filter((_, i) => i !== index))} className="h-10 w-10 rounded-full border border-vtk-navy/15 text-vtk-muted" aria-label="Eigenschap verwijderen">×</button>
-    </div>)}
-    <button type="button" onClick={() => setRows((all) => [...all, { label: '', value: '' }])} className="justify-self-start text-sm font-semibold text-vtk-navy">+ Eigenschap</button>
-  </div>;
+  return (
+    <div className="grid gap-2">
+      <input
+        type="hidden"
+        name="properties"
+        value={JSON.stringify(rows.filter((row) => row.label.trim() && row.value.trim()))}
+      />
+      {rows.map((row, index) => (
+        <div key={index} className="flex items-center gap-2">
+          <input
+            value={row.label}
+            onChange={(e) => update(index, { label: e.target.value })}
+            placeholder="Bv. Afmetingen"
+            aria-label={`Eigenschap ${index + 1}`}
+            className={`${fieldClass} flex-1`}
+          />
+          <input
+            value={row.value}
+            onChange={(e) => update(index, { value: e.target.value })}
+            placeholder="Bv. 40 × 30 cm"
+            aria-label={`Waarde van ${row.label || `eigenschap ${index + 1}`}`}
+            className={`${fieldClass} flex-[1.4]`}
+          />
+          <IconButton
+            icon="close"
+            size="small"
+            label="Eigenschap verwijderen"
+            srLabel={`Eigenschap verwijderen: ${row.label || index + 1}`}
+            onClick={() => setRows((all) => all.filter((_, i) => i !== index))}
+          />
+        </div>
+      ))}
+      <div>
+        <AddButton onClick={() => setRows((all) => [...all, { label: '', value: '' }])}>Eigenschap</AddButton>
+      </div>
+    </div>
+  );
 }
 
 type Download = { key: string; label: string };
@@ -162,14 +232,52 @@ export function DownloadsEditor({ initial }: { initial: Download[] }) {
     catch (failure) { setError(uploadMessage(failure, 'Uploaden mislukt. Probeer opnieuw.')); }
     finally { setBusy(false); }
   }
-  return <div className="grid gap-2">
-    <input type="hidden" name="downloads" value={JSON.stringify(rows.filter((row) => row.key && row.label.trim()))} />
-    {rows.map((row, index) => <div key={row.key} className="flex gap-2">
-      <input value={row.label} onChange={(e) => setRows((all) => all.map((entry, i) => i === index ? { ...entry, label: e.target.value } : entry))} className="h-10 min-w-0 flex-1 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm" aria-label="Naam download" />
-      <button type="button" onClick={() => setRows((all) => all.filter((_, i) => i !== index))} className="h-10 rounded-full border border-vtk-navy/15 px-3 text-sm text-vtk-muted">Verwijderen</button>
-    </div>)}
-    <button type="button" onClick={() => inputRef.current?.click()} disabled={busy} className="justify-self-start rounded-full border border-vtk-navy/15 px-3 py-1.5 text-sm font-semibold text-vtk-ink">{busy ? 'Uploaden…' : '+ Pdf toevoegen'}</button>
-    {error ? <p role="alert" className="text-sm text-vtk-danger">{error}</p> : null}
-    <input ref={inputRef} type="file" accept="application/pdf,.pdf" className="hidden" onChange={(e) => { add(e.target.files?.[0]); e.target.value = ''; }} />
-  </div>;
+  return (
+    <div className="grid gap-2">
+      <input
+        type="hidden"
+        name="downloads"
+        value={JSON.stringify(rows.filter((row) => row.key && row.label.trim()))}
+      />
+      {rows.map((row, index) => (
+        <div key={row.key} className="flex items-center gap-2">
+          <input
+            value={row.label}
+            onChange={(e) =>
+              setRows((all) => all.map((entry, i) => (i === index ? { ...entry, label: e.target.value } : entry)))
+            }
+            className={`${fieldClass} flex-1`}
+            aria-label="Naam download"
+          />
+          <IconButton
+            icon="close"
+            size="small"
+            label="Verwijderen"
+            srLabel={`Verwijderen: ${row.label}`}
+            onClick={() => setRows((all) => all.filter((_, i) => i !== index))}
+          />
+        </div>
+      ))}
+      <div>
+        <AddButton onClick={() => inputRef.current?.click()} disabled={busy}>
+          {busy ? 'Uploaden…' : 'Pdf toevoegen'}
+        </AddButton>
+      </div>
+      {error ? (
+        <p role="alert" className="text-[13px] font-semibold text-vtk-danger">
+          {error}
+        </p>
+      ) : null}
+      <input
+        ref={inputRef}
+        type="file"
+        accept="application/pdf,.pdf"
+        className="hidden"
+        onChange={(e) => {
+          add(e.target.files?.[0]);
+          e.target.value = '';
+        }}
+      />
+    </div>
+  );
 }

@@ -2,8 +2,27 @@
 
 import { useCallback, useMemo, useState } from 'react';
 import { saveTemplateAction } from '@/app/actions/beheer';
+import { CategoryIcon } from '@/components/category-thumb';
+import {
+  ActionButton,
+  Empty,
+  Field,
+  fieldClass,
+  FieldGrid,
+  FormActions,
+  GroupTitle,
+  Notice,
+  RemovableChip,
+  SearchField,
+  SelectPill,
+  Tile,
+  Toolbar,
+  ToolbarGroup,
+} from '@/components/kit';
+import { LogisticsIcon } from '@/components/logistics-icon';
 import { SaveForm } from '@/components/ui/save-form';
-import { CatalogEntryCard, DepotMarker } from '@/app/materiaal/catalog-entry-card';
+import { FormPart } from '@/app/beheer/stock-list';
+import { CatalogEntryCard } from '@/app/materiaal/catalog-entry-card';
 import { SourceSwitch } from '@/app/materiaal/source-switch';
 import { catalogCopy } from '@/app/materiaal/catalog-copy';
 import {
@@ -18,7 +37,7 @@ import { quotedList } from '@/lib/request-template';
 /**
  * Een sjabloon met de hand samenstellen: dezelfde catalogus als /materiaal,
  * met de keuze tussen de loods en het depot van de provincie (D15) en dezelfde
- * kaarten, zonder de datums, het evenement en de contactvelden. Die horen bij
+ * regels, zonder de datums, het evenement en de contactvelden. Die horen bij
  * een aanvraag en niet bij een sjabloon; een sjabloon is enkel een
  * materiaallijst.
  *
@@ -40,12 +59,8 @@ const ERRORS = {
 /** De zin onder de keuze van de bron, voor wie een sjabloon opstelt in plaats van aanvraagt. */
 const SOURCE_LEAD: Record<CatalogSourceKey, string> = {
   loods: 'Materiaal van VTK, uit onze loods.',
-  depot:
-    'Artikels uit het depot van de provincie. Wie het sjabloon toepast, krijgt ze in de groep "Uit het depot (provincie)" van zijn aanvraag, hoogstens het maximum per aanvraag; een externe niet, want het depot is enkel voor posten, werkgroepen en jaarwerkingen.',
+  depot: 'Van de provincie, hoogstens het maximum per aanvraag. Een externe krijgt ze niet: het depot is enkel voor posten, werkgroepen en jaarwerkingen.',
 };
-
-const inputClass =
-  'h-10 min-w-0 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink';
 
 export type TemplateDraft = {
   id: string;
@@ -144,25 +159,31 @@ export function TemplateEditor({
   const browsing = Boolean(needle) || activeCategory !== 'all';
   const dropped = initial?.dropped ?? { loods: [], depot: [] };
 
-  const chip = (key: CatalogSourceKey, row: Chosen) => (
-    <li
-      key={row.entry.id}
-      className="flex items-center gap-2 rounded-full bg-vtk-surface px-3 py-1 text-sm text-vtk-ink shadow-sm"
-    >
-      <span className="font-semibold tabular-nums">{row.quantity}×</span>
-      <span>{row.entry.name}</span>
-      <button
-        type="button"
-        onClick={() => setCount(key, row.entry.id, 0)}
-        title="Uit het sjabloon halen"
-        className="grid h-6 w-6 place-items-center rounded-full text-vtk-muted transition hover:bg-vtk-paper hover:text-vtk-ink"
-        aria-label={`${row.entry.name} uit het sjabloon halen`}
-      >
-        ×
-      </button>
-    </li>
+  const chips = (key: CatalogSourceKey, rows: Chosen[]) => (
+    <ul className="flex flex-wrap gap-2">
+      {rows.map((row) => (
+        <RemovableChip
+          key={row.entry.id}
+          label="Uit het sjabloon halen"
+          srLabel={`${row.entry.name} uit het sjabloon halen`}
+          onRemove={() => setCount(key, row.entry.id, 0)}
+        >
+          <span>
+            <span className="font-semibold tabular-nums">{row.quantity}×</span> {row.entry.name}
+          </span>
+        </RemovableChip>
+      ))}
+    </ul>
   );
-  const groupLabel = 'text-xs font-semibold uppercase tracking-wide text-vtk-muted';
+  const group = (key: CatalogSourceKey, title: string, rows: Chosen[]) => (
+    <div className="grid gap-1.5">
+      <h4 className="flex items-center gap-1.5 text-[13px] font-medium text-vtk-muted">
+        <LogisticsIcon name={key === 'depot' ? 'building' : 'material'} className="h-4 w-4" />
+        {title}
+      </h4>
+      {chips(key, rows)}
+    </div>
+  );
 
   return (
     <SaveForm
@@ -172,7 +193,16 @@ export function TemplateEditor({
       savedMessage={initial ? 'Sjabloon bijgewerkt.' : 'Sjabloon aangemaakt; het staat nu in het aanvraagformulier.'}
       errorMessages={ERRORS}
       onSuccess={onDone}
-      className="grid gap-4 rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-5 sm:p-6"
+      // Een nieuw sjabloon is een kaart; aanpassen gebeurt in de rij zelf.
+      className={initial ? 'mt-1.5 grid gap-5 border-t border-vtk-navy/10 pt-4' : 'kit-card grid gap-5'}
+      footer={({ submitButton }) => (
+        <FormActions>
+          {submitButton}
+          <ActionButton variant="light" onClick={onCancel}>
+            Annuleren
+          </ActionButton>
+        </FormActions>
+      )}
     >
       {initial ? <input type="hidden" name="templateId" value={initial.id} /> : null}
       <input
@@ -187,70 +217,49 @@ export function TemplateEditor({
       />
 
       <div>
-        <h3 className="text-lg font-semibold tracking-tight text-vtk-ink">
-          {initial ? `Sjabloon aanpassen: ${initial.name}` : 'Nieuw sjabloon'}
-        </h3>
-        <p className="mt-1 text-sm text-vtk-muted">
-          Enkel de materiaallijst, uit de loods en uit het depot van de provincie. Datums, evenement en
-          contactgegevens vult het lid zelf in wanneer het het sjabloon gebruikt.
+        <h3 className="kit-card-title">{initial ? `Sjabloon aanpassen: ${initial.name}` : 'Nieuw sjabloon'}</h3>
+        <p className="kit-card-note">
+          Enkel de materiaallijst. Datums, evenement en contactgegevens vult het lid zelf in.
         </p>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-          Naam
+      <FieldGrid>
+        <Field label="Naam">
           <input
             type="text"
             name="name"
             defaultValue={initial?.name ?? ''}
             placeholder="Bv. Cantus"
-            className={inputClass}
+            className={fieldClass}
           />
-        </label>
-        <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-          Toelichting <span className="font-normal">(optioneel)</span>
+        </Field>
+        <Field label="Toelichting" optional="optioneel">
           <input
             type="text"
             name="description"
             defaultValue={initial?.description ?? ''}
             placeholder="Bv. zonder de vaten"
-            className={inputClass}
+            className={fieldClass}
           />
-        </label>
-      </div>
+        </Field>
+      </FieldGrid>
 
       {/* Het gekozene bovenaan en niet onderaan: bij 405 items scroll je anders
           terug naar boven om te zien wat er al in zit. In de twee groepen van
           "Jouw aanvraag" zodra er iets uit het depot bij is. */}
-      <div className="rounded-[14px] border border-vtk-navy/10 bg-vtk-paper/50 p-4">
-        <p className="text-sm font-medium text-vtk-ink">
-          In dit sjabloon{chosenCount > 0 ? ` (${chosenCount})` : ''}
-        </p>
+      <FormPart title={`In dit sjabloon${chosenCount > 0 ? ` (${chosenCount})` : ''}`}>
         {chosenCount === 0 ? (
-          <p className="mt-1 text-xs text-vtk-muted">Nog niets gekozen. Zoek hieronder of open een categorie.</p>
+          <p className="text-[13.5px] text-vtk-muted">Nog niets gekozen. Zoek hieronder of open een categorie.</p>
         ) : chosenDepot.length === 0 ? (
-          <ul className="mt-2 flex flex-wrap gap-2">{chosenLoods.map((row) => chip('loods', row))}</ul>
+          chips('loods', chosenLoods)
         ) : (
-          <div className="mt-2 grid gap-3">
-            {chosenLoods.length > 0 ? (
-              <div>
-                <h4 className={groupLabel}>{t.cartLoods}</h4>
-                <ul className="mt-1.5 flex flex-wrap gap-2">{chosenLoods.map((row) => chip('loods', row))}</ul>
-              </div>
-            ) : null}
-            <div>
-              <h4 className="flex items-center gap-1.5">
-                <span aria-hidden="true">
-                  <DepotMarker locale="nl" />
-                </span>
-                <span className={groupLabel}>{t.cartDepot}</span>
-              </h4>
-              <ul className="mt-1.5 flex flex-wrap gap-2">{chosenDepot.map((row) => chip('depot', row))}</ul>
-            </div>
+          <div className="grid gap-3">
+            {chosenLoods.length > 0 ? group('loods', t.cartLoods, chosenLoods) : null}
+            {group('depot', t.cartDepot, chosenDepot)}
           </div>
         )}
         {dropped.loods.length > 0 || dropped.depot.length > 0 ? (
-          <p className="mt-2 text-xs text-vtk-warn">
+          <Notice size="small">
             {[
               dropped.loods.length > 0
                 ? `${quotedList(dropped.loods)} ${dropped.loods.length === 1 ? 'staat' : 'staan'} niet meer in onze catalogus.`
@@ -263,122 +272,109 @@ export function TemplateEditor({
               .join(' ')}{' '}
             Wanneer je opslaat, {dropped.loods.length + dropped.depot.length === 1 ? 'verdwijnt het' : 'verdwijnen ze'} uit
             het sjabloon.
-          </p>
+          </Notice>
         ) : null}
-      </div>
+      </FormPart>
 
-      {/* Waar het vandaan komt (D15), boven de zoekbalk, zoals op /materiaal. */}
-      <SourceSwitch
-        sources={sourceKeys}
-        active={source}
-        onChoose={(next) => {
-          setSource(next);
-          setSearch('');
-        }}
-        locale="nl"
-        lead={SOURCE_LEAD}
-      />
-
-      <div className="flex flex-wrap items-center gap-3">
-        <input
-          type="search"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          // Enter zoekt, het slaat het sjabloon niet op.
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') event.preventDefault();
+      <FormPart title="Materiaal kiezen">
+        {/* Waar het vandaan komt (D15), boven de zoekbalk, zoals op /materiaal. */}
+        <SourceSwitch
+          sources={sourceKeys}
+          active={source}
+          onChoose={(next) => {
+            setSource(next);
+            setSearch('');
           }}
-          placeholder={t.searchPlaceholder[source]}
-          aria-label={t.searchPlaceholder[source].replace(/\.\.\.$/, '')}
-          className="h-10 min-w-[200px] flex-1 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink"
+          locale="nl"
+          lead={SOURCE_LEAD}
         />
-        <select
-          value={activeCategory}
-          onChange={(event) => setActiveCategory(event.target.value)}
-          aria-label="Filter op categorie"
-          className={inputClass}
-        >
-          <option value="all">Alle categorieën</option>
-          {catalog.map((category) => (
-            <option key={category.id} value={category.id}>
-              {category.name}
-            </option>
-          ))}
-        </select>
-      </div>
 
-      {/* Zoals in het aanvraagformulier: eerst de categorietegels, en pas na een
-          klik of een zoekterm de items zelf. */}
-      {catalog.length === 0 ? (
-        <p className="rounded-[14px] border border-dashed border-vtk-navy/20 bg-vtk-surface px-4 py-4 text-sm text-vtk-muted">
-          {t.emptySource[source]}
-        </p>
-      ) : !browsing ? (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {catalog.map((category) => (
-            <button
-              key={category.id}
-              type="button"
-              onClick={() => setActiveCategory(category.id)}
-              className="min-h-20 rounded-[16px] border border-vtk-navy/10 bg-vtk-surface p-4 text-left transition hover:border-vtk-navy/35"
+        <Toolbar>
+          <ToolbarGroup>
+            <SelectPill
+              label="Filter op categorie"
+              value={activeCategory}
+              onChange={(event) => setActiveCategory(event.target.value)}
             >
-              <span className="block text-sm font-semibold text-vtk-ink">{category.name}</span>
-              <span className="mt-1 block text-xs text-vtk-muted">{category.items.length} items</span>
-            </button>
-          ))}
-        </div>
-      ) : (
-        <div className="grid gap-4">
-          {!needle ? (
-            <button
-              type="button"
-              onClick={() => setActiveCategory('all')}
-              className="justify-self-start text-sm font-semibold text-vtk-navy"
-            >
-              ← Alle categorieën
-            </button>
-          ) : null}
+              <option value="all">Alle categorieën</option>
+              {catalog.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
+            </SelectPill>
+          </ToolbarGroup>
+          <SearchField
+            label={t.searchPlaceholder[source].replace(/\.\.\.$/, '')}
+            placeholder={t.searchPlaceholder[source]}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            // Enter zoekt, het slaat het sjabloon niet op.
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') event.preventDefault();
+            }}
+          />
+        </Toolbar>
 
-          {shownCatalog.length === 0 ? (
-            <p className="rounded-[14px] border border-dashed border-vtk-navy/20 bg-vtk-surface px-4 py-4 text-sm text-vtk-muted">
-              Niets gevonden.
-            </p>
-          ) : null}
+        {/* Zoals in het aanvraagformulier: eerst de categorietegels, en pas na een
+            klik of een zoekterm de items zelf. */}
+        {catalog.length === 0 ? (
+          <Empty>{t.emptySource[source]}</Empty>
+        ) : !browsing ? (
+          <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,230px),1fr))] gap-2.5">
+            {catalog.map((category) => (
+              <li key={category.id} className="grid">
+                <button type="button" onClick={() => setActiveCategory(category.id)} className="kit-choice pr-3!">
+                  <Tile>
+                    <CategoryIcon categoryName={category.name} />
+                  </Tile>
+                  <span className="min-w-0 text-left">
+                    <span className="kit-choice-title [overflow-wrap:anywhere]">{category.name}</span>
+                    <span className="kit-choice-note">
+                      {category.items.length} {category.items.length === 1 ? 'item' : 'items'}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="grid gap-5">
+            {!needle ? (
+              <button type="button" onClick={() => setActiveCategory('all')} className="kit-back">
+                <LogisticsIcon name="back" className="h-4 w-4" strokeWidth={2} />
+                Alle categorieën
+              </button>
+            ) : null}
 
-          {shownCatalog.map((category) => (
-            <section
-              key={category.id}
-              className="@container rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-5"
-            >
-              <h4 className="text-base font-semibold tracking-tight text-vtk-ink">{category.name}</h4>
-              <ul className="mt-3 grid gap-3 @lg:grid-cols-2 @4xl:grid-cols-3">
-                {category.items.map((item) => (
-                  <CatalogEntryCard
-                    key={item.id}
-                    entry={item}
-                    view="cards"
-                    quantity={(item.source === 'depot' ? depotQuantities : quantities)[item.id] ?? 0}
-                    onQuantity={(next) => setCount(item.source, item.id, next)}
-                    locale="nl"
-                    categoryName={category.name}
-                    charged={false}
-                    showSource
-                    detailInNewTab
-                  />
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
-      )}
+            {shownCatalog.length === 0 ? <Empty>Niets gevonden.</Empty> : null}
 
-      <button
-        type="button"
-        onClick={onCancel}
-        className="justify-self-start text-sm text-vtk-muted underline underline-offset-2"
-      >
-        Annuleren
-      </button>
+            {shownCatalog.map((category) => (
+              <section key={category.id} className="grid gap-2.5">
+                <GroupTitle as="h3" title={category.name} count={category.items.length} />
+                {/* Regels en geen fotokaarten: wie een sjabloon opstelt, zoekt op naam
+                    in 405 items. Enkel haarlijnen, want dit staat al in een kaart. */}
+                <ul className="kit-panel rounded-none! border-x-0! bg-transparent! text-[13.5px]">
+                  {category.items.map((item) => (
+                    <CatalogEntryCard
+                      key={item.id}
+                      entry={item}
+                      view="list"
+                      quantity={(item.source === 'depot' ? depotQuantities : quantities)[item.id] ?? 0}
+                      onQuantity={(next) => setCount(item.source, item.id, next)}
+                      locale="nl"
+                      categoryName={category.name}
+                      charged={false}
+                      showSource
+                      detailInNewTab
+                    />
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+        )}
+      </FormPart>
     </SaveForm>
   );
 }

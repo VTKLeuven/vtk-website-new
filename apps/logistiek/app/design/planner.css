@@ -1261,3 +1261,69 @@ body[data-focus-mine='true'] .trip-block:not(.trip-mine) {
   }
 }
 
+/* De feiten van een rit in het kaartje van de planning (`trip-card.tsx` en
+   `week/planner.tsx`). Elders toont de kit ze, met `Facts`. */
+.logistics-fact-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.logistics-fact-grid > div {
+  min-width: 0;
+}
+
+/* In het kaartje naast een rit is er 324px, geen paginabreedte. Vier kolommen
+   zijn daar 70px elk, en dan breekt een telefoonnummer middenin ("0470 12 /
+   34 56"). Een media query helpt hier niet: het scherm is breed, het kaartje
+   niet. */
+.tg-popover .logistics-fact-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.logistics-fact-grid > div[data-span='2'] {
+  grid-column: span 2;
+}
+
+.logistics-fact-grid dt {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.logistics-fact-grid dd {
+  margin-top: 4px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.logistics-fact-grid dd span {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+@media (max-width: 960px) {
+  .logistics-fact-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .logistics-fact-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .logistics-fact-grid > div[data-span='2'] {
+    grid-column: auto;
+  }
+}

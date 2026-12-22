@@ -3,17 +3,23 @@ import type {
   UitleenReservationStatus,
   UitleenTransportBookingStatus,
 } from '@prisma/client';
+import { Status, type StatusTone } from '@/components/kit';
 import { GROCERY_STATUS_LABELS, reservationStatusLabel, vanStatusLabel } from '@/lib/uitleen';
 import type { LogistiekLocale } from '@/lib/i18n-shared';
 
-const STYLES: Record<string, string> = {
-  REQUESTED: 'bg-vtk-yellow/25 text-vtk-ink border-vtk-yellow-dark/40',
-  APPROVED: 'bg-vtk-navy text-vtk-on-emphasis border-vtk-navy',
-  PICKED_UP: 'bg-vtk-paper-2 text-vtk-navy border-vtk-navy/20',
-  RETURNED: 'bg-vtk-paper-2 text-vtk-muted border-vtk-navy/10',
-  COMPLETED: 'bg-vtk-paper-2 text-vtk-muted border-vtk-navy/10',
-  REJECTED: 'bg-vtk-danger-soft text-vtk-danger border-vtk-danger-line',
-  CANCELLED: 'bg-vtk-paper-2 text-vtk-muted border-vtk-navy/10',
+/**
+ * De status van een aanvraag, een rit of een bestelling: een rondje met een
+ * teken en het woord (`Status` uit de kit). Een kleur per betekenis en niet per
+ * soort: geel wacht op een beslissing, groen is goedgekeurd, donker is onderweg.
+ */
+const TONES: Record<UitleenReservationStatus | UitleenTransportBookingStatus, StatusTone> = {
+  REQUESTED: 'wait',
+  APPROVED: 'ok',
+  PICKED_UP: 'busy',
+  RETURNED: 'done',
+  COMPLETED: 'done',
+  REJECTED: 'no',
+  CANCELLED: 'off',
 };
 
 export function ReservationStatusBadge({
@@ -23,13 +29,7 @@ export function ReservationStatusBadge({
   status: UitleenReservationStatus;
   locale?: LogistiekLocale;
 }) {
-  return (
-    <span
-      className={`inline-flex items-center rounded-full border px-3 py-0.5 text-xs font-semibold ${STYLES[status]}`}
-    >
-      {reservationStatusLabel(status, locale)}
-    </span>
-  );
+  return <Status tone={TONES[status]}>{reservationStatusLabel(status, locale)}</Status>;
 }
 
 export function VanStatusBadge({
@@ -39,31 +39,16 @@ export function VanStatusBadge({
   status: UitleenTransportBookingStatus;
   locale?: LogistiekLocale;
 }) {
-  return (
-    <span
-      className={`inline-flex items-center rounded-full border px-3 py-0.5 text-xs font-semibold ${STYLES[status]}`}
-    >
-      {vanStatusLabel(status, locale)}
-    </span>
-  );
+  return <Status tone={TONES[status]}>{vanStatusLabel(status, locale)}</Status>;
 }
 
-/**
- * Collect&Go kent maar één status die om werk vraagt; de andere twee zijn
- * afgehandeld en krijgen daarom dezelfde ingetogen stijl als een afgeronde rit.
- */
-const GROCERY_STYLES: Record<CollectEnGoOrderStatus, string> = {
-  NEW: STYLES.REQUESTED,
-  IMPORTED: STYLES.COMPLETED,
-  IGNORED: STYLES.CANCELLED,
+/** Collect&Go kent maar één status die om werk vraagt; de andere twee zijn afgehandeld. */
+const GROCERY_TONES: Record<CollectEnGoOrderStatus, StatusTone> = {
+  NEW: 'wait',
+  IMPORTED: 'done',
+  IGNORED: 'off',
 };
 
 export function GroceryStatusBadge({ status }: { status: CollectEnGoOrderStatus }) {
-  return (
-    <span
-      className={`inline-flex items-center rounded-full border px-3 py-0.5 text-xs font-semibold ${GROCERY_STYLES[status]}`}
-    >
-      {GROCERY_STATUS_LABELS[status]}
-    </span>
-  );
+  return <Status tone={GROCERY_TONES[status]}>{GROCERY_STATUS_LABELS[status]}</Status>;
 }

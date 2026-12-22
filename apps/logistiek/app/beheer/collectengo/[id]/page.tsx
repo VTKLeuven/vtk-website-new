@@ -1,8 +1,8 @@
-import Link from '@vtk/ui/link';
 import { notFound } from 'next/navigation';
 import { requireManage } from '@/lib/session';
 import { collectEnGoOrderForImport } from '@/lib/collectengo/server';
 import { EventLink } from '@/components/event-link';
+import { BackLink, Notice, Stack, TextLink } from '@/components/kit';
 import { eventOptions, formatDateOnly } from '@/lib/uitleen';
 import { selectableEvents } from '@/lib/uitleen-server';
 import { ImportOrderForm } from './import-form';
@@ -36,33 +36,31 @@ export default async function BeheerCollectEnGoOrderPage({
     : null;
 
   return (
-    <div className="grid gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link href="/beheer/collectengo" className="text-sm text-vtk-muted underline-offset-2 hover:underline">
-          ← Alle Collect&Go-bestellingen
-        </Link>
-        {/* Bij welk evenement de boodschappen horen (E5), zodat ze mee op de
-            materiaallijst van dat evenement staan. */}
-        <EventLink
-          target={{ kind: 'collectengo', id: view.order.id }}
-          events={eventOptions(events)}
-          current={view.order.event}
-        />
-      </div>
-      {reservation ? (
-        <p className="rounded-lg border border-vtk-navy/10 bg-vtk-paper px-4 py-3 text-sm text-vtk-body">
-          Hoort bij de aanvraag{' '}
-          <Link
-            href={`/beheer/aanvragen/${reservation.id}`}
-            className="font-medium text-vtk-navy underline underline-offset-4"
-          >
-            {reservation.eventName}
-          </Link>{' '}
-          (afhalen {formatDateOnly(reservation.pickupDate)}): de aanvrager gaf dit ordernummer mee. Dit zijn
-          boodschappen voor die activiteit; importeer ze enkel in het flesserke als ze daar echt terechtkomen.
-        </p>
-      ) : null}
+    <Stack>
       <ImportOrderForm
+        back={<BackLink href="/beheer/collectengo">Alle Collect&amp;Go-bestellingen</BackLink>}
+        // Bij welk evenement de boodschappen horen (E5), zodat ze mee op de
+        // materiaallijst van dat evenement staan.
+        eventLink={
+          <EventLink
+            target={{ kind: 'collectengo', id: view.order.id }}
+            events={eventOptions(events)}
+            current={view.order.event}
+            showLabel={false}
+          />
+        }
+        reservationNotice={
+          reservation ? (
+            <Notice size="small">
+              <p>
+                Hoort bij de aanvraag{' '}
+                <TextLink href={`/beheer/aanvragen/${reservation.id}`}>{reservation.eventName}</TextLink> (afhalen{' '}
+                {formatDateOnly(reservation.pickupDate)}): de aanvrager gaf dit ordernummer mee. Dit zijn boodschappen
+                voor die activiteit; importeer ze enkel in het flesserke als ze daar echt terechtkomen.
+              </p>
+            </Notice>
+          ) : null
+        }
         order={{
           id: view.order.id,
           reservationNumber: view.order.reservationNumber,
@@ -104,6 +102,6 @@ export default async function BeheerCollectEnGoOrderPage({
           status: sibling.status,
         }))}
       />
-    </div>
+    </Stack>
   );
 }

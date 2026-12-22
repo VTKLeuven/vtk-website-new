@@ -1,27 +1,37 @@
-import Link from '@vtk/ui/link';
 import type { UitleenRequesterType } from '@prisma/client';
 import { currentWorkingYear } from '@vtk/auth';
+import {
+  AdminHead,
+  ArchivePager,
+  ButtonLink,
+  DateTile,
+  Empty,
+  FoldGroup,
+  IconLink,
+  Meta,
+  Panel,
+  Progress,
+  Row,
+  SegLinks,
+  Stack,
+  Tag,
+  Toolbar,
+  yearLabel,
+  YearNav,
+} from '@/components/kit';
 import { ReservationStatusBadge } from '@/components/status-badge';
 import { GrantBadge } from '@/components/grant-badge';
+import { ContentsLine, isOverdue, pickupPeriod } from '@/components/request-rows';
+import { WeekDownloadButton } from '@/components/week-download-button';
+import { SortChipLinks, nextSortDir, type SortDir } from '@/app/beheer/sort';
 import { decisionProgress, holdsStock } from '@/lib/flesserke-decision';
 import { flesserkeRequestHref, isFlesserkeOnly } from '@/lib/request-href';
 import { reservationGrant } from '@/lib/line-grant';
 import { depotShortNotice } from '@/lib/depot';
-import { DepotToOrder } from './depot-to-order';
+import { tileDay } from '@/lib/kit-dates';
 import { needsPreparing, prepareProgress, PREPARE_WINDOW_DAYS } from '@/lib/prepare-progress';
-import { LogisticsIcon } from '@/components/logistics-icon';
 import { requireManage } from '@/lib/session';
-import { WeekDownloadButton } from '@/components/week-download-button';
-import { SortChipLinks, nextSortDir, type SortDir } from '@/app/beheer/sort';
-import {
-  chargesRequester,
-  formatDateOnly,
-  formatDateWithPart,
-  formatEuro,
-  isLastMinute,
-  requesterLabel,
-  todayDateOnly,
-} from '@/lib/uitleen';
+import { chargesRequester, formatEuro, isLastMinute, requesterLabel, todayDateOnly } from '@/lib/uitleen';
 import {
   adminReservationsArchive,
   adminReservationsOpen,
@@ -33,15 +43,19 @@ import {
   type AdminReservation,
   type ReservationKind,
 } from '@/lib/uitleen-server';
+import { RowSelectCheckbox } from './bulk-request-actions';
+import { DepotToOrder } from './depot-to-order';
 import {
-  BulkActionBar,
-  BulkSelectionProvider,
-  RowSelectCheckbox,
-  SelectAllCheckbox,
-} from './bulk-request-actions';
+  RequesterFilter,
+  RequestGroup,
+  RequestSearch,
+  RequestSearchEmpty,
+  RequestSearchField,
+  type RequestItem,
+} from './request-search';
 
 const TABS: Array<{ value: string; label: string }> = [
-  { value: 'all', label: 'Alle' },
+  { value: 'all', label: 'Alle aanvragers' },
   { value: 'INTERN', label: 'Interne posten' },
   { value: 'WERKGROEP', label: 'Werkgroepen' },
   { value: 'EXTERN', label: 'Externen' },
@@ -93,21 +107,9 @@ const byNextPickup = (list: AdminReservation[]) => sortReservations(list, 'picku
 const byLastTouched = (list: AdminReservation[]) =>
   [...list].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
 
-/** Compacte opsomming: drie items, de rest geteld. Zie de lijst zelf voor waarom. */
-function itemSummary(lines: Array<{ quantity: number; itemName: string }>): string {
-  const shown = lines.slice(0, 3).map((line) => `${line.quantity}× ${line.itemName}`);
-  const rest = lines.length - shown.length;
-  return rest > 0 ? `${shown.join(', ')} en ${rest} andere` : shown.join(', ');
-}
-
-/**
- * Enkel bij een gemengde aanvraag: in de lijst van materiaal zegt "Materiaal"
- * niets meer sinds de twee soorten elk een eigen lijst hebben (M4). Een
- * aanvraag met beide staat in beide lijsten, en dan is dat wel nieuws.
- */
-function requestKindLabel(reservation: Pick<AdminReservation, 'lines' | 'flesserkeLines'>): string | null {
-  return reservation.lines.length > 0 && reservation.flesserkeLines.length > 0 ? 'Materiaal + Flesserke' : null;
-}
+/** Wat er in de lijst staat; `prepare` is de bestaande filter `?klaar=nog` (M8). */
+const VIEWS = ['all', 'beslissen', 'goedgekeurd', 'buiten', 'afronden', 'prepare'] as const;
+type View = (typeof VIEWS)[number];
 
 export type RequestListParams = {
   type?: string;
@@ -117,6 +119,13 @@ export type RequestListParams = {
   pagina?: string;
   /** `nog`: enkel wat nog klaargezet moet worden (M8). */
   klaar?: string;
+  /** Enkel deze groep: `beslissen`, `goedgekeurd`, `buiten` of `afronden`. */
+  toon?: string;
+};
+
+const TITLES: Record<ReservationKind, string> = {
+  material: 'Materiaalaanvragen',
+  flesserke: 'Flesserke-aanvragen',
 };
 
 const BASE_PATH: Record<ReservationKind, string> = {
@@ -128,23 +137,28 @@ const BASE_PATH: Record<ReservationKind, string> = {
  * De lijst van aanvragen in het beheer, voor materiaal of voor flesserke (M4).
  *
  * Eén component voor beide routes: de twee lijsten verschillen enkel in welke
- * aanvragen erin staan, wat de kolom Inhoud toont en welke bulkactie kan.
+ * aanvragen erin staan, wat de inhoud van een rij toont en welke bulkactie kan.
  * Daarvoor een kopie bijhouden, zou na de eerste wijziging uit elkaar lopen.
  */
 export async function RequestList({ kind, params }: { kind: ReservationKind; params: RequestListParams }) {
   await requireManage();
-  const { type, sort, dir, jaar, pagina, klaar } = params;
+  const { type, sort, dir, jaar, pagina, klaar, toon } = params;
   // Klaarzetten bestaat enkel voor materiaal: flesserke telt men bij het afhalen.
   const toPrepareOnly = kind === 'material' && klaar === 'nog';
+  const view: View = toPrepareOnly
+    ? 'prepare'
+    : (VIEWS.find((value) => value === toon && value !== 'prepare') ?? 'all');
   const basePath = BASE_PATH[kind];
   // Een aanvraag met enkel flesserke heeft een eigen pagina onder Flesserke
   // (M26). Een oude gemengde aanvraag staat in beide lijsten en opent op de
   // pagina van de materiaalaanvraag; `?lijst=flesserke` zegt haar naar welke
   // lijst "terug" moet.
-  const detailHref = (reservation: AdminReservation) =>
+  const ownPage = (reservation: AdminReservation) =>
     kind === 'flesserke' && isFlesserkeOnly(reservation)
       ? flesserkeRequestHref(reservation.id)
-      : `/beheer/aanvragen/${reservation.id}${kind === 'flesserke' ? '?lijst=flesserke' : ''}`;
+      : `/beheer/aanvragen/${reservation.id}`;
+  const detailHref = (reservation: AdminReservation) =>
+    `${ownPage(reservation)}${kind === 'flesserke' && !isFlesserkeOnly(reservation) ? '?lijst=flesserke' : ''}`;
   // Flesserke is enkel voor interne werking: een tab "Externen" bleef daar altijd leeg.
   const tabs = kind === 'flesserke' ? TABS.filter((tab) => tab.value !== 'EXTERN') : TABS;
   const activeTab = tabs.some((t) => t.value === type) ? type! : 'all';
@@ -171,199 +185,190 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
     kind === 'material' ? depotToOrder() : Promise.resolve([]),
   ]);
 
+  const today = todayDateOnly();
   const open = reservations.filter((r) => r.status === 'REQUESTED');
-  const active = reservations.filter((r) => r.status === 'APPROVED' || r.status === 'PICKED_UP');
+  const approved = reservations.filter((r) => r.status === 'APPROVED');
+  const pickedUp = reservations.filter((r) => r.status === 'PICKED_UP');
   // Teruggebracht maar nog niet rond: een externe die nog moet betalen of een
   // waarborg die nog terug moet. Die hoort niet in het archief te verdwijnen.
   const unsettled = reservations.filter((r) => r.status === 'RETURNED');
-  const done = archive.rows;
-
-  // "Lopend" krijgt de bulk-selectie (N4); "Afgelopen" (de afgesloten
-  // aanvragen: afgewezen, geannuleerd, teruggebracht) staat standaard
-  // ingeklapt (R2). Beide berekend vóór de render, zodat zowel de sectiekop
-  // als de rijen dezelfde volgorde gebruiken.
   // Nog klaar te zetten (M8): goedgekeurd, niet alles klaar, af te halen
   // binnen de week (of al voorbij en nog niet afgehaald).
-  const toPrepare = kind === 'material' ? active.filter((r) => needsPreparing(r, todayDateOnly())) : [];
-  const shownActive = toPrepareOnly ? toPrepare : active;
-  const sortedActive = chosenSort
-    ? sortReservations(shownActive, activeSort, activeDir)
-    : byNextPickup(shownActive);
-  const sortedDone = chosenSort ? sortReservations(done, activeSort, activeDir) : byLastTouched(done);
+  const toPrepare = kind === 'material' ? approved.filter((r) => needsPreparing(r, today)) : [];
 
-  function sortLink(key: SortKey): string {
-    // Klikken op de actieve sortering draait de richting om; een andere sleutel
-    // begint bij haar eigen standaard (een aanvraagdatum leest van nieuw naar
-    // oud, een post van a naar z).
-    const params = new URLSearchParams();
-    if (activeTab !== 'all') params.set('type', activeTab);
-    if (toPrepareOnly) params.set('klaar', 'nog');
-    params.set('sort', key);
-    params.set('dir', nextSortDir(key, chosenSort, activeDir, SORTS[key].defaultDir));
-    return `${basePath}?${params.toString()}`;
-  }
+  /** De volgorde van een groep: wat het team koos, of anders wat bij die groep hoort. */
+  const inOrder = (list: AdminReservation[], fallback: (list: AdminReservation[]) => AdminReservation[]) =>
+    chosenSort ? sortReservations(list, activeSort, activeDir) : fallback(list);
 
-  /** Een jaar en pagina van het archief, met de andere keuzes erbij. */
-  function archiveLink(year: number, page: number): string {
-    const params = new URLSearchParams();
-    if (activeTab !== 'all') params.set('type', activeTab);
-    if (chosenSort) params.set('sort', chosenSort);
-    if (chosenDir) params.set('dir', chosenDir);
-    if (year !== thisYear) params.set('jaar', String(year));
-    if (page > 1) params.set('pagina', String(page));
-    // Ook voor het lopende jaar op pagina 1 iets in de URL, zodat het archief open blijft.
-    if (!params.has('jaar') && !params.has('pagina')) params.set('jaar', String(year));
-    return `${basePath}?${params.toString()}`;
-  }
-
-  function tabLink(value: string): string {
-    const params = new URLSearchParams();
-    if (value !== 'all') params.set('type', value);
-    if (toPrepareOnly) params.set('klaar', 'nog');
-    if (chosenSort) params.set('sort', chosenSort);
-    if (chosenDir) params.set('dir', chosenDir);
-    const query = params.toString();
+  /** Een adres op deze lijst met de andere keuzes erbij; `null` laat er een vallen. */
+  function hrefWith(changes: Partial<Record<keyof RequestListParams, string | null>>): string {
+    const current: Partial<Record<keyof RequestListParams, string | null>> = {
+      type: activeTab === 'all' ? null : activeTab,
+      klaar: view === 'prepare' ? 'nog' : null,
+      toon: view === 'all' || view === 'prepare' ? null : view,
+      sort: chosenSort,
+      dir: chosenDir,
+      ...changes,
+    };
+    const next = new URLSearchParams();
+    for (const [key, value] of Object.entries(current)) {
+      if (value) next.set(key, value);
+    }
+    const query = next.toString();
     return query ? `${basePath}?${query}` : basePath;
   }
 
-  /** De filter "Nog klaar te zetten" aan of uit, met de andere keuzes erbij. */
-  function prepareLink(): string {
-    const params = new URLSearchParams();
-    if (activeTab !== 'all') params.set('type', activeTab);
-    if (!toPrepareOnly) params.set('klaar', 'nog');
-    if (chosenSort) params.set('sort', chosenSort);
-    if (chosenDir) params.set('dir', chosenDir);
-    const query = params.toString();
-    return query ? `${basePath}?${query}` : basePath;
-  }
+  // Klikken op de actieve sortering draait de richting om; een andere sleutel
+  // begint bij haar eigen standaard (een aanvraagdatum leest van nieuw naar
+  // oud, een post van a naar z).
+  const sortLink = (key: SortKey) =>
+    hrefWith({ sort: key, dir: nextSortDir(key, chosenSort, activeDir, SORTS[key].defaultDir) });
 
-  function ReservationRow({
-    reservation,
-    selectable = false,
-  }: {
-    reservation: AdminReservation;
-    /** Toont een checkbox voor de bulk-acties (N4); enkel in "Lopend". */
-    selectable?: boolean;
-  }) {
+  // Ook voor het lopende jaar op pagina 1 iets in de URL, zodat het archief open blijft.
+  const archiveLink = (year: number, page: number) =>
+    hrefWith({
+      jaar: year !== thisYear || page <= 1 ? String(year) : null,
+      pagina: page > 1 ? String(page) : null,
+    });
+
+  const viewLink = (target: View) =>
+    hrefWith({
+      klaar: target === 'prepare' ? 'nog' : null,
+      toon: target === 'all' || target === 'prepare' ? null : target,
+    });
+
+  function row(
+    reservation: AdminReservation,
+    { selectable = false, print = false, past = false }: { selectable?: boolean; print?: boolean; past?: boolean } = {}
+  ) {
     const lastMinute =
       reservation.status === 'REQUESTED' &&
       isLastMinute(reservation.pickupDate, reservation.createdAt, settings.lastMinuteDays);
-    const mixedLabel = requestKindLabel(reservation);
+    const mixed = reservation.lines.length > 0 && reservation.flesserkeLines.length > 0;
     // Het depot van de provincie (D14): een eigen merkteken, en "kort dag" bij
     // minder dan drie weken tussen aanvragen en afhalen, los van de gewone
     // last-minute-termijn. Logistiek moet het nog bij de provincie bestellen.
     const isDepot = reservation.depotLines.length > 0;
-    const depotShort = isDepot && reservation.status === 'REQUESTED' && depotShortNotice(reservation.pickupDate, reservation.createdAt);
-    const depotToOrder = reservation.depotLines.filter(
+    const depotShort =
+      isDepot && reservation.status === 'REQUESTED' && depotShortNotice(reservation.pickupDate, reservation.createdAt);
+    const toOrderCount = reservation.depotLines.filter(
       (line) => reservation.status === 'APPROVED' && line.lineStatus === 'APPROVED' && line.orderedAt === null
     ).length;
-    const progress = prepareProgress(reservation.lines);
-    const prepared =
-      kind === 'material' && reservation.status === 'APPROVED' && progress.total > 0 ? progress : null;
-    // Enkel externen betalen (R4/chargesRequester): een post of werkgroep
-    // factureert niet aan zichzelf, dus waarborg en bedrag verdwijnen hier
-    // volledig in plaats van "€ 0,00" te tonen.
-    const showDeposit = chargesRequester(reservation.requesterType) && reservation.totalDepositCents > 0;
-    const row = (
-      <Link
+    const prepared = prepareProgress(reservation.lines);
+    const beslist = decisionProgress(reservation.flesserkeLines);
+    const overdue = isOverdue(reservation, today);
+    const grant =
+      reservation.status === 'APPROVED' || reservation.status === 'PICKED_UP' || reservation.status === 'RETURNED'
+        ? reservationGrant(
+            kind === 'material' ? [...reservation.lines, ...reservation.depotLines] : reservation.flesserkeLines
+          )
+        : null;
+    // Nog te beslissen of nog niet afgehaald, terwijl de afhaaldag voorbij is.
+    const missedPickup =
+      (reservation.status === 'REQUESTED' || reservation.status === 'APPROVED') && reservation.pickupDate < today;
+
+    return (
+      <Row
+        key={reservation.id}
         href={detailHref(reservation)}
-        className={
-          selectable
-            ? 'logistics-admin-request-row logistics-admin-request-row--selectable min-w-0 flex-1'
-            : 'logistics-admin-request-row'
+        dim={past}
+        select={
+          selectable ? (
+            <RowSelectCheckbox id={reservation.id} label={`Selecteer aanvraag: ${reservation.eventName}`} />
+          ) : undefined
         }
-      >
-        <div className="logistics-reservation-cell logistics-reservation-subject">
-          <span>Aanvraag</span>
-          <strong>{reservation.eventName}</strong>
-          {/* `eventName` op de aanvraag is de momentopname die uit het gekozen
-              evenement voorgevuld werd, dus meestal staat hier exact dezelfde
-              naam als in de titel. Die regel op elke rij herhalen is ruis, en
-              ruis leert de lezer ze over te slaan op de ene rij waar ze wél
-              iets zegt. Vandaar enkel bij een hernoemd evenement (M8); dát het
-              onder een evenement hangt, zegt de pill hieronder. */}
-          {reservation.event && reservation.event.name !== reservation.eventName ? (
-            <p className="mt-0.5">Evenement: {reservation.event.name}</p>
-          ) : null}
-          <p className="mt-1 flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-vtk-paper-2 px-2 py-0.5 text-[11px] font-semibold text-vtk-navy">
-              {requesterLabel(reservation)}
-            </span>
-            {/* Hangt deze aanvraag onder een evenement? Dat was in deze lijst
-                nergens te zien, terwijl het bepaalt of er nog materiaal,
-                flesserke of transport bij hoort (M8). */}
-            {reservation.event ? (
-              <span className="rounded-full bg-vtk-paper-2 px-2 py-0.5 text-[11px] font-semibold text-vtk-navy">
-                Evenement
-              </span>
+        lead={
+          <DateTile
+            // De groepen lopen over maanden heen; de weekdag staat in de periode.
+            day={tileDay(reservation.pickupDate, 'nl', { dateOnly: true, top: 'month' })}
+            today={!past && reservation.pickupDate.getTime() === today.getTime()}
+            late={overdue || missedPickup}
+            past={past}
+          />
+        }
+        title={reservation.eventName}
+        tags={
+          <>
+            <Tag srPrefix="voor ">{requesterLabel(reservation)}</Tag>
+            {/* De gewone termijn gaat over de loods; voor het depot zegt
+                "kort dag" het. Een gemengde aanvraag (D15) kan beide hebben. */}
+            {lastMinute && reservation.lines.length > 0 ? <Tag tone="warn">Last minute</Tag> : null}
+            {/* Past niet naast wat al goedgekeurd is. Altijd opnieuw berekend:
+                annuleert de andere partij, dan is het weg. */}
+            {conflicting.has(reservation.id) ? (
+              <Tag tone="danger" icon="alert">
+                Conflict
+              </Tag>
             ) : null}
-            {mixedLabel ? (
-              <span className="rounded-full bg-vtk-paper-2 px-2 py-0.5 text-[11px] font-semibold text-vtk-navy">
-                {mixedLabel}
-              </span>
+          </>
+        }
+        meta={
+          <>
+            <Meta icon="reservation" strong label="Periode">
+              {pickupPeriod(reservation, 'nl')}
+            </Meta>
+            {overdue ? (
+              <Meta icon="alert" tone="danger">
+                Te laat terug
+              </Meta>
+            ) : null}
+            {missedPickup ? (
+              <Meta icon="alert" tone="danger">
+                Afhaaldag voorbij
+              </Meta>
             ) : null}
             {/* Al eens goedgekeurd en daarna aangepast door de aanvrager (M2):
                 die staat weer in de wachtrij, maar met een andere inhoud dan
                 waarover het team beslist had. */}
             {reservation.status === 'REQUESTED' && reservation.decidedAt ? (
-              <span className="rounded-full bg-vtk-warn-fill px-2 py-0.5 text-[11px] font-semibold text-vtk-warn">
+              <Meta icon="undo" tone="warn">
                 Gewijzigd, opnieuw beslissen
-              </span>
+              </Meta>
             ) : null}
-            {isDepot ? (
-              <span className="inline-flex items-center gap-1 rounded-full border border-vtk-navy/20 bg-vtk-surface px-2 py-0.5 text-[11px] font-semibold text-vtk-navy">
-                <LogisticsIcon name="building" className="h-3 w-3" />
-                Depot provincie
-              </span>
+            <Meta icon="person" label="Aanvrager">
+              {reservation.user.name}
+            </Meta>
+            {/* Het evenement (M8) enkel wanneer het anders heet: bijna elke
+                aanvraag hangt eraan en draagt dezelfde naam. */}
+            {reservation.event && reservation.event.name !== reservation.eventName ? (
+              <Meta icon="event" label="Evenement">
+                {reservation.event.name}
+              </Meta>
             ) : null}
-            {/* De gewone termijn gaat over de loods; voor het depot zegt
-                "kort dag" het. Een gemengde aanvraag (D15) kan beide hebben. */}
-            {lastMinute && reservation.lines.length > 0 ? (
-              <span className="rounded-full bg-vtk-danger-soft px-2 py-0.5 text-[11px] font-semibold text-vtk-danger">
-                Last minute
-              </span>
-            ) : null}
+            {/* Enkel bij een oude gemengde aanvraag: die staat in beide lijsten (M4). */}
+            {mixed ? <Meta icon="bottle">Materiaal + Flesserke</Meta> : null}
+            {isDepot ? <Meta icon="building">Depot provincie</Meta> : null}
             {depotShort ? (
-              <span className="rounded-full bg-vtk-danger-soft px-2 py-0.5 text-[11px] font-semibold text-vtk-danger">
+              <Meta icon="clock" tone="warn">
                 Kort dag: minder dan 3 weken
-              </span>
+              </Meta>
             ) : null}
-            {depotToOrder > 0 ? (
-              <span className="rounded-full bg-vtk-yellow px-2 py-0.5 text-[11px] font-semibold text-vtk-on-yellow">
-                {depotToOrder} te bestellen
-              </span>
+            {toOrderCount > 0 ? (
+              <Meta icon="basket" tone="warn">
+                {toOrderCount} te bestellen
+              </Meta>
             ) : null}
-            {/* Deze aanvraag past niet naast wat al goedgekeurd is. Altijd
-                opnieuw berekend: annuleert de andere partij, dan is het weg. */}
-            {conflicting.has(reservation.id) ? (
-              <span className="rounded-full bg-vtk-warn-fill px-2 py-0.5 text-[11px] font-semibold text-vtk-warn">
-                Conflict
-              </span>
-            ) : null}
-            {/* Een gevraagde levering stond nergens in deze lijst, dus ze werd
-                pas opgemerkt door wie de aanvraag toevallig opende. Geel
-                zolang er nog geen rit van gemaakt is. */}
+            {/* Een gevraagde levering valt op zolang er nog geen rit van gemaakt is. */}
             {reservation.delivery ? (
-              <span
-                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                  reservation._count.transports > 0
-                    ? 'bg-vtk-paper-2 text-vtk-navy'
-                    : 'bg-vtk-yellow text-vtk-ink'
-                }`}
-              >
-                {reservation._count.transports > 0 ? 'Levering gepland' : 'Levering'}
-              </span>
+              reservation._count.transports > 0 ? (
+                <Meta icon="van">Levering gepland</Meta>
+              ) : (
+                <Meta icon="van" tone="warn">
+                  Levering te plannen
+                </Meta>
+              )
             ) : null}
-          </p>
-        </div>
-        <div className="logistics-reservation-cell">
-          <span>Aanvrager</span>
-          <p>{reservation.user.name}</p>
-        </div>
-        <div className="logistics-reservation-cell">
-          <span>Inhoud</span>
-          <p>
-            {itemSummary(
+            {/* Enkel externen betalen (R4): bij een post of werkgroep staat er
+                niets, ook geen "€ 0,00". */}
+            {chargesRequester(reservation.requesterType) && reservation.totalDepositCents > 0 ? (
+              <Meta icon="euro">{formatEuro(reservation.totalDepositCents)} waarborg</Meta>
+            ) : null}
+          </>
+        }
+        middle={
+          <ContentsLine
+            locale="nl"
+            lines={
               kind === 'flesserke'
                 ? // Wat meegaat (M26): een geweigerde lijn niet.
                   reservation.flesserkeLines.filter(holdsStock)
@@ -372,295 +377,231 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
                     // Uit de loods en uit het depot in één aanvraag (D15).
                     ...reservation.depotLines.map((line) => ({ ...line, itemName: `${line.itemName} (depot)` })),
                   ]
-            )}
-          </p>
-        </div>
-        <div className="logistics-reservation-cell">
-          <span>Periode</span>
-          <p>
-            {formatDateWithPart(reservation.pickupDate, reservation.pickupPart)} tot{' '}
-            {formatDateWithPart(reservation.returnDate, reservation.returnPart)}
-            {/* Interne aanvragen (post/werkgroep) betalen niet: geen waarborg
-                tonen, niet "€ 0,00" (R4). */}
-            {showDeposit ? `, ${formatEuro(reservation.totalDepositCents)} waarborg` : ''}
-          </p>
-        </div>
-        <div className="logistics-reservation-status">
-          <span>Status</span>
-          <span className="flex flex-wrap items-center gap-1.5">
-            <ReservationStatusBadge status={reservation.status} />
-            {/* Volledig, deels of niet toegekend (M5), zodra er beslist is.
-                Bij materiaal over de materiaal- en depotlijnen, bij flesserke
-                over de flesserke-lijnen (M26). */}
-            {reservation.status === 'APPROVED' ||
-            reservation.status === 'PICKED_UP' ||
-            reservation.status === 'RETURNED' ? (
-              <GrantBadge
-                grant={reservationGrant(
-                  kind === 'material' ? [...reservation.lines, ...reservation.depotLines] : reservation.flesserkeLines
-                )}
+            }
+          />
+        }
+        side={
+          <span className="grid justify-items-start gap-1.5">
+            <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <ReservationStatusBadge status={reservation.status} />
+              {/* Deels of niet toegekend (M5). Bij materiaal over de materiaal-
+                  en depotlijnen, bij flesserke over de flesserke-lijnen (M26).
+                  "Volledig" is de gewone gang en staat enkel op het detail. */}
+              {grant && grant !== 'full' ? <GrantBadge grant={grant} /> : null}
+            </span>
+            {/* Klaargezet (M8): enkel zolang er iets klaar te zetten valt. */}
+            {kind === 'material' && reservation.status === 'APPROVED' && prepared.total > 0 ? (
+              <Progress value={prepared.done} total={prepared.total} label="klaargezet" />
+            ) : null}
+            {/* Hoever het beslissen per lijn staat (M26): wie ze daarna opent,
+                ziet meteen of een collega al begonnen is. */}
+            {kind === 'flesserke' && reservation.status === 'REQUESTED' && beslist.decided > 0 ? (
+              <Progress value={beslist.decided} total={beslist.total} label="beslist" />
+            ) : null}
+          </span>
+        }
+        actions={
+          print ? (
+            // Op een telefoon krijgt de rij die plaats; het printblad staat ook op het detail.
+            <span className="max-sm:hidden">
+              <IconLink
+                icon="print"
+                label="Printblad"
+                srLabel={`Printblad: ${reservation.eventName}`}
+                href={`${ownPage(reservation)}/print`}
               />
-            ) : null}
-            {/* Hoever het beslissen per lijn staat (M26), zolang de aanvraag
-                open is: wie ze daarna opent, ziet meteen of een collega al
-                begonnen is. */}
-            {kind === 'flesserke' && reservation.status === 'REQUESTED' ? (
-              <FlesserkeProgressText lines={reservation.flesserkeLines} />
-            ) : null}
-          </span>
-          {/* Klaargezet (M8): enkel zolang er iets klaar te zetten valt. Het
-              vinkje en het woord dragen het, niet de kleur. */}
-          {prepared ? (
-            <span
-              className={`mt-1.5 flex items-center gap-1 text-xs tabular-nums ${
-                prepared.complete ? 'font-semibold text-vtk-ink' : 'text-vtk-muted'
-              }`}
-            >
-              {prepared.complete ? (
-                <LogisticsIcon name="check" className="h-3.5 w-3.5 text-vtk-success" />
-              ) : null}
-              Klaargezet {prepared.done}/{prepared.total}
             </span>
-          ) : null}
-        </div>
-      </Link>
-    );
-
-    if (!selectable) return <li>{row}</li>;
-    return (
-      <li className="flex items-center gap-3">
-        <RowSelectCheckbox id={reservation.id} label={`Selecteer aanvraag: ${reservation.eventName}`} />
-        {row}
-      </li>
+          ) : undefined
+        }
+      />
     );
   }
 
-  function Section({
-    title,
-    list,
-    fallback,
-  }: {
-    title: string;
-    list: AdminReservation[];
-    /** Volgorde zolang het team zelf niets koos. */
-    fallback: (list: AdminReservation[]) => AdminReservation[];
-  }) {
-    const sorted = chosenSort ? sortReservations(list, activeSort, activeDir) : fallback(list);
-    return (
-      <section>
-        <h2 className="text-lg font-semibold tracking-tight text-vtk-ink">
-          {title} ({sorted.length})
-        </h2>
-        {sorted.length === 0 ? (
-          <p className="mt-3 text-sm text-vtk-muted">Niets hier.</p>
-        ) : (
-          <ul className="mt-4 grid gap-2">
-            {sorted.map((reservation) => (
-              <ReservationRow key={reservation.id} reservation={reservation} />
-            ))}
-          </ul>
-        )}
-      </section>
-    );
+  /** Een rij met de tekst waarop ze gevonden wordt. */
+  function item(reservation: AdminReservation, options?: Parameters<typeof row>[1]): RequestItem {
+    return {
+      id: reservation.id,
+      text: [
+        reservation.eventName,
+        reservation.event?.name,
+        requesterLabel(reservation),
+        reservation.user.name,
+        ...[...reservation.lines, ...reservation.flesserkeLines, ...reservation.depotLines].map((line) => line.itemName),
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase(),
+      row: row(reservation, options),
+    };
   }
+
+  const shows = (target: View) => view === 'all' || view === target;
+  const flesserkeIds = (list: AdminReservation[]) => list.filter((r) => r.flesserkeLines.length > 0).map((r) => r.id);
+
+  // Wat nog moet gebeuren staat chronologisch vooruit: de eerstvolgende
+  // afhaling bovenaan. Wat afgelopen is, gaat achterwaarts, op het moment
+  // waarop er nog iets aan veranderde.
+  const openItems = inOrder(open, byNextPickup).map((r) => item(r));
+  // Klaarzetten kijkt enkel naar dat werk: de rest is voor een ander moment dan
+  // een shift in de loods.
+  const approvedShown = view === 'prepare' ? toPrepare : approved;
+  const approvedItems = inOrder(approvedShown, byNextPickup).map((r) => item(r, { selectable: true, print: true }));
+  // Flesserke kan niet in bulk terug (M4): daar tel je per lijn wat er
+  // ongeopend terugkwam, dus daar staan ook geen vakjes.
+  const bulkReturn = kind === 'material';
+  const pickedUpItems = inOrder(pickedUp, byNextPickup).map((r) => item(r, { selectable: bulkReturn, print: true }));
+  const unsettledItems = inOrder(unsettled, byLastTouched).map((r) => item(r));
+  const archiveRows = inOrder(archive.rows, byLastTouched);
+  const firstShown = (archive.page - 1) * RESERVATION_ARCHIVE_PAGE_SIZE + 1;
+  const lastShown = firstShown + archive.rows.length - 1;
+
+  const searchable = [
+    ...(shows('beslissen') ? openItems : []),
+    ...(shows('goedgekeurd') || view === 'prepare' ? approvedItems : []),
+    ...(shows('buiten') ? pickedUpItems : []),
+    ...(shows('afronden') ? unsettledItems : []),
+  ];
 
   return (
-    <div className="grid gap-8">
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <nav className="flex flex-wrap gap-2" aria-label="Filter op aanvrager">
-          {tabs.map((tab) => (
-            <Link
-              key={tab.value}
-              href={tabLink(tab.value)}
-              aria-current={activeTab === tab.value ? 'page' : undefined}
-              className={
-                activeTab === tab.value
-                  ? 'rounded-full bg-vtk-navy px-4 py-1.5 text-sm font-semibold text-vtk-on-emphasis'
-                  : 'rounded-full border border-vtk-navy/15 px-4 py-1.5 text-sm font-medium text-vtk-ink transition hover:border-vtk-navy/40'
-              }
-            >
-              {tab.label}
-            </Link>
-          ))}
-        </nav>
-
-        {kind === 'material' ? (
-          <nav aria-label="Klaarzetten" className="flex flex-wrap gap-2">
-            <Link
-              href={prepareLink()}
-              aria-current={toPrepareOnly ? 'true' : undefined}
-              title={`Goedgekeurd, nog niet alles klaargezet, af te halen binnen ${PREPARE_WINDOW_DAYS} dagen`}
-              className={
-                toPrepareOnly
-                  ? 'inline-flex items-center gap-1.5 rounded-full bg-vtk-navy px-4 py-1.5 text-sm font-semibold text-vtk-on-emphasis'
-                  : 'inline-flex items-center gap-1.5 rounded-full border border-vtk-navy/15 px-4 py-1.5 text-sm font-medium text-vtk-ink transition hover:border-vtk-navy/40'
-              }
-            >
-              <LogisticsIcon name="check" className="h-4 w-4" />
-              Nog klaar te zetten ({toPrepare.length})
-            </Link>
-          </nav>
-        ) : null}
-
-        <SortChipLinks
-          activeKey={chosenSort}
-          dir={activeDir}
-          options={(Object.keys(SORTS) as SortKey[]).map((key) => ({
-            key,
-            label: SORTS[key].label,
-            href: sortLink(key),
-          }))}
+    <RequestSearch>
+      <Stack>
+        <AdminHead
+          title={TITLES[kind]}
+          actions={
+            kind === 'material' ? (
+              <>
+                {/* M15: alle klaarzetlijsten van deze week in één download. */}
+                <WeekDownloadButton day={today} />
+                {/* Afdrukken en aantikken per dag en per evenement staat in Logikot (M28). */}
+                <ButtonLink variant="light" icon="checklist" href="/beheer/logikot">
+                  Logikot
+                </ButtonLink>
+              </>
+            ) : undefined
+          }
         />
-      </div>
 
-      {/* Wat nog moet gebeuren staat chronologisch vooruit: de eerstvolgende
-          afhaling bovenaan. Afgelopen is historiek en gaat achterwaarts, op het
-          moment waarop er nog iets aan veranderde (teruggebracht, afgewezen). */}
-      {/* Met de filter "Nog klaar te zetten" (M8) staat enkel dat werk in
-          beeld: de rest is voor een ander moment dan een shift in de loods. */}
-      {/* Wat Logistiek nog bij de provincie moet bestellen (D14), per balie,
-          los van de filter op aanvrager: het is één bestelling op hun site. */}
-      {toPrepareOnly || toOrder.length === 0 ? null : <DepotToOrder groups={toOrder} />}
+        <Toolbar>
+          <SegLinks<View>
+            label="Welke aanvragen"
+            active={view}
+            items={[
+              { key: 'all', label: 'Alles', href: viewLink('all') },
+              { key: 'beslissen', label: 'Te beslissen', count: open.length, href: viewLink('beslissen') },
+              { key: 'goedgekeurd', label: 'Goedgekeurd', count: approved.length, href: viewLink('goedgekeurd') },
+              ...(kind === 'material'
+                ? [
+                    {
+                      key: 'prepare' as const,
+                      label: 'Klaar te zetten',
+                      count: toPrepare.length,
+                      href: viewLink('prepare'),
+                    },
+                  ]
+                : []),
+              { key: 'buiten', label: 'Buiten', count: pickedUp.length, href: viewLink('buiten') },
+              ...(unsettled.length > 0 || view === 'afronden'
+                ? [{ key: 'afronden' as const, label: 'Af te ronden', count: unsettled.length, href: viewLink('afronden') }]
+                : []),
+            ]}
+          />
+          <RequestSearchField />
+        </Toolbar>
 
-      {toPrepareOnly ? null : <Section title="Te beslissen" list={open} fallback={byNextPickup} />}
-
-      {/* Bulk-acties (N4) horen enkel bij "Lopend": dat zijn de aanvragen die
-          nog een overgang (afgehaald/teruggebracht) kunnen maken. De selectie
-          leeft in een eigen provider, zodat ze niet per ongeluk rijen buiten
-          deze sectie raakt. */}
-      <BulkSelectionProvider
-        flesserkeIds={sortedActive
-          .filter((reservation) => reservation.flesserkeLines.length > 0)
-          .map((reservation) => reservation.id)}
-      >
-        <section>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-semibold tracking-tight text-vtk-ink">
-              {toPrepareOnly ? `Nog klaar te zetten (${sortedActive.length})` : `Lopend (${sortedActive.length})`}
-            </h2>
-            <SelectAllCheckbox ids={sortedActive.map((r) => r.id)} />
-          </div>
-          {/* M15: alle klaarzetlijsten van deze week in één download. */}
-          {kind === 'material' ? (
-            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-              <WeekDownloadButton day={todayDateOnly()} />
-              {/* Afdrukken en aantikken per dag en per evenement staat in Logikot (M28). */}
-              <Link href="/beheer/logikot" className="text-sm font-semibold text-vtk-navy underline decoration-vtk-yellow underline-offset-4">
-                Logikot
-              </Link>
-            </div>
-          ) : null}
-          <div className="mt-3 empty:mt-0">
-            <BulkActionBar allowReturn={kind === 'material'} />
-          </div>
-          {sortedActive.length === 0 ? (
-            <p className="mt-3 text-sm text-vtk-muted">
-              {toPrepareOnly
-                ? `Alles wat de komende ${PREPARE_WINDOW_DAYS} dagen afgehaald wordt, staat klaar.`
-                : 'Niets hier.'}
-            </p>
-          ) : (
-            <ul className="mt-4 grid gap-2">
-              {sortedActive.map((reservation) => (
-                <ReservationRow key={reservation.id} reservation={reservation} selectable />
-              ))}
-            </ul>
-          )}
-        </section>
-      </BulkSelectionProvider>
-
-      {/* Afgelopen (R2): de aanvragen die niets meer nodig hebben (afgewezen,
-          geannuleerd, teruggebracht) staan standaard ingeklapt zodat de
-          actieve lijsten hierboven het overzicht blijven. */}
-      {unsettled.length > 0 && !toPrepareOnly ? (
-        <Section title="Teruggebracht, nog af te ronden" list={unsettled} fallback={byLastTouched} />
-      ) : null}
-
-      {/* Het archief: afgewezen, geannuleerd en teruggebracht, per werkingsjaar
-          van de afhaaldatum en met pagina's (L2). Dicht tot je erin bladert. */}
-      {toPrepareOnly ? null : (
-      <details className="group" open={Boolean(jaar || pagina)}>
-        <summary className="flex cursor-pointer list-none items-center gap-2 text-lg font-semibold tracking-tight text-vtk-ink [&::-webkit-details-marker]:hidden">
-          <span
-            aria-hidden="true"
-            className="inline-block text-vtk-muted transition-transform group-open:rotate-90"
-          >
-            ▸
-          </span>
-          Afgelopen in {String(archiveYear).slice(2)}-{String(archiveYear + 1).slice(2)} ({archive.total})
-        </summary>
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-vtk-muted">
-            {archive.total > 0
-              ? `${(archive.page - 1) * RESERVATION_ARCHIVE_PAGE_SIZE + 1}${
-                  archive.rows.length > 1
-                    ? ` tot ${(archive.page - 1) * RESERVATION_ARCHIVE_PAGE_SIZE + archive.rows.length}`
-                    : ''
-                } van ${archive.total}, laatst gewijzigd eerst.`
-              : 'Niets afgelopen in dit werkingsjaar.'}
-          </p>
-          {years.length > 1 ? (
-            <nav aria-label="Werkingsjaar" className="flex flex-wrap gap-1.5">
-              {years.map((year) => (
-                <Link
-                  key={year}
-                  href={archiveLink(year, 1)}
-                  aria-current={year === archiveYear ? 'true' : undefined}
-                  className={`rounded-full border px-3 py-1 text-sm font-medium transition ${
-                    year === archiveYear
-                      ? 'border-vtk-navy bg-vtk-navy text-vtk-on-emphasis'
-                      : 'border-vtk-navy/15 text-vtk-ink hover:border-vtk-navy/40'
-                  }`}
-                >
-                  {`${String(year).slice(2)}-${String(year + 1).slice(2)}`}
-                </Link>
-              ))}
-            </nav>
-          ) : null}
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+          <SortChipLinks
+            activeKey={chosenSort}
+            dir={activeDir}
+            options={(Object.keys(SORTS) as SortKey[]).map((key) => ({
+              key,
+              label: SORTS[key].label,
+              href: sortLink(key),
+            }))}
+          />
+          <RequesterFilter
+            active={activeTab}
+            options={tabs.map((tab) => ({
+              ...tab,
+              href: hrefWith({ type: tab.value === 'all' ? null : tab.value }),
+            }))}
+          />
         </div>
-        {sortedDone.length > 0 ? (
-          <ul className="mt-4 grid gap-2">
-            {sortedDone.map((reservation) => (
-              <ReservationRow key={reservation.id} reservation={reservation} />
-            ))}
-          </ul>
-        ) : null}
-        {archive.pageCount > 1 ? (
-          <nav aria-label="Pagina's van het archief" className="mt-3 flex items-center gap-2 text-sm">
-            {archive.page > 1 ? (
-              <Link
-                href={archiveLink(archiveYear, archive.page - 1)}
-                className="rounded-full border border-vtk-navy/15 px-3 py-1.5 font-medium text-vtk-ink transition hover:border-vtk-navy/40"
-              >
-                ← Nieuwer
-              </Link>
-            ) : null}
-            <span className="tabular-nums text-vtk-muted">
-              Pagina {archive.page} van {archive.pageCount}
-            </span>
-            {archive.page < archive.pageCount ? (
-              <Link
-                href={archiveLink(archiveYear, archive.page + 1)}
-                className="rounded-full border border-vtk-navy/15 px-3 py-1.5 font-medium text-vtk-ink transition hover:border-vtk-navy/40"
-              >
-                Ouder →
-              </Link>
-            ) : null}
-          </nav>
-        ) : null}
-      </details>
-      )}
-    </div>
-  );
-}
 
-/** "2 van 5 beslist" bij een open flesserke-aanvraag waaraan al gewerkt is (M26). */
-function FlesserkeProgressText({ lines }: { lines: AdminReservation['flesserkeLines'] }) {
-  const progress = decisionProgress(lines);
-  if (progress.decided === 0) return null;
-  return (
-    <span className="text-xs tabular-nums text-vtk-muted">
-      {progress.decided} van {progress.total} beslist
-    </span>
+        {/* Wat Logistiek nog bij de provincie moet bestellen (D14), los van de
+            filter op aanvrager: het is één bestelling op hun site. */}
+        {view === 'all' && toOrder.length > 0 ? <DepotToOrder groups={toOrder} /> : null}
+
+        <RequestSearchEmpty items={searchable} archive={view === 'all'} />
+
+        {shows('beslissen') ? (
+          <RequestGroup id="te-beslissen" title="Te beslissen" urgent items={openItems} empty="Alles is beslist." />
+        ) : null}
+
+        {shows('goedgekeurd') || view === 'prepare' ? (
+          <RequestGroup
+            id="goedgekeurd"
+            title={view === 'prepare' ? 'Nog klaar te zetten' : 'Goedgekeurd'}
+            note={view === 'prepare' ? `af te halen binnen ${PREPARE_WINDOW_DAYS} dagen` : undefined}
+            items={approvedItems}
+            empty={
+              view === 'prepare'
+                ? `Alles wat de komende ${PREPARE_WINDOW_DAYS} dagen afgehaald wordt, staat klaar.`
+                : 'Geen goedgekeurde aanvragen die nog afgehaald moeten worden.'
+            }
+            bulk={{ action: 'pickedUp', flesserkeIds: flesserkeIds(approvedShown) }}
+          />
+        ) : null}
+
+        {shows('buiten') ? (
+          <RequestGroup
+            id="buiten"
+            title="Buiten"
+            note="afgehaald, nog niet terug"
+            items={pickedUpItems}
+            empty="Er is niets buiten."
+            bulk={bulkReturn ? { action: 'returned', flesserkeIds: flesserkeIds(pickedUp) } : undefined}
+          />
+        ) : null}
+
+        {shows('afronden') && (unsettled.length > 0 || view === 'afronden') ? (
+          <RequestGroup
+            id="af-te-ronden"
+            title="Teruggebracht, nog af te ronden"
+            items={unsettledItems}
+            empty="Alles wat terug is, is ook afgerond."
+          />
+        ) : null}
+
+        {/* Het archief: afgewezen, geannuleerd en teruggebracht, per werkingsjaar
+            van de afhaaldatum en met pagina's (L2). Dicht tot je erin bladert (R2). */}
+        {view === 'all' ? (
+          <FoldGroup
+            title={`Afgelopen in ${yearLabel(archiveYear)}`}
+            count={archive.total}
+            note={
+              archive.total > archive.rows.length
+                ? `${firstShown} tot ${lastShown}, laatst gewijzigd eerst`
+                : archive.total > 1
+                  ? 'laatst gewijzigd eerst'
+                  : undefined
+            }
+            open={Boolean(jaar || pagina)}
+          >
+            <YearNav years={years} active={archiveYear} hrefFor={(year) => archiveLink(year, 1)} />
+            {archiveRows.length === 0 ? (
+              <Empty>Niets afgelopen in dit werkingsjaar.</Empty>
+            ) : (
+              <Panel>{archiveRows.map((r) => row(r, { past: true }))}</Panel>
+            )}
+            <ArchivePager
+              label="Pagina's van het archief"
+              page={archive.page}
+              pageCount={archive.pageCount}
+              hrefFor={(page) => archiveLink(archiveYear, page)}
+            />
+          </FoldGroup>
+        ) : null}
+      </Stack>
+    </RequestSearch>
   );
 }

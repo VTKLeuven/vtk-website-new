@@ -46,7 +46,7 @@ export default async function DagPrintPage({
               : `${reservations.length} ${reservations.length === 1 ? 'aanvraag' : 'aanvragen'}, elk op een eigen blad.`}
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           {/* Een datumveld zonder formulier: de pagina is een afdrukvoorbeeld,
               geen scherm om in te werken. */}
           <form className="flex items-center gap-2">
@@ -71,7 +71,7 @@ export default async function DagPrintPage({
         </div>
       </div>
 
-      <div className="grid gap-6 print:gap-0">
+      <div className="grid grid-cols-1 gap-6 print:gap-0">
         {reservations.map((reservation) => (
           <PrintSheet key={reservation.id} reservation={reservation} />
         ))}

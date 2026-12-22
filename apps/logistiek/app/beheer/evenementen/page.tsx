@@ -1,16 +1,36 @@
-import Link from '@vtk/ui/link';
+import type { ReactNode } from 'react';
 import { currentWorkingYear } from '@vtk/auth';
 import {
-  GroceryStatusBadge,
-  ReservationStatusBadge,
-  VanStatusBadge,
-} from '@/components/status-badge';
+  ArchivePager,
+  Block,
+  ButtonLink,
+  DateTile,
+  DetailGrid,
+  Empty,
+  Facts,
+  FoldRow,
+  Group,
+  GroupTitle,
+  LogisticsNote,
+  Meta,
+  Panel,
+  Quiet,
+  Stack,
+  Status,
+  Tag,
+  TextLink,
+  Tile,
+  yearLabel,
+  YearNav,
+} from '@/components/kit';
+import { LogisticsIcon, type IconName } from '@/components/logistics-icon';
+import { GroceryStatusBadge, ReservationStatusBadge, VanStatusBadge } from '@/components/status-badge';
 import { requireManage } from '@/lib/session';
 import { SortChipLinks, compareText, nextSortDir, type SortDir } from '@/app/beheer/sort';
+import { shortDay, tileDay } from '@/lib/kit-dates';
 import {
-  formatDateOnly,
-  formatDateTime,
-  formatDateWithPart,
+  dayPartLabel,
+  formatBrusselsTime,
   formatEventMoment,
   toBrusselsDateValue,
   toBrusselsTimeValue,
@@ -23,8 +43,8 @@ import {
   eventLoad,
   type AdminEvent,
 } from '@/lib/uitleen-server';
-import { LogisticsIcon } from '@/components/logistics-icon';
-import { EventEditor } from './event-editor';
+import { EventEditor, EventsHead } from './event-editor';
+import { OpenFromHash } from './open-from-hash';
 import { holdsStock } from '@/lib/flesserke-decision';
 import { beheerRequestHref } from '@/lib/request-href';
 
@@ -41,23 +61,54 @@ const MAIN_URL = process.env.VTK_MAIN_URL || 'https://vtk.be';
  */
 export const metadata = { title: 'Evenementen' };
 
-function StatusCount({
-  count,
-  one,
-  many,
-}: {
-  count: number;
-  one: string;
-  many: string;
-}) {
+/** "18:00 tot 23:00", of "20:00 tot di 22 dec"; null wanneer er enkel een dag gekend is. */
+function eventHours(event: AdminEvent): string | null {
+  if (!event.startAt) return null;
+  const start = event.startTimeKnown ? formatBrusselsTime(event.startAt) : null;
+  if (!event.endAt) return start;
+  const sameDay = toBrusselsDateValue(event.startAt) === toBrusselsDateValue(event.endAt);
+  const end = sameDay ? formatBrusselsTime(event.endAt) : shortDay(event.endAt);
+  return start ? `${start} tot ${end}` : `tot ${end}`;
+}
+
+/** "za 19 dec, namiddag" (een `@db.Date`). */
+function dayWithPart(date: Date, part: string | null): string {
+  const label = dayPartLabel(part);
+  const day = shortDay(date, 'nl', { dateOnly: true });
+  return label ? `${day}, ${label.toLowerCase()}` : day;
+}
+
+/** "za 20 dec 09:00 tot 12:00", met de tweede dag erbij wanneer die anders is. */
+function tripMoment(startAt: Date, endAt: Date): string {
+  const sameDay = toBrusselsDateValue(startAt) === toBrusselsDateValue(endAt);
+  const end = sameDay ? formatBrusselsTime(endAt) : `${shortDay(endAt)} ${formatBrusselsTime(endAt)}`;
+  return `${shortDay(startAt)} ${formatBrusselsTime(startAt)} tot ${end}`;
+}
+
+/** Hoeveel er van één soort hangt, in de middelste kolom van de rij. */
+function Amount({ icon, count, one, many }: { icon: IconName; count: number; one: string; many: string }) {
+  if (count === 0) return null;
   return (
-    <span className="text-vtk-muted">
+    <Meta icon={icon}>
       {count} {count === 1 ? one : many}
-    </span>
+    </Meta>
   );
 }
 
-function EventCard({ event }: { event: AdminEvent }) {
+/** Eén aanvraag, rit of bestelling in het opengeklapte deel. */
+function Attached({ href, name, status, children }: { href: string; name: string; status: ReactNode; children: ReactNode }) {
+  return (
+    <li className="grid gap-1">
+      <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <TextLink href={href}>{name}</TextLink>
+        {status}
+      </span>
+      <span className="grid gap-0.5 text-[13px] text-vtk-muted">{children}</span>
+    </li>
+  );
+}
+
+function EventRow({ event, past = false }: { event: AdminEvent; past?: boolean }) {
   const load = eventLoad(event);
   const material = event.reservations.filter((reservation) => reservation.lines.length > 0);
   const flesserke = event.reservations.filter(
@@ -69,118 +120,134 @@ function EventCard({ event }: { event: AdminEvent }) {
     material.length === 0 ? 'materiaal' : null,
     event.transport.length === 0 ? 'transport' : null,
   ].filter(Boolean);
+  const hours = eventHours(event);
+  const today = event.startAt !== null && toBrusselsDateValue(event.startAt) === toBrusselsDateValue(new Date());
+  // "Komend" loopt door tot de dag na het evenement; de tegel zegt dat het al voorbij is.
+  const end = event.endAt ?? event.startAt;
+  const over = !today && end !== null && end < new Date();
 
   return (
     // Het id als anker: vanuit een aanvraag kan je zo terug naar het evenement
     // waar je vandaan kwam (N2), in plaats van bovenaan een lange lijst te
-    // landen. `scroll-mt` houdt de kaart onder de vaste header.
-    <li
+    // landen. `OpenFromHash` klapt die rij dan ook open.
+    <FoldRow
       id={event.id}
-      className="scroll-mt-24 rounded-[16px] border border-vtk-navy/10 bg-vtk-surface p-5"
+      lead={
+        event.startAt ? (
+          <DateTile day={tileDay(event.startAt, 'nl', { top: 'month' })} today={today} past={past || over} />
+        ) : (
+          <Tile icon="event" tone="quiet" />
+        )
+      }
+      title={event.name}
+      tags={event.group ? <Tag srPrefix="van ">{event.group.nameNl}</Tag> : null}
+      meta={
+        <>
+          {event.startAt ? (
+            hours ? (
+              <Meta strong icon="clock">
+                {hours}
+              </Meta>
+            ) : null
+          ) : (
+            <Meta icon="clock">Nog geen datum</Meta>
+          )}
+          {event.location ? (
+            <Meta icon="pin" label="Locatie">
+              {event.location}
+            </Meta>
+          ) : null}
+        </>
+      }
+      middle={
+        <span className="kit-meta">
+          <Amount icon="material" count={material.length} one="materiaalaanvraag" many="materiaalaanvragen" />
+          <Amount icon="bottle" count={flesserke.length} one="flesserke-aanvraag" many="flesserke-aanvragen" />
+          <Amount icon="van" count={event.transport.length} one="rit" many="ritten" />
+          <Amount icon="basket" count={event.groceryOrders.length} one="bestelling" many="bestellingen" />
+        </span>
+      }
+      side={
+        missing.length > 0 ? (
+          <Status tone="wait" icon="alert">
+            Nog geen {missing.join(' en ')}
+          </Status>
+        ) : (
+          <Status tone="ok">Materiaal en transport</Status>
+        )
+      }
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="flex flex-wrap items-center gap-2 text-lg font-semibold tracking-tight text-vtk-ink">
-            {event.name}
-            {event.group ? (
-              <span className="rounded-full bg-vtk-paper-2 px-2.5 py-0.5 text-xs font-semibold text-vtk-navy">
-                {event.group.nameNl}
-              </span>
-            ) : null}
-            {/* E1: dit evenement komt van de kalender op vtk.be. Naam, locatie en
-                uren volgen dáár mee, dus wie ze hier aanpast, ziet ze bij de
-                volgende bewerking daar weer overschreven worden. */}
-            {event.calendarEventId ? (
-              <a
-                href={`${MAIN_URL}/admin/kalender/${event.calendarEventId}`}
-                className="inline-flex items-center gap-1 rounded-full bg-vtk-yellow/25 px-2.5 py-0.5 text-xs font-semibold text-vtk-ink underline decoration-vtk-navy/30 underline-offset-2"
-                title="Dit evenement komt van de kalender op vtk.be; naam, locatie en uren volgen daar mee."
-              >
-                van vtk.be
-                <LogisticsIcon name="external" className="h-3 w-3" />
-              </a>
-            ) : null}
-          </h3>
-        </div>
-        {/* De twee acties horen bij elkaar in één groep. Als losse kinderen in een
-            `justify-between`-rij duwde de flexverdeling de Materiaallijst midden
-            tussen de titel en Bewerken, alsof ze bij geen van beide hoorde. */}
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Eén blad met alles wat er die dag moet zijn (E4). */}
-          <Link
-            href={`/beheer/evenementen/${event.id}/print`}
-            className="rounded-full border border-vtk-navy/15 px-3.5 py-1.5 text-sm font-semibold text-vtk-ink transition hover:border-vtk-navy/40 hover:bg-vtk-paper"
-          >
-            Materiaallijst
-          </Link>
-          <EventEditor
-            event={{
-              id: event.id,
-              name: event.name,
-              location: event.location ?? '',
-              startDate: event.startAt ? toBrusselsDateValue(event.startAt) : '',
-              startTime:
-                event.startAt && event.startTimeKnown ? toBrusselsTimeValue(event.startAt) : '',
-              endDate: event.endAt ? toBrusselsDateValue(event.endAt) : '',
-              endTime: event.endAt ? toBrusselsTimeValue(event.endAt) : '',
-              note: event.note ?? '',
-            }}
-            attached={event.reservations.length + event.transport.length}
-          />
-        </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {/* Eén blad met alles wat er die dag moet zijn (E4). */}
+        <ButtonLink variant="light" size="small" icon="print" href={`/beheer/evenementen/${event.id}/print`}>
+          Materiaallijst
+        </ButtonLink>
+        <EventEditor
+          event={{
+            id: event.id,
+            name: event.name,
+            location: event.location ?? '',
+            startDate: event.startAt ? toBrusselsDateValue(event.startAt) : '',
+            startTime: event.startAt && event.startTimeKnown ? toBrusselsTimeValue(event.startAt) : '',
+            endDate: event.endAt ? toBrusselsDateValue(event.endAt) : '',
+            endTime: event.endAt ? toBrusselsTimeValue(event.endAt) : '',
+            note: event.note ?? '',
+          }}
+          attached={event.reservations.length + event.transport.length}
+        />
       </div>
 
-      <dl className="logistics-fact-grid mt-4">
-        <div>
-          <dt>Wanneer</dt>
-          <dd>{formatEventMoment(event) ?? 'Nog niet ingevuld'}</dd>
-        </div>
-        <div>
-          <dt>Locatie</dt>
-          <dd>{event.location || 'Nog niet ingevuld'}</dd>
-        </div>
-        <div>
-          <dt>Aangemaakt door</dt>
-          <dd>{event.createdBy?.name ?? 'Onbekend'}</dd>
-        </div>
-      </dl>
-
-      {missing.length > 0 ? (
-        <p className="mt-3 rounded-lg border border-vtk-warn-line bg-vtk-warn-soft px-3 py-2 text-sm text-vtk-warn">
-          Nog geen {missing.join(' en ')} aangevraagd voor dit evenement.
-        </p>
-      ) : null}
-
-      {event.note ? (
-        <p className="mt-3 rounded-lg bg-vtk-paper px-3 py-2 text-sm text-vtk-body">{event.note}</p>
-      ) : null}
-
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        <section>
-          <h4 className="text-sm font-semibold text-vtk-ink">Materiaal</h4>
-          {material.length === 0 ? (
-            <p className="mt-1 text-sm text-vtk-muted">Niets aangevraagd.</p>
-          ) : (
-            <ul className="mt-1 grid gap-2">
-              {material.map((reservation) => (
-                <li key={reservation.id} className="text-sm">
-                  <Link
-                    href={`/beheer/aanvragen/${reservation.id}`}
-                    className="flex flex-wrap items-center gap-2 hover:underline"
+      <Facts
+        items={[
+          { icon: 'clock', label: 'Wanneer', value: formatEventMoment(event) ?? 'Nog niet ingevuld' },
+          { icon: 'pin', label: 'Locatie', value: event.location || 'Nog niet ingevuld' },
+          { icon: 'person', label: 'Aangemaakt door', value: event.createdBy?.name ?? 'Onbekend' },
+          // E1: dit evenement komt van de kalender op vtk.be. Naam, locatie en uren
+          // volgen dáár mee, dus wie ze hier aanpast, ziet ze bij de volgende
+          // bewerking daar weer overschreven worden.
+          event.calendarEventId
+            ? {
+                icon: 'link',
+                label: 'Komt van',
+                value: (
+                  <a
+                    href={`${MAIN_URL}/admin/kalender/${event.calendarEventId}`}
+                    className="inline-flex items-center gap-1 underline decoration-vtk-yellow decoration-2 underline-offset-4"
+                    title="Dit evenement komt van de kalender op vtk.be; naam, locatie en uren volgen daar mee."
                   >
-                    <ReservationStatusBadge status={reservation.status} />
-                    <span className="text-vtk-ink">{reservation.user.name}</span>
-                  </Link>
-                  <p className="text-vtk-muted">
-                    {formatDateWithPart(reservation.pickupDate, reservation.pickupPart)} tot{' '}
-                    {formatDateWithPart(reservation.returnDate, reservation.returnPart)}
-                  </p>
-                  <p className="text-vtk-muted">
-                    {reservation.lines
-                      .map((line) => `${line.quantity}× ${line.itemName}`)
-                      .join(', ')}
-                  </p>
-                </li>
+                    vtk.be
+                    <LogisticsIcon name="external" className="h-3 w-3" />
+                  </a>
+                ),
+                note: 'Naam, locatie en uren volgen daar mee.',
+              }
+            : null,
+        ]}
+      />
+
+      {event.note ? <LogisticsNote>{event.note}</LogisticsNote> : null}
+
+      <DetailGrid>
+        <Block title="Materiaal" as="h4">
+          {material.length === 0 ? (
+            <Quiet>Niets aangevraagd.</Quiet>
+          ) : (
+            <ul className="grid gap-3">
+              {material.map((reservation) => (
+                <Attached
+                  key={reservation.id}
+                  href={`/beheer/aanvragen/${reservation.id}`}
+                  name={reservation.user.name}
+                  status={<ReservationStatusBadge status={reservation.status} />}
+                >
+                  <span>
+                    {dayWithPart(reservation.pickupDate, reservation.pickupPart)} tot{' '}
+                    {dayWithPart(reservation.returnDate, reservation.returnPart)}
+                  </span>
+                  <span className="text-vtk-body">
+                    {reservation.lines.map((line) => `${line.quantity}× ${line.itemName}`).join(', ')}
+                  </span>
+                </Attached>
               ))}
             </ul>
           )}
@@ -188,120 +255,103 @@ function EventCard({ event }: { event: AdminEvent }) {
               er expliciet bij hoeveel stuks we niet kennen; een half volume als
               "het totaal" tonen zou een te kleine kar laten kiezen. */}
           {load.items > 0 ? (
-            <p className="mt-2 text-xs text-vtk-muted">
+            <p className="kit-field-hint">
               Lading: {load.items} {load.items === 1 ? 'stuk' : 'stuks'}
-              {load.liters > 0 ? ` · ${load.liters} liter gekend` : ''}
+              {load.liters > 0 ? `, ${load.liters} liter gekend` : ''}
               {load.unknownItems > 0
-                ? ` · van ${load.unknownItems} ${
+                ? `; van ${load.unknownItems} ${
                     load.unknownItems === 1 ? 'stuk' : 'stuks'
                   } is het volume niet ingevuld`
                 : ''}
             </p>
           ) : null}
-        </section>
+        </Block>
 
-        <section>
-          <h4 className="text-sm font-semibold text-vtk-ink">Flesserke</h4>
+        <Block title="Flesserke" as="h4">
           {flesserke.length === 0 ? (
-            <p className="mt-1 text-sm text-vtk-muted">Niets aangevraagd.</p>
+            <Quiet>Niets aangevraagd.</Quiet>
           ) : (
-            <ul className="mt-1 grid gap-2">
+            <ul className="grid gap-3">
               {flesserke.map((reservation) => (
-                <li key={reservation.id} className="text-sm">
-                  <Link
-                    href={beheerRequestHref(reservation)}
-                    className="flex flex-wrap items-center gap-2 hover:underline"
-                  >
-                    <ReservationStatusBadge status={reservation.status} />
-                    <span className="text-vtk-ink">{reservation.user.name}</span>
-                  </Link>
-                  <p className="text-vtk-muted">
-                    {formatDateOnly(reservation.pickupDate)} ·{' '}
+                <Attached
+                  key={reservation.id}
+                  href={beheerRequestHref(reservation)}
+                  name={reservation.user.name}
+                  status={<ReservationStatusBadge status={reservation.status} />}
+                >
+                  <span>{shortDay(reservation.pickupDate, 'nl', { dateOnly: true })}</span>
+                  <span className="text-vtk-body">
                     {/* Wat meegaat (M26): een geweigerde lijn niet. */}
                     {reservation.flesserkeLines
                       .filter(holdsStock)
                       .map((line) => `${line.quantity}× ${line.itemName}`)
                       .join(', ')}
-                  </p>
-                </li>
+                  </span>
+                </Attached>
               ))}
             </ul>
           )}
-        </section>
+        </Block>
 
-        <section>
-          <h4 className="text-sm font-semibold text-vtk-ink">Transport</h4>
+        <Block title="Transport" as="h4">
           {event.transport.length === 0 ? (
-            <p className="mt-1 text-sm text-vtk-muted">Niets aangevraagd.</p>
+            <Quiet>Niets aangevraagd.</Quiet>
           ) : (
-            <ul className="mt-1 grid gap-2">
+            <ul className="grid gap-3">
               {event.transport.map((booking) => (
-                <li key={booking.id} className="text-sm">
-                  <Link
-                    href="/beheer/vervoer"
-                    className="flex flex-wrap items-center gap-2 hover:underline"
-                  >
-                    <VanStatusBadge status={booking.status} />
-                    <span className="text-vtk-ink">{booking.vehicle.nameNl}</span>
-                    {booking.tripLeg ? (
-                      <span className="text-xs text-vtk-muted">
-                        {booking.tripLeg === 'HEEN' ? 'heenrit' : 'terugrit'}
-                      </span>
-                    ) : null}
-                  </Link>
-                  <p className="text-vtk-muted">
-                    {formatDateTime(booking.startAt)} tot {formatDateTime(booking.endAt)}
-                  </p>
-                  <p className="text-vtk-muted">
-                    {booking.driver ? `chauffeur: ${booking.driver.name}` : 'nog geen chauffeur'}
-                  </p>
-                </li>
+                <Attached
+                  key={booking.id}
+                  href={`/beheer/vervoer?rit=${booking.id}`}
+                  name={`${booking.vehicle.nameNl}${
+                    booking.tripLeg ? (booking.tripLeg === 'HEEN' ? ', heenrit' : ', terugrit') : ''
+                  }`}
+                  status={<VanStatusBadge status={booking.status} />}
+                >
+                  <span>{tripMoment(booking.startAt, booking.endAt)}</span>
+                  <span className="text-vtk-body">
+                    {booking.driver ? `Chauffeur: ${booking.driver.name}` : 'Nog geen chauffeur'}
+                  </span>
+                </Attached>
               ))}
             </ul>
           )}
-        </section>
+        </Block>
 
         {/* De boodschappen (E5). Enkel wanneer er een bestelling aan hangt, en
             niet met een "Niets gekoppeld"-regel zoals de drie hierboven: die
             drie zijn wat je voor een evenement aanvraagt, terwijl Collect&Go
             uit een mail komt en bij de meeste evenementen niet hoort. Een vaste
-            vierde kolom die bijna altijd leeg is, zegt niets.
-
-            De koppeling was tot nu enkel op de Materiaallijst te zien, dus je
-            moest afdrukken om te weten of ze gelukt was. */}
+            vierde kolom die bijna altijd leeg is, zegt niets. */}
         {event.groceryOrders.length > 0 ? (
-          <section>
-            <h4 className="text-sm font-semibold text-vtk-ink">Collect&amp;Go</h4>
-            <ul className="mt-1 grid gap-2">
+          <Block title="Collect&Go" as="h4">
+            <ul className="grid gap-3">
               {event.groceryOrders.map((order) => (
-                <li key={order.id} className="text-sm">
-                  <Link
-                    href={`/beheer/collectengo/${order.id}`}
-                    className="flex flex-wrap items-center gap-2 hover:underline"
-                  >
-                    <GroceryStatusBadge status={order.status} />
-                    <span className="text-vtk-ink">{order.reservationNumber}</span>
-                  </Link>
-                  <p className="text-vtk-muted">
+                <Attached
+                  key={order.id}
+                  href={`/beheer/collectengo/${order.id}`}
+                  name={order.reservationNumber}
+                  status={<GroceryStatusBadge status={order.status} />}
+                >
+                  <span>
                     {order.lines.length} {order.lines.length === 1 ? 'product' : 'producten'}
-                  </p>
+                  </span>
                   {/* Wanneer en waar af te halen: dat is het enige wat je op dit
                       scherm over de bestelling moet weten. Zeventig productnamen
-                      uitschrijven zoals bij materiaal zou de kaart onleesbaar
+                      uitschrijven zoals bij materiaal zou de rij onleesbaar
                       maken; daarvoor is de Materiaallijst er. */}
-                  <p className="text-vtk-muted">
+                  <span className="text-vtk-body">
                     {order.pickupFrom
-                      ? `afhalen ${formatDateTime(order.pickupFrom)}`
-                      : 'afhaalmoment onbekend'}
-                    {order.pickupPoint ? ` · ${order.pickupPoint}` : ''}
-                  </p>
-                </li>
+                      ? `Afhalen ${shortDay(order.pickupFrom)} om ${formatBrusselsTime(order.pickupFrom)}`
+                      : 'Afhaalmoment onbekend'}
+                    {order.pickupPoint ? `, ${order.pickupPoint}` : ''}
+                  </span>
+                </Attached>
               ))}
             </ul>
-          </section>
+          </Block>
         ) : null}
-      </div>
-    </li>
+      </DetailGrid>
+    </FoldRow>
   );
 }
 
@@ -407,123 +457,76 @@ export default async function BeheerEvenementenPage({
     dir
   );
 
+  const firstShown = (archive.page - 1) * EVENT_ARCHIVE_PAGE_SIZE + 1;
+  const lastShown = firstShown + archive.rows.length - 1;
+
   return (
-    <div className="grid gap-6">
-      <section className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6">
-        <h2 className="text-lg font-semibold tracking-tight text-vtk-ink">Evenementen</h2>
-        <p className="mt-1 max-w-2xl text-sm text-vtk-muted">
-          De koepel boven materiaal, flesserke en transport van hetzelfde evenement. Optioneel: een
-          losse uitlening hoeft er niet onder. Leden hangen hun aanvraag er zelf aan; hier kan je er
-          een aanmaken en aanvragen koppelen vanaf hun detailpagina.
-        </p>
-        <div className="mt-4 flex flex-wrap items-center gap-4 text-sm">
-          <StatusCount count={events.length} one="evenement" many="evenementen" />
-          <StatusCount
-            count={upcoming.length}
-            one="komend of zonder datum"
-            many="komende of zonder datum"
-          />
-        </div>
-        <div className="mt-4">
-          <SortChipLinks
-            activeKey={chosenSort}
-            dir={dir}
-            options={(Object.keys(EVENT_SORTS) as EventSort[]).map((key) => ({
-              key,
-              label: EVENT_SORTS[key].label,
-              href: sortHref(key),
-            }))}
-          />
-        </div>
+    <Stack>
+      <OpenFromHash />
+      <EventsHead note={`${upcoming.length} komend of zonder datum, ${events.length} in deze lijst.`} />
 
-        <div className="mt-4">
-          <EventEditor attached={0} />
-        </div>
-      </section>
-
-      {events.length === 0 ? (
-        <p className="text-sm text-vtk-muted">
-          Nog geen evenementen. Maak er een aan, of laat een lid er een aanmaken bij zijn aanvraag.
-        </p>
-      ) : null}
-
-      {upcoming.length > 0 ? (
-        <section>
-          <h3 className="text-sm font-semibold uppercase tracking-wide text-vtk-muted">
-            Komend en zonder datum
-          </h3>
-          <ul className="mt-3 grid gap-4">
+      <Group labelledBy="komend">
+        <GroupTitle
+          id="komend"
+          title="Komend en zonder datum"
+          count={upcoming.length}
+          action={
+            <SortChipLinks
+              activeKey={chosenSort}
+              dir={dir}
+              options={(Object.keys(EVENT_SORTS) as EventSort[]).map((key) => ({
+                key,
+                label: EVENT_SORTS[key].label,
+                href: sortHref(key),
+              }))}
+            />
+          }
+        />
+        {upcoming.length > 0 ? (
+          <Panel>
             {upcoming.map((event) => (
-              <EventCard key={event.id} event={event} />
+              <EventRow key={event.id} event={event} />
             ))}
-          </ul>
-        </section>
-      ) : null}
-
-      <section id="geweest" className="scroll-mt-24">
-        <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <h3 className="text-sm font-semibold uppercase tracking-wide text-vtk-muted">
-            Geweest in {String(archiveYear).slice(2)}-{String(archiveYear + 1).slice(2)} ({archive.total})
-          </h3>
-          {years.length > 1 ? (
-            <nav aria-label="Werkingsjaar" className="flex flex-wrap gap-1.5">
-              {years.map((year) => (
-                <Link
-                  key={year}
-                  href={archiveHref(year, 1)}
-                  aria-current={year === archiveYear ? 'true' : undefined}
-                  className={`rounded-full border px-3 py-1 text-sm font-medium transition ${
-                    year === archiveYear
-                      ? 'border-vtk-navy bg-vtk-navy text-vtk-on-emphasis'
-                      : 'border-vtk-navy/15 text-vtk-ink hover:border-vtk-navy/40'
-                  }`}
-                >
-                  {`${String(year).slice(2)}-${String(year + 1).slice(2)}`}
-                </Link>
-              ))}
-            </nav>
-          ) : null}
-        </div>
-        {past.length === 0 ? (
-          <p className="mt-3 text-sm text-vtk-muted">Nog niets geweest in dit werkingsjaar.</p>
+          </Panel>
         ) : (
-          <>
-            <p className="mt-1 text-sm text-vtk-muted">
-              {(archive.page - 1) * EVENT_ARCHIVE_PAGE_SIZE + 1}
-              {archive.rows.length > 1 ? ` tot ${(archive.page - 1) * EVENT_ARCHIVE_PAGE_SIZE + archive.rows.length}` : ''}{' '}
-              van {archive.total}.
-            </p>
-            <ul className="mt-3 grid gap-4">
-              {past.map((event) => (
-                <EventCard key={event.id} event={event} />
-              ))}
-            </ul>
-          </>
+          <Empty>
+            {events.length === 0
+              ? 'Nog geen evenementen. Maak er een aan, of laat een lid er een aanmaken bij zijn aanvraag.'
+              : 'Geen evenement dat nog moet komen.'}
+          </Empty>
         )}
-        {archive.pageCount > 1 ? (
-          <nav aria-label="Pagina's van wat geweest is" className="mt-3 flex items-center gap-2 text-sm">
-            {archive.page > 1 ? (
-              <Link
-                href={archiveHref(archiveYear, archive.page - 1)}
-                className="rounded-full border border-vtk-navy/15 px-3 py-1.5 font-medium text-vtk-ink transition hover:border-vtk-navy/40"
-              >
-                ← Recenter
-              </Link>
-            ) : null}
-            <span className="tabular-nums text-vtk-muted">
-              Pagina {archive.page} van {archive.pageCount}
-            </span>
-            {archive.page < archive.pageCount ? (
-              <Link
-                href={archiveHref(archiveYear, archive.page + 1)}
-                className="rounded-full border border-vtk-navy/15 px-3 py-1.5 font-medium text-vtk-ink transition hover:border-vtk-navy/40"
-              >
-                Ouder →
-              </Link>
-            ) : null}
-          </nav>
-        ) : null}
-      </section>
-    </div>
+      </Group>
+
+      <div id="geweest" className="scroll-mt-24">
+        <Group labelledBy="geweest-titel">
+          <GroupTitle
+            id="geweest-titel"
+            title={`Geweest in ${yearLabel(archiveYear)}`}
+            count={archive.total}
+            note={
+              archive.pageCount > 1
+                ? `${firstShown}${lastShown > firstShown ? ` tot ${lastShown}` : ''} van ${archive.total}`
+                : undefined
+            }
+            action={<YearNav years={years} active={archiveYear} hrefFor={(year) => archiveHref(year, 1)} />}
+          />
+          {past.length === 0 ? (
+            <Empty>Nog niets geweest in dit werkingsjaar.</Empty>
+          ) : (
+            <Panel>
+              {past.map((event) => (
+                <EventRow key={event.id} event={event} past />
+              ))}
+            </Panel>
+          )}
+          <ArchivePager
+            label="Pagina's van wat geweest is"
+            page={archive.page}
+            pageCount={archive.pageCount}
+            hrefFor={(page) => archiveHref(archiveYear, page)}
+          />
+        </Group>
+      </div>
+    </Stack>
   );
 }

@@ -3,9 +3,10 @@
 import { useState, useTransition } from 'react';
 import Link from '@vtk/ui/link';
 import { useRouter } from 'next/navigation';
-import { ConfirmDialog } from '@vtk/ui';
+import { Button, ConfirmDialog } from '@vtk/ui';
 import { linkToEventAction } from '@/app/actions/beheer';
 import { linkCollectEnGoOrderToEventAction } from '@/app/actions/collectengo';
+import { AddButton, Field, fieldClass, IconButton, MetaLine, Meta, Quiet, RoundGroup } from '@/components/kit';
 import { useToast } from '@vtk/ui/toast';
 import type { SelectableEvent } from '@/components/event-picker';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
@@ -68,97 +69,105 @@ export function EventLink({
     });
   }
 
-  const linkButton = 'text-vtk-muted underline underline-offset-2 disabled:opacity-50';
-
   if (open) {
     return (
-      <div className="grid gap-1.5">
-        <label className="text-sm text-vtk-muted" htmlFor={`event-${target.id}`}>
-          {current ? 'Naar welk evenement?' : 'Aan welk evenement?'}
-        </label>
-        <select
-          id={`event-${target.id}`}
-          defaultValue={current?.id ?? ''}
-          disabled={pending}
-          onChange={(event) => {
-            if (event.target.value && event.target.value !== current?.id) apply(event.target.value);
-          }}
-          className="h-10 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink"
-        >
-          <option value="">Kies een evenement...</option>
-          {events.map((event) => (
-            <option key={event.id} value={event.id}>
-              {event.name}
-              {event.startAt ? ` · ${event.startAt}` : ''}
-            </option>
-          ))}
-          {/* Het huidige evenement ligt buiten de lijst (ouder dan een maand):
-              zonder deze regel toont de keuzelijst "Kies een evenement..." en
-              lijkt de rit nergens aan te hangen. */}
-          {current && !events.some((event) => event.id === current.id) ? (
-            <option value={current.id}>{current.name}</option>
-          ) : null}
-        </select>
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="min-w-0 flex-[1_1_220px] sm:max-w-md">
+          <Field label={current ? 'Naar welk evenement?' : 'Aan welk evenement?'}>
+            <select
+              defaultValue={current?.id ?? ''}
+              disabled={pending}
+              onChange={(event) => {
+                if (event.target.value && event.target.value !== current?.id) apply(event.target.value);
+              }}
+              className={fieldClass}
+            >
+              <option value="">Kies een evenement...</option>
+              {events.map((event) => (
+                <option key={event.id} value={event.id}>
+                  {event.name}
+                  {event.startAt ? ` (${event.startAt})` : ''}
+                </option>
+              ))}
+              {/* Het huidige evenement ligt buiten de lijst (ouder dan een maand):
+                  zonder deze regel toont de keuzelijst "Kies een evenement..." en
+                  lijkt de rit nergens aan te hangen. */}
+              {current && !events.some((event) => event.id === current.id) ? (
+                <option value={current.id}>{current.name}</option>
+              ) : null}
+            </select>
+          </Field>
+        </div>
+        <Button type="button" variant="ghost" size="sm" className="mb-1.5" onClick={() => setOpen(false)}>
+          Annuleren
+        </Button>
         {events.length === 0 ? (
-          <p className="text-xs text-vtk-muted">
+          <Quiet>
             Nog geen evenementen. Maak er een aan op{' '}
             <Link href="/beheer/evenementen" className="underline underline-offset-2">
               Evenementen
             </Link>
             .
-          </p>
+          </Quiet>
         ) : null}
-        <button
-          type="button"
-          onClick={() => setOpen(false)}
-          className={`justify-self-start text-xs ${linkButton}`}
-        >
-          Annuleren
-        </button>
       </div>
     );
   }
 
   if (current) {
     return (
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-        {showLabel ? <span className="text-vtk-muted">Evenement</span> : null}
-        <Link
-          href={`/beheer/evenementen#${current.id}`}
-          className="font-medium text-vtk-ink underline decoration-vtk-yellow underline-offset-4"
-        >
-          {current.name}
-        </Link>
-        <button type="button" disabled={pending} onClick={() => setOpen(true)} className={linkButton}>
-          Wijzigen
-        </button>
-        <button type="button" disabled={pending} onClick={() => apply(null)} className={linkButton}>
-          Loskoppelen
-        </button>
-      </p>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        <span>
+          {showLabel ? <span className="text-vtk-muted">Evenement </span> : null}
+          <Link
+            href={`/beheer/evenementen#${current.id}`}
+            className="font-semibold text-vtk-ink underline decoration-vtk-yellow decoration-2 underline-offset-4"
+          >
+            {current.name}
+          </Link>
+        </span>
+        <RoundGroup>
+          <IconButton
+            icon="edit"
+            size="small"
+            label="Ander evenement kiezen"
+            srLabel={`Ander evenement kiezen dan ${current.name}`}
+            disabled={pending}
+            onClick={() => setOpen(true)}
+          />
+          <IconButton
+            icon="unlink"
+            size="small"
+            label="Loskoppelen"
+            srLabel={`Loskoppelen van ${current.name}`}
+            disabled={pending}
+            onClick={() => apply(null)}
+          />
+        </RoundGroup>
+      </div>
     );
   }
 
   const name = looseName?.trim();
   return (
-    <div className="grid gap-1 text-sm">
+    <div className="grid gap-2 text-sm">
       {name ? (
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="font-medium text-vtk-ink">{name}</span>
-          <span className="text-xs text-vtk-muted">door de aanvrager ingevuld, niet gekoppeld</span>
-          <button
-            type="button"
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="font-semibold text-vtk-ink">{name}</span>
+          <MetaLine>
+            <Meta icon="person">door de aanvrager ingevuld, niet gekoppeld</Meta>
+          </MetaLine>
+          <IconButton
+            icon="trash"
+            size="small"
+            label="Naam wissen"
+            srLabel={`Naam wissen: ${name}`}
             disabled={pending}
             onClick={() => setConfirmClear(true)}
-            className={linkButton}
-          >
-            Wissen
-          </button>
-        </p>
+          />
+        </div>
       ) : null}
-      <button type="button" onClick={() => setOpen(true)} className={`justify-self-start ${linkButton}`}>
-        Aan een evenement koppelen
-      </button>
+      <AddButton onClick={() => setOpen(true)}>Aan een evenement koppelen</AddButton>
       {name ? (
         <ConfirmDialog
           open={confirmClear}

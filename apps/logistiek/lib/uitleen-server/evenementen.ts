@@ -49,7 +49,7 @@ export type PlanningEvent = Awaited<ReturnType<typeof eventsInRange>>[number];
 
 /** Wat een evenement bindt, met alles wat eronder hangt. */
 const eventInclude = {
-  group: { select: { nameNl: true } },
+  group: { select: { nameNl: true, nameEn: true } },
   createdBy: { select: { name: true } },
   reservations: {
     orderBy: { pickupDate: 'asc' as const },
@@ -119,7 +119,9 @@ const eventInclude = {
       startAt: true,
       endAt: true,
       tripLeg: true,
-      vehicle: { select: { nameNl: true } },
+      pickupAddress: true,
+      destination: true,
+      vehicle: { select: { nameNl: true, nameEn: true, code: true, icon: true } },
       driver: { select: { name: true } },
     },
   },

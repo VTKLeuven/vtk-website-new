@@ -1,6 +1,7 @@
 import Link from '@vtk/ui/link';
 import { unlinkCollectGoOrderAction } from '@/app/actions/collectengo';
 import { ConfirmActionButton } from '@/components/ui/confirm-action-button';
+import { Meta, MetaLine, Notice, Quiet } from '@/components/kit';
 import { LogisticsIcon } from '@/components/logistics-icon';
 import type { ReservationCollectGoOrder } from '@/lib/collectgo-link';
 import {
@@ -31,6 +32,7 @@ export function CollectGoOrderLines({
   orders,
   locale,
   team,
+  as: Heading = 'h3',
 }: {
   orderNumber: string | null;
   orders: ReservationCollectGoOrder[];
@@ -40,53 +42,49 @@ export function CollectGoOrderLines({
    * koppeling vandaan komt, wat erop wijst dat ze niet klopt, en "Ontkoppelen".
    */
   team?: CollectGoTeamContext;
+  as?: 'h2' | 'h3';
 }) {
   if (!orderNumber && orders.length === 0) return null;
   const en = locale === 'en';
 
   return (
-    <>
-      <h3 className="mt-6 text-sm font-semibold text-vtk-ink">Collect&amp;Go</h3>
+    <div className="grid gap-3">
+      <Heading className="kit-card-title">Collect&amp;Go</Heading>
       {orders.length === 0 ? (
-        <p className="mt-2 text-sm text-vtk-body">
+        <Quiet>
           {en ? 'Order number' : 'Ordernummer'}{' '}
-          <span className="font-medium tabular-nums text-vtk-ink">{orderNumber}</span>.{' '}
-          <span className="text-vtk-muted">
-            {en
-              ? 'The confirmation mail has not come in yet; the products appear here as soon as it does.'
-              : 'De bevestigingsmail is nog niet binnen; de producten verschijnen hier zodra ze er is.'}
-          </span>
-        </p>
+          <span className="font-semibold tabular-nums text-vtk-ink">{orderNumber}</span>.{' '}
+          {en
+            ? 'The confirmation mail has not come in yet; the products appear here as soon as it does.'
+            : 'De bevestigingsmail is nog niet binnen; de producten verschijnen hier zodra ze er is.'}
+        </Quiet>
       ) : (
         orders.map((order) => (
-          <div key={order.id} className="mt-2">
-            <div className="flex items-start justify-between gap-3">
-              <p className="text-sm text-vtk-muted">
-                {en ? 'Order' : 'Bestelling'}{' '}
-                {team ? (
-                  <Link
-                    href={`/beheer/collectengo/${order.id}`}
-                    className="font-medium tabular-nums text-vtk-navy underline underline-offset-4"
-                  >
-                    {order.reservationNumber}
-                  </Link>
-                ) : (
-                  <span className="font-medium tabular-nums text-vtk-ink">{order.reservationNumber}</span>
-                )}
+          <div key={order.id} className="grid gap-2">
+            <div className="flex items-center justify-between gap-3">
+              <MetaLine>
+                <Meta icon="hash" strong label={en ? 'Order' : 'Bestelling'}>
+                  {team ? (
+                    <Link href={`/beheer/collectengo/${order.id}`} className="underline underline-offset-4">
+                      {order.reservationNumber}
+                    </Link>
+                  ) : (
+                    order.reservationNumber
+                  )}
+                </Meta>
                 {order.pickupFrom ? (
-                  <>
-                    {', '}
+                  <Meta icon="clock" label={en ? 'Pickup' : 'Afhalen'}>
                     {en ? 'pickup' : 'afhalen'} {formatDateTime(order.pickupFrom, locale)}
-                  </>
+                  </Meta>
                 ) : null}
-              </p>
+              </MetaLine>
               {team ? <UnlinkButton order={order} orderNumber={orderNumber} team={team} /> : null}
             </div>
             {team ? <LinkOrigin order={order} team={team} /> : null}
             {order.lines.length > 0 ? (
-              <ul className="mt-1 divide-y divide-vtk-navy/10">
+              <ul className="divide-y divide-vtk-navy/10 text-[13.5px]">
                 {order.lines.map((line) => (
-                  <li key={line.id} className="flex items-baseline justify-between gap-4 py-2 text-vtk-ink">
+                  <li key={line.id} className="flex items-baseline justify-between gap-4 py-1.5 text-vtk-ink">
                     <span className="min-w-0">
                       <span className="tabular-nums">{collectGoQuantityLabel(line)}</span>{' '}
                       {line.productName}
@@ -96,14 +94,12 @@ export function CollectGoOrderLines({
                 ))}
               </ul>
             ) : (
-              <p className="mt-1 text-sm text-vtk-muted">
-                {en ? 'No products found in the mail.' : 'Geen producten gevonden in de mail.'}
-              </p>
+              <Quiet>{en ? 'No products found in the mail.' : 'Geen producten gevonden in de mail.'}</Quiet>
             )}
           </div>
         ))
       )}
-    </>
+    </div>
   );
 }
 
@@ -115,22 +111,16 @@ export function CollectGoOrderLines({
 function LinkOrigin({ order, team }: { order: ReservationCollectGoOrder; team: CollectGoTeamContext }) {
   const warnings = collectGoLinkWarnings(order, team);
   return (
-    <dl className="mt-1 grid gap-x-3 gap-y-1 text-sm sm:grid-cols-[7rem_minmax(0,1fr)]">
-      <dt className="text-vtk-muted">Koppeling</dt>
-      <dd className="text-vtk-body">Gekoppeld op het ordernummer dat de aanvrager opgaf</dd>
+    <>
+      <Quiet>Gekoppeld op het ordernummer dat de aanvrager opgaf.</Quiet>
       {warnings.length > 0 ? (
-        <>
-          <dt className="font-medium text-vtk-warn">Na te kijken</dt>
-          <dd>
-            <ul className="grid gap-0.5 text-vtk-warn">
-              {warnings.map((warning) => (
-                <li key={warning.kind}>{warningText(warning, team)}</li>
-              ))}
-            </ul>
-          </dd>
-        </>
+        <Notice size="small" title="Na te kijken">
+          {warnings.map((warning) => (
+            <span key={warning.kind}>{warningText(warning, team)}</span>
+          ))}
+        </Notice>
       ) : null}
-    </dl>
+    </>
   );
 }
 

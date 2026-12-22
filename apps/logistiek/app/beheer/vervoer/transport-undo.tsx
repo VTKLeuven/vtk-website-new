@@ -73,8 +73,8 @@ export function TransportUndoButtons({
   if (buttons.length === 0) return null;
 
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-dashed border-vtk-navy/20 pt-3">
-      <span className="text-xs font-semibold text-vtk-muted">Rechtzetten</span>
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="kit-quiet mr-1">Rechtzetten</span>
       {buttons}
     </div>
   );

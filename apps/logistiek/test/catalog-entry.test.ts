@@ -81,6 +81,14 @@ describe('een artikel van de provincie als item (provincieItemToCatalogEntry)', 
     ]);
   });
 
+  it('een model dat als HTML binnenkwam, staat er als gewone tekst', () => {
+    const entry = provincieItemToCatalogEntry(
+      row({ brand: 'Bose', subtitle: '<p><span style="color:rgb(33,37,41);">Bose S1&nbsp;PRO &amp; S1 PRO +</span></p>' })
+    );
+    expect(entry.subtitle).toBe('Bose S1 PRO & S1 PRO +');
+    expect(brandAndModel({ brand: null, subtitle: '<p></p>' })).toBe('');
+  });
+
   it('geen of nul als maximum is geen grens', () => {
     expect(provincieItemToCatalogEntry(row({ maxPerCustomer: null })).max).toBeNull();
     expect(provincieItemToCatalogEntry(row({ maxPerCustomer: 0 })).max).toBeNull();

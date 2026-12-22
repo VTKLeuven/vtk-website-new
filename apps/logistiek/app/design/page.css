@@ -52,8 +52,8 @@
 }
 
 .logistics-page-head-inner {
-  padding-top: clamp(44px, 5vw, 68px);
-  padding-bottom: clamp(40px, 4.5vw, 56px);
+  padding-top: clamp(30px, 3.4vw, 44px);
+  padding-bottom: clamp(30px, 3.2vw, 42px);
 }
 
 .logistics-page-content {
@@ -71,7 +71,6 @@
 }
 
 .logistics-page-head.is-compact h1 {
-  margin-top: 6px;
   font-size: clamp(26px, 2.4vw, 34px);
 }
 
@@ -91,7 +90,6 @@
   }
 
   .logistics-page-head.is-compact h1 {
-    margin-top: 8px;
     font-size: 26px;
   }
 
@@ -161,7 +159,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 28px;
+  margin-top: 22px;
 }
 
 .logistics-my-tabs a {
@@ -213,15 +211,16 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  margin-bottom: 8px;
   color: var(--on-chrome-muted);
   font-size: 13px;
 }
 
 .logistics-page-head h1 {
   max-width: 900px;
-  margin: 14px 0 0;
+  margin: 0;
   color: var(--on-chrome);
-  font-size: clamp(32px, 4.4vw, 56px);
+  font-size: clamp(30px, 3.6vw, 48px);
   font-weight: 600;
   letter-spacing: -0.03em;
   line-height: 1.04;
@@ -233,28 +232,6 @@
   color: var(--on-chrome-muted);
   font-size: 17px;
   line-height: 1.6;
-}
-
-.logistics-login-button {
-  display: inline-flex;
-  min-height: 44px;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  padding: 10px 18px;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  font-size: 14px;
-  font-weight: 600;
-  text-decoration: none;
-  transition:
-    transform 160ms ease,
-    background 160ms ease,
-    border-color 160ms ease;
-}
-
-.logistics-login-button:hover {
-  transform: translateY(-1px);
 }
 
 .logistics-admin-layout {
@@ -316,16 +293,6 @@
   border-radius: 22px;
   background: color-mix(in oklab, var(--surface) 96%, transparent);
   box-shadow: var(--shadow-3);
-}
-
-.logistics-login-button {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--surface);
-}
-
-.logistics-login-button:hover {
-  background: var(--emphasis);
 }
 
 .logistics-footer {

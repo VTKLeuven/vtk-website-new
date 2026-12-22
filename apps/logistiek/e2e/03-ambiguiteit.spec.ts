@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { axeViolations, duplicateNames, fieldSpecificError, visibleControls } from './support/audit';
 import { createMemberRequest, createTripRequest, ITEMS } from './support/data';
-import { loginAs, shot } from './support/session';
+import { gotoReady, loginAs, shot } from './support/session';
 
 /**
  * Is elk formulier in te vullen zonder te raden? Per formulierpagina, op een
@@ -114,7 +114,7 @@ const KNOWN: Record<string, string> = {};
 
 async function open(page: Page, form: FormPage, path: string): Promise<Locator> {
   await loginAs(page, form.persona);
-  await page.goto(path);
+  await gotoReady(page, path);
   const scope = form.scope(page);
   await expect(scope).toBeVisible();
   await form.prepare?.(page);

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useTransition } from 'react';
 import { Button } from '@vtk/ui';
 import { adminCreateTransportAction } from '@/app/actions/beheer';
 import { QuarterDateTime } from '@/components/quarter-datetime';
+import { Field, Notice, fieldClass } from '@/components/kit';
 import { useToast } from '@vtk/ui/toast';
 import { DriverOptions } from '../driver-select';
 import { RepeatFields } from './repeat-fields';
@@ -25,9 +26,6 @@ import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
  * wie hier twee ritten plant, tekent er gewoon twee. Dat scheelt een formulier
  * met vier tijdvelden voor het geval dat.
  */
-
-const inputClass =
-  'w-full rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 py-2 text-sm text-vtk-ink';
 
 /**
  * Wat er gebeurt zodra je de rit doorgeeft, volgens de instelling (F4.8b).
@@ -255,12 +253,12 @@ export function NewTripForm({
   const chosenVehicle = vehicles.find((vehicle) => vehicle.id === values.vehicleId);
 
   return (
-    <div className="grid gap-3">
-      <div className="grid gap-3">
+    <div className="grid gap-4">
+      <div className="grid gap-4">
         {/* Geen <label> rond datum en uur samen: dan las de datum de waarde
             van de urenlijst mee (U1). Elk veld krijgt zijn eigen naam. */}
-        <div className="grid gap-1 text-xs font-medium text-vtk-muted">
-          <span>Start</span>
+        <div className="kit-field">
+          <span className="kit-field-label">Start</span>
           <QuarterDateTime
             value={values.startAt}
             onChange={(value) => set('startAt', value)}
@@ -268,8 +266,8 @@ export function NewTripForm({
             timeLabel="Startuur"
           />
         </div>
-        <div className="grid gap-1 text-xs font-medium text-vtk-muted">
-          <span>Einde</span>
+        <div className="kit-field">
+          <span className="kit-field-label">Einde</span>
           <QuarterDateTime
             value={values.endAt}
             onChange={(value) => set('endAt', value)}
@@ -281,10 +279,10 @@ export function NewTripForm({
         {/* Het team mag een rit in het verleden invoeren, voor de administratie
             (F6.19). Dat gebeurt niet per ongeluk: dit zegt wat het betekent. */}
         {values.startAt && values.startAt < toDatetimeLocalValue(new Date()) ? (
-          <p className="rounded-lg border border-vtk-navy/15 bg-vtk-paper px-3 py-2 text-xs text-vtk-body">
+          <Notice size="small" tone="info" icon="clock">
             Dit moment ligt in het verleden. De rit komt er toch in en telt mee in de statistieken; rond
             hem daarna af.
-          </p>
+          </Notice>
         ) : null}
       </div>
 
@@ -297,15 +295,13 @@ export function NewTripForm({
         startAt={values.startAt}
         endAt={values.endAt}
         vehicleId={values.vehicleId}
-        inputClass={inputClass}
       />
 
-      <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-        Voertuig
+      <Field label="Voertuig">
         <select
           value={values.vehicleId}
           onChange={(event) => chooseVehicle(event.target.value)}
-          className={inputClass}
+          className={fieldClass}
         >
           {vehicles.map((vehicle) => (
             <option key={vehicle.id} value={vehicle.id}>
@@ -313,14 +309,13 @@ export function NewTripForm({
             </option>
           ))}
         </select>
-      </label>
+      </Field>
 
-      <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-        Voor welke post of werkgroep
+      <Field label="Voor welke post of werkgroep">
         <select
           value={values.groupId}
           onChange={(event) => chooseGroup(event.target.value)}
-          className={inputClass}
+          className={fieldClass}
         >
           <option value="">Logistiek zelf</option>
           {groups.map((group) => (
@@ -332,28 +327,26 @@ export function NewTripForm({
               rijdt meestal voor een post die gewoon in de lijst staat. */}
           <option value={OTHER_REQUESTER}>Andere...</option>
         </select>
-      </label>
+      </Field>
 
       {isOther ? (
-        <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-          Voor wie dan
+        <Field label="Voor wie dan">
           <input
             type="text"
             value={values.requesterName}
             onChange={(event) => set('requesterName', event.target.value)}
             placeholder="bv. Alumni, een bevriende kring, de faculteit"
-            className={inputClass}
+            className={fieldClass}
             autoFocus
           />
-        </label>
+        </Field>
       ) : null}
 
-      <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-        Chauffeur
+      <Field label="Chauffeur">
         <select
           value={values.driverId}
           onChange={(event) => set('driverId', event.target.value)}
-          className={inputClass}
+          className={fieldClass}
         >
           <option value="">Nog geen</option>
           <DriverOptions
@@ -362,7 +355,7 @@ export function NewTripForm({
             needsVanDriver={chosenVehicle?.needsVanDriver ?? false}
           />
         </select>
-      </label>
+      </Field>
 
       {/* Doorgeven aan een post, die er zelf iemand op zet. Onder "Chauffeur"
           omdat het het antwoord is op dezelfde vraag: wie rijdt dit. Enkel bij
@@ -370,12 +363,14 @@ export function NewTripForm({
           is niet aan de post; ze staat er dus niet in plaats van er te staan en
           te weigeren. */}
       {!(chosenVehicle?.needsVanDriver ?? false) && (chosenVehicle?.needsDriver ?? true) ? (
-        <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-          Post kiest zelf de chauffeur
+        <Field
+          label="Post kiest zelf de chauffeur"
+          hint={values.assignedGroupId ? HANDOVER_HINTS[handoverNotify] : undefined}
+        >
           <select
             value={values.assignedGroupId}
             onChange={(event) => chooseAssignedGroup(event.target.value)}
-            className={inputClass}
+            className={fieldClass}
           >
             <option value="">Logistiek regelt het</option>
             {groups.map((group) => (
@@ -384,10 +379,7 @@ export function NewTripForm({
               </option>
             ))}
           </select>
-          {values.assignedGroupId ? (
-            <span className="font-normal text-vtk-muted">{HANDOVER_HINTS[handoverNotify]}</span>
-          ) : null}
-        </label>
+        </Field>
       ) : null}
 
       {/* Tussen "voor wie" en "waarvoor": het evenement is de koepel waar die
@@ -399,67 +391,61 @@ export function NewTripForm({
           events={events}
           value={values.eventId}
           onChange={(eventId) => set('eventId', eventId)}
-          className={inputClass}
         />
       ) : null}
 
-      <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-        Waarvoor
+      <Field label="Waarvoor">
         <input
           type="text"
           value={values.purpose}
           onChange={(event) => set('purpose', event.target.value)}
           placeholder="bv. Cantusmateriaal ophalen"
-          className={inputClass}
+          className={fieldClass}
         />
-      </label>
+      </Field>
 
-      <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-        Lading
+      <Field label="Lading">
         <input
           type="text"
           value={values.cargoNote}
           onChange={(event) => set('cargoNote', event.target.value)}
           placeholder="bv. 20 bierbakken en 4 tafels"
-          className={inputClass}
+          className={fieldClass}
         />
-      </label>
+      </Field>
 
-      <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-        Laadadres
+      <Field label="Laadadres">
         <input
           type="text"
           value={values.pickupAddress}
           onChange={(event) => set('pickupAddress', event.target.value)}
-          className={inputClass}
+          className={fieldClass}
         />
-      </label>
+      </Field>
 
-      <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-        Bestemming
+      <Field label="Bestemming">
         <input
           type="text"
           value={values.destination}
           onChange={(event) => set('destination', event.target.value)}
-          className={inputClass}
+          className={fieldClass}
         />
-      </label>
+      </Field>
 
-      <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-        Extra info van Logistiek
+      <Field label="Extra info van Logistiek">
         <textarea
           rows={3}
           value={values.adminNote}
           onChange={(event) => set('adminNote', event.target.value)}
           placeholder="Staat bij de rit voor de chauffeur en de post; er vertrekt geen mail"
-          className={inputClass}
+          className={fieldClass}
         />
-      </label>
+      </Field>
 
       {error ? (
-        <p role="alert" className="rounded-lg border border-vtk-danger-line bg-vtk-danger-soft px-3 py-2 text-sm text-vtk-danger">
+        <Notice size="small" tone="danger" role="alert">
           {error}
-        </p>
+        </Notice>
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
@@ -475,7 +461,7 @@ export function NewTripForm({
           type="button"
           onClick={onCancel}
           disabled={pending}
-          className="text-sm font-medium text-vtk-muted underline underline-offset-4"
+          className="kit-text-button min-h-9 px-2 text-sm"
         >
           Annuleren
         </button>

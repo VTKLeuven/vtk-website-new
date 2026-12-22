@@ -6,6 +6,7 @@ import { Button } from '@vtk/ui';
 import { editReservationAction } from '@/app/actions/uitleen';
 import type { RequesterOption } from '@/app/materiaal/event-fields';
 import { ReservationForm, type LockedDepotLine, type ReservationFormInitial } from '@/app/materiaal/reservation-form';
+import { LogisticsIcon } from '@/components/logistics-icon';
 import type { CatalogSource } from '@/lib/catalog-entry';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
 
@@ -36,14 +37,15 @@ export function ReservationEditor({
 
   if (!open) {
     return (
-      <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(true)}>
+      <Button type="button" variant="ghost" size="sm" className="gap-2" onClick={() => setOpen(true)}>
+        <LogisticsIcon name="edit" className="h-3.5 w-3.5" strokeWidth={2.2} />
         {en ? 'Edit request' : 'Aanvraag bewerken'}
       </Button>
     );
   }
 
   return (
-    <div className="mt-2">
+    <div>
       <ReservationForm
         sources={sources}
         groups={groups}

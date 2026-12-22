@@ -1,9 +1,22 @@
-import Link from '@vtk/ui/link';
 import { requireManage } from '@/lib/session';
 import { getLogistiekSettings } from '@/lib/uitleen-server';
 import { teamPreferences } from '@/lib/uitleen-server/meldingen';
 import { choicesSummary, effectiveChoices } from '@/lib/uitleen-notify';
-import { Disclosure } from '@/components/disclosure';
+import {
+  AdminHead,
+  BackLink,
+  Empty,
+  FoldRow,
+  Group,
+  GroupTitle,
+  Meta,
+  Panel,
+  Section,
+  Stack,
+  TextLink,
+} from '@/components/kit';
+import { Avatar } from '@/components/person-avatar';
+import { InfoTip } from '@vtk/ui/info-tip';
 import { NotifyForm } from './notify-form';
 
 export const metadata = { title: 'Meldingen' };
@@ -26,62 +39,92 @@ export default async function MeldingenPage() {
   const others = withChoices.filter((member) => member.userId !== session.user.id);
 
   return (
-    <div className="grid gap-6">
-      <section className="rounded-card border border-vtk-navy/10 bg-vtk-surface p-5 sm:p-6">
-        <p className="text-sm">
-          <Link href="/beheer/instellingen" className="font-medium text-vtk-muted hover:text-vtk-ink">
-            Instellingen
-          </Link>
-        </p>
-        <h2 className="mt-1 text-lg font-semibold tracking-tight text-vtk-ink">Mijn meldingen</h2>
-        <p className="mt-2 max-w-2xl text-sm text-vtk-body">
-          Kies per soort aanvraag wat je wil horen en wanneer. De mail gaat naar{' '}
-          <strong className="font-semibold text-vtk-ink">{me.address}</strong>. Over je eigen aanvragen krijg
-          je niets.
-        </p>
-        <dl className="mt-3 grid max-w-2xl gap-1 text-sm text-vtk-body sm:grid-cols-[7rem_1fr]">
-          <dt className="font-semibold text-vtk-ink">Meteen</dt>
-          <dd>Een mail per aanvraag, zodra ze binnenkomt.</dd>
-          <dt className="font-semibold text-vtk-ink">Per uur</dt>
-          <dd>Een bundel van hoogstens een mail per uur. Begint de aanvraag binnen 24 uur, dan wacht ze niet.</dd>
-          <dt className="font-semibold text-vtk-ink">Nooit</dt>
-          <dd>Geen mail; je ziet de aanvraag in het beheer.</dd>
-        </dl>
-        <p className="mt-3 max-w-2xl text-xs text-vtk-muted">
-          Nieuw en geannuleerd zijn wat de gedeelde lijst ook stuurt; aangepast krijg je enkel als je het hier
-          kiest. Zodra je opslaat, beslis je voor elke soort zelf, ook als je adres in de gedeelde lijst op{' '}
-          <Link href="/beheer/instellingen" className="underline">
-            Instellingen
-          </Link>{' '}
-          staat: die stuurt jou dan niets meer, zodat je niets twee keer krijgt. Vertrokken er over de aanvragen
-          van hetzelfde lid het laatste uur al drie mails meteen, dan wacht de volgende op de bundel, ook bij
-          &quot;meteen&quot;.
-        </p>
-        <div className="mt-4">
-          <NotifyForm userId={me.userId} choices={me.choices} inList={me.inList} own={me.own} />
-        </div>
-      </section>
+    <Stack>
+      <AdminHead
+        back={<BackLink href="/beheer/instellingen">Instellingen</BackLink>}
+        title="Mijn meldingen"
+        note={
+          <>
+            De mail gaat naar <strong className="font-semibold text-vtk-ink">{me.address}</strong>. Over je eigen
+            aanvragen krijg je niets.
+          </>
+        }
+        info={
+          <InfoTip label="Hoe de meldingen werken">
+            <p>
+              Nieuw en geannuleerd zijn wat de gedeelde lijst ook stuurt; aangepast krijg je enkel als je het hier
+              kiest.
+            </p>
+            <p>
+              Zodra je opslaat, beslis je voor elke soort zelf, ook als je adres in de gedeelde lijst op Instellingen
+              staat: die stuurt jou dan niets meer, zodat je niets twee keer krijgt.
+            </p>
+            <p>
+              Vertrokken er over de aanvragen van hetzelfde lid het laatste uur al drie mails meteen, dan wacht de
+              volgende op de bundel, ook bij &quot;meteen&quot;.
+            </p>
+          </InfoTip>
+        }
+      />
 
-      <section className="rounded-card border border-vtk-navy/10 bg-vtk-surface p-5 sm:p-6">
-        <h2 className="text-lg font-semibold tracking-tight text-vtk-ink">Het team</h2>
-        <p className="mt-2 max-w-2xl text-sm text-vtk-body">
-          Wie dit werkingsjaar het beheer van Logistiek mag openen. Wie uit het team gaat, krijgt niets meer,
-          ook als zijn keuze hier blijft staan.
-        </p>
+      <Section>
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_19rem] xl:gap-10">
+          <NotifyForm userId={me.userId} choices={me.choices} inList={me.inList} own={me.own} />
+          <dl className="grid content-start gap-3 text-[13.5px] leading-[1.45] text-vtk-muted [&_dt]:font-semibold [&_dt]:text-vtk-ink">
+            <div>
+              <dt>Meteen</dt>
+              <dd>Een mail per aanvraag, zodra ze binnenkomt.</dd>
+            </div>
+            <div>
+              <dt>Per uur</dt>
+              <dd>Hoogstens een mail per uur, gebundeld. Begint de aanvraag binnen 24 uur, dan wacht ze niet.</dd>
+            </div>
+            <div>
+              <dt>Nooit</dt>
+              <dd>Geen mail; je ziet de aanvraag in het beheer.</dd>
+            </div>
+          </dl>
+        </div>
+      </Section>
+
+      <Group labelledBy="meldingen-team">
+        <GroupTitle
+          id="meldingen-team"
+          title="Het team"
+          count={others.length}
+          info={
+            <InfoTip label="Wie er in deze lijst staat">
+              <p>
+                Wie dit werkingsjaar het beheer van Logistiek mag openen. Wie uit het team gaat, krijgt niets meer,
+                ook als zijn keuze hier blijft staan.
+              </p>
+            </InfoTip>
+          }
+        />
         {others.length === 0 ? (
-          <p className="mt-3 text-sm text-vtk-muted">Er staat verder niemand in het team.</p>
+          <Empty>Er staat verder niemand in het team.</Empty>
         ) : (
-          <ul className="mt-4 grid gap-2">
+          <Panel label="Het team">
             {others.map((member) => (
-              <li key={member.userId}>
-                <Disclosure variant="row" title={member.name} summary={choicesSummary(member.choices)}>
-                  <p className="mb-3 text-xs text-vtk-muted">
+              <FoldRow
+                key={member.userId}
+                lead={<Avatar name={member.name} />}
+                title={member.name}
+                meta={<Meta>{choicesSummary(member.choices)}</Meta>}
+              >
+                <div className="grid gap-4">
+                  <p className="text-[13.5px] text-vtk-muted">
                     Naar {member.address}.{' '}
-                    {Object.values(member.own).some(Boolean)
-                      ? 'Koos zelf.'
-                      : Object.values(member.inList).some(Boolean)
-                        ? 'Koos nog niets: wat hier staat, komt uit de gedeelde lijst.'
-                        : 'Koos nog niets en staat niet in de gedeelde lijst, dus krijgt geen meldingen.'}
+                    {Object.values(member.own).some(Boolean) ? (
+                      'Koos zelf.'
+                    ) : Object.values(member.inList).some(Boolean) ? (
+                      <>
+                        Koos nog niets: wat hier staat, komt uit de gedeelde lijst op{' '}
+                        <TextLink href="/beheer/instellingen">Instellingen</TextLink>.
+                      </>
+                    ) : (
+                      'Koos nog niets en staat niet in de gedeelde lijst, dus krijgt geen meldingen.'
+                    )}
                   </p>
                   <NotifyForm
                     userId={member.userId}
@@ -90,12 +133,12 @@ export default async function MeldingenPage() {
                     inList={member.inList}
                     own={member.own}
                   />
-                </Disclosure>
-              </li>
+                </div>
+              </FoldRow>
             ))}
-          </ul>
+          </Panel>
         )}
-      </section>
-    </div>
+      </Group>
+    </Stack>
   );
 }

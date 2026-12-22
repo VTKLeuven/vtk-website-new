@@ -1,10 +1,23 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import Link from '@vtk/ui/link';
 import { previewShiftAction, shiftReservationDatesAction } from '@/app/actions/beheer';
 import { SaveForm } from '@/components/ui/save-form';
+import { InfoTip } from '@vtk/ui/info-tip';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
+import {
+  ActionButton,
+  DateTile,
+  Field,
+  fieldClass,
+  Group,
+  GroupTitle,
+  IconLink,
+  Meta,
+  Panel,
+  Row,
+} from '@/components/kit';
+import { tileDay } from '@/lib/kit-dates';
 
 /**
  * Twee aanvragen die om hetzelfde materiaal vechten, en de knoppen om ze uit
@@ -65,54 +78,56 @@ function ShiftForm({ party }: { party: ConflictParty }) {
       savingLabel="Bezig..."
       savedMessage="Datums verschoven; de aanvrager kreeg een mail."
       errorMessages={SHIFT_ERRORS}
-      submitVariant="secondary"
-      className="mt-2 grid gap-2 sm:grid-cols-[auto_auto_auto_minmax(0,1fr)] sm:items-end"
-    >
-      <input type="hidden" name="reservationId" value={party.id} />
-      <label className="grid gap-1 text-[11px] font-medium text-vtk-muted">
-        Afhalen
-        <input
-          type="date"
-          name="pickupDate"
-          value={pickup}
-          onChange={(event) => {
-            setPickup(event.target.value);
-            setPreview(null);
-          }}
-          className="h-9 rounded-lg border border-vtk-navy/15 bg-vtk-field px-2 text-sm text-vtk-ink"
-        />
-      </label>
-      <label className="grid gap-1 text-[11px] font-medium text-vtk-muted">
-        Terugbrengen
-        <input
-          type="date"
-          name="returnDate"
-          value={ret}
-          onChange={(event) => {
-            setRet(event.target.value);
-            setPreview(null);
-          }}
-          className="h-9 rounded-lg border border-vtk-navy/15 bg-vtk-field px-2 text-sm text-vtk-ink"
-        />
-      </label>
-      <button
-        type="button"
-        onClick={check}
-        disabled={checking}
-        className="h-9 rounded-full border border-vtk-navy/15 px-3.5 text-sm font-semibold text-vtk-ink transition hover:border-vtk-navy/40 disabled:opacity-50"
-      >
-        {checking ? 'Nakijken...' : 'Past dit?'}
-      </button>
-      {preview ? (
-        <p
-          className={`text-xs ${preview.fits ? 'font-semibold text-vtk-success' : 'text-vtk-warn'}`}
-          aria-live="polite"
-        >
-          {preview.detail}
-        </p>
-      ) : (
-        <span />
+      submitVariant="ghost"
+      className="grid gap-3"
+      footer={({ submitButton }) => (
+        <div className="flex flex-wrap items-end gap-2.5">
+          <input type="hidden" name="reservationId" value={party.id} />
+          <div className="min-w-0 flex-[1_1_150px] sm:max-w-[190px]">
+            <Field label="Afhalen">
+              <input
+                type="date"
+                name="pickupDate"
+                value={pickup}
+                onChange={(event) => {
+                  setPickup(event.target.value);
+                  setPreview(null);
+                }}
+                className={fieldClass}
+                data-size="small"
+              />
+            </Field>
+          </div>
+          <div className="min-w-0 flex-[1_1_150px] sm:max-w-[190px]">
+            <Field label="Terugbrengen">
+              <input
+                type="date"
+                name="returnDate"
+                value={ret}
+                onChange={(event) => {
+                  setRet(event.target.value);
+                  setPreview(null);
+                }}
+                className={fieldClass}
+                data-size="small"
+              />
+            </Field>
+          </div>
+          <ActionButton variant="light" onClick={check} disabled={checking}>
+            {checking ? 'Nakijken...' : 'Past dit?'}
+          </ActionButton>
+          {submitButton}
+        </div>
       )}
+    >
+      {/* Blijft staan voor de screenreader; leeg neemt ze geen plaats in. */}
+      <div aria-live="polite" className="empty:hidden">
+        {preview ? (
+          <Meta icon={preview.fits ? 'check' : 'alert'} tone={preview.fits ? undefined : 'warn'} strong={preview.fits}>
+            {preview.detail}
+          </Meta>
+        ) : null}
+      </div>
     </SaveForm>
   );
 }
@@ -125,45 +140,58 @@ export function ConflictPanel({
   parties: ConflictParty[];
 }) {
   return (
-    <section className="mt-5 rounded-[16px] border border-vtk-warn-line bg-vtk-warn-soft p-4">
-      <h3 className="text-sm font-semibold text-vtk-warn">Botst met een andere aanvraag</h3>
-      <ul className="mt-1.5 space-y-0.5 text-sm text-vtk-warn">
-        {lines.map((line) => (
-          <li key={line.itemName}>
-            <span className="font-medium">{line.itemName}</span>: {line.requested} gevraagd,{' '}
-            {line.available} vrij in deze periode
-          </li>
-        ))}
-      </ul>
-      <p className="mt-2 text-xs text-vtk-warn">
-        Goedkeuren kan pas wanneer het past. Verschuif de periode van een van beide aanvragen; de
-        aanvrager krijgt daar automatisch bericht van.
-      </p>
-
-      <div className="mt-3 grid gap-3">
-        {parties.map((party) => (
-          <div key={party.id} className="rounded-[12px] border border-vtk-warn-line bg-vtk-surface/70 p-3">
-            <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-              <span className="font-semibold text-vtk-ink">
-                {party.self ? 'Deze aanvraag' : party.label}
-              </span>
-              <span className="text-vtk-muted">
-                {party.requester} · ingediend {party.requestedAtLabel}
-                {party.holding ? ` · ${party.holding}` : ''}
-              </span>
-              {!party.self ? (
-                <Link
-                  href={`/beheer/aanvragen/${party.id}`}
-                  className="text-xs font-semibold text-vtk-navy underline decoration-vtk-yellow underline-offset-4"
-                >
-                  Openen
-                </Link>
-              ) : null}
+    <Group labelledBy="botsing">
+      <GroupTitle
+        id="botsing"
+        title="Botst met een andere aanvraag"
+        info={
+          <InfoTip label="Wat je aan een botsing kan doen">
+            <p>
+              Goedkeuren kan pas wanneer het past. Verschuif de periode van een van beide aanvragen; de aanvrager krijgt
+              daar automatisch bericht van.
             </p>
-            <ShiftForm party={party} />
-          </div>
+          </InfoTip>
+        }
+      />
+      <Panel>
+        {parties.map((party) => (
+          <Row
+            key={party.id}
+            lead={
+              <DateTile day={tileDay(new Date(`${party.pickupDate}T00:00:00Z`), 'nl', { dateOnly: true, top: 'month' })} />
+            }
+            title={party.self ? 'Deze aanvraag' : party.label}
+            meta={
+              <>
+                {party.self ? (
+                  lines.map((line) => (
+                    <Meta key={line.itemName} icon="material" tone="danger">
+                      {line.requested}× {line.itemName} gevraagd, {line.available} vrij
+                    </Meta>
+                  ))
+                ) : (
+                  <>
+                    <Meta icon="person">{party.requester}</Meta>
+                    {party.holding ? <Meta icon="material">{party.holding}</Meta> : null}
+                  </>
+                )}
+                <Meta icon="clock">ingediend {party.requestedAtLabel}</Meta>
+              </>
+            }
+            actions={
+              party.self ? undefined : (
+                <IconLink
+                  icon="forward"
+                  href={`/beheer/aanvragen/${party.id}`}
+                  label="Aanvraag openen"
+                  srLabel={`Aanvraag openen: ${party.label}`}
+                />
+              )
+            }
+            below={<ShiftForm party={party} />}
+          />
         ))}
-      </div>
-    </section>
+      </Panel>
+    </Group>
   );
 }

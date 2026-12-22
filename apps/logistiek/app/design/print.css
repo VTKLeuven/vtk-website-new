@@ -73,7 +73,6 @@
 }
 
 .print-sheet {
-  page: sheet;
   display: flex;
   flex-direction: column;
   width: 210mm;
@@ -90,9 +89,35 @@
 }
 
 .print-sheet.print-landscape {
-  page: sheet-landscape;
   width: 297mm;
   min-height: 210mm;
+}
+
+/* Smal blijft het een A4, alleen kleiner: in de breedte van een telefoon geperst
+   schoven de kolommen over elkaar, en leek de voorvertoning niet meer op wat er
+   uit de printer komt. */
+@media screen and (max-width: 859px) {
+  .print-sheet {
+    --sheet-zoom: 0.64;
+    max-width: none;
+    zoom: var(--sheet-zoom);
+  }
+
+  .print-sheet.print-landscape {
+    zoom: calc(var(--sheet-zoom) * 0.707);
+  }
+}
+
+@media screen and (max-width: 559px) {
+  .print-sheet {
+    --sheet-zoom: 0.44;
+  }
+}
+
+@media screen and (max-width: 389px) {
+  .print-sheet {
+    --sheet-zoom: 0.35;
+  }
 }
 
 /* --- Kop ------------------------------------------------------------------ */
@@ -442,27 +467,68 @@
   font-variant-numeric: tabular-nums;
 }
 
+/*
+ * Elk blad begint bovenaan een nieuwe pagina. Is een lijst te lang voor één
+ * pagina, dan loopt ze door op een extra pagina, en ook daarna begint het
+ * volgende blad weer op een nieuwe.
+ *
+ * Safari sloeg dat over (december 2026): een geforceerd pagina-einde telt daar
+ * enkel tussen gewone blokken, en de bladen zaten in een grid, in de kolommen van
+ * het beheer, in de flexkolom van de body. Het kent ook `@page sheet` niet: met
+ * de gewone marge van 14 mm was een blad van 296 mm altijd te hoog voor zijn
+ * pagina, en begon het volgende evenement halverwege de pagina erna. Daarom:
+ *
+ * - alles rond een blad is op papier een gewoon blok;
+ * - de basis hieronder werkt in elke browser: gewone blokken, de marge van de
+ *   pagina, en geen vaste hoogte;
+ * - wie `box-decoration-break: clone` kent (Chrome, Edge, Brave, Firefox),
+ *   krijgt daarbovenop het blad zonder paginamarge, met de handtekeningen
+ *   onderaan.
+ *
+ * Wijzig je hier iets, druk dan een week met een lange lijst af in Chrome én in
+ * Safari: het verschil zie je niet op het scherm.
+ */
 @media print {
-  .print-sheet {
+  :is(html, body, body *):has(.print-sheet) {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
+
+  .print-sheet,
+  .print-sheet.print-landscape {
+    display: block;
     width: auto;
     max-width: none;
-    /* Net onder een A4: exact 297 mm geeft door afronding soms een lege pagina. */
-    min-height: 296mm;
+    min-height: 0;
     margin: 0;
+    padding: 0;
     border-radius: 0;
     box-shadow: none;
-    box-decoration-break: clone;
-    -webkit-box-decoration-break: clone;
   }
 
-  .print-sheet.print-landscape {
-    width: auto;
-    min-height: 209mm;
-  }
-
-  /* Eén aanvraag per blad; het laatste blad krijgt er geen lege pagina bij. */
   .print-sheet + .print-sheet {
+    page-break-before: always;
     break-before: page;
+  }
+
+  @supports (box-decoration-break: clone) {
+    .print-sheet {
+      page: sheet;
+      display: flex;
+      /* Net onder een A4: exact 297 mm geeft door afronding soms een lege pagina. */
+      min-height: 296mm;
+      padding: 12mm 14mm 11mm;
+      box-decoration-break: clone;
+    }
+
+    .print-sheet.print-landscape {
+      page: sheet-landscape;
+      display: flex;
+      min-height: 209mm;
+      padding: 12mm 14mm 11mm;
+    }
   }
 
   /* De kolomkoppen staan op elke pagina van een lange lijst opnieuw. */

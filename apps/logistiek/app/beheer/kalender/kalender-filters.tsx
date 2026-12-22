@@ -2,6 +2,8 @@
 
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { ActionButton, SegButtons, ToggleChip, Toolbar, ToolbarGroup, fieldClass } from '@/components/kit';
+import type { IconName } from '@/components/logistics-icon';
 import { CALENDAR_KINDS, KIND_LABELS, type CalendarKind } from './kalender-kinds';
 
 /** Onthoudt welke soorten en voertuigen je laatst aanvinkte. */
@@ -23,7 +25,7 @@ export function KalenderFilters({
   to,
   presetDays,
 }: {
-  vehicles: Array<{ id: string; name: string }>;
+  vehicles: Array<{ id: string; name: string; icon: IconName }>;
   kinds: CalendarKind[];
   /** Leeg = alle voertuigen. */
   vehicleIds: string[];
@@ -113,98 +115,73 @@ export function KalenderFilters({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const checkboxClass = 'h-4 w-4 accent-vtk-navy';
-  const chipClass =
-    'inline-flex cursor-pointer items-center gap-2 rounded-full border border-vtk-navy/15 px-3 py-1.5 text-sm font-medium text-vtk-ink transition hover:border-vtk-navy/40';
-  const activeChipClass =
-    'inline-flex cursor-pointer items-center gap-2 rounded-full border border-vtk-navy bg-vtk-navy px-3 py-1.5 text-sm font-semibold text-vtk-on-emphasis';
-  const inputClass = 'h-9 rounded-lg border border-vtk-navy/15 bg-vtk-field px-2.5 text-sm text-vtk-ink';
-
   return (
-    <div className="grid gap-3 rounded-[16px] border border-vtk-navy/10 bg-vtk-surface p-4">
-      <fieldset className="flex flex-wrap items-center gap-2">
-        <legend className="sr-only">Soort</legend>
-        <span className="text-sm text-vtk-muted">Tonen</span>
-        {CALENDAR_KINDS.map((kind) => {
-          const checked = kinds.includes(kind);
-          return (
-            <label key={kind} className={checked ? activeChipClass : chipClass}>
-              <input
-                type="checkbox"
-                checked={checked}
-                onChange={() => toggleKind(kind)}
-                className={checkboxClass}
-              />
+    <Toolbar>
+      <ToolbarGroup>
+        <fieldset className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <legend className="sr-only">Welke soorten</legend>
+          {CALENDAR_KINDS.map((kind) => (
+            <ToggleChip key={kind} checked={kinds.includes(kind)} onChange={() => toggleKind(kind)}>
               {KIND_LABELS[kind]}
-            </label>
-          );
-        })}
-
+            </ToggleChip>
+          ))}
+        </fieldset>
         {vehicles.length > 0 ? (
-          <>
-            <span className="ml-2 text-sm text-vtk-muted">Voertuig</span>
-            {vehicles.map((vehicle) => {
-              const checked = shownVehicleIds.includes(vehicle.id);
-              return (
-                <label key={vehicle.id} className={checked ? activeChipClass : chipClass}>
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => toggleVehicle(vehicle.id)}
-                    className={checkboxClass}
-                    disabled={!kinds.includes('vervoer')}
-                  />
-                  {vehicle.name}
-                </label>
-              );
-            })}
-          </>
+          <fieldset className="flex min-w-0 flex-wrap items-center gap-1.5 sm:border-l sm:border-vtk-navy/15 sm:pl-3">
+            <legend className="sr-only">Welke voertuigen</legend>
+            {vehicles.map((vehicle) => (
+              <ToggleChip
+                key={vehicle.id}
+                checked={shownVehicleIds.includes(vehicle.id)}
+                disabled={!kinds.includes('vervoer')}
+                icon={vehicle.icon}
+                onChange={() => toggleVehicle(vehicle.id)}
+              >
+                {vehicle.name}
+              </ToggleChip>
+            ))}
+          </fieldset>
         ) : null}
-      </fieldset>
-
-      <div className="flex flex-wrap items-center gap-2 border-t border-vtk-navy/10 pt-3">
-        <span className="text-sm text-vtk-muted">Periode</span>
-        {[7, 30, 90].map((days) => (
-          <button
-            key={days}
-            type="button"
-            onClick={() => shiftDays(days)}
-            aria-current={presetDays === days ? 'true' : undefined}
-            className={presetDays === days ? activeChipClass : chipClass}
-          >
-            {days} dagen
-          </button>
-        ))}
-        <label className="ml-2 flex items-center gap-2 text-sm text-vtk-muted">
-          van
-          <input
-            type="date"
-            value={from}
-            max={to}
-            onChange={(e) => e.target.value && apply({ from: e.target.value })}
-            className={inputClass}
-          />
-        </label>
-        <label className="flex items-center gap-2 text-sm text-vtk-muted">
-          tot
-          <input
-            type="date"
-            value={to}
-            min={from}
-            onChange={(e) => e.target.value && apply({ to: e.target.value })}
-            className={inputClass}
-          />
-        </label>
         {filtersActive ? (
-          <button
-            type="button"
-            onClick={() => router.push('/beheer/kalender')}
-            className="ml-auto h-9 rounded-lg border border-vtk-navy/15 px-3 text-sm font-medium text-vtk-ink transition hover:border-vtk-navy/40"
-          >
+          <ActionButton size="small" variant="light" icon="close" onClick={() => router.push('/beheer/kalender')}>
             Filters wissen
-          </button>
+          </ActionButton>
         ) : null}
-      </div>
-    </div>
+      </ToolbarGroup>
+
+      <ToolbarGroup>
+        <SegButtons
+          size="small"
+          label="Hoe ver vooruit"
+          active={presetDays === null ? null : String(presetDays)}
+          items={[7, 30, 90].map((days) => ({ key: String(days), label: `${days} dagen` }))}
+          onChange={(key) => shiftDays(Number(key))}
+        />
+        <div className="flex flex-wrap items-center gap-2 text-sm text-vtk-muted">
+          <label className="flex items-center gap-2">
+            van
+            <input
+              type="date"
+              value={from}
+              max={to}
+              onChange={(e) => e.target.value && apply({ from: e.target.value })}
+              className={fieldClass}
+              data-size="small"
+            />
+          </label>
+          <label className="flex items-center gap-2">
+            tot
+            <input
+              type="date"
+              value={to}
+              min={from}
+              onChange={(e) => e.target.value && apply({ to: e.target.value })}
+              className={fieldClass}
+              data-size="small"
+            />
+          </label>
+        </div>
+      </ToolbarGroup>
+    </Toolbar>
   );
 }

@@ -1,12 +1,13 @@
-import Link from '@vtk/ui/link';
 import { prisma } from '@vtk/db';
+import { Meta, Row, Tile } from '@/components/kit';
 import { getLogistiekSettings } from '@/lib/uitleen-server';
 import { choicesSummary, effectiveChoices } from '@/lib/uitleen-notify';
 
 /**
  * "Mijn meldingen" op /beheer/instellingen (M21): wat je nu krijgt in één
- * regel, en de weg naar de pagina waar je het kiest. Een eigen blok, zodat de
- * instellingen van het team en die van jezelf niet door elkaar lopen.
+ * regel, en de weg naar de pagina waar je het kiest. Een rij onder "Voor
+ * jezelf", zodat de instellingen van het team en die van jezelf niet door
+ * elkaar lopen.
  */
 export async function MyNotificationsCard({ userId }: { userId: string }) {
   const [settings, user] = await Promise.all([
@@ -25,19 +26,11 @@ export async function MyNotificationsCard({ userId }: { userId: string }) {
   const { choices } = effectiveChoices(user.uitleenNotifyPreferences, addresses, settings.notifyEmails);
 
   return (
-    <section className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6">
-      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-        <div className="max-w-prose">
-          <h2 className="text-lg font-semibold tracking-tight text-vtk-ink">Mijn meldingen</h2>
-          <p className="mt-1 text-sm text-vtk-muted">{choicesSummary(choices)}</p>
-        </div>
-        <Link
-          href="/beheer/instellingen/meldingen"
-          className="inline-flex h-10 items-center rounded-full border border-vtk-navy/15 px-4 text-sm font-medium text-vtk-ink hover:bg-vtk-paper"
-        >
-          Meldingen kiezen
-        </Link>
-      </div>
-    </section>
+    <Row
+      href="/beheer/instellingen/meldingen"
+      lead={<Tile icon="mail" />}
+      title="Mijn meldingen"
+      meta={<Meta>{choicesSummary(choices)}</Meta>}
+    />
   );
 }

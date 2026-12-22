@@ -1,6 +1,6 @@
-import Link from '@vtk/ui/link';
 import { notFound } from 'next/navigation';
 import { prisma } from '@vtk/db';
+import { AdminHead, BackLink, Empty, Meta, Stack } from '@/components/kit';
 import { requireManage } from '@/lib/session';
 import { manageTitle } from '@/lib/page-title';
 import { formatDateOnly, parseDateOnly, startOfWeek, toDateInputValue, todayDateOnly } from '@/lib/uitleen';
@@ -38,28 +38,37 @@ export default async function LogikotEventPage({
   const week = toDateInputValue(startOfWeek(day));
   const requests = data.requests.map(toChecklistRequest);
 
+  const back = <BackLink href={`/beheer/logikot?week=${week}`}>Logikot</BackLink>;
+
+  if (requests.length === 0) {
+    return (
+      <Stack>
+        <AdminHead back={back} title={data.event.name} />
+        <Empty>Geen goedgekeurde aanvraag van dit evenement met afhaling op {formatDateOnly(day)}.</Empty>
+      </Stack>
+    );
+  }
+
   return (
-    <div className="grid gap-2">
-      <Link href={`/beheer/logikot?week=${week}`} className="w-fit text-sm text-vtk-muted hover:underline">
-        ← Logikot
-      </Link>
-      {requests.length === 0 ? (
-        <section className="grid gap-2">
-          <h2 className="text-lg font-semibold text-vtk-ink">{data.event.name}</h2>
-          <p className="text-sm text-vtk-muted">
-            Geen goedgekeurde aanvraag van dit evenement met afhaling op {formatDateOnly(day)}.
-          </p>
-        </section>
-      ) : (
-        <LogikotChecklist
-          title={data.event.name}
-          subtitle={`${requests.length} ${requests.length === 1 ? 'aanvraag' : 'aanvragen'} · afhalen ${formatDateOnly(day)}`}
-          printHref={`/beheer/logikot/print?evenement=${id}&dag=${toDateInputValue(day)}`}
-          printLabel={`Afdrukken: alle aanvragen van ${data.event.name}`}
-          requests={requests}
-          initialMode={initialMode(modus, data.requests)}
-        />
-      )}
+    <div className="grid gap-1">
+      {back}
+      <LogikotChecklist
+        title={data.event.name}
+        subtitle={
+          <>
+            <Meta strong icon="clock" label="Afhalen">
+              {formatDateOnly(day)}
+            </Meta>
+            <Meta icon="request">
+              {requests.length} {requests.length === 1 ? 'aanvraag' : 'aanvragen'}
+            </Meta>
+          </>
+        }
+        printHref={`/beheer/logikot/print?evenement=${id}&dag=${toDateInputValue(day)}`}
+        printLabel={`Afdrukken: alle aanvragen van ${data.event.name}`}
+        requests={requests}
+        initialMode={initialMode(modus, data.requests)}
+      />
     </div>
   );
 }

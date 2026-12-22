@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { createMemberRequest, db, FLESSERKE, ITEMS } from './support/data';
-import { isoDay, loginAs, shot } from './support/session';
+import { gotoReady, isoDay, loginAs, shot } from './support/session';
 
 /**
  * Logikot (M28): de week toont een goedgekeurde aanvraag onder de juiste dag en
@@ -109,7 +109,7 @@ test.afterAll(async () => {
 
 test('de week toont de aanvraag onder vandaag en onder haar evenement', async ({ page }) => {
   await loginAs(page, 'logistiek');
-  await page.goto('/beheer/logikot');
+  await gotoReady(page, '/beheer/logikot');
   const today = page.getByRole('region', { name: /Vandaag/ });
   await expect(today).toBeVisible();
   expect(await today.getAttribute('aria-labelledby')).toBe(`dag-${isoDay(0)}`);
@@ -132,7 +132,7 @@ test.describe('op een telefoon', () => {
 
   test('Mee aantikken blijft staan na herladen', async ({ page }) => {
     await loginAs(page, 'logistiek');
-    await page.goto(`/beheer/logikot/${loodsId}`);
+    await gotoReady(page, `/beheer/logikot/${loodsId}`);
     // Pas tikken als de lijst gehydrateerd is: een tik daarvoor doet niets.
     await expect(page.locator('[data-ready]')).toHaveCount(1);
 
@@ -171,7 +171,7 @@ test.describe('op een telefoon', () => {
 
 test('het printblad vinkt Klaar en Mee aan voor de loods, het depot en het flesserke', async ({ page }) => {
   await loginAs(page, 'logistiek');
-  await page.goto(`/beheer/aanvragen/${gemengdId}/print`);
+  await gotoReady(page, `/beheer/aanvragen/${gemengdId}/print`);
   const sheet = page.locator('article.print-sheet');
   const section = (title: string) => sheet.locator('section.sheet-section').filter({ has: page.getByRole('heading', { name: title }) });
   // Per sectie: hoeveel regels, en hoeveel vakjes Klaar en Mee al aangevinkt staan.
@@ -191,7 +191,7 @@ test('het blad per evenement vinkt ook het depot en het flesserke aan', async ({
   const event = await db().uitleenEvent.findFirstOrThrow({ where: { name: EVENT }, select: { id: true } });
   await db().uitleenReservation.update({ where: { id: gemengdId }, data: { eventId: event.id } });
   await loginAs(page, 'logistiek');
-  await page.goto(`/beheer/evenementen/${event.id}/print`);
+  await gotoReady(page, `/beheer/evenementen/${event.id}/print`);
   const sheet = page.locator('article.print-sheet');
   const section = (title: string) => sheet.locator('section.sheet-section').filter({ has: page.getByRole('heading', { name: title }) });
   // Het depot staat nu ook op dit blad; het flesserke telt de cola van de
@@ -205,4 +205,22 @@ test('het blad per evenement vinkt ook het depot en het flesserke aan', async ({
     await expect(section(title).getByText('meegegeven', { exact: true })).toHaveCount(1);
   }
   await page.screenshot({ path: shot('logikot-printblad-evenement'), fullPage: true });
+});
+
+test('de weekafdruk begint elk blad op een nieuwe pagina, in elke browser', async ({ page }) => {
+  await loginAs(page, 'logistiek');
+  await gotoReady(page, '/beheer/logikot/print');
+  await page.emulateMedia({ media: 'print' });
+  const sheets = page.locator('article.print-sheet');
+  expect(await sheets.count()).toBeGreaterThan(1);
+  // Safari telt een geforceerd pagina-einde enkel tussen gewone blokken: één grid
+  // of flexbox rond de bladen, en het volgende evenement begint halverwege een
+  // pagina. Chrome vergeeft dat, dus een PDF uit Chrome bewijst hier niets.
+  const layout = await sheets.evaluateAll((all) => {
+    const around = new Set<string>();
+    for (let node = all[0].parentElement; node; node = node.parentElement) around.add(getComputedStyle(node).display);
+    return { around: [...around], breaks: all.slice(1).map((sheet) => getComputedStyle(sheet).breakBefore) };
+  });
+  expect(layout.around).toEqual(['block']);
+  expect(new Set(layout.breaks)).toEqual(new Set(['page']));
 });

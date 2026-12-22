@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { db, FLESSERKE, ITEMS } from './support/data';
-import { isoDay, loginAs, shot } from './support/session';
+import { gotoReady, isoDay, loginAs, shot } from './support/session';
 
 /**
  * Een postlid (Carol, post Sport) vraagt alles aan voor één evenement, zoals de
@@ -27,7 +27,7 @@ async function setStepper(page: Page, itemName: string, value: number) {
 
 test('een postlid vraagt materiaal aan voor een nieuw evenement', async ({ page }) => {
   await loginAs(page, 'post');
-  await page.goto('/materiaal');
+  await gotoReady(page, '/materiaal');
   await expect(page.getByRole('heading', { level: 1, name: 'Bestel materiaal' })).toBeVisible();
 
   await page.getByLabel('Evenement / activiteit', { exact: true }).fill(EVENT);
@@ -42,10 +42,9 @@ test('een postlid vraagt materiaal aan voor een nieuw evenement', async ({ page 
   await setStepper(page, ITEMS.tap, 1);
   await setStepper(page, ITEMS.kabel, 4);
 
-  const aside = page.getByRole('complementary');
-  await aside.locator('input[type=date]').nth(0).fill(isoDay(21));
+  await page.getByLabel('Afhalen op', { exact: true }).fill(isoDay(21));
   await page.getByRole('combobox', { name: 'Dagdeel afhalen' }).selectOption({ label: 'namiddag' });
-  await aside.locator('input[type=date]').nth(1).fill(isoDay(22));
+  await page.getByLabel('Terugbrengen op', { exact: true }).fill(isoDay(22));
   await page.getByRole('combobox', { name: 'Dagdeel terugbrengen' }).selectOption({ label: 'voormiddag' });
   await page.getByLabel('Extra info (optioneel)', { exact: true }).last().fill('Statafels graag met hoes.');
   await page.screenshot({ path: shot('lid-materiaal-ingevuld'), fullPage: true });
@@ -70,7 +69,7 @@ test('een postlid vraagt materiaal aan voor een nieuw evenement', async ({ page 
 
 test('een postlid vraagt flesserke aan onder hetzelfde evenement', async ({ page }) => {
   await loginAs(page, 'post');
-  await page.goto('/flesserke');
+  await gotoReady(page, '/flesserke');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
   await page.getByLabel('Evenement / activiteit', { exact: true }).fill(EVENT);
@@ -80,8 +79,7 @@ test('een postlid vraagt flesserke aan onder hetzelfde evenement', async ({ page
 
   await setStepper(page, FLESSERKE.cola, 12);
   await setStepper(page, FLESSERKE.chips, 8);
-  const aside = page.getByRole('complementary');
-  await aside.locator('input[type=date]').nth(0).fill(isoDay(21));
+  await page.getByLabel('Klaarzetten tegen', { exact: true }).fill(isoDay(21));
   await page.getByRole('combobox', { name: 'Dagdeel' }).selectOption({ label: 'namiddag' });
   await page.screenshot({ path: shot('lid-flesserke-ingevuld'), fullPage: true });
   await page.getByRole('button', { name: 'Aanvraag indienen' }).click();
@@ -97,7 +95,7 @@ test('een postlid vraagt flesserke aan onder hetzelfde evenement', async ({ page
 
 test('een postlid vraagt een rit met de kar aan, heen en terug', async ({ page }) => {
   await loginAs(page, 'post');
-  await page.goto('/vervoer');
+  await gotoReady(page, '/vervoer');
   await page.getByRole('searchbox', { name: 'Zoek een evenement' }).fill(EVENT);
   await page.getByRole('button', { name: new RegExp(EVENT) }).click();
 
@@ -153,12 +151,12 @@ test('het postlid ziet alles onder Mijn aanvragen en annuleert een dubbele aanvr
   });
 
   await loginAs(page, 'post');
-  await page.goto('/reservaties');
+  await gotoReady(page, '/reservaties');
   await expect(page.getByRole('heading', { level: 1, name: 'Mijn aanvragen' })).toBeVisible();
   await expect(page.getByText(EVENT).first()).toBeVisible();
   await page.screenshot({ path: shot('lid-mijn-aanvragen'), fullPage: true });
 
-  await page.goto(`/reservaties/${duplicate.id}`);
+  await gotoReady(page, `/reservaties/${duplicate.id}`);
   // Dezelfde naam als in de lijst: een "aanvraag" (U8).
   await page.getByRole('button', { name: 'Aanvraag annuleren' }).click();
   // Een bevestiging, geen kale knop (CLAUDE.md).
@@ -181,7 +179,7 @@ test('een student zonder post krijgt uitleg in plaats van een formulier', async 
     '/flesserke': 'Flesserke is voor de eigen werking van VTK',
   };
   for (const [path, text] of Object.entries(expected)) {
-    await page.goto(path);
+    await gotoReady(page, path);
     await expect(page.getByText(text).first(), path).toBeVisible();
     await expect(page.getByRole('button', { name: /Aanvraag indienen|Rit aanvragen/ }), path).toHaveCount(0);
   }

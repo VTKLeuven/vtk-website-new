@@ -1,15 +1,41 @@
-import Link from '@vtk/ui/link';
 import { notFound } from 'next/navigation';
 import { prisma } from '@vtk/db';
-import { requireManage } from '@/lib/session';
-import { formatDateTime, isNightTrip, tripHoursLabel, tripTitle } from '@/lib/uitleen';
-import { tripsForDriver } from '@/lib/uitleen-server';
+import {
+  AdminHead,
+  BackLink,
+  DateTile,
+  Empty,
+  Group,
+  GroupTitle,
+  Meta,
+  Panel,
+  RouteLine,
+  Row,
+  Stack,
+  Tag,
+  Who,
+} from '@/components/kit';
+import { Avatar } from '@/components/person-avatar';
+import { driverColorVar } from '@/lib/driver-colors';
+import { tileDay } from '@/lib/kit-dates';
 import { manageTitle } from '@/lib/page-title';
+import { requireManage } from '@/lib/session';
+import {
+  isNightTrip,
+  requesterLabel,
+  toBrusselsDateValue,
+  tripEventName,
+  tripHoursLabel,
+  tripTitle,
+} from '@/lib/uitleen';
+import { driverColorOverrides, tripsForDriver, type DriverTrip } from '@/lib/uitleen-server';
+import { vehicleIconName } from '@/lib/vehicle-icon';
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return manageTitle('Chauffeur', async () =>
-    (await prisma.user.findUnique({ where: { id }, select: { name: true } }))?.name
+  return manageTitle(
+    'Chauffeur',
+    async () => (await prisma.user.findUnique({ where: { id }, select: { name: true } }))?.name
   );
 }
 
@@ -21,75 +47,107 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
  * ritten? Daarom staat er per rit bij of ze 's nachts eindigde, en hoeveel dat
  * er in totaal zijn.
  */
-export default async function BeheerChauffeurRittenPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+export default async function BeheerChauffeurRittenPage({ params }: { params: Promise<{ id: string }> }) {
   await requireManage();
   const { id } = await params;
 
-  const [driver, trips] = await Promise.all([
+  const [driver, trips, driverColors] = await Promise.all([
     prisma.user.findUnique({ where: { id }, select: { name: true, email: true } }),
     tripsForDriver(id),
+    driverColorOverrides(),
   ]);
   if (!driver) notFound();
 
   const nightTrips = trips.filter((trip) => isNightTrip(trip.startAt, trip.endAt));
 
-  return (
-    <section className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6">
-      <p className="text-sm text-vtk-muted">
-        <Link href="/beheer/chauffeurs" className="hover:underline">
-          ← Chauffeurs
-        </Link>
-      </p>
-      <h2 className="mt-3 text-lg font-semibold tracking-tight text-vtk-ink">{driver.name}</h2>
-      <p className="mt-1 text-sm text-vtk-muted">
-        {trips.length === 0
-          ? 'Nog geen ritten toegewezen.'
-          : `${trips.length} rit${trips.length === 1 ? '' : 'ten'}, waarvan ${nightTrips.length} nachtrit${
-              nightTrips.length === 1 ? '' : 'ten'
-            } (eindigt na 22:00).`}
-      </p>
+  const now = new Date();
+  const coming = trips.filter((trip) => trip.endAt >= now);
+  // Nieuwste eerst: wat net gereden is, zoek je vaker dan de eerste rit van het jaar.
+  const driven = trips.filter((trip) => trip.endAt < now).reverse();
 
-      {trips.length > 0 ? (
-        <div className="relative mt-5 overflow-x-auto">
-          <table className="w-full min-w-[640px] border-collapse text-sm">
-            <thead>
-              <tr className="border-b border-vtk-navy/15 text-left text-xs text-vtk-muted">
-                <th className="py-2 pr-3 font-medium">Wanneer</th>
-                <th className="py-2 pr-3 font-medium">Uren</th>
-                <th className="py-2 pr-3 font-medium">Voertuig</th>
-                <th className="py-2 pr-3 font-medium">Waarvoor</th>
-                <th className="py-2 pr-3 font-medium">Aanvrager</th>
-              </tr>
-            </thead>
-            <tbody>
-              {trips.map((trip) => (
-                <tr key={trip.id} className="border-b border-vtk-navy/10 align-top">
-                  <td className="py-2 pr-3 text-vtk-ink">
-                    <Link href={`/vervoer/${trip.id}`} className="hover:underline">
-                      {formatDateTime(trip.startAt)}
-                    </Link>
-                  </td>
-                  <td className="py-2 pr-3 tabular-nums text-vtk-body">
-                    {tripHoursLabel(trip.startAt, trip.endAt)}
-                    {isNightTrip(trip.startAt, trip.endAt) ? (
-                      <span className="ml-2 rounded-full bg-vtk-navy px-2 py-0.5 text-[11px] font-semibold text-vtk-on-emphasis">
-                        Nacht
-                      </span>
-                    ) : null}
-                  </td>
-                  <td className="py-2 pr-3 text-vtk-body">{trip.vehicle.nameNl}</td>
-                  <td className="py-2 pr-3 text-vtk-body">{tripTitle(trip)}</td>
-                  <td className="py-2 pr-3 text-vtk-body">{trip.user.name}</td>
-                </tr>
+  return (
+    <Stack>
+      <AdminHead
+        back={<BackLink href="/beheer/chauffeurs">Chauffeurs</BackLink>}
+        title={
+          <>
+            <Avatar name={driver.name} color={driverColorVar(id, driverColors)} />
+            {driver.name}
+          </>
+        }
+        note={
+          trips.length === 0
+            ? 'Nog geen ritten toegewezen.'
+            : `${trips.length} rit${trips.length === 1 ? '' : 'ten'}, waarvan ${nightTrips.length} nachtrit${
+                nightTrips.length === 1 ? '' : 'ten'
+              } (eindigt na 22:00).`
+        }
+      />
+
+      {trips.length === 0 ? <Empty>Zodra je deze persoon op een rit zet, staat die hier.</Empty> : null}
+
+      <>
+        {coming.length > 0 ? (
+          <Group labelledBy="ritten-komend">
+            <GroupTitle id="ritten-komend" as="h3" title="Komende ritten" count={coming.length} />
+            <Panel>
+              {coming.map((trip) => (
+                <TripItem key={trip.id} trip={trip} />
               ))}
-            </tbody>
-          </table>
-        </div>
-      ) : null}
-    </section>
+            </Panel>
+          </Group>
+        ) : null}
+
+        {driven.length > 0 ? (
+          <Group labelledBy="ritten-gereden">
+            <GroupTitle id="ritten-gereden" as="h3" title="Gereden" count={driven.length} />
+            <Panel>
+              {driven.map((trip) => (
+                <TripItem key={trip.id} trip={trip} past />
+              ))}
+            </Panel>
+          </Group>
+        ) : null}
+      </>
+    </Stack>
+  );
+}
+
+function TripItem({ trip, past = false }: { trip: DriverTrip; past?: boolean }) {
+  const title = tripTitle(trip);
+  const event = tripEventName(trip);
+  return (
+    <Row
+      href={`/vervoer/${trip.id}`}
+      lead={
+        <DateTile
+          day={tileDay(trip.startAt, 'nl', { top: 'month' })}
+          today={toBrusselsDateValue(trip.startAt) === toBrusselsDateValue(new Date())}
+          past={past}
+        />
+      }
+      title={title}
+      tags={
+        <>
+          <Tag srPrefix="voor ">{requesterLabel(trip)}</Tag>
+          {isNightTrip(trip.startAt, trip.endAt) ? <Tag icon="moon">Nacht</Tag> : null}
+        </>
+      }
+      meta={
+        <>
+          <Meta strong icon="clock">
+            {tripHoursLabel(trip.startAt, trip.endAt)}
+          </Meta>
+          <Meta icon={vehicleIconName(trip.vehicle)}>{trip.vehicle.nameNl}</Meta>
+          {event && event !== title ? (
+            <Meta icon="event" label="Evenement">
+              {event}
+            </Meta>
+          ) : null}
+        </>
+      }
+      middle={<RouteLine pickup={trip.pickupAddress} destination={trip.destination} />}
+      side={<Who name={trip.user.name} label="Aanvrager" />}
+    />
   );
 }

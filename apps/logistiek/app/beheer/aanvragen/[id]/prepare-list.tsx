@@ -1,12 +1,12 @@
 'use client';
 
-import { useOptimistic, useTransition } from 'react';
+import { useOptimistic, useTransition, type CSSProperties } from 'react';
 import { setAllPreparedAction, setLinePreparedAction } from '@/app/actions/beheer';
 import { ConfirmActionButton } from '@/components/ui/confirm-action-button';
 import { useToast } from '@vtk/ui/toast';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
+import { Group, GroupTitle, Meta, Panel, Progress } from '@/components/kit';
 import { LineGrantBadge } from '@/components/grant-badge';
-import { LogisticsIcon } from '@/components/logistics-icon';
 
 /**
  * De klaarzetlijst: per lijn een vinkje, met de plaats in de loods ernaast.
@@ -55,78 +55,79 @@ export function PrepareList({ reservationId, lines }: { reservationId: string; l
   }
 
   return (
-    <section className="mt-5 rounded-[16px] border border-vtk-navy/10 bg-vtk-paper p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="text-sm font-semibold text-vtk-ink">Materiaal klaarzetten</h3>
-        <div className="flex flex-wrap items-center gap-3">
-          <p
-            className={`flex items-center gap-1.5 text-sm tabular-nums ${
-              done === total ? 'font-semibold text-vtk-ink' : 'text-vtk-muted'
-            }`}
-            aria-live="polite"
-          >
-            {done === total ? <LogisticsIcon name="check" className="h-4 w-4 text-vtk-success" /> : null}
-            {done} van {total} klaargezet
-          </p>
-          {/* Alles in één keer (M8), naast het vinken per lijn: wie de hele lijst
-              al heeft klaargezet, hoeft niet twaalf keer te klikken. Omkeerbaar
-              per lijn, dus zonder bevestiging. */}
-          {done < total ? (
-            <ConfirmActionButton
-              label="Alles klaargezet"
-              srLabel={`Alles klaargezet: nog ${total - done} van ${total} lijnen aanvinken`}
-              action={setAllPreparedAction.bind(null, reservationId)}
-              successMessage="Alles klaargezet."
-              confirm={false}
-              variant="secondary"
-            />
-          ) : null}
-        </div>
-      </div>
-
-      <ul className="mt-3 divide-y divide-vtk-navy/10">
+    <Group labelledBy="klaarzetten">
+      <GroupTitle
+        id="klaarzetten"
+        title="Materiaal klaarzetten"
+        action={
+          <span className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <span aria-live="polite">
+              <Progress value={done} total={total} label="klaargezet" />
+            </span>
+            {/* Alles in één keer (M8), naast het vinken per lijn: wie de hele lijst
+                al heeft klaargezet, hoeft niet twaalf keer te klikken. Omkeerbaar
+                per lijn, dus zonder bevestiging. */}
+            {done < total ? (
+              <ConfirmActionButton
+                label="Alles klaargezet"
+                srLabel={`Alles klaargezet: nog ${total - done} van ${total} lijnen aanvinken`}
+                action={setAllPreparedAction.bind(null, reservationId)}
+                successMessage="Alles klaargezet."
+                confirm={false}
+              />
+            ) : null}
+          </span>
+        }
+      />
+      <Panel>
         {optimistic.map((line) => {
           const prepared = line.preparedLabel !== null;
           return (
-            <li key={line.id} className="py-2.5">
-              <label className="flex cursor-pointer items-start gap-3 text-sm">
-                <input
-                  type="checkbox"
-                  checked={prepared}
-                  onChange={(event) => toggle(line, event.target.checked)}
-                  className="mt-0.5 h-4 w-4 shrink-0"
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+            <li key={line.id} className="kit-item">
+              <label
+                className="kit-row cursor-pointer hover:bg-vtk-surface-2"
+                data-lead=""
+                style={{ '--kit-lead-width': '28px', '--kit-lead-width-small': '28px' } as CSSProperties}
+              >
+                <span className="kit-lead grid h-7 w-7 place-items-center">
+                  <input
+                    type="checkbox"
+                    checked={prepared}
+                    onChange={(event) => toggle(line, event.target.checked)}
+                    className="h-5 w-5 shrink-0"
+                  />
+                </span>
+                <span className="kit-main">
+                  <span className="kit-title-line">
                     {/* Enkel de naam doorstrepen: text-decoration erft door naar
-                        de plaatscode, en een doorstreepte "0L · E2" leest als een
+                        de plaatscode, en een doorstreepte "2L A1" leest als een
                         plaats die niet meer klopt. */}
-                    <span
-                      className={`font-medium ${
-                        prepared ? 'text-vtk-muted line-through' : 'text-vtk-ink'
-                      }`}
-                    >
+                    <span className={`kit-title ${prepared ? '!text-vtk-muted line-through' : ''}`}>
                       {line.quantity}× {line.itemName}
                     </span>
                     <LineGrantBadge line={line} />
-                    {line.location ? (
-                      <span className="text-xs font-semibold uppercase tracking-wide text-vtk-muted">
-                        {line.location}
-                      </span>
-                    ) : null}
                   </span>
-                  {line.note ? (
-                    <span className="mt-0.5 block text-xs italic text-vtk-body">{line.note}</span>
-                  ) : null}
-                  {prepared ? (
-                    <span className="mt-0.5 block text-xs text-vtk-muted">{line.preparedLabel}</span>
+                  {line.location || line.note || prepared ? (
+                    <span className="kit-meta">
+                      {line.location ? (
+                        <Meta icon="pin" strong label="Plaats in de loods">
+                          {line.location}
+                        </Meta>
+                      ) : null}
+                      {line.note ? (
+                        <Meta icon="person" label="Nota van het lid">
+                          {line.note}
+                        </Meta>
+                      ) : null}
+                      {prepared ? <Meta icon="check">{line.preparedLabel}</Meta> : null}
+                    </span>
                   ) : null}
                 </span>
               </label>
             </li>
           );
         })}
-      </ul>
-    </section>
+      </Panel>
+    </Group>
   );
 }

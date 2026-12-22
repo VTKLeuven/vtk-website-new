@@ -494,19 +494,19 @@ export function AvailabilityPaint({
         <div className="paint-week">
           <p className="truncate text-sm font-semibold text-vtk-ink">
             {weekLabel}
-            <span className="paint-wide-only font-normal text-vtk-muted"> · {weekRange}</span>
+            <span className="paint-wide-only ml-2 font-normal text-vtk-muted">{weekRange}</span>
           </p>
           {/* Kort genoeg om niet af te kappen in de smalle middenkolom; wát je
               neerzet staat in de penseelrij eronder. */}
           <p className="paint-phone-only truncate text-[11px] text-vtk-muted">{t.swipe}</p>
         </div>
         <Link href={previousHref} className="paint-icon-button paint-step paint-step-previous" aria-label={t.previousWeek}>
-          <span aria-hidden>←</span>
+          <LogisticsIcon name="chevron" className="h-4 w-4 rotate-90" />
           <span aria-hidden className="paint-wide-only">{t.previous}</span>
         </Link>
         <Link href={nextHref} className="paint-icon-button paint-step paint-step-next" aria-label={t.nextWeek}>
           <span aria-hidden className="paint-wide-only">{t.next}</span>
-          <span aria-hidden>→</span>
+          <LogisticsIcon name="chevron" className="h-4 w-4 -rotate-90" />
         </Link>
         {/* Op een computer staat de knop er altijd; op een telefoon enkel in
             een lege week, in de voetregel. */}

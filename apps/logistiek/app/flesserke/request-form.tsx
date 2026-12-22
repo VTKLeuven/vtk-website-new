@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useMemo, useState, useTransition } from 'react';
+import { useId, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@vtk/ui';
 import {
@@ -12,18 +12,47 @@ import { adminEditFlesserkeReservationAction } from '@/app/actions/beheer';
 import { FlesserkeItemName } from '@/components/flesserke-item-name';
 import { DateWithDayPart } from '@/components/day-part-select';
 import { EventPicker, type SelectableEvent } from '@/components/event-picker';
+import {
+  Empty,
+  Field,
+  FieldGrid,
+  fieldClass,
+  Group,
+  GroupTitle,
+  Meta,
+  Panel,
+  QuantityStepper,
+  Quiet,
+  Row,
+  SearchField,
+  Section,
+  SelectPill,
+  Toolbar,
+} from '@/components/kit';
+import { LogisticsIcon } from '@/components/logistics-icon';
 import { useFormDraft } from '@/lib/use-form-draft';
 import { firstMissing, focusField, type MissingField } from '@/lib/required-fields';
-import { formatContentAmount, formatDateTime } from '@/lib/uitleen';
+import { shortDay, shortPeriod } from '@/lib/kit-dates';
+import { formatContentAmount, parseDateOnly } from '@/lib/uitleen';
 import { LastMinuteNotice } from '@/components/last-minute-notice';
-import { QuantityInput } from '@/components/quantity-input';
 import type { ReservationFormInput } from '@/lib/reservation-form';
 import type { FlesserkeCatalogCategory } from '@/lib/uitleen-server';
 import {
+  DeliveryFields,
   EventRequesterFields,
   type EventReservationValues,
   type RequesterOption,
 } from '@/app/materiaal/event-fields';
+import {
+  CartLine,
+  DraftNotice,
+  FormError,
+  openSummary,
+  RequestColumns,
+  RequestMain,
+  RequestSummary,
+  SummaryBar,
+} from '@/app/materiaal/form-parts';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
 
 export type FlesserkeInitial = {
@@ -162,6 +191,13 @@ export function FlesserkeForm({
       return next;
     });
 
+  /** Wie het aangewezen veld invult, hoeft de rode rand niet tot de volgende poging te zien. */
+  function clearMissing(name: string) {
+    if (missing?.name !== name) return;
+    setMissing(null);
+    setError(null);
+  }
+
   function submit() {
     setError(null);
     // Eerst zeggen wat er ontbreekt (R7).
@@ -223,69 +259,108 @@ export function FlesserkeForm({
     });
   }
 
+  const pickupDay = pickupDate ? parseDateOnly(pickupDate) : null;
+  const returnDay = returnDate ? parseDateOnly(returnDate) : null;
+  const period = pickupDay
+    ? returnDay
+      ? shortPeriod(pickupDay, returnDay, locale, { dateOnly: true })
+      : shortDay(pickupDay, locale, { dateOnly: true })
+    : null;
+  const filtered = search.trim() !== '' || activeCategory !== 'all';
+  const whatId = useId();
+  const summaryRef = useRef<HTMLElement>(null);
+
   return (
-    <div className="space-y-6">
-      {draft.found ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-vtk-navy/15 bg-vtk-paper px-4 py-3 text-sm">
-          <p className="text-vtk-body">
-            <span className="font-semibold text-vtk-ink">
-              {en ? 'You had a request in progress' : 'Je had een aanvraag in opbouw'}
-            </span>
-            {draft.savedAt ? (
-              <span className="text-vtk-muted">
-                {' '}
-                · {en ? 'saved' : 'bewaard'} {formatDateTime(draft.savedAt, locale)}
-              </span>
-            ) : null}
-          </p>
-          <div className="flex items-center gap-2">
-            <Button type="button" size="sm" onClick={restoreDraft}>
-              {en ? 'Continue' : 'Verder werken'}
-            </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={draft.discard}>
-              {en ? 'Discard' : 'Weggooien'}
-            </Button>
-          </div>
-        </div>
-      ) : null}
+    <RequestColumns>
+      <RequestMain onEdit={clearMissing}>
+        {draft.found ? (
+          <DraftNotice
+            title={en ? 'You had a request in progress' : 'Je had een aanvraag in opbouw'}
+            savedAt={draft.savedAt}
+            onRestore={restoreDraft}
+            onDiscard={draft.discard}
+            locale={locale}
+          />
+        ) : null}
 
-      <EventRequesterFields
-        value={event}
-        onChange={setEvent}
-        groups={groups}
-        locale={locale}
-        mode={mode.kind === 'admin-edit' ? 'team' : 'member'}
-        linkedEventName={linkedEvent?.name ?? null}
-        missing={missing}
-        errorId={errorId}
-      />
-
-      {events ? (
-        <EventPicker
-          events={events}
-          eventId={eventLink.eventId}
-          createEvent={eventLink.createEvent}
-          onChange={chooseEvent}
+        <EventRequesterFields
+          value={event}
+          onChange={setEvent}
+          groups={groups}
           locale={locale}
-          newEventName={event.eventName}
+          mode={mode.kind === 'admin-edit' ? 'team' : 'member'}
+          linkedEventName={linkedEvent?.name ?? null}
+          missing={missing}
+          errorId={errorId}
+          eventPicker={
+            events ? (
+              <EventPicker
+                events={events}
+                eventId={eventLink.eventId}
+                createEvent={eventLink.createEvent}
+                onChange={chooseEvent}
+                locale={locale}
+                newEventName={event.eventName}
+              />
+            ) : null
+          }
         />
-      ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="space-y-6">
-          <div className="flex flex-wrap items-center gap-3">
-            <input
-              type="search"
+        <Section title={en ? 'When?' : 'Wanneer?'}>
+          <div className="grid gap-4">
+            <FieldGrid>
+              <DateWithDayPart
+                label={en ? 'Ready by' : 'Klaarzetten tegen'}
+                date={pickupDate}
+                onDateChange={setPickupDate}
+                dayPart={pickupPart}
+                onDayPartChange={setPickupPart}
+                dayPartLabel={en ? 'Part of day' : 'Dagdeel'}
+                locale={locale}
+                dataField="pickupDate"
+                error={missing?.name === 'pickupDate' ? missing.message : null}
+                required
+                errorId={errorId}
+              />
+              {/* Flesserke is verbruiksgoed: wat geopend is, komt niet terug. Enkel
+                  het gesloten deel gaat terug naar de kelder, en meestal dezelfde
+                  dag; vandaar de default en het optionele karakter. */}
+              <Field
+                label={en ? 'Rest back by' : 'Rest terug tegen'}
+                optional={en ? 'optional' : 'optioneel'}
+                hint={
+                  en
+                    ? 'Leave as is for the same day. Closed items come back, opened ones are consumed.'
+                    : 'Laat staan voor dezelfde dag. Gesloten komt terug, geopend is verbruik.'
+                }
+              >
+                <input
+                  type="date"
+                  value={returnDate || pickupDate}
+                  min={pickupDate || undefined}
+                  onChange={(e) => setReturnDate(e.target.value)}
+                  className={fieldClass}
+                />
+              </Field>
+            </FieldGrid>
+            <LastMinuteNotice pickupDate={pickupDate} days={lastMinuteDays} locale={locale} />
+            <DeliveryFields value={event} onChange={setEvent} locale={locale} />
+          </div>
+        </Section>
+
+        <section aria-labelledby={whatId} className="grid min-w-0 gap-3.5">
+          <GroupTitle id={whatId} title={<span className="text-[17px]">{en ? 'What do you need?' : 'Wat heb je nodig?'}</span>} />
+          <Toolbar>
+            <SearchField
+              label={en ? 'Search flesserke' : 'Zoek flesserke'}
+              placeholder={en ? 'Search flesserke...' : 'Zoek flesserke...'}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={en ? 'Search flesserke...' : 'Zoek flesserke...'}
-              className="h-10 min-w-[200px] flex-1 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink"
             />
-            <select
+            <SelectPill
+              label={en ? 'Filter by category' : 'Filter op categorie'}
               value={activeCategory}
               onChange={(e) => setActiveCategory(e.target.value)}
-              aria-label={en ? 'Filter by category' : 'Filter op categorie'}
-              className="h-10 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink"
             >
               <option value="all">{en ? 'All categories' : 'Alle categorieën'}</option>
               {catalog.map((category) => (
@@ -293,227 +368,139 @@ export function FlesserkeForm({
                   {category.name}
                 </option>
               ))}
-            </select>
-            {search.trim() !== '' || activeCategory !== 'all' ? (
+            </SelectPill>
+          </Toolbar>
+
+          <div className="grid min-w-0 gap-[22px] [--kit-side-width:minmax(260px,320px)]">
+            {filtered ? (
               <button
                 type="button"
                 onClick={() => {
                   setSearch('');
                   setActiveCategory('all');
                 }}
-                className="h-10 rounded-lg border border-vtk-navy/15 px-3 text-sm font-medium text-vtk-ink transition hover:border-vtk-navy/40"
+                className="kit-back"
               >
+                <LogisticsIcon name="close" className="h-4 w-4" strokeWidth={2} />
                 {en ? 'Clear filters' : 'Filters wissen'}
               </button>
             ) : null}
+
+            {shownCatalog.length === 0 ? (
+              <Empty>{en ? 'Nothing matches your search.' : 'Niets gevonden voor je zoekopdracht.'}</Empty>
+            ) : null}
+
+            {shownCatalog.map((category) => (
+              <Group key={category.id ?? 'overig'}>
+                <GroupTitle as="h3" title={category.name} count={category.items.length} />
+                <Panel>
+                  {category.items.map((item) => {
+                    const volume = formatContentAmount(item.contentAmount, item.contentUnit);
+                    // Wat je kan vragen, is wat vrij is (M7). Bij een bewerking
+                    // houdt deze aanvraag zelf al een deel vast; dat komt erbij,
+                    // net zoals de server haar eigen aanvraag niet meetelt (M3).
+                    const max = item.available + (mode.kind === 'create' ? 0 : (initial.quantities[item.id] ?? 0));
+                    return (
+                      <Row
+                        key={item.id}
+                        title={<FlesserkeItemName name={item.name} colruytUrl={item.colruytUrl} />}
+                        meta={
+                          item.brand || volume ? (
+                            <>
+                              {volume ? (
+                                <Meta icon="bottle" label="Volume">
+                                  {volume}
+                                </Meta>
+                              ) : null}
+                              {item.brand ? <Meta label={en ? 'Brand' : 'Merk'}>{item.brand}</Meta> : null}
+                            </>
+                          ) : null
+                        }
+                        side={
+                          <>
+                            {/* Totaal, gereserveerd en vrij (M7), met wat je kan vragen voorop. */}
+                            <span className="grid text-[12.5px] leading-snug text-vtk-muted tabular-nums">
+                              <strong
+                                className={`text-[13.5px] font-semibold ${item.available > 0 ? 'text-vtk-ink' : 'text-vtk-danger'}`}
+                              >
+                                {item.available} {en ? 'free' : 'vrij'}
+                              </strong>
+                              <span>
+                                {en
+                                  ? `of ${item.quantity}${item.reserved > 0 ? `, ${item.reserved} reserved` : ''}`
+                                  : `van ${item.quantity}${item.reserved > 0 ? `, ${item.reserved} gereserveerd` : ''}`}
+                              </span>
+                            </span>
+                            <QuantityStepper
+                              value={quantities[item.id] ?? 0}
+                              max={max}
+                              onChange={(next) => setQty(item.id, next)}
+                              name={item.name}
+                              en={en}
+                            />
+                          </>
+                        }
+                      />
+                    );
+                  })}
+                </Panel>
+              </Group>
+            ))}
           </div>
+        </section>
 
-          {shownCatalog.length === 0 ? (
-            <p className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6 text-sm text-vtk-muted">
-              {en ? 'Nothing matches your search.' : 'Niets gevonden voor je zoekopdracht.'}
-            </p>
-          ) : null}
+        <SummaryBar count={count} period={period} onOpen={() => openSummary(summaryRef.current)} locale={locale} />
+      </RequestMain>
 
-          {shownCatalog.map((category) => (
-            <section
-              key={category.id ?? 'overig'}
-              className="logistics-stock-section rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-5 sm:p-6"
-            >
-              <h2 className="text-lg font-semibold tracking-tight text-vtk-ink">{category.name}</h2>
-              <div className="logistics-stock-table-head mt-4" aria-hidden="true">
-                <span>{en ? 'Item' : 'Item'}</span>
-                <span>{en ? 'Brand' : 'Merk'}</span>
-                <span>{en ? 'Volume' : 'Volume'}</span>
-                <span className="logistics-stock-num">{en ? 'Total' : 'Totaal'}</span>
-                <span className="logistics-stock-num">{en ? 'Reserved' : 'Gereserveerd'}</span>
-                <span className="logistics-stock-num">{en ? 'Available' : 'Beschikbaar'}</span>
-                <span>{en ? 'Quantity' : 'Aantal'}</span>
-              </div>
-              <ul className="logistics-stock-table">
-                {category.items.map((item) => {
-                  const qty = quantities[item.id] ?? 0;
-                  const volume = formatContentAmount(item.contentAmount, item.contentUnit);
-                  // Wat je kan vragen, is wat vrij is (M7). Bij een bewerking
-                  // houdt deze aanvraag zelf al een deel vast; dat komt erbij,
-                  // net zoals de server haar eigen aanvraag niet meetelt (M3).
-                  const max = item.available + (mode.kind === 'create' ? 0 : (initial.quantities[item.id] ?? 0));
-                  return (
-                    <li key={item.id} className="logistics-stock-row">
-                      <div className="logistics-stock-name">
-                        <span className="logistics-mobile-label">{en ? 'Item' : 'Item'}</span>
-                        <p className="text-sm font-medium text-vtk-ink">
-                          <FlesserkeItemName name={item.name} colruytUrl={item.colruytUrl} />
-                        </p>
-                      </div>
-                      <div className="logistics-stock-cell">
-                        <span className="logistics-mobile-label">{en ? 'Brand' : 'Merk'}</span>
-                        <span>{item.brand || '–'}</span>
-                      </div>
-                      <div className="logistics-stock-cell">
-                        <span className="logistics-mobile-label">{en ? 'Volume' : 'Volume'}</span>
-                        <span>{volume || '–'}</span>
-                      </div>
-                      <div className="logistics-stock-cell logistics-stock-num">
-                        <span className="logistics-mobile-label">{en ? 'Total' : 'Totaal'}</span>
-                        <span>{item.quantity}</span>
-                      </div>
-                      <div className="logistics-stock-cell logistics-stock-num">
-                        <span className="logistics-mobile-label">{en ? 'Reserved' : 'Gereserveerd'}</span>
-                        <span>{item.reserved}</span>
-                      </div>
-                      <div className="logistics-stock-cell logistics-stock-num">
-                        <span className="logistics-mobile-label">{en ? 'Available' : 'Beschikbaar'}</span>
-                        <span className={item.available > 0 ? 'font-semibold text-vtk-ink' : 'font-semibold text-vtk-danger'}>
-                          {item.available}
-                        </span>
-                      </div>
-                      <div className="logistics-stock-quantity">
-                        <span className="logistics-mobile-label">{en ? 'Quantity' : 'Aantal'}</span>
-                        <button
-                          type="button"
-                          onClick={() => setQty(item.id, qty - 1)}
-                          disabled={qty <= 0}
-                          aria-label={`${en ? 'Fewer' : 'Minder'}: ${item.name}`}
-                          className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-vtk-navy/15 text-vtk-ink transition hover:border-vtk-navy/40 disabled:opacity-30"
-                        >
-                          −
-                        </button>
-                        <QuantityInput
-                          value={qty}
-                          max={max}
-                          onChange={(next) => setQty(item.id, next)}
-                          label={`${en ? 'Number' : 'Aantal'}: ${item.name}`}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setQty(item.id, qty + 1)}
-                          disabled={qty >= max}
-                          aria-label={`${en ? 'More' : 'Meer'}: ${item.name}`}
-                          className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-vtk-navy/15 text-vtk-ink transition hover:border-vtk-navy/40 disabled:opacity-30"
-                        >
-                          +
-                        </button>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ))}
-        </div>
-
-        <aside
-          className="h-fit rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6 lg:sticky lg:top-6"
-          data-field="items"
-          tabIndex={-1}
-        >
-          <h2 className="text-lg font-semibold tracking-tight text-vtk-ink">{en ? 'Your request' : 'Jouw aanvraag'}</h2>
-          <div className="mt-4 grid gap-3">
-            <DateWithDayPart
-              label={en ? 'Ready by' : 'Klaarzetten tegen'}
-              date={pickupDate}
-              onDateChange={setPickupDate}
-              dayPart={pickupPart}
-              onDayPartChange={setPickupPart}
-              dayPartLabel={en ? 'Part of day' : 'Dagdeel'}
-              locale={locale}
-              dataField="pickupDate"
-              invalid={missing?.name === 'pickupDate'}
-              required
-              errorId={errorId}
-            />
-            {/* Flesserke is verbruiksgoed: wat geopend is, komt niet terug. Enkel
-                het gesloten deel gaat terug naar de kelder, en meestal dezelfde
-                dag; vandaar de default en het optionele karakter. */}
-            <label className="grid gap-1 text-sm">
-              <span className="font-medium text-vtk-ink">
-                {en ? 'Rest back by (optional)' : 'Rest terug tegen (optioneel)'}
-              </span>
-              <input
-                type="date"
-                value={returnDate || pickupDate}
-                min={pickupDate || undefined}
-                onChange={(e) => setReturnDate(e.target.value)}
-                className="h-10 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-vtk-ink"
-              />
-              <span className="text-xs text-vtk-muted">
-                {en
-                  ? 'Leave as is for the same day. Only unopened items come back.'
-                  : 'Laat staan voor dezelfde dag. Enkel wat ongeopend blijft, komt terug.'}
-              </span>
-            </label>
-            <LastMinuteNotice pickupDate={pickupDate} days={lastMinuteDays} locale={locale} />
-            <label className="grid gap-1 text-sm">
-              <span className="font-medium text-vtk-ink">{en ? 'Extra info (optional)' : 'Extra info (optioneel)'}</span>
-              <textarea
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                rows={3}
-                className="rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 py-2 text-vtk-ink"
-              />
-            </label>
-          </div>
-
-          {/* De gekozen items zelf, niet enkel het aantal (F1). */}
-          <div className="mt-4 border-t border-vtk-navy/10 pt-3">
-            {chosenLines.length === 0 ? (
-              <p className="text-sm text-vtk-muted">
-                {en
-                  ? 'Nothing selected yet. Pick from the list on the left.'
-                  : 'Nog niets gekozen. Kies hiernaast uit de lijst.'}
-              </p>
-            ) : (
-              <ul className="grid gap-1 text-sm">
-                {chosenLines.map((line) => (
-                  <li key={line.id} className="flex items-baseline justify-between gap-3">
-                    <span className="min-w-0 text-vtk-body">
-                      {line.item?.name ?? (en ? 'Unknown item' : 'Onbekend item')}
-                    </span>
-                    <span className="shrink-0 font-medium tabular-nums text-vtk-ink">
-                      {line.quantity}×
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          <p className="mt-3 text-sm text-vtk-muted">
-            {count} {en ? 'items' : 'items'} · {en ? 'closed items come back, opened ones are consumed.' : 'gesloten komt terug, geopend is verbruik.'}
-          </p>
-
-          {error ? (
-            <p id={errorId} role="alert" className="mt-4 rounded-lg border border-vtk-danger-line bg-vtk-danger-soft px-3 py-2 text-sm text-vtk-danger">
-              {error}
-            </p>
-          ) : null}
-
-          <Button
-            type="button"
-            size="lg"
-            className="mt-5 w-full"
-            onClick={submit}
-            disabled={pending}
-          >
-            {pending
-              ? en
-                ? 'Submitting...'
-                : 'Indienen...'
-              : mode.kind === 'create'
+      <RequestSummary
+        ref={summaryRef}
+        count={count}
+        period={period}
+        locale={locale}
+        footer={
+          <>
+            <FormError id={errorId}>{error}</FormError>
+            <Button type="button" size="lg" className="w-full" onClick={submit} disabled={pending}>
+              {pending
                 ? en
-                  ? 'Submit request'
-                  : 'Aanvraag indienen'
-                : en
-                  ? 'Save changes'
-                  : 'Wijzigingen opslaan'}
-          </Button>
-          {onCancel ? (
-            <Button type="button" variant="ghost" size="lg" className="mt-2 w-full" onClick={onCancel} disabled={pending}>
-              {en ? 'Cancel' : 'Annuleren'}
+                  ? 'Submitting...'
+                  : 'Indienen...'
+                : mode.kind === 'create'
+                  ? en
+                    ? 'Submit request'
+                    : 'Aanvraag indienen'
+                  : en
+                    ? 'Save changes'
+                    : 'Wijzigingen opslaan'}
             </Button>
-          ) : null}
-        </aside>
-      </div>
-    </div>
+            {onCancel ? (
+              <Button type="button" variant="ghost" size="lg" className="w-full" onClick={onCancel} disabled={pending}>
+                {en ? 'Cancel' : 'Annuleren'}
+              </Button>
+            ) : null}
+          </>
+        }
+      >
+        {/* De gekozen items zelf, niet enkel het aantal (F1). */}
+        {chosenLines.length === 0 ? (
+          <Quiet>{en ? 'Nothing yet. What you add appears here.' : 'Nog niets. Wat je toevoegt, staat meteen hier.'}</Quiet>
+        ) : (
+          <ul className="divide-y divide-vtk-navy/10">
+            {chosenLines.map((line) => (
+              <CartLine
+                key={line.id}
+                name={line.item?.name ?? (en ? 'Unknown item' : 'Onbekend item')}
+                quantity={line.quantity}
+                onRemove={() => setQty(line.id, 0)}
+                locale={locale}
+              />
+            ))}
+          </ul>
+        )}
+        <Field label="Extra info" optional={en ? 'optional' : 'optioneel'}>
+          <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} className={fieldClass} />
+        </Field>
+      </RequestSummary>
+    </RequestColumns>
   );
 }

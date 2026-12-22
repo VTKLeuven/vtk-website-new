@@ -35,12 +35,12 @@ export function PayButton({
   }
 
   return (
-    <div>
-      <Button type="button" className="w-full" onClick={pay} disabled={pending}>
+    <div className="grid gap-1.5">
+      <Button type="button" onClick={pay} disabled={pending}>
         {pending ? (en ? 'One moment...' : 'Even geduld...') : en ? `Pay ${amountLabel} online` : `Betaal ${amountLabel} online`}
       </Button>
       {error ? (
-        <p role="alert" className="mt-2 text-sm text-vtk-danger">
+        <p role="alert" className="kit-field-error">
           {error}
         </p>
       ) : null}

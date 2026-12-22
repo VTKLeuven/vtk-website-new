@@ -1,5 +1,6 @@
 import Image from 'next/image';
 import Link from '@vtk/ui/link';
+import { ButtonLink } from '@/components/kit';
 import { copy, getLocale } from '@/lib/i18n';
 import { getPublicCopy } from '@/lib/public-copy';
 import { canUseTestLogin } from '@/lib/session';
@@ -60,13 +61,17 @@ export async function LoginGate({
   return (
     <main className="logistics-auth mx-auto grid w-full flex-1 place-items-center px-5 py-12">
       <section className="logistics-auth-panel w-full max-w-xl">
-        <Image src="/VTK.png" alt="" width={660} height={777} className="h-14 w-auto" />
-        <p className="mt-7 text-sm text-vtk-muted">{t.loginKicker}</p>
-        <h1 className="mt-2 text-3xl font-semibold tracking-[-0.03em] text-vtk-ink">{t.loginTitle}</h1>
-        <p className="mt-4 leading-7 text-vtk-body">{message}</p>
-        <Link href={loginHref} className="logistics-login-button mt-7">
-          {t.loginAction} <span aria-hidden>→</span>
-        </Link>
+        <div className="flex items-center gap-3 min-[360px]:gap-4">
+          <Image src="/VTK.png" alt="" width={660} height={777} className="h-14 w-auto" />
+          <div>
+            <h1 className="text-[24px] min-[360px]:text-[28px] font-semibold leading-tight tracking-[-0.03em] text-vtk-ink">{t.loginTitle}</h1>
+            <p className="text-sm text-vtk-muted">{t.loginKicker}</p>
+          </div>
+        </div>
+        <p className="mt-6 mb-5 leading-7 text-vtk-body">{message}</p>
+        <ButtonLink href={loginHref} icon="person">
+          {t.loginAction}
+        </ButtonLink>
         {/* De bezetting van de voertuigen mag je zonder login zien; dat is net
             waarvoor die pagina bestaat, dus hoort de weg erheen hier te staan. */}
         {variant === 'van' ? (

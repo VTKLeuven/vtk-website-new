@@ -33,6 +33,7 @@ export type IconName =
   | 'note'
   | 'people'
   | 'alert'
+  | 'warning'
   | 'search'
   | 'moon'
   | 'building'
@@ -40,7 +41,26 @@ export type IconName =
   | 'unlink'
   // Logikot (M28): het blad afdrukken, en de lijst om aan te tikken.
   | 'print'
-  | 'checklist';
+  | 'checklist'
+  // De kit (components/kit): stappen, velden en rij-acties.
+  | 'plus'
+  | 'minus'
+  | 'back'
+  | 'forward'
+  | 'pin'
+  | 'person'
+  | 'euro'
+  | 'scan'
+  | 'download'
+  | 'upload'
+  | 'copy'
+  | 'undo'
+  | 'image'
+  | 'box'
+  | 'swap'
+  | 'hash'
+  | 'star'
+  | 'dots';
 
 export function LogisticsIcon({ name, className, ...props }: SVGProps<SVGSVGElement> & { name: IconName }) {
   const paths = {
@@ -256,7 +276,10 @@ export function LogisticsIcon({ name, className, ...props }: SVGProps<SVGSVGElem
         <path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.9.7 3.1 2.4 3.5 5.2" />
       </>
     ),
+    // Een kaal uitroepteken, voor in een rondje of een tegel. Los in een regel valt
+    // het weg; daar staat `warning`, de driehoek.
     alert: <path d="M12 5v9M12 18.5h.01" />,
+    warning: <path d="M12 4 2.8 19.6h18.4zM12 10v4.4M12 17h.01" />,
     search: (
       <>
         <circle cx="11" cy="11" r="6.5" />
@@ -298,6 +321,59 @@ export function LogisticsIcon({ name, className, ...props }: SVGProps<SVGSVGElem
       <>
         <path d="m4 6.5 1.5 1.5L8.5 5M4 12.5 5.5 14l3-3M4 18.5 5.5 20l3-3" />
         <path d="M11.5 7h8.5M11.5 13h8.5M11.5 19h8.5" />
+      </>
+    ),
+    plus: <path d="M12 5v14M5 12h14" />,
+    minus: <path d="M5 12h14" />,
+    back: <path d="M19 12H5M11 6l-6 6 6 6" />,
+    forward: <path d="M5 12h14M13 6l6 6-6 6" />,
+    pin: (
+      <>
+        <path d="M12 21s6.5-5.6 6.5-11a6.5 6.5 0 1 0-13 0c0 5.4 6.5 11 6.5 11Z" />
+        <circle cx="12" cy="10" r="2.4" />
+      </>
+    ),
+    person: (
+      <>
+        <circle cx="12" cy="8" r="3.6" />
+        <path d="M5 20c.6-3.8 3.4-5.8 7-5.8s6.4 2 7 5.8" />
+      </>
+    ),
+    euro: <path d="M18 6.5A7 7 0 1 0 18 17.5M4 10.3h9M4 13.7h9" />,
+    scan: (
+      <>
+        <path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16" />
+        <path d="M8 8.5v7M11 8.5v7M13.5 8.5v7M16 8.5v7" />
+      </>
+    ),
+    download: <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14" />,
+    upload: <path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 19.5h14" />,
+    copy: (
+      <>
+        <rect x="8.5" y="8.5" width="11" height="11" rx="2" />
+        <path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" />
+      </>
+    ),
+    undo: <path d="M8.5 5 4.5 9l4 4M4.5 9H14a5.5 5.5 0 0 1 0 11h-3" />,
+    image: (
+      <>
+        <rect x="4" y="5" width="16" height="14" rx="2" />
+        <circle cx="9" cy="10" r="1.6" />
+        <path d="m4.5 17 4.5-4 3 2.6 3.5-3.6 4 4" />
+      </>
+    ),
+    box: (
+      <>
+        <path d="M4 8h16v11.5H4zM4 8l2-3.5h12L20 8" />
+        <path d="M9.5 12h5" />
+      </>
+    ),
+    swap: <path d="M7 4 3.5 7.5 7 11M3.5 7.5H17M17 13l3.5 3.5L17 20M20.5 16.5H7" />,
+    hash: <path d="M9.5 4 7.5 20M16.5 4l-2 16M4.5 9h15.5M4 15h15.5" />,
+    star: <path d="m12 4 2.4 5 5.4.7-4 3.8 1 5.5-4.8-2.7L7.2 19l1-5.5-4-3.8 5.4-.7L12 4Z" />,
+    dots: (
+      <>
+        <path d="M6 12h.01M12 12h.01M18 12h.01" strokeWidth="2.6" />
       </>
     ),
   } satisfies Record<IconName, ReactNode>;

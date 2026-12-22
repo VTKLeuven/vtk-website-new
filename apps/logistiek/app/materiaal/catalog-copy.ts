@@ -15,8 +15,14 @@ export const catalogCopy = {
     sources: { loods: 'Loods', depot: 'Depot' } satisfies Record<CatalogSourceKey, string>,
     sourceLead: {
       loods: 'Materiaal van VTK, uit onze loods.',
-      depot: `Uit de uitleendienst van de provincie Vlaams-Brabant. Logistiek bestelt het daar en haalt het op; jij haalt het af in de loods op je afhaaldag, zoals ander materiaal. Vraag minstens ${WEEKS} weken op voorhand aan.`,
+      depot: `Van de provincie. Vraag het minstens ${WEEKS} weken op voorhand aan.`,
     } satisfies Record<CatalogSourceKey, string>,
+    sourceInfoLabel: 'Hoe werkt het depot?',
+    sourceInfo: {
+      loods: null,
+      depot:
+        'Dit is de uitleendienst van de provincie Vlaams-Brabant. Logistiek bestelt het daar en haalt het op; jij haalt het af in de loods op je afhaaldag, zoals ander materiaal.',
+    } satisfies Record<CatalogSourceKey, string | null>,
     searchPlaceholder: {
       loods: 'Zoek materiaal...',
       depot: 'Zoek op naam, merk of nummer...',
@@ -55,6 +61,7 @@ export const catalogCopy = {
       'Dit is de uitleendienst van de provincie Vlaams-Brabant, niet die van VTK. Je vraagt het aan zoals ander materiaal: Logistiek bestelt het daar en haalt het op.',
     requestCta: 'In mijn aanvraag zetten',
     requestHint: `Vraag minstens ${WEEKS} weken op voorhand aan. Je haalt het af in de loods op je afhaaldag.`,
+    noDescription: 'Nog geen beschrijving.',
     properties: 'Eigenschappen',
     downloads: 'Downloads',
     opensNewTab: '(opent in een nieuw tabblad)',
@@ -77,8 +84,14 @@ export const catalogCopy = {
     sources: { loods: 'Warehouse', depot: 'Depot' } satisfies Record<CatalogSourceKey, string>,
     sourceLead: {
       loods: 'VTK equipment, from our warehouse.',
-      depot: `From the lending service of the province of Flemish Brabant. Logistics orders it there and fetches it; you collect it at the warehouse on your pickup day, like other equipment. Request at least ${WEEKS} weeks ahead.`,
+      depot: `From the province. Request it at least ${WEEKS} weeks ahead.`,
     } satisfies Record<CatalogSourceKey, string>,
+    sourceInfoLabel: 'How does the depot work?',
+    sourceInfo: {
+      loods: null,
+      depot:
+        'This is the lending service of the province of Flemish Brabant. Logistics orders it there and fetches it; you collect it at the warehouse on your pickup day, like other equipment.',
+    } satisfies Record<CatalogSourceKey, string | null>,
     searchPlaceholder: {
       loods: 'Search equipment...',
       depot: 'Search by name, brand or number...',
@@ -116,6 +129,7 @@ export const catalogCopy = {
       'This is the lending service of the province of Flemish Brabant, not VTK’s. You request it like other equipment: Logistics orders it there and fetches it.',
     requestCta: 'Add to my request',
     requestHint: `Request at least ${WEEKS} weeks ahead. You collect it at the warehouse on your pickup day.`,
+    noDescription: 'No description yet.',
     properties: 'Properties',
     downloads: 'Downloads',
     opensNewTab: '(opens in a new tab)',

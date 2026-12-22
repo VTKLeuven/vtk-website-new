@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { db, ITEMS } from './support/data';
-import { loginAs, shot } from './support/session';
+import { gotoReady, loginAs, shot } from './support/session';
 
 /**
  * Sjablonen met materiaal uit het depot van de provincie (D15): Logistiek zet
@@ -53,7 +53,7 @@ function editorOf(page: Page) {
 
 test('Logistiek zet in de editor een artikel uit het depot naast materiaal uit de loods', async ({ page }) => {
   await loginAs(page, 'logistiek');
-  await page.goto('/beheer/sjablonen');
+  await gotoReady(page, '/beheer/sjablonen');
   await page.getByRole('button', { name: 'Nieuw sjabloon' }).click();
   const editor = editorOf(page);
   await editor.getByLabel('Naam', { exact: true }).fill(TEMPLATE);
@@ -96,7 +96,7 @@ test('Logistiek zet in de editor een artikel uit het depot naast materiaal uit d
 
 test('een postlid past het sjabloon toe, ziet de tent in de groep van het depot en bewaart zijn mandje', async ({ page }) => {
   await loginAs(page, 'post');
-  await page.goto('/materiaal');
+  await gotoReady(page, '/materiaal');
   await page.getByRole('combobox', { name: 'Sjabloon' }).selectOption({ label: TEMPLATE });
 
   const notice = page.getByRole('status').filter({ hasText: `${TEMPLATE} is toegevoegd` });
@@ -164,7 +164,7 @@ test('"Bewaar als sjabloon" op een gemengde aanvraag neemt de loods en het depot
   });
 
   await loginAs(page, 'logistiek');
-  await page.goto(`/beheer/aanvragen/${reservation.id}`);
+  await gotoReady(page, `/beheer/aanvragen/${reservation.id}`);
   await page.getByRole('button', { name: 'Bewaar als sjabloon' }).click();
   const form = page.locator('form').filter({ hasText: 'Bewaren als sjabloon' });
   await expect(form).toContainText('uit de loods en uit het depot van de provincie');
@@ -179,7 +179,7 @@ test('"Bewaar als sjabloon" op een gemengde aanvraag neemt de loods en het depot
   expect(template.lines.map((line) => [line.itemId, line.quantity])).toEqual([[statafel.id, 4]]);
   expect(template.depotLines.map((line) => [line.provincieItemId, line.quantity])).toEqual([[TENT.id, 1]]);
 
-  await page.goto('/beheer/sjablonen');
+  await gotoReady(page, '/beheer/sjablonen');
   const row = page.getByRole('listitem').filter({ hasText: FROM_REQUEST });
   await expect(row).toContainText('Uit het depot (provincie)');
   await expect(row).toContainText(`1× ${TENT.name}`);

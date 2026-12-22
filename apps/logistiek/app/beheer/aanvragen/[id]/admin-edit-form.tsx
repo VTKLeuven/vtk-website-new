@@ -1,7 +1,6 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { Button } from '@vtk/ui';
 import { adminEditReservationAction } from '@/app/actions/beheer';
 import { useToast } from '@vtk/ui/toast';
 import type { RequesterOption } from '@/app/materiaal/event-fields';
@@ -10,6 +9,7 @@ import { catalogCopy } from '@/app/materiaal/catalog-copy';
 import { loodsCatalogToEntries } from '@/lib/catalog-entry';
 import type { CatalogCategory } from '@/lib/uitleen-server';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
+import { Group, GroupTitle } from '@/components/kit';
 import { useEditing } from './editing-context';
 
 /**
@@ -34,20 +34,16 @@ export function AdminReservationEditor({
 }) {
   const router = useRouter();
   const showToast = useToast();
-  // Gedeeld met de lijnen erboven: zolang dit formulier openstaat, is het
+  // Gedeeld met de lijnen eronder: zolang dit formulier openstaat, is het
   // aantal enkel hier te wijzigen (U7, `editing-context.tsx`).
   const { editing: open, setEditing: setOpen } = useEditing();
 
-  if (!open) {
-    return (
-      <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(true)}>
-        Aanvraag bewerken
-      </Button>
-    );
-  }
+  // De knop staat in de kop (`EditRequestButton`).
+  if (!open) return null;
 
   return (
-    <div className="mt-2">
+    <Group labelledBy="aanvraag-bewerken">
+      <GroupTitle id="aanvraag-bewerken" title="Aanvraag bewerken" />
       <ReservationForm
         sources={[{ key: 'loods', categories: loodsCatalogToEntries(catalog) }]}
         lockedDepotLines={depotLines}
@@ -72,6 +68,6 @@ export function AdminReservationEditor({
           return result;
         }}
       />
-    </div>
+    </Group>
   );
 }

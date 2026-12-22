@@ -1,15 +1,16 @@
 import { notFound } from 'next/navigation';
-import Link from '@vtk/ui/link';
+import { BackLink, ButtonLink, Facts, Section } from '@/components/kit';
 import { LoginGate } from '@/components/login-gate';
 import { PageShell } from '@/components/page-shell';
 import { ExternClosed } from '@/components/extern-closed';
-import { LogisticsIcon } from '@/components/logistics-icon';
 import { getSession, requestsAsExternal } from '@/lib/session';
 import { copy, getLocale } from '@/lib/i18n';
 import { depotEntry } from '@/lib/uitleen-server';
 import { catalogSourceHref, depotEntryHref } from '@/lib/catalog-entry';
 import { localizedTitle } from '@/lib/page-title';
 import { CatalogEntryBody } from '../../catalog-entry-detail';
+import { RequestColumns } from '../../form-parts';
+import { ProvinceLink } from '../../province-link';
 import { DepotMarker } from '../../catalog-entry-card';
 import { catalogCopy } from '../../catalog-copy';
 
@@ -55,14 +56,10 @@ export default async function DepotItemPage({ params }: { params: Promise<{ arti
 
   return (
     <PageShell
-      kicker={
-        <Link href={catalogSourceHref('depot')} className="hover:underline">
-          ← {t.backToDepot}
-        </Link>
-      }
+      kicker={<BackLink href={catalogSourceHref('depot')}>{t.backToDepot}</BackLink>}
       title={<span lang={theirs}>{entry.name}</span>}
     >
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <RequestColumns>
         <CatalogEntryBody
           entry={entry}
           categoryName={categoryName}
@@ -70,46 +67,44 @@ export default async function DepotItemPage({ params }: { params: Promise<{ arti
           markers={<DepotMarker locale={locale} />}
         />
 
-        <aside className="h-fit rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6">
-          <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-            <dt className="text-vtk-muted">{t.maximum}</dt>
-            <dd className="font-medium text-vtk-ink">{entry.max !== null ? t.perTime(entry.max) : t.noMaximum}</dd>
-            <dt className="text-vtk-muted">{t.counters}</dt>
-            <dd className="font-medium text-vtk-ink">
-              {depot.warehouses.length > 0 ? (
-                <ul lang={theirs}>
-                  {depot.warehouses.map((warehouse) => (
-                    <li key={warehouse}>{warehouse}</li>
-                  ))}
-                </ul>
-              ) : (
-                t.noCounter
-              )}
-            </dd>
-            <dt className="text-vtk-muted">{t.number}</dt>
-            <dd className="font-medium tabular-nums text-vtk-ink">{depot.rentMagicId}</dd>
-          </dl>
-          <a
-            href={depot.itemUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="mt-4 inline-flex min-h-6 items-start gap-1 text-sm font-medium text-vtk-ink underline underline-offset-2 hover:no-underline"
-          >
-            <span>{t.viewOnSite}</span>
-            <LogisticsIcon name="external" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span className="sr-only"> {t.opensElsewhere}</span>
-          </a>
-
-          <p className="mt-4 text-sm leading-6 text-vtk-muted">{t.detailIntro}</p>
-          <Link
-            href={catalogSourceHref('depot', depot.rentMagicId)}
-            className="mt-5 inline-flex w-full items-center justify-center rounded-full bg-vtk-ink px-5 py-2.5 text-sm font-semibold text-vtk-on-emphasis transition hover:bg-vtk-navy"
-          >
-            {t.requestCta}
-          </Link>
-          <p className="mt-2 text-xs leading-5 text-vtk-muted">{t.requestHint}</p>
+        <aside className="self-start">
+          <Section>
+            <div className="grid gap-4">
+              <div className="grid">
+                <ButtonLink href={catalogSourceHref('depot', depot.rentMagicId)} icon="plus">
+                  {t.requestCta}
+                </ButtonLink>
+              </div>
+              <p className="kit-quiet">{t.requestHint}</p>
+              <Facts
+                layout="stack"
+                items={[
+                  { icon: 'box', label: t.maximum, value: entry.max !== null ? t.perTime(entry.max) : t.noMaximum },
+                  {
+                    icon: 'building',
+                    label: t.counters,
+                    value:
+                      depot.warehouses.length > 0 ? (
+                        <ul lang={theirs}>
+                          {depot.warehouses.map((warehouse) => (
+                            <li key={warehouse}>{warehouse}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        t.noCounter
+                      ),
+                  },
+                  { icon: 'hash', label: t.number, value: depot.rentMagicId },
+                ]}
+              />
+              <ProvinceLink href={depot.itemUrl} note={t.opensElsewhere}>
+                {t.viewOnSite}
+              </ProvinceLink>
+              <p className="kit-quiet border-t border-vtk-navy/10 pt-4">{t.detailIntro}</p>
+            </div>
+          </Section>
         </aside>
-      </div>
+      </RequestColumns>
     </PageShell>
   );
 }

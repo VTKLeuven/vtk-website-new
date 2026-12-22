@@ -1,6 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import { AddButton, IconButton, Notice, fieldClass } from '@/components/kit';
+import { FormPart } from '@/app/beheer/stock-list';
+import { InfoTip } from '@vtk/ui/info-tip';
 import { ITEM_CONDITION_LABELS } from '@/lib/uitleen';
 import type { AdminInventoryItem } from '@/lib/uitleen-server';
 
@@ -21,9 +24,6 @@ import type { AdminInventoryItem } from '@/lib/uitleen-server';
  * opslaan-knop onderaan.
  */
 const CONDITIONS = Object.entries(ITEM_CONDITION_LABELS).map(([value, label]) => ({ value, label }));
-
-const inputClass =
-  'h-9 min-w-0 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink';
 
 type Row = {
   /** Sleutel voor React; blijft gelijk terwijl je typt, ook zonder id. */
@@ -89,7 +89,28 @@ export function UnitsEditor({ item }: { item: AdminInventoryItem }) {
     );
 
   return (
-    <div className="grid gap-3 rounded-[14px] border border-vtk-navy/10 bg-vtk-paper/50 p-4">
+    <FormPart
+      title="Exemplaren"
+      info={
+        <InfoTip label="Hoe exemplaren werken">
+          <p>
+            De voorraad volgt uit de exemplaren: alles wat meetelt en niet kapot is. Reserveren gebeurt op het item,
+            niet op een exemplaar.
+          </p>
+          <p>
+            Zet een exemplaar dat er even niet is (uitgeleend voor lang, kwijt, in herstelling) op niet meetellen: het
+            blijft in de lijst staan maar telt niet in de voorraad. Verwijderen doe je enkel voor een tikfout.
+          </p>
+        </InfoTip>
+      }
+      side={
+        rows.length > 0 ? (
+          <p className="text-[13px] tabular-nums text-vtk-muted">
+            <span className="font-semibold text-vtk-ink">{usable}</span> bruikbaar van {rows.length}
+          </p>
+        ) : null
+      }
+    >
       <input
         type="hidden"
         name="units"
@@ -104,62 +125,42 @@ export function UnitsEditor({ item }: { item: AdminInventoryItem }) {
         )}
       />
 
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-sm font-medium text-vtk-ink">Exemplaren</p>
-          <p className="mt-1 text-xs text-vtk-muted">
-            {rows.length === 0
-              ? 'De staat geldt nu voor alle stuks samen. Splits het item op wanneer één stuk kapot kan zijn terwijl de rest werkt.'
-              : 'De voorraad volgt hieruit: alles wat meetelt en niet kapot is. Reserveren gebeurt op het item, niet op een exemplaar.'}
-          </p>
-        </div>
-        {rows.length > 0 ? (
-          <p className="text-sm tabular-nums text-vtk-ink">
-            <span className="font-semibold">{usable}</span> bruikbaar van {rows.length}
-          </p>
-        ) : null}
-      </div>
-
       {rows.length === 0 ? (
-        <div>
-          <button
-            type="button"
-            onClick={split}
-            className="rounded-full bg-vtk-yellow px-3.5 py-1.5 text-sm font-semibold text-vtk-ink transition hover:brightness-95"
-          >
-            Opsplitsen in {Math.max(item.quantity, 1)} exemplaren
-          </button>
-          <p className="mt-2 text-xs text-vtk-muted">
-            Zet {Math.max(item.quantity, 1)} exemplaren klaar met de huidige staat, genummerd 1 tot{' '}
-            {Math.max(item.quantity, 1)}. Hernoem ze naar wat er op de kast staat en sla daarna op.
+        <div className="grid gap-2">
+          <p className="text-[13px] text-vtk-muted">
+            De staat geldt nu voor alle stuks samen. Splits het item op wanneer één stuk kapot kan zijn terwijl de rest
+            werkt; ze heten eerst 1 tot {Math.max(item.quantity, 1)}, en je hernoemt ze voor je opslaat.
           </p>
+          <div>
+            <AddButton onClick={split}>Opsplitsen in {Math.max(item.quantity, 1)} exemplaren</AddButton>
+          </div>
         </div>
       ) : (
-        <>
-          <div className="grid gap-1">
+        <div className="@container grid gap-3">
+          <ul className="divide-y divide-vtk-navy/10">
             {rows.map((row, index) => (
-              <div
+              <li
                 key={row.key}
-                className={`grid items-end gap-2 rounded-[12px] border-b border-vtk-navy/5 px-2 py-2 last:border-0 sm:grid-cols-[7rem_9rem_minmax(0,1fr)_auto_auto] ${
-                  row.condition === 'KAPOT' ? 'bg-vtk-danger-soft' : ''
-                }`}
+                className="grid grid-cols-2 items-end gap-2 py-2.5 @2xl:grid-cols-[8rem_11.5rem_minmax(0,1fr)_auto_auto]"
               >
-                <label className="grid gap-1 text-[11px] font-medium text-vtk-muted">
+                <label className="grid gap-1 text-[12.5px] font-medium text-vtk-muted">
                   Exemplaar
                   <input
                     type="text"
                     value={row.label}
                     onChange={(event) => update(row.key, { label: event.target.value })}
                     placeholder="Bv. Box 3"
-                    className={inputClass}
+                    data-size="small"
+                    className={fieldClass}
                   />
                 </label>
-                <label className="grid gap-1 text-[11px] font-medium text-vtk-muted">
+                <label className="grid gap-1 text-[12.5px] font-medium text-vtk-muted">
                   Staat
                   <select
                     value={row.condition}
                     onChange={(event) => update(row.key, { condition: event.target.value })}
-                    className={inputClass}
+                    data-size="small"
+                    className={`${fieldClass} ${row.condition === 'KAPOT' ? '!border-vtk-danger-line !font-semibold !text-vtk-danger' : ''}`}
                   >
                     {CONDITIONS.map((condition) => (
                       <option key={condition.value} value={condition.value}>
@@ -168,41 +169,43 @@ export function UnitsEditor({ item }: { item: AdminInventoryItem }) {
                     ))}
                   </select>
                 </label>
-                <label className="grid gap-1 text-[11px] font-medium text-vtk-muted">
-                  Notitie <span className="font-normal">(optioneel)</span>
+                <label className="col-span-2 grid gap-1 text-[12.5px] font-medium text-vtk-muted @2xl:col-span-1">
+                  <span>
+                    Notitie <span className="font-normal">(optioneel)</span>
+                  </span>
                   <input
                     type="text"
                     value={row.conditionNote}
                     onChange={(event) => update(row.key, { conditionNote: event.target.value })}
                     placeholder="Bv. deur sluit niet"
-                    className={inputClass}
+                    data-size="small"
+                    className={fieldClass}
                   />
                 </label>
-                <label className="flex h-9 items-center gap-2 text-xs font-medium text-vtk-ink">
+                <label className="flex h-9 items-center gap-2 text-[13px] font-medium text-vtk-ink @2xl:px-1">
                   <input
                     type="checkbox"
                     checked={row.active}
                     onChange={(event) => update(row.key, { active: event.target.checked })}
-                    className="h-4 w-4"
+                    className="h-4 w-4 accent-vtk-navy"
                   />
                   Telt mee
                 </label>
-                <button
-                  type="button"
-                  onClick={() => setRows((all) => all.filter((entry) => entry.key !== row.key))}
-                  className="grid h-9 w-9 place-items-center rounded-full border border-vtk-navy/15 text-vtk-muted transition hover:border-vtk-navy/40"
-                  aria-label={`Exemplaar ${row.label || index + 1} verwijderen`}
-                  title="Exemplaar verwijderen"
-                >
-                  ×
-                </button>
-              </div>
+                <span className="grid h-9 place-items-center justify-self-end">
+                  <IconButton
+                    icon="close"
+                    size="small"
+                    label="Exemplaar verwijderen"
+                    srLabel={`Exemplaar ${row.label || index + 1} verwijderen`}
+                    onClick={() => setRows((all) => all.filter((entry) => entry.key !== row.key))}
+                  />
+                </span>
+              </li>
             ))}
-          </div>
+          </ul>
 
           <div>
-            <button
-              type="button"
+            <AddButton
               onClick={() =>
                 setRows((all) => [
                   ...all,
@@ -216,26 +219,19 @@ export function UnitsEditor({ item }: { item: AdminInventoryItem }) {
                   },
                 ])
               }
-              className="rounded-full border border-vtk-navy/15 px-3.5 py-1.5 text-sm font-semibold text-vtk-ink transition hover:border-vtk-navy/40 hover:bg-vtk-paper"
             >
               Exemplaar toevoegen
-            </button>
+            </AddButton>
           </div>
 
-          <p className="text-xs text-vtk-muted">
-            Zet een exemplaar dat er even niet is (uitgeleend voor lang, kwijt, in herstelling) op
-            niet meetellen: het blijft in de lijst staan maar telt niet in de voorraad. Verwijderen
-            doe je enkel voor een tikfout.
-          </p>
-
           {uniform ? (
-            <p className="rounded-[12px] bg-vtk-yellow/25 px-3 py-2 text-xs text-vtk-ink">
-              Alle exemplaren staan weer op “{ITEM_CONDITION_LABELS[rows[0].condition] ?? rows[0].condition}”.
-              Bij het opslaan worden ze weer één rij van {rows.length} stuks; hun namen verdwijnen dan.
-            </p>
+            <Notice size="small">
+              Alle exemplaren staan weer op “{ITEM_CONDITION_LABELS[rows[0].condition] ?? rows[0].condition}”. Bij het
+              opslaan worden ze weer één rij van {rows.length} stuks; hun namen verdwijnen dan.
+            </Notice>
           ) : null}
-        </>
+        </div>
       )}
-    </div>
+    </FormPart>
   );
 }

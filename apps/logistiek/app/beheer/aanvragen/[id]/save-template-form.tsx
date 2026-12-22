@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { saveTemplateFromReservationAction } from '@/app/actions/beheer';
+import { ActionButton, Field, FieldGrid, fieldClass, FormActions } from '@/components/kit';
 import { SaveForm } from '@/components/ui/save-form';
 
 /**
@@ -26,13 +27,11 @@ export function SaveTemplateForm({ reservationId }: { reservationId: string }) {
 
   if (!open) {
     return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="rounded-full border border-vtk-navy/15 px-3.5 py-1.5 text-sm font-semibold text-vtk-ink transition hover:border-vtk-navy/40 hover:bg-vtk-paper"
-      >
-        Bewaar als sjabloon
-      </button>
+      <div>
+        <ActionButton variant="light" size="small" icon="template" onClick={() => setOpen(true)}>
+          Bewaar als sjabloon
+        </ActionButton>
+      </div>
     );
   }
 
@@ -44,39 +43,32 @@ export function SaveTemplateForm({ reservationId }: { reservationId: string }) {
       savedMessage="Sjabloon bewaard; het staat nu in het aanvraagformulier."
       errorMessages={ERRORS}
       onSuccess={() => setOpen(false)}
-      className="grid gap-2 rounded-[14px] border border-vtk-navy/10 bg-vtk-paper p-4"
+      className="kit-card grid gap-4"
+      footer={({ submitButton }) => (
+        <FormActions>
+          {submitButton}
+          <ActionButton variant="light" onClick={() => setOpen(false)}>
+            Annuleren
+          </ActionButton>
+        </FormActions>
+      )}
     >
       <input type="hidden" name="reservationId" value={reservationId} />
-      <p className="text-sm font-semibold text-vtk-ink">Bewaren als sjabloon</p>
-      <p className="text-xs text-vtk-muted">
-        Neemt de materiaallijst over, uit de loods en uit het depot van de provincie, niet de
-        datums of het evenement. Leden kiezen het sjabloon bovenaan het aanvraagformulier.
-      </p>
-      <label className="grid gap-1 text-sm">
-        <span className="text-vtk-muted">Naam</span>
-        <input
-          type="text"
-          name="name"
-          placeholder="Bv. Cantus"
-          className="h-10 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-vtk-ink"
-        />
-      </label>
-      <label className="grid gap-1 text-sm">
-        <span className="text-vtk-muted">Toelichting (optioneel)</span>
-        <input
-          type="text"
-          name="description"
-          placeholder="Bv. zonder de vaten"
-          className="h-10 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-vtk-ink"
-        />
-      </label>
-      <button
-        type="button"
-        onClick={() => setOpen(false)}
-        className="justify-self-start text-sm text-vtk-muted underline underline-offset-2"
-      >
-        Annuleren
-      </button>
+      <div>
+        <h3 className="kit-card-title">Bewaren als sjabloon</h3>
+        <p className="kit-card-note">
+          Neemt de materiaallijst over, uit de loods en uit het depot van de provincie, niet de datums of het
+          evenement. Leden kiezen het sjabloon bovenaan het aanvraagformulier.
+        </p>
+      </div>
+      <FieldGrid>
+        <Field label="Naam">
+          <input type="text" name="name" placeholder="Bv. Cantus" className={fieldClass} />
+        </Field>
+        <Field label="Toelichting" optional="optioneel">
+          <input type="text" name="description" placeholder="Bv. zonder de vaten" className={fieldClass} />
+        </Field>
+      </FieldGrid>
     </SaveForm>
   );
 }

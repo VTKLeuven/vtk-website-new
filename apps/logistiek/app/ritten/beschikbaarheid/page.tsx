@@ -1,4 +1,4 @@
-import Link from '@vtk/ui/link';
+import { Notice, TextLink } from '@/components/kit';
 import { LoginGate } from '@/components/login-gate';
 import { PageShell } from '@/components/page-shell';
 import { getLocale } from '@/lib/i18n';
@@ -71,35 +71,30 @@ export default async function BeschikbaarheidPage({
 
   return (
     <PageShell
-      kicker={
-        <Link href="/ritten" className="hover:underline">
-          ← {en ? 'Back to my trips' : 'Terug naar mijn ritten'}
-        </Link>
-      }
       title={en ? 'When can I drive?' : 'Wanneer kan ik rijden?'}
       compact
     >
       {!driver ? (
-        <p className="rounded-[16px] border border-vtk-navy/10 bg-vtk-surface px-5 py-4 text-sm leading-7 text-vtk-body">
-          {en ? 'You are not a driver for Logistics. Would you like to drive? Mail ' : 'Je bent geen chauffeur bij Logistiek. Wil je rijden? Mail '}
-          <a
-            href="mailto:logistiek@vtk.be"
-            className="font-medium text-vtk-navy underline underline-offset-4"
-          >
-            logistiek@vtk.be
-          </a>
-          .
-        </p>
+        <Notice tone="info" icon="driver" title={en ? 'You are not a driver for Logistics' : 'Je bent geen chauffeur bij Logistiek'}>
+          <span>
+            {en ? 'Would you like to drive? Mail ' : 'Wil je rijden? Mail '}
+            <TextLink href="mailto:logistiek@vtk.be">logistiek@vtk.be</TextLink>.
+          </span>
+        </Notice>
       ) : !vanDriver ? (
-        <p className="rounded-[16px] border border-vtk-navy/10 bg-vtk-surface px-5 py-4 text-sm leading-7 text-vtk-body">
+        <Notice
+          tone="info"
+          icon="car"
+          title={en ? 'Only van drivers submit their availability' : 'Enkel karchauffeurs geven hun beschikbaarheid door'}
+        >
           {en
-            ? 'Only van drivers submit their availability. If you drive a car, you do not need to submit availability and will be contacted directly by Logistics.'
-            : 'Enkel karchauffeurs geven hun beschikbaarheid door. Rijd je met de auto, dan hoef je niets door te geven en word je rechtstreeks gecontacteerd door Logistiek.'}
-        </p>
+            ? 'If you drive a car, you do not need to submit anything: Logistics contacts you directly.'
+            : 'Rijd je met de auto, dan hoef je niets door te geven: Logistiek contacteert je rechtstreeks.'}
+        </Notice>
       ) : (
         <AvailabilityEditor
           locale={locale}
-          weekLabel={`${en ? 'Week' : 'Week'} ${isoWeekNumber(monday)}`}
+          weekLabel={`Week ${isoWeekNumber(monday)}`}
           weekRange={formatDateRange(monday, new Date(monday.getTime() + 6 * DAY_MS), locale)}
           weekValue={toDateInputValue(monday)}
           note={note ?? ''}

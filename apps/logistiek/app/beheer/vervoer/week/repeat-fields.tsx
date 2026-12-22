@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from 'react';
 import { Button } from '@vtk/ui';
 import { previewTripSeriesAction } from '@/app/actions/beheer';
+import { Field, Notice, fieldClass } from '@/components/kit';
 import {
   MAX_SERIES_OCCURRENCES,
   repeatFromDraft,
@@ -55,14 +56,12 @@ export function RepeatFields({
   startAt,
   endAt,
   vehicleId,
-  inputClass,
 }: {
   draft: RepeatDraft;
   onChange: (next: RepeatDraft) => void;
   startAt: string;
   endAt: string;
   vehicleId: string;
-  inputClass: string;
 }) {
   const [pending, startTransition] = useTransition();
   const [preview, setPreview] = useState<PreviewState>({ kind: 'idle' });
@@ -102,27 +101,26 @@ export function RepeatFields({
   const clashes = preview.kind === 'ready' ? preview.items.filter((item) => item.clash).length : 0;
 
   return (
-    <fieldset className="grid gap-3 rounded-[12px] border border-vtk-navy/10 p-3">
-      <legend className="px-1 text-xs font-medium text-vtk-muted">Herhalen</legend>
+    <fieldset className="grid gap-4 border-y border-vtk-navy/10 py-4">
+      <legend className="sr-only">Herhalen</legend>
 
-      <label className="flex items-center gap-2 text-sm text-vtk-ink">
+      <label className="flex min-h-6 items-center gap-2.5 text-sm font-semibold text-vtk-ink">
         <input
           type="checkbox"
           checked={draft.on}
           onChange={(event) => change({ on: event.target.checked })}
-          className="h-4 w-4"
+          className="h-5 w-5 accent-[var(--emphasis)]"
         />
         Herhaal deze rit
       </label>
 
       {draft.on ? (
-        <div className="grid gap-3">
-          <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-            Patroon
+        <div className="grid gap-4">
+          <Field label="Patroon">
             <select
               value={draft.pattern}
               onChange={(event) => change({ pattern: event.target.value as RepeatDraft['pattern'] })}
-              className={inputClass}
+              className={fieldClass}
             >
               {PATTERNS.map((pattern) => (
                 <option key={pattern.value} value={pattern.value}>
@@ -130,7 +128,7 @@ export function RepeatFields({
                 </option>
               ))}
             </select>
-          </label>
+          </Field>
 
           {draft.pattern === 'WEEKLY' ? (
             <div className="grid gap-2">
@@ -141,7 +139,7 @@ export function RepeatFields({
                     type="button"
                     onClick={() => toggleWeekday(day)}
                     aria-pressed={draft.weekdays.includes(day)}
-                    className={`h-8 min-w-9 rounded-full border px-2 text-xs font-medium transition ${
+                    className={`h-9 min-w-10 rounded-full border px-2 text-[13px] font-semibold transition ${
                       draft.weekdays.includes(day)
                         ? 'border-vtk-navy bg-vtk-navy text-vtk-on-emphasis'
                         : 'border-vtk-navy/15 text-vtk-ink hover:border-vtk-navy/40'
@@ -151,43 +149,50 @@ export function RepeatFields({
                   </button>
                 ))}
               </div>
-              <label className="flex items-center gap-2 text-xs font-medium text-vtk-muted">
+              <label className="flex items-center gap-2 text-sm text-vtk-ink">
                 Elke
-                <select
-                  value={draft.everyWeeks}
-                  onChange={(event) => change({ everyWeeks: Number(event.target.value) })}
-                  className={`${inputClass} w-auto`}
-                  aria-label="Om de hoeveel weken"
-                >
-                  {[1, 2, 3, 4].map((weeks) => (
-                    <option key={weeks} value={weeks}>
-                      {weeks === 1 ? 'week' : `${weeks} weken`}
-                    </option>
-                  ))}
-                </select>
+                <span className="w-32">
+                  <select
+                    value={draft.everyWeeks}
+                    onChange={(event) => change({ everyWeeks: Number(event.target.value) })}
+                    className={fieldClass}
+                    data-size="small"
+                    aria-label="Om de hoeveel weken"
+                  >
+                    {[1, 2, 3, 4].map((weeks) => (
+                      <option key={weeks} value={weeks}>
+                        {weeks === 1 ? 'week' : `${weeks} weken`}
+                      </option>
+                    ))}
+                  </select>
+                </span>
               </label>
             </div>
           ) : null}
 
-          <fieldset className="grid gap-1.5">
-            <legend className="mb-1 text-xs font-medium text-vtk-muted">Tot wanneer</legend>
+          <fieldset className="grid gap-2">
+            <legend className="kit-field-label mb-1.5">Tot wanneer</legend>
             <label className="flex flex-wrap items-center gap-2 text-sm text-vtk-ink">
               <input
                 type="radio"
                 name="repeat-end"
                 checked={draft.endKind === 'COUNT'}
+                className="h-4 w-4 accent-[var(--emphasis)]"
                 onChange={() => change({ endKind: 'COUNT' })}
               />
               In totaal
-              <input
-                type="number"
-                min={2}
-                max={MAX_SERIES_OCCURRENCES}
-                value={draft.count}
-                onChange={(event) => change({ endKind: 'COUNT', count: Number(event.target.value) || 2 })}
-                className={`${inputClass} w-20`}
-                aria-label="Aantal ritten"
-              />
+              <span className="w-20">
+                <input
+                  type="number"
+                  min={2}
+                  max={MAX_SERIES_OCCURRENCES}
+                  value={draft.count}
+                  onChange={(event) => change({ endKind: 'COUNT', count: Number(event.target.value) || 2 })}
+                  className={fieldClass}
+                  data-size="small"
+                  aria-label="Aantal ritten"
+                />
+              </span>
               ritten
             </label>
             <label className="flex flex-wrap items-center gap-2 text-sm text-vtk-ink">
@@ -195,18 +200,22 @@ export function RepeatFields({
                 type="radio"
                 name="repeat-end"
                 checked={draft.endKind === 'UNTIL'}
+                className="h-4 w-4 accent-[var(--emphasis)]"
                 onChange={() => change({ endKind: 'UNTIL' })}
               />
               Tot en met
-              <input
-                type="date"
-                value={draft.until}
-                onChange={(event) => change({ endKind: 'UNTIL', until: event.target.value })}
-                className={`${inputClass} w-auto`}
-                aria-label="Laatste datum"
-              />
+              <span className="w-40">
+                <input
+                  type="date"
+                  value={draft.until}
+                  onChange={(event) => change({ endKind: 'UNTIL', until: event.target.value })}
+                  className={fieldClass}
+                  data-size="small"
+                  aria-label="Laatste datum"
+                />
+              </span>
             </label>
-            <span className="text-xs text-vtk-muted">Hoogstens {MAX_SERIES_OCCURRENCES} ritten per reeks.</span>
+            <span className="kit-field-hint">Hoogstens {MAX_SERIES_OCCURRENCES} ritten per reeks.</span>
           </fieldset>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -216,9 +225,9 @@ export function RepeatFields({
           </div>
 
           {preview.kind === 'error' ? (
-            <p role="alert" className="rounded-lg border border-vtk-danger-line bg-vtk-danger-soft px-3 py-2 text-sm text-vtk-danger">
-              {preview.message}
-            </p>
+            <Notice size="small" tone="danger" role="alert">
+          {preview.message}
+        </Notice>
           ) : null}
 
           {preview.kind === 'ready' ? (

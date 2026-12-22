@@ -1419,13 +1419,13 @@ export function eventRequestLines(
       startAt: Date;
       endAt: Date;
       tripLeg: 'HEEN' | 'TERUG' | null;
-      vehicle: { nameNl: string };
+      vehicle: { nameNl: string; nameEn?: string };
     }>;
   },
   locale: LogistiekLocale
 ): string[] {
   const en = locale === 'en';
-  const pieces = (count: number) => (en ? `${count} items` : `${count} stuks`);
+  const pieces = (count: number) => (en ? `${count} ${count === 1 ? 'item' : 'items'}` : `${count} ${count === 1 ? 'stuk' : 'stuks'}`);
   const total = (lines: ReadonlyArray<{ quantity: number }>) =>
     lines.reduce((sum, line) => sum + line.quantity, 0);
 
@@ -1455,7 +1455,7 @@ export function eventRequestLines(
             ? ' (return)'
             : ' (terug)'
           : '';
-    return `${en ? 'Trip' : 'Rit'}${leg}: ${formatTripWindow(booking.startAt, booking.endAt, locale)}, ${booking.vehicle.nameNl}, ${vanStatusLabel(booking.status, locale)}`;
+    return `${en ? 'Trip' : 'Rit'}${leg}: ${formatTripWindow(booking.startAt, booking.endAt, locale)}, ${(en && booking.vehicle.nameEn) || booking.vehicle.nameNl}, ${vanStatusLabel(booking.status, locale)}`;
   });
   return [...material, ...drinks, ...trips];
 }

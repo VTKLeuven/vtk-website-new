@@ -3,11 +3,11 @@
 import Link from '@vtk/ui/link';
 import { formatEuro } from '@/lib/uitleen';
 import { entryMax, type CatalogEntry, type CatalogPhoto } from '@/lib/catalog-entry';
-import { CategoryThumb } from '@/components/category-thumb';
-import { LogisticsIcon } from '@/components/logistics-icon';
-import { QuantityInput } from '@/components/quantity-input';
+import { CategoryIcon, CategoryThumb } from '@/components/category-thumb';
+import { Meta, MetaLine, QuantityStepper, Row, Tag, Tile } from '@/components/kit';
 import { SetContents } from '@/components/set-contents';
 import { catalogCopy } from './catalog-copy';
+import { CUTOUT_GROUND, CUTOUT_PHOTO } from './cutout-photo';
 
 /**
  * Een foto van de catalogus. Een foto van een andere site (de provincie) laadt
@@ -45,20 +45,10 @@ export function CatalogPhotoImg({
 export function DepotMarker({ locale }: { locale: 'nl' | 'en' }) {
   const t = catalogCopy[locale];
   return (
-    <span
-      title={t.depotMarkerLong}
-      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-vtk-navy/20 bg-vtk-surface px-2 py-0.5 text-[11px] font-semibold text-vtk-navy"
-    >
-      <LogisticsIcon name="building" className="h-3 w-3" />
+    <Tag icon="building" title={t.depotMarkerLong}>
       {t.depotMarker}
       <span className="sr-only">: {t.depotMarkerLong}</span>
-    </span>
-  );
-}
-
-function SetMarker() {
-  return (
-    <span className="rounded-full bg-vtk-yellow/25 px-2 py-0.5 text-[11px] font-semibold text-vtk-ink">Set</span>
+    </Tag>
   );
 }
 
@@ -79,8 +69,12 @@ export type CatalogEntryCardProps = {
   onAddAlternative?: (id: string) => void;
   /** De lijn ligt vast (al besteld bij de provincie): geen knoppen. */
   locked?: boolean;
-  /** Het merkteken "Depot" tonen: enkel wanneer er meer dan één bron is. */
-  showSource: boolean;
+  /**
+   * Het merkteken "Depot" tonen: enkel waar de twee bronnen door elkaar staan.
+   * In de catalogus zegt de schakelaar erboven het al, en dan stond het op elke
+   * kaart.
+   */
+  showSource?: boolean;
   /**
    * Het detailvenster in een nieuw tabblad openen. Voor de editor van een
    * sjabloon in het beheer: die staat niet in de URL, en een gewone klik zou
@@ -107,107 +101,148 @@ export function CatalogEntryCard({
   alternatives = [],
   onAddAlternative,
   locked = false,
-  showSource,
+  showSource = false,
   detailInNewTab = false,
 }: CatalogEntryCardProps) {
   const en = locale === 'en';
   const t = catalogCopy[locale];
-  const max = entryMax(entry);
   // Meer vragen dan er in deze periode vrij is, mag: dan wordt het een conflict
   // dat Logistiek kan oplossen door te schuiven. Meer dan er bestaat, kan nooit.
-  const atMax = quantity >= max;
+  const max = entryMax(entry);
   const short = available !== undefined && quantity > available;
   // De namen in het depot komen Nederlandstalig uit de catalogus van de provincie.
   const lang = entry.depot && en ? 'nl-BE' : undefined;
-  const marker = showSource && entry.depot ? <DepotMarker locale={locale} /> : null;
   const photo = entry.photos[0];
   const newTab = detailInNewTab ? ({ target: '_blank', rel: 'noopener' } as const) : {};
-  const newTabNote = detailInNewTab ? <span className="sr-only"> {t.opensNewTab}</span> : null;
 
-  const fewer = (size: 'h-8 w-8' | 'h-9 w-9') => (
-    <button
-      type="button"
-      onClick={() => onQuantity(quantity - 1)}
-      disabled={locked || quantity <= 0}
-      aria-label={`${en ? 'Fewer' : 'Minder'}: ${entry.name}`}
-      className={`grid ${size} shrink-0 place-items-center rounded-full border border-vtk-navy/25 text-lg font-medium text-vtk-navy transition hover:bg-vtk-navy/5 disabled:opacity-30`}
+  const title = (
+    <Link
+      href={entry.href}
+      lang={lang}
+      className="hover:underline hover:decoration-vtk-yellow hover:decoration-2 hover:underline-offset-4"
+      {...newTab}
     >
-      −
-    </button>
+      {entry.name}
+      {detailInNewTab ? <span className="sr-only"> {t.opensNewTab}</span> : null}
+    </Link>
   );
-  const more = (size: 'h-8 w-8' | 'h-9 w-9') => (
-    <button
-      type="button"
-      onClick={() => onQuantity(quantity + 1)}
-      disabled={locked || atMax}
-      aria-label={`${en ? 'More' : 'Meer'}: ${entry.name}`}
-      className={`grid ${size} shrink-0 place-items-center rounded-full bg-vtk-navy text-lg font-medium text-vtk-on-emphasis transition hover:bg-vtk-ink disabled:opacity-30`}
+  const tags = (
+    <>
+      {entry.loods?.isSet ? <Tag icon="box">Set</Tag> : null}
+      {showSource && entry.depot ? <DepotMarker locale={locale} /> : null}
+    </>
+  );
+  // Geen voorraad bij het depot: die kennen we niet. Wel wat de provincie per
+  // klant uitleent.
+  const stock = entry.loods ? (
+    <Meta
+      icon={available === 0 ? 'alert' : 'check'}
+      strong
+      tone={available === 0 ? 'danger' : undefined}
+      title={
+        available !== undefined
+          ? en
+            ? 'Available for your dates'
+            : 'Beschikbaar in je periode'
+          : en
+            ? 'Stock'
+            : 'Voorraad'
+      }
     >
-      +
-    </button>
-  );
-  const input = (
-    <QuantityInput
-      value={quantity}
-      max={max}
-      onChange={onQuantity}
-      label={`${en ? 'Number' : 'Aantal'}: ${entry.name}`}
-      disabled={locked}
-    />
+      {available !== undefined ? available : entry.loods.quantity}{' '}
+      {available !== undefined ? (en ? 'free' : 'vrij') : en ? 'in stock' : 'in voorraad'}
+    </Meta>
+  ) : entry.max !== null ? (
+    <Meta icon="hash" title={t.maximum}>
+      {t.perTime(entry.max)}
+    </Meta>
+  ) : null;
+  // R4/S2: enkel een externe betaalt waarborg. Bij een post of werkgroep staat er
+  // dus geen bedrag, ook niet hier bij het kiezen: het zou geld beloven dat nooit
+  // van hand wisselt. Zie `chargesRequester` in lib/uitleen.ts.
+  const deposit =
+    charged && entry.loods ? (
+      <Meta icon="euro">
+        {entry.loods.depositCents > 0
+          ? `${formatEuro(entry.loods.depositCents)} ${en ? 'deposit' : 'waarborg'}`
+          : en
+            ? 'No deposit'
+            : 'Geen waarborg'}
+      </Meta>
+    ) : null;
+  const stepper = (
+    <QuantityStepper value={quantity} max={max} onChange={onQuantity} name={entry.name} en={en} disabled={locked} />
   );
 
-  // Lijstweergave (M7): één rij per item, zonder foto. Dezelfde knoppen en
-  // dezelfde grenzen als op de kaart; enkel de omhulling verschilt.
+  // Alternatieven tonen we pas wanneer het gevraagde item écht niet kan in deze
+  // periode: anders staat er bij elk item een suggestie die niemand nodig heeft.
+  const offersOther = available === 0 && alternatives.length > 0 && onAddAlternative;
+  const remarks =
+    short || offersOther || locked ? (
+      <div className="grid gap-1.5 text-[12.5px] leading-snug">
+        {short ? (
+          <p className="rounded-lg bg-vtk-warn-soft px-2.5 py-1.5 text-vtk-warn">
+            {en
+              ? `You are asking for ${quantity}, but only ${available} are free then. Logistics will look at it.`
+              : `Je vraagt er ${quantity}, maar in die periode zijn er maar ${available} vrij. Logistiek bekijkt het.`}
+          </p>
+        ) : null}
+        {offersOther ? (
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-vtk-body">
+            {en ? 'Also possible:' : 'Ook mogelijk:'}
+            {alternatives.map((alt) => (
+              <button
+                key={alt.id}
+                type="button"
+                onClick={() => onAddAlternative(alt.id)}
+                className="inline-flex min-h-7 items-center rounded-full border border-vtk-navy/20 px-2.5 font-semibold text-vtk-ink hover:border-vtk-navy"
+              >
+                {alt.name}
+              </button>
+            ))}
+          </p>
+        ) : null}
+        {locked ? <p className="text-vtk-muted">{t.lockedOrdered}</p> : null}
+      </div>
+    ) : null;
+
+  // Lijstweergave (M7): één rij per item. Dezelfde knoppen en dezelfde grenzen
+  // als op de kaart; enkel de omhulling verschilt.
   if (view === 'list') {
     return (
-      <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5">
-        {/* Een vaste ondergrens voor de naam: anders krimpt ze op een smal
-            scherm tot niets en loopt een lang woord over het maximum ernaast.
-            Nu schuiven het aantal en de knoppen naar een tweede regel. */}
-        <span className="min-w-0 flex-[1_1_12rem]">
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <Link href={entry.href} lang={lang} className="font-medium text-vtk-ink hover:underline" {...newTab}>
-              {entry.name}
-              {newTabNote}
-            </Link>
-            {entry.loods?.isSet ? <SetMarker /> : null}
-            {marker}
-            {short ? (
-              <span className="text-xs text-vtk-warn">
-                {en ? `only ${available} free then` : `maar ${available} vrij in die periode`}
-              </span>
-            ) : null}
-          </span>
-          {entry.subtitle ? (
-            <span lang={lang} className="block text-xs text-vtk-muted">
-              {entry.subtitle}
-            </span>
-          ) : null}
-        </span>
-        {entry.loods ? (
-          <span
-            className={`shrink-0 text-sm tabular-nums ${
-              available === 0 ? 'font-semibold text-vtk-danger' : 'text-vtk-muted'
-            }`}
-          >
-            {available !== undefined ? available : entry.loods.quantity} {en ? 'free' : 'vrij'}
-          </span>
-        ) : (
-          <span className="shrink-0 text-sm text-vtk-muted">
-            {entry.max !== null ? t.perTime(entry.max) : t.noMaximum}
-          </span>
-        )}
-        <span className="flex shrink-0 items-center gap-2">
-          {fewer('h-8 w-8')}
-          {input}
-          {more('h-8 w-8')}
-        </span>
-      </li>
+      <Row
+        lead={
+          <Tile>
+            {photo ? <CatalogPhotoImg photo={photo} size="thumb" /> : <CategoryIcon categoryName={categoryName} />}
+          </Tile>
+        }
+        title={title}
+        tags={tags}
+        meta={
+          entry.subtitle || deposit ? (
+            <>
+              {entry.subtitle ? <span lang={lang}>{entry.subtitle}</span> : null}
+              {deposit}
+            </>
+          ) : null
+        }
+        side={
+          <>
+            {stock}
+            <span className="ml-auto inline-flex">{stepper}</span>
+          </>
+        }
+        below={remarks}
+      />
     );
   }
 
   return (
-    <li className="flex flex-col overflow-hidden rounded-[14px] border border-vtk-navy/10 bg-vtk-surface">
+    <li
+      className={`flex flex-col overflow-hidden rounded-[16px] border bg-vtk-surface transition-colors ${
+        quantity > 0 ? 'border-vtk-navy' : 'border-vtk-navy/10'
+      }`}
+    >
       {/* Dezelfde bestemming als de titel eronder (U3): een tweede link zonder
           tekst zou in de tabvolgorde en voor een screenreader een raadsel zijn.
           Voor de muis blijft de foto klikbaar. */}
@@ -215,110 +250,45 @@ export function CatalogEntryCard({
         href={entry.href}
         aria-hidden="true"
         tabIndex={-1}
-        className="block aspect-[4/3] w-full bg-vtk-paper-2"
+        className={`block aspect-[4/3] w-full overflow-hidden ${entry.depot && photo ? CUTOUT_GROUND : 'bg-vtk-paper-2'}`}
         {...newTab}
       >
         {photo ? (
-          <CatalogPhotoImg photo={photo} size="thumb" className="h-full w-full object-cover" />
+          <CatalogPhotoImg
+            photo={photo}
+            size="thumb"
+            className={entry.depot ? `h-full ${CUTOUT_PHOTO} p-2.5` : 'h-full w-full object-cover'}
+          />
         ) : (
           <CategoryThumb categoryName={categoryName} />
         )}
       </Link>
-      <div className="flex flex-1 flex-col p-4">
-        <p className="flex flex-wrap items-center gap-2 font-medium text-vtk-ink">
-          <Link href={entry.href} lang={lang} className="hover:underline" {...newTab}>
-            {entry.name}
-            {newTabNote}
-          </Link>
-          {entry.loods?.isSet ? <SetMarker /> : null}
-          {marker}
-        </p>
+      <div className="flex flex-1 flex-col gap-1.5 p-3.5">
+        <div className="kit-title-line">
+          <p className="kit-title">{title}</p>
+          {tags}
+        </div>
         {entry.subtitle ? (
-          <p lang={lang} className="mt-0.5 text-sm text-vtk-muted">
+          <p lang={lang} className="text-[13px] text-vtk-body">
             {entry.subtitle}
           </p>
         ) : null}
         {entry.description ? (
-          <p lang={lang} className="mt-1 line-clamp-2 text-sm text-vtk-muted">
+          <p lang={lang} className="line-clamp-2 text-[13px] leading-snug text-vtk-muted">
             {entry.description}
           </p>
         ) : null}
         {entry.loods ? <SetContents contents={entry.loods.setContents} locale={locale} /> : null}
-        <dl
-          className={`mt-3 grid gap-3 border-t border-vtk-navy/10 pt-3 text-xs ${
-            charged && entry.loods ? 'grid-cols-2' : 'grid-cols-1'
-          }`}
-        >
-          {/* R4/S2: enkel een externe betaalt waarborg. Bij een post of
-              werkgroep staat er dus geen bedrag, ook niet hier bij het kiezen:
-              het zou geld beloven dat nooit van hand wisselt. Zie
-              `chargesRequester` in lib/uitleen.ts. */}
-          {charged && entry.loods ? (
-            <div>
-              <dt className="font-semibold text-vtk-muted">{en ? 'Deposit' : 'Waarborg'}</dt>
-              <dd className="mt-0.5 text-vtk-ink">
-                {entry.loods.depositCents > 0 ? formatEuro(entry.loods.depositCents) : en ? 'None' : 'Geen'}
-              </dd>
-            </div>
-          ) : null}
-          {entry.loods ? (
-            <div>
-              <dt className="font-semibold text-vtk-muted">
-                {available !== undefined
-                  ? en
-                    ? 'Available for your dates'
-                    : 'Beschikbaar in je periode'
-                  : en
-                    ? 'Stock'
-                    : 'Voorraad'}
-              </dt>
-              <dd className={`mt-0.5 font-semibold ${available === 0 ? 'text-vtk-danger' : 'text-vtk-ink'}`}>
-                {available !== undefined ? available : entry.loods.quantity}
-              </dd>
-            </div>
-          ) : (
-            // Geen voorraad bij het depot: die kennen we niet. Wel wat de
-            // provincie per klant uitleent.
-            <div>
-              <dt className="font-semibold text-vtk-muted">{t.maximum}</dt>
-              <dd className="mt-0.5 font-semibold text-vtk-ink">
-                {entry.max !== null ? t.perTime(entry.max) : t.noMaximum}
-              </dd>
-            </div>
-          )}
-        </dl>
-        {short ? (
-          <p className="mt-1.5 rounded-lg bg-vtk-warn-soft px-2 py-1 text-xs text-vtk-warn">
-            {en
-              ? `You are asking for ${quantity}, but only ${available} are free then. Logistics will look at it.`
-              : `Je vraagt er ${quantity}, maar in die periode zijn er maar ${available} vrij. Logistiek bekijkt het.`}
-          </p>
-        ) : null}
-        {/* Alternatieven tonen we pas wanneer het gevraagde item écht niet kan
-            in deze periode: anders staat er bij elk item een suggestie die
-            niemand nodig heeft. */}
-        {available === 0 && alternatives.length > 0 && onAddAlternative ? (
-          <p className="mt-1.5 text-xs text-vtk-body">
-            {alternatives.map((alt, index) => (
-              <span key={alt.id}>
-                {index === 0 ? (en ? 'Also possible: ' : 'Ook mogelijk: ') : ', '}
-                <button
-                  type="button"
-                  onClick={() => onAddAlternative(alt.id)}
-                  className="font-semibold text-vtk-navy underline underline-offset-2"
-                >
-                  {alt.name}
-                </button>
-              </span>
-            ))}
-          </p>
-        ) : null}
-        {locked ? <p className="mt-1.5 text-xs text-vtk-muted">{t.lockedOrdered}</p> : null}
+        {remarks}
         {/* Altijd onderaan de kaart, ongeacht de lengte van de beschrijving. */}
-        <div className="mt-auto flex items-center justify-between gap-2 pt-4">
-          {fewer('h-9 w-9')}
-          {input}
-          {more('h-9 w-9')}
+        <div className="mt-auto flex flex-wrap items-center gap-2 pt-2">
+          {stock || deposit ? (
+            <MetaLine>
+              {stock}
+              {deposit}
+            </MetaLine>
+          ) : null}
+          <span className="ml-auto inline-flex">{stepper}</span>
         </div>
       </div>
     </li>

@@ -46,11 +46,11 @@ export function CancelButton({
 
   return (
     <>
-      <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(true)}>
+      <Button type="button" variant="dangerOutline" size="sm" onClick={() => setOpen(true)}>
         {label}
       </Button>
       {error ? (
-        <p role="alert" className="mt-2 text-sm text-vtk-danger">
+        <p role="alert" className="kit-field-error basis-full">
           {error}
         </p>
       ) : null}

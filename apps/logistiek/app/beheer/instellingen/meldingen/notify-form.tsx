@@ -11,15 +11,13 @@ import {
 } from '@/lib/uitleen-notify';
 import type { NotifyKind } from '@/lib/uitleen';
 import { saveNotifyPreferencesAction } from '@/app/actions/beheer/meldingen';
+import { fieldClass } from '@/components/kit';
 import { SaveForm } from '@/components/ui/save-form';
 
 const ERRORS = {
   CHOICE_INVALID: 'Kies voor elke soort en elke gebeurtenis meteen, per uur of nooit.',
   NOT_IN_TEAM: 'Deze persoon staat niet (meer) in het team van Logistiek.',
 };
-
-const selectClass =
-  'h-10 w-full rounded-lg border border-vtk-navy/15 bg-vtk-field px-2 text-sm text-vtk-ink';
 
 /**
  * De negen keuzes van één teamlid: per soort een rij, per gebeurtenis een
@@ -51,12 +49,12 @@ export function NotifyForm({
       // Na het opslaan blijft staan wat je koos; leegmaken zou de keuzelijsten
       // terugzetten op wat er vóór het opslaan stond.
       resetOnSuccess={false}
-      className="grid gap-3"
+      className="@container grid content-start gap-3"
     >
       <input type="hidden" name="userId" value={userId} />
       <div
         aria-hidden="true"
-        className="hidden gap-3 text-xs font-medium text-vtk-muted sm:grid sm:grid-cols-[8rem_repeat(3,minmax(0,11rem))]"
+        className="hidden gap-3 text-[13px] text-vtk-muted @lg:grid @lg:grid-cols-[8rem_repeat(3,minmax(0,1fr))]"
       >
         <span />
         {NOTIFY_EVENTS.map((event) => (
@@ -66,7 +64,7 @@ export function NotifyForm({
       {NOTIFY_KINDS.map((kind) => (
         <fieldset
           key={kind}
-          className="grid gap-2 border-t border-vtk-navy/10 pt-3 sm:grid-cols-[8rem_repeat(3,minmax(0,11rem))] sm:items-center sm:gap-3"
+          className="grid gap-2.5 border-t border-vtk-navy/10 pt-3 first-of-type:border-t-0 first-of-type:pt-0 last-of-type:mb-2 @lg:first-of-type:border-t @lg:first-of-type:pt-3 @lg:grid-cols-[8rem_repeat(3,minmax(0,1fr))] @lg:items-center @lg:gap-3"
         >
           <legend className="sr-only">
             {NOTIFY_KIND_LABELS[kind]}
@@ -79,15 +77,15 @@ export function NotifyForm({
             ) : null}
           </div>
           {NOTIFY_EVENTS.map((event) => (
-            <label key={event} className="grid gap-1 text-xs font-medium text-vtk-muted sm:block">
-              <span className="sm:sr-only">
+            <label key={event} className="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-2 text-[13px] text-vtk-muted @lg:block">
+              <span className="@lg:sr-only">
                 {NOTIFY_EVENT_LABELS[event]}
                 <span className="sr-only">
                   {' '}
                   ({NOTIFY_KIND_LABELS[kind].toLowerCase()}){suffix}
                 </span>
               </span>
-              <select name={`${kind}-${event}`} defaultValue={choices[kind][event]} className={selectClass}>
+              <select name={`${kind}-${event}`} defaultValue={choices[kind][event]} data-size="small" className={fieldClass}>
                 {NOTIFY_TIMINGS.map((timing) => (
                   <option key={timing} value={timing}>
                     {NOTIFY_TIMING_LABELS[timing]}

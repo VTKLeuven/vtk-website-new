@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from '@vtk/ui/link';
 import { Button } from '@vtk/ui';
+import { Notice, TextLink } from '@/components/kit';
 import { PageShell } from '@/components/page-shell';
 
 /**
@@ -23,7 +23,6 @@ import { PageShell } from '@/components/page-shell';
  */
 const COPY = {
   nl: {
-    kicker: 'Er ging iets mis',
     title: 'Deze pagina kon niet geladen worden',
     lead: 'Probeer het opnieuw. Blijft het misgaan, mail dan naar it@vtk.be en geef de foutcode hieronder mee.',
     retry: 'Opnieuw proberen',
@@ -32,7 +31,6 @@ const COPY = {
     code: 'Foutcode',
   },
   en: {
-    kicker: 'Something went wrong',
     title: 'This page could not be loaded',
     lead: 'Please try again. If it keeps failing, email it@vtk.be and include the error code below.',
     retry: 'Try again',
@@ -76,43 +74,29 @@ export function ErrorView({
     console.error(error);
   }, [error]);
 
-  const body = (
-    <>
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" onClick={() => retry()}>
-          {t.retry}
-        </Button>
-        <Link
-          href={variant === 'admin' ? '/beheer' : '/'}
-          className="text-sm font-semibold text-vtk-ink underline decoration-vtk-yellow decoration-2 underline-offset-4"
-        >
-          {variant === 'admin' ? t.admin : t.home}
-        </Link>
-      </div>
+  const notice = (title?: string) => (
+    <Notice
+      tone="danger"
+      role="alert"
+      title={title}
+      action={
+        <div className="flex flex-wrap items-center gap-4">
+          <Button type="button" onClick={() => retry()}>
+            {t.retry}
+          </Button>
+          <TextLink href={variant === 'admin' ? '/beheer' : '/'}>{variant === 'admin' ? t.admin : t.home}</TextLink>
+        </div>
+      }
+    >
+      <span>{t.lead}</span>
       {digest ? (
-        <p className="mt-5 text-sm text-vtk-muted">
+        <span>
           {t.code}: <code className="text-vtk-ink">{digest}</code>
-        </p>
+        </span>
       ) : null}
-    </>
+    </Notice>
   );
 
-  if (variant === 'admin') {
-    return (
-      <section role="alert" className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6">
-        <h2 className="text-lg font-semibold tracking-tight text-vtk-ink">{t.title}</h2>
-        <p className="mt-1 max-w-2xl text-sm text-vtk-body">{t.lead}</p>
-        <div className="mt-5">{body}</div>
-      </section>
-    );
-  }
-
-  return (
-    <PageShell kicker={t.kicker} title={t.title}>
-      <div role="alert" className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6">
-        <p className="max-w-2xl text-vtk-body">{t.lead}</p>
-        <div className="mt-5">{body}</div>
-      </div>
-    </PageShell>
-  );
+  if (variant === 'admin') return notice(t.title);
+  return <PageShell title={t.title}>{notice()}</PageShell>;
 }

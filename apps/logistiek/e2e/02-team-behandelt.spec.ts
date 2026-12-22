@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createMemberRequest, createTripRequest, db, FLESSERKE, ITEMS } from './support/data';
-import { loginAs, shot } from './support/session';
+import { gotoReady, loginAs, shot } from './support/session';
 
 /**
  * Een lid van Logistiek (Alice) behandelt wat de posten indienden, zoals het nu
@@ -16,7 +16,7 @@ import { loginAs, shot } from './support/session';
 const RUN = Date.now().toString(36).slice(-5);
 
 async function openRequest(page: Page, id: string) {
-  await page.goto(`/beheer/aanvragen/${id}`);
+  await gotoReady(page, `/beheer/aanvragen/${id}`);
   await expect(page.getByText('Aangevraagd').first()).toBeVisible();
 }
 
@@ -221,7 +221,7 @@ test('Logistiek keurt een rit goed en zet er meteen een chauffeur op', async ({ 
   const id = await createTripRequest({ purpose, inDays: 52, from: '09:00', to: '11:00' });
 
   await loginAs(page, 'logistiek');
-  await page.goto(`/beheer/vervoer?rit=${id}`);
+  await gotoReady(page, `/beheer/vervoer?rit=${id}`);
   const panel = tripPanel(page, purpose);
   await expect(panel.getByText('Aangevraagd')).toBeVisible();
 
@@ -244,7 +244,7 @@ test('een rit die met een andere botst, gaat pas door na het vinkje "Toch goedke
   const id = await createTripRequest({ purpose: second, inDays: 53, from: '11:00', to: '13:00' });
 
   await loginAs(page, 'logistiek');
-  await page.goto(`/beheer/vervoer?rit=${id}`);
+  await gotoReady(page, `/beheer/vervoer?rit=${id}`);
   const panel = tripPanel(page, second);
   // Het paneel waarschuwt al voor de klik.
   await expect(panel.getByText('Dit voertuig staat die dag al vast:')).toBeVisible();

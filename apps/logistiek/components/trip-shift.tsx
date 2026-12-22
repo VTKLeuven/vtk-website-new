@@ -5,6 +5,7 @@ import { Button } from '@vtk/ui';
 import { useToast } from '@vtk/ui/toast';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
 import { createTripShiftAction, deleteTripShiftAction, syncTripShiftAction } from '@/app/actions/uitleen';
+import { ActionButton, AddButton, Field, FieldGrid, fieldClass, FormActions, Meta, MetaLine, Notice, Progress, Quiet } from '@/components/kit';
 import { LogisticsIcon } from '@/components/logistics-icon';
 import { ConfirmActionButton } from '@/components/ui/confirm-action-button';
 import { TRIP_SHIFT_PLACES, TRIP_SHIFT_REWARD, mayRemoveTripShift, shiftMatchesTrip } from '@/lib/bijrijdshift';
@@ -121,38 +122,40 @@ export function TripShift({
     );
   const sync = (shiftId: string) => run(() => unsentGuard.run(() => syncTripShiftAction(shiftId)));
 
-  const inputClass =
-    'h-9 w-full rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm tabular-nums text-vtk-ink';
-  const linkClass = 'font-medium text-vtk-navy underline decoration-vtk-yellow underline-offset-4';
-
   return (
-    <div className="grid gap-2">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-vtk-muted">
-        {en ? 'Ride-along shift' : 'Bijrijdshift'}
-      </p>
+    <div className="grid gap-2.5">
+      <p className="kit-block-title">{en ? 'Ride-along shift' : 'Bijrijdshift'}</p>
 
       {shifts.map((shift) => {
         const taken = shift.participants.length;
         const inSync = shiftMatchesTrip(shift, trip);
         const removable = canCreate && mayRemoveTripShift({ tripStartAt: trip.startAt, participants: taken }, loadedAt);
         return (
-          <div key={shift.id} className="grid gap-1 text-sm">
+          <div key={shift.id} className="grid gap-2">
             <div className="flex items-start justify-between gap-2">
-              <p className="text-vtk-body">
-                <span className="font-medium text-vtk-ink">
-                  {en
-                    ? `${taken} of ${shift.places} ${shift.places === 1 ? 'place' : 'places'} taken`
-                    : `${taken} van ${shift.places} ${shift.places === 1 ? 'plaats' : 'plaatsen'} ingenomen`}
-                </span>
-                {taken > 0 ? `: ${shift.participants.join(', ')}` : ''}
-                {'. '}
-                <a href={shiftUrl} target="_blank" rel="noreferrer" className={linkClass}>
-                  {en ? 'On vtk.be' : 'Op vtk.be'}
-                </a>
-              </p>
+              <div className="grid min-w-0 gap-1.5">
+                <Progress
+                  value={taken}
+                  total={shift.places}
+                  label={
+                    en
+                      ? `${shift.places === 1 ? 'place' : 'places'} taken`
+                      : `${shift.places === 1 ? 'plaats' : 'plaatsen'} ingenomen`
+                  }
+                />
+                <MetaLine>
+                  {taken > 0 ? <Meta icon="people">{shift.participants.join(', ')}</Meta> : null}
+                  <Meta icon="external">
+                    <a href={shiftUrl} target="_blank" rel="noreferrer" className="underline underline-offset-4">
+                      {en ? 'On vtk.be' : 'Op vtk.be'}
+                    </a>
+                  </Meta>
+                </MetaLine>
+              </div>
               {removable ? (
                 <ConfirmActionButton
-                  label={`${en ? 'Remove shift' : 'Shift weghalen'}: ${shift.name}`}
+                  label={en ? 'Remove shift' : 'Shift weghalen'}
+                  srLabel={`${en ? 'Remove shift' : 'Shift weghalen'}: ${shift.name}`}
                   confirmLabel={en ? 'Remove' : 'Weghalen'}
                   cancelLabel={en ? 'Cancel' : 'Annuleren'}
                   icon={<LogisticsIcon name="trash" className="h-3.5 w-3.5" />}
@@ -165,43 +168,40 @@ export function TripShift({
               ) : null}
             </div>
             {!inSync ? (
-              <div className="grid gap-1.5 rounded-[10px] bg-vtk-warn-soft px-3 py-2 text-sm text-vtk-body">
-                <p>
+              <Notice
+                size="small"
+                icon="clock"
+                action={
+                  canCreate ? (
+                    <ActionButton size="small" variant="light" disabled={pending} onClick={() => sync(shift.id)}>
+                      {en ? 'Move the shift along' : 'Shift meeverschuiven'}
+                    </ActionButton>
+                  ) : undefined
+                }
+              >
+                <span>
                   {en ? 'The trip moved; the shift still runs ' : 'De rit is verschoven; de shift staat nog op '}
-                  <span className="font-medium tabular-nums text-vtk-ink">{timeRange(shift.startAt, shift.endAt)}</span>.
-                </p>
-                {canCreate ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="justify-self-start"
-                    disabled={pending}
-                    onClick={() => sync(shift.id)}
-                  >
-                    {en ? 'Move the shift along' : 'Shift meeverschuiven'}
-                  </Button>
-                ) : null}
-              </div>
+                  <span className="font-semibold tabular-nums text-vtk-ink">{timeRange(shift.startAt, shift.endAt)}</span>.
+                </span>
+              </Notice>
             ) : null}
           </div>
         );
       })}
 
       {later ? (
-        <p className="text-sm text-vtk-muted">
+        <Quiet>
           {en
             ? 'Once Logistics approves the trip, you can put a shift on vtk.be here for members to ride along.'
             : 'Zodra Logistiek de rit goedkeurt, kan je hier een shift op vtk.be zetten om mee te rijden.'}
-        </p>
+        </Quiet>
       ) : null}
 
       {mayCreate ? (
         open ? (
-          <div className="grid gap-2 rounded-[12px] border border-dashed border-vtk-navy/25 p-3">
-            <div className="grid grid-cols-2 gap-2">
-              <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-                {en ? 'Places' : 'Plaatsen'}
+          <div className="grid gap-3">
+            <FieldGrid>
+              <Field label={en ? 'Places' : 'Plaatsen'}>
                 <input
                   type="number"
                   inputMode="numeric"
@@ -209,11 +209,10 @@ export function TripShift({
                   max={TRIP_SHIFT_PLACES.max}
                   value={places}
                   onChange={(event) => setPlaces(event.target.value)}
-                  className={inputClass}
+                  className={fieldClass}
                 />
-              </label>
-              <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-                {en ? 'Vouchers' : 'Bonnetjes'}
+              </Field>
+              <Field label={en ? 'Vouchers' : 'Bonnetjes'}>
                 <input
                   type="number"
                   inputMode="numeric"
@@ -221,36 +220,26 @@ export function TripShift({
                   max={TRIP_SHIFT_REWARD.max}
                   value={reward}
                   onChange={(event) => setReward(event.target.value)}
-                  className={inputClass}
+                  className={fieldClass}
                 />
-              </label>
-            </div>
-            <p className="text-xs leading-5 text-vtk-muted">
+              </Field>
+            </FieldGrid>
+            <Quiet>
               {en ? 'On vtk.be/shift, ' : 'Op vtk.be/shift, '}
               <span className="tabular-nums">{timeRange(trip.startAt, trip.endAt)}</span>
               {groupName ? (en ? `, counts for ${groupName}.` : `, telt voor ${groupName}.`) : '.'}
-            </p>
-            <div className="flex items-center gap-2">
+            </Quiet>
+            <FormActions>
               <Button type="button" size="sm" onClick={create} disabled={pending}>
                 {pending ? (en ? 'Creating...' : 'Aanmaken...') : en ? 'Create' : 'Aanmaken'}
               </Button>
-              <button
-                type="button"
-                onClick={() => setOpenFor(null)}
-                className="text-sm font-medium text-vtk-muted underline underline-offset-4"
-              >
+              <Button type="button" size="sm" variant="ghost" onClick={() => setOpenFor(null)}>
                 {en ? 'Cancel' : 'Annuleren'}
-              </button>
-            </div>
+              </Button>
+            </FormActions>
           </div>
         ) : (
-          <button
-            type="button"
-            onClick={() => setOpenFor(bookingId)}
-            className="justify-self-start rounded-full border border-vtk-navy/15 px-3 py-1 text-sm font-medium text-vtk-ink transition hover:border-vtk-navy/40"
-          >
-            {en ? '+ Ride-along shift' : '+ Bijrijdshift'}
-          </button>
+          <AddButton onClick={() => setOpenFor(bookingId)}>{en ? 'Create a shift' : 'Shift aanmaken'}</AddButton>
         )
       ) : null}
     </div>

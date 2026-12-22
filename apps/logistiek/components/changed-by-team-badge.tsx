@@ -1,3 +1,5 @@
+import { Tag } from '@/components/kit';
+
 /**
  * "Gewijzigd t.o.v. aanvraag" (F6.11): het team paste de uren, het voertuig of
  * iets anders aan voor of bij het goedkeuren.
@@ -10,11 +12,8 @@
 export function ChangedByTeamBadge({ lines }: { lines?: string[] }) {
   if (!lines || lines.length === 0) return null;
   return (
-    <span
-      title={lines.join('\n')}
-      className="rounded-full bg-vtk-yellow px-2 py-0.5 text-[11px] font-semibold text-vtk-on-yellow"
-    >
+    <Tag tone="yellow" title={lines.join('\n')}>
       Gewijzigd t.o.v. aanvraag
-    </span>
+    </Tag>
   );
 }

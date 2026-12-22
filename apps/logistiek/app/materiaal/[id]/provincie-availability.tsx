@@ -2,6 +2,7 @@
 
 import { useId, useState, useTransition } from 'react';
 import { provincieAvailabilityAction, type ProvincieAvailabilityResult } from '@/app/actions/provincie';
+import { ActionButton, Field, FieldGrid, fieldClass } from '@/components/kit';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
 import { provincieCopy } from './provincie-copy';
 
@@ -22,8 +23,6 @@ export function ProvincieAvailability({
   today: string;
 }) {
   const t = provincieCopy[locale];
-  const fromId = useId();
-  const toId = useId();
   const errorId = useId();
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -41,59 +40,57 @@ export function ProvincieAvailability({
   const error = result && !result.ok ? t.errors[result.code] : null;
 
   return (
-    <div>
-      <h3 id={headingId} className="text-base font-semibold tracking-tight text-vtk-ink">
-        {t.askTitle}
-      </h3>
-      <p className="mt-1 text-sm text-vtk-muted">{t.askHint}</p>
+    <div className="grid gap-3">
+      <div>
+        <h3 id={headingId} className="kit-block-title">
+          {t.askTitle}
+        </h3>
+        <p className="kit-field-hint">{t.askHint}</p>
+      </div>
       <form
         aria-labelledby={headingId}
-        className="mt-3 grid grid-cols-2 gap-2"
+        className="grid gap-3"
         onSubmit={(event) => {
           event.preventDefault();
           check();
         }}
       >
-        <label htmlFor={fromId} className="grid gap-1 text-xs font-medium text-vtk-muted">
-          {t.from}
-          <input
-            id={fromId}
-            type="date"
-            required
-            min={today}
-            value={from}
-            onChange={(event) => {
-              setFrom(event.target.value);
-              if (!to || event.target.value > to) setTo(event.target.value);
-            }}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? errorId : undefined}
-            className="h-10 min-w-0 rounded-lg border border-vtk-navy/15 bg-vtk-field px-2 text-sm text-vtk-ink"
-          />
-        </label>
-        <label htmlFor={toId} className="grid gap-1 text-xs font-medium text-vtk-muted">
-          {t.to}
-          <input
-            id={toId}
-            type="date"
-            required
-            min={from || today}
-            value={to}
-            onChange={(event) => setTo(event.target.value)}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? errorId : undefined}
-            className="h-10 min-w-0 rounded-lg border border-vtk-navy/15 bg-vtk-field px-2 text-sm text-vtk-ink"
-          />
-        </label>
-        <button
-          type="submit"
-          disabled={pending}
-          className="col-span-2 inline-flex h-10 items-center justify-center rounded-full border border-vtk-navy/20 px-4 text-sm font-semibold text-vtk-ink transition hover:border-vtk-navy/45 disabled:opacity-60"
-        >
-          {pending ? t.checking : t.check}
-        </button>
+        <FieldGrid>
+          <Field label={t.from}>
+            <input
+              type="date"
+              required
+              min={today}
+              value={from}
+              onChange={(event) => {
+                setFrom(event.target.value);
+                if (!to || event.target.value > to) setTo(event.target.value);
+              }}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? errorId : undefined}
+              className={fieldClass}
+            />
+          </Field>
+          <Field label={t.to}>
+            <input
+              type="date"
+              required
+              min={from || today}
+              value={to}
+              onChange={(event) => setTo(event.target.value)}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? errorId : undefined}
+              className={fieldClass}
+            />
+          </Field>
+        </FieldGrid>
+        <div>
+          <ActionButton type="submit" variant="light" icon="search" disabled={pending}>
+            {pending ? t.checking : t.check}
+          </ActionButton>
+        </div>
       </form>
-      <div aria-live="polite" className="mt-3 text-sm">
+      <div aria-live="polite" className="text-sm">
         {error ? (
           <p id={errorId} className="text-vtk-danger">
             {error}

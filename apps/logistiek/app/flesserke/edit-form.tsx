@@ -1,8 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Button } from '@vtk/ui';
 import type { RequesterOption } from '@/app/materiaal/event-fields';
+import { ActionButton } from '@/components/kit';
 import type { FlesserkeCatalogCategory } from '@/lib/uitleen-server';
 import { FlesserkeForm, type FlesserkeInitial } from './request-form';
 
@@ -27,9 +27,9 @@ export function FlesserkeEditor({
 
   if (!open) {
     return (
-      <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(true)}>
+      <ActionButton variant="light" icon="edit" onClick={() => setOpen(true)}>
         {en ? 'Edit request' : 'Aanvraag bewerken'}
-      </Button>
+      </ActionButton>
     );
   }
 

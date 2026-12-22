@@ -3,6 +3,8 @@
 import { saveWeekDownloadFormatAction } from '@/app/actions/beheer';
 import { SaveForm } from '@/components/ui/save-form';
 import { Disclosure } from '@/components/disclosure';
+import { Choice, Choices, FieldSet } from '@/components/kit';
+import type { IconName } from '@/components/logistics-icon';
 import {
   WEEK_DOWNLOAD_FORMATS,
   WEEK_DOWNLOAD_LABELS,
@@ -12,6 +14,8 @@ import {
 const ERRORS = {
   FORMAT_INVALID: 'Kies hoe de week downloadt: één PDF, een zip, of beide.',
 };
+
+const ICONS: Record<WeekDownloadFormat, IconName> = { PDF: 'print', ZIP: 'box', BOTH: 'download' };
 
 /**
  * "Week downloaden als" (M15, D3): wat de knop "Materiaallijsten van deze week"
@@ -26,31 +30,31 @@ export function WeekDownloadSetting({ format }: { format: WeekDownloadFormat }) 
         savingLabel="Opslaan..."
         savedMessage="Opgeslagen."
         errorMessages={ERRORS}
-        className="grid gap-3"
+        className="grid gap-5"
       >
-        <fieldset className="grid gap-2">
-          <legend className="text-sm font-semibold text-vtk-ink">Week downloaden als</legend>
-          <p className="text-xs text-vtk-muted">
-            Voor de knop &quot;Materiaallijsten van deze week&quot; in de kalender en bij de aanvragen:
-            alle goedgekeurde en afgehaalde aanvragen met afhaling in die week, op afhaalmoment, met de
-            vakjes Klaar, Mee en Terug.
-          </p>
-          {WEEK_DOWNLOAD_FORMATS.map((value) => (
-            <label key={value} className="flex items-start gap-2 text-sm text-vtk-ink">
-              <input
-                type="radio"
+        <FieldSet
+          legend="Week downloaden als"
+          hint={
+            <>
+              Voor de knop &quot;Materiaallijsten van deze week&quot;: alle goedgekeurde en afgehaalde aanvragen met
+              afhaling in die week, op afhaalmoment, met de vakjes Klaar, Mee en Terug.
+            </>
+          }
+        >
+          <Choices>
+            {WEEK_DOWNLOAD_FORMATS.map((value) => (
+              <Choice
+                key={value}
+                icon={ICONS[value]}
                 name="format"
                 value={value}
                 defaultChecked={value === format}
-                className="mt-0.5 h-4 w-4"
+                title={WEEK_DOWNLOAD_LABELS[value].title}
+                note={WEEK_DOWNLOAD_LABELS[value].hint}
               />
-              <span>
-                <span className="font-medium">{WEEK_DOWNLOAD_LABELS[value].title}</span>
-                <span className="block text-xs text-vtk-muted">{WEEK_DOWNLOAD_LABELS[value].hint}</span>
-              </span>
-            </label>
-          ))}
-        </fieldset>
+            ))}
+          </Choices>
+        </FieldSet>
       </SaveForm>
     </Disclosure>
   );

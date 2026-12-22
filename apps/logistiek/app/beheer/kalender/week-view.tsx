@@ -1,4 +1,25 @@
+import type { ReactNode } from 'react';
 import Link from '@vtk/ui/link';
+import {
+  AdminHead,
+  ButtonLink,
+  Empty,
+  FoldGroup,
+  FoldRow,
+  Group,
+  GroupTitle,
+  Meta,
+  Notice,
+  Panel,
+  PeriodNav,
+  Stack,
+  Status,
+  Tag,
+  TextLink,
+  Tile,
+  Toolbar,
+  ToolbarGroup,
+} from '@/components/kit';
 import {
   dayPartLabel,
   formatDateRange,
@@ -11,7 +32,7 @@ import {
 import { weekOverview, type WeekReservation } from '@/lib/uitleen-server';
 import { WeekDownloadButton } from '@/components/week-download-button';
 import { LogisticsIcon } from '@/components/logistics-icon';
-import { CONTENT_DOTS, CONTENT_LABELS, contentKind } from './kalender-kinds';
+import { CONTENT_ICONS, CONTENT_LABELS, contentKind } from './kalender-kinds';
 import { beheerRequestHref } from '@/lib/request-href';
 
 /**
@@ -61,7 +82,7 @@ function DayGrid({ todayIndex }: { todayIndex: number }) {
       {Array.from({ length: 7 }, (_, index) => (
         <div
           key={index}
-          className={`border-l border-vtk-navy/10 first:border-l-0 ${index === todayIndex ? 'bg-vtk-paper-2' : ''}`}
+          className={`border-l border-vtk-navy/10 first:border-l-0 ${index === todayIndex ? 'bg-vtk-warn-soft' : ''}`}
         />
       ))}
     </div>
@@ -104,21 +125,23 @@ function RequestBar({
     >
       <Link
         href={beheerRequestHref(reservation)}
-        className={`grid gap-0.5 rounded-[10px] border px-2.5 py-1.5 text-xs leading-5 transition hover:border-vtk-navy/60 ${
-          open
-            ? 'border-dashed border-vtk-navy/50 bg-vtk-surface'
-            : done
-              ? 'border-vtk-navy/10 bg-vtk-surface-2 text-vtk-muted'
-              : 'border-vtk-navy/25 bg-vtk-surface'
-        } ${before ? 'md:rounded-l-none md:border-l-0' : ''} ${after ? 'md:rounded-r-none md:border-r-0' : ''}`}
+        className={`mx-1 grid gap-0.5 rounded-[10px] border px-3 py-2 text-[13px] leading-5 transition hover:border-vtk-navy/60 ${
+          short
+            ? 'border-vtk-danger-line bg-vtk-danger-soft'
+            : open
+              ? 'border-dashed border-vtk-navy/50 bg-vtk-surface'
+              : done
+                ? 'border-vtk-navy/10 bg-vtk-surface-2 text-vtk-muted'
+                : 'border-transparent bg-vtk-paper-2'
+        } ${before ? 'md:ml-0 md:rounded-l-none md:border-l-0' : ''} ${after ? 'md:mr-0 md:rounded-r-none md:border-r-0' : ''}`}
       >
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-semibold text-vtk-ink">
+        <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-semibold text-vtk-ink">
           {content ? (
-            <span
-              aria-hidden="true"
-              className={`h-2 w-2 shrink-0 rounded-full ${CONTENT_DOTS[content]}`}
-              title={CONTENT_LABELS[content]}
-            />
+            <span className="inline-flex items-center gap-0.5 text-vtk-muted" title={CONTENT_LABELS[content]}>
+              {CONTENT_ICONS[content].map((icon) => (
+                <LogisticsIcon key={icon} name={icon} className="h-3.5 w-3.5" />
+              ))}
+            </span>
           ) : null}
           <span>{requesterLabel(reservation)}</span>
           {content ? <span className="sr-only">, {CONTENT_LABELS[content]}</span> : null}
@@ -133,22 +156,16 @@ function RequestBar({
             {after ? `tot ${shortDate.format(reservation.returnDate)}` : null}
           </span>
         ) : null}
+        {/* Enkel krapte is een label; de rest blijft tekst, zodat ze eruit springt. */}
         {status || short ? (
-          <span className="flex flex-wrap gap-1.5">
-            {status ? (
-              <span
-                className={`rounded-[6px] px-1.5 text-[11px] font-semibold ${
-                  open ? 'bg-vtk-warn-soft text-vtk-warn' : 'bg-vtk-paper-2 text-vtk-navy'
-                }`}
-              >
-                {status}
-              </span>
-            ) : null}
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             {short ? (
-              <span className="inline-flex items-center gap-1 rounded-[6px] bg-vtk-danger-soft px-1.5 text-[11px] font-semibold text-vtk-danger">
-                <LogisticsIcon name="alert" className="h-3 w-3" aria-hidden="true" />
+              <Tag tone="danger" icon="alert">
                 Krapte
-              </span>
+              </Tag>
+            ) : null}
+            {status ? (
+              <span className={`text-xs font-semibold ${open ? 'text-vtk-warn' : 'text-vtk-muted'}`}>{status}</span>
             ) : null}
           </span>
         ) : null}
@@ -167,7 +184,7 @@ function eventDays(event: GroupEvent) {
   return { from, to: to < from ? from : to };
 }
 
-export async function WeekView({ monday }: { monday: Date }) {
+export async function WeekView({ monday, viewSwitch }: { monday: Date; viewSwitch: ReactNode }) {
   const sunday = new Date(monday.getTime() + 6 * DAY_MS);
   const days = Array.from({ length: 7 }, (_, index) => new Date(monday.getTime() + index * DAY_MS));
   const today = todayDateOnly();
@@ -205,204 +222,205 @@ export async function WeekView({ monday }: { monday: Date }) {
     },
   ].filter((group) => group.event || group.reservations.length > 0);
 
-  const navLink =
-    'rounded-full border border-vtk-navy/15 px-3 py-1.5 font-medium text-vtk-ink transition hover:border-vtk-navy/40';
-  const navCurrent = 'rounded-full border border-vtk-navy bg-vtk-navy px-3 py-1.5 font-semibold text-vtk-on-emphasis';
   const isThisWeek = monday.getTime() === thisMonday.getTime();
-  const shortCount = shortages.filter((item) => !item.fits).length + flesserkeShortages.filter((i) => !i.fits).length;
+
+  const materialNote = (item: (typeof shortages)[number]) =>
+    // Enkel zinvol als er iets goedgekeurd is: zonder dat stond hier "0 nodig",
+    // wat verbergt dat de open aanvragen elk apart al te veel kunnen vragen.
+    !item.fits && item.fitsWithoutOpen && item.requests.some((request) => !request.open)
+      ? `Zonder de open aanvragen ${item.neededApproved} nodig: past wel.`
+      : null;
+  const rows: ShortageView[] = [
+    ...shortages.map((item) => ({
+      key: item.itemId,
+      kind: 'materiaal' as const,
+      name: item.itemName,
+      needed: item.needed,
+      stock: item.stock,
+      fits: item.fits,
+      note: materialNote(item),
+      neededLabel: 'tegelijk nodig',
+      requests: item.requests,
+    })),
+    ...flesserkeShortages.map((item) => ({
+      key: `f-${item.itemId}`,
+      kind: 'flesserke' as const,
+      name: item.itemName,
+      needed: item.needed,
+      stock: item.stock,
+      fits: item.fits,
+      note: 'Flesserke heeft geen periode: alle lopende aanvragen tellen.',
+      neededLabel: 'gereserveerd',
+      requests: item.requests,
+    })),
+  ];
+  const tooFew = rows.filter((row) => !row.fits);
+  const fitting = rows.filter((row) => row.fits);
 
   return (
-    <div className="grid gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold tracking-tight text-vtk-ink">Week {isoWeekNumber(monday)}</h2>
-          <p className="text-sm text-vtk-muted">{formatDateRange(monday, sunday)}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <nav className="flex flex-wrap items-center gap-2 text-sm" aria-label="Week kiezen">
-            <Link href={weekHref(new Date(monday.getTime() - 7 * DAY_MS))} className={navLink}>
-              ← Vorige
-            </Link>
-            <Link
-              href={weekHref(thisMonday)}
-              aria-current={isThisWeek ? 'true' : undefined}
-              className={isThisWeek ? navCurrent : navLink}
-            >
-              Deze week
-            </Link>
-            <Link href={weekHref(new Date(monday.getTime() + 7 * DAY_MS))} className={navLink}>
-              Volgende →
-            </Link>
-          </nav>
+    <Stack>
+      <AdminHead
+        title="Kalender"
+        note={`Week ${isoWeekNumber(monday)}, ${formatDateRange(monday, sunday)}`}
+        actions={viewSwitch}
+      />
+
+      <Toolbar>
+        <PeriodNav
+          label="Week kiezen"
+          previous={{ href: weekHref(new Date(monday.getTime() - 7 * DAY_MS)), label: 'Vorige week' }}
+          current={{ href: weekHref(thisMonday), label: 'Deze week', active: isThisWeek }}
+          next={{ href: weekHref(new Date(monday.getTime() + 7 * DAY_MS)), label: 'Volgende week' }}
+        />
+        <ToolbarGroup>
           <WeekDownloadButton day={monday} />
           {/* Afdrukken en aantikken per dag en per evenement staat in Logikot (M28). */}
-          <Link href={`/beheer/logikot?week=${toDateInputValue(monday)}`} className="text-sm font-semibold text-vtk-navy underline decoration-vtk-yellow underline-offset-4">
+          <ButtonLink variant="light" icon="checklist" href={`/beheer/logikot?week=${toDateInputValue(monday)}`}>
             Logikot
-          </Link>
-        </div>
-      </div>
+          </ButtonLink>
+        </ToolbarGroup>
+      </Toolbar>
 
-      <section aria-labelledby="week-aanvragen" className="grid gap-3">
-        <h3 id="week-aanvragen" className="sr-only">
-          Aanvragen per evenement
-        </h3>
-
-        {/* De dagkoppen, enkel waar er kolommen zijn. */}
-        <div aria-hidden="true" className="sticky top-0 z-10 hidden grid-cols-7 border-b border-vtk-navy/15 bg-vtk-paper md:grid">
-          {days.map((day, index) => (
-            <div
-              key={index}
-              className={`px-2 py-1.5 text-xs tabular-nums ${
-                index === todayIndex ? 'font-semibold text-vtk-ink' : 'text-vtk-muted'
-              }`}
-            >
-              {dayHead.format(day)}
-              {index === todayIndex ? <span className="ml-1 font-normal">vandaag</span> : null}
-            </div>
-          ))}
-        </div>
-
-        {reservations.length === 0 && events.length === 0 ? (
-          <p className="text-sm text-vtk-muted">Geen aanvragen en geen evenementen in deze week.</p>
-        ) : null}
-
-        {groups.map((group) => {
-          const span = group.event ? eventDays(group.event) : null;
-          const inWeek = span && span.to >= monday && span.from <= sunday ? columns(monday, span.from, span.to) : null;
-          const headingId = `week-groep-${group.key}`;
-          return (
-            <section key={group.key} aria-labelledby={headingId} className="grid gap-1.5">
-              <div className="relative grid grid-cols-7 gap-y-1 border-t border-vtk-navy/15 pt-2">
-                <div className="col-span-7 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-                  <h4 id={headingId} className="text-sm font-semibold text-vtk-ink">
-                    {group.event ? (
-                      <Link
-                        href={`/beheer/evenementen#${group.event.id}`}
-                        className="underline decoration-vtk-yellow underline-offset-4"
-                      >
-                        {group.event.name}
-                      </Link>
-                    ) : (
-                      'Zonder evenement'
-                    )}
-                  </h4>
-                  {group.event ? (
-                    <span className="text-xs text-vtk-muted">
-                      {[
-                        span
-                          ? span.from.getTime() === span.to.getTime()
-                            ? shortDate.format(span.from)
-                            : `${shortDate.format(span.from)} tot ${shortDate.format(span.to)}`
-                          : 'nog geen datum',
-                        group.event.location,
-                        group.event.group?.nameNl,
-                      ]
-                        .filter(Boolean)
-                        .join(', ')}
-                    </span>
-                  ) : null}
-                </div>
-                {/* Wanneer het evenement zelf loopt: een gele lijn in de kolommen. */}
-                {inWeek ? (
-                  <div
-                    aria-hidden="true"
-                    className="col-span-7 hidden h-1 rounded-full bg-vtk-yellow md:block md:[grid-column:var(--bar-start)/var(--bar-end)]"
-                    style={{ '--bar-start': inWeek.start, '--bar-end': inWeek.end } as React.CSSProperties}
-                  />
-                ) : null}
-              </div>
-              {group.reservations.length === 0 ? (
-                <p className="text-xs text-vtk-muted">Geen aanvragen in deze week.</p>
-              ) : (
-                <div className="relative">
-                  <DayGrid todayIndex={todayIndex} />
-                  <ul className="relative grid grid-cols-7 gap-1.5 py-1">
-                    {group.reservations.map((reservation) => (
-                      <RequestBar
-                        key={reservation.id}
-                        reservation={reservation}
-                        monday={monday}
-                        sunday={sunday}
-                        showEventName={!group.event}
-                        short={shortIds.has(reservation.id)}
-                      />
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </section>
-          );
-        })}
-      </section>
-
-      <section aria-labelledby="week-krapte" className="grid gap-3">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h3 id="week-krapte" className="text-base font-semibold text-vtk-ink">
-            Krapte
-          </h3>
-          <p className="text-sm text-vtk-muted">
-            {shortCount > 0
-              ? `${shortCount} ${shortCount === 1 ? 'item past' : 'items passen'} niet.`
-              : 'Alles past.'}{' '}
-            Open aanvragen tellen mee; afgewezen lijnen niet.
-          </p>
-        </div>
-
-        {shortages.length === 0 && flesserkeShortages.length === 0 ? (
-          <p className="text-sm text-vtk-muted">Geen item zit deze week in meer dan één aanvraag.</p>
+      {/* Wat niet past, is de reden om deze weergave te openen: dat staat dus
+          boven de balken, en wat wel past, dicht eronder. */}
+      <Group labelledBy="week-krapte">
+        <GroupTitle
+          id="week-krapte"
+          as="h3"
+          title="Krapte"
+          note={
+            tooFew.length > 0
+              ? `${tooFew.length} ${tooFew.length === 1 ? 'item past' : 'items passen'} niet. Open aanvragen tellen mee, afgewezen lijnen niet.`
+              : 'Open aanvragen tellen mee, afgewezen lijnen niet.'
+          }
+        />
+        {tooFew.length > 0 ? (
+          <Panel label="Items die niet passen">
+            {tooFew.map((row) => (
+              <ShortageRow key={row.key} row={row} />
+            ))}
+          </Panel>
         ) : (
-          <ul className="grid gap-2">
-            {shortages.map((item) => (
-              <ShortageRow
-                key={item.itemId}
-                kind="Materiaal"
-                name={item.itemName}
-                needed={item.needed}
-                stock={item.stock}
-                fits={item.fits}
-                note={
-                  // Enkel zinvol als er iets goedgekeurd is: zonder dat stond hier
-                  // "0 nodig", wat verbergt dat de open aanvragen elk apart al
-                  // te veel kunnen vragen.
-                  !item.fits && item.fitsWithoutOpen && item.requests.some((request) => !request.open)
-                    ? `Zonder de open aanvragen ${item.neededApproved} nodig: past wel.`
-                    : null
-                }
-                neededLabel="Tegelijk nodig"
-                requests={item.requests}
-              />
-            ))}
-            {flesserkeShortages.map((item) => (
-              <ShortageRow
-                key={`f-${item.itemId}`}
-                kind="Flesserke"
-                name={item.itemName}
-                needed={item.needed}
-                stock={item.stock}
-                fits={item.fits}
-                note="Flesserke heeft geen periode: alle lopende aanvragen tellen."
-                neededLabel="Gereserveerd"
-                requests={item.requests}
-              />
-            ))}
-          </ul>
+          <Notice size="small" tone="success" icon="check" title="Alles past.">
+            {rows.length === 0 ? ' Geen item zit deze week in meer dan één aanvraag.' : null}
+          </Notice>
         )}
-      </section>
-    </div>
+        {fitting.length > 0 ? (
+          <FoldGroup title="Past wel" count={fitting.length} note="er is genoeg voor elke aanvraag">
+            <Panel label="Items die passen">
+              {fitting.map((row) => (
+                <ShortageRow key={row.key} row={row} />
+              ))}
+            </Panel>
+          </FoldGroup>
+        ) : null}
+      </Group>
+
+      <Group labelledBy="week-aanvragen">
+        <GroupTitle id="week-aanvragen" as="h3" title="Aanvragen per evenement" count={reservations.length} />
+
+        {groups.length === 0 ? <Empty>Geen aanvragen en geen evenementen in deze week.</Empty> : null}
+
+        {groups.length > 0 ? (
+          <div className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface max-md:overflow-hidden">
+            {/* De dagkoppen, enkel waar er kolommen zijn. */}
+            <div
+              aria-hidden="true"
+              className="sticky top-[var(--vtk-header-height)] z-10 hidden grid-cols-7 rounded-t-[18px] border-b border-vtk-navy/10 bg-vtk-surface md:grid"
+            >
+              {days.map((day, index) => (
+                <div
+                  key={index}
+                  className={`border-l border-vtk-navy/10 px-3 py-2.5 text-[13px] tabular-nums first:border-l-0 ${
+                    index === todayIndex ? 'font-bold text-vtk-ink' : 'font-medium text-vtk-muted'
+                  }`}
+                >
+                  <span className={index === todayIndex ? 'rounded-full bg-vtk-yellow px-2 py-0.5 text-vtk-on-yellow' : ''}>
+                    {dayHead.format(day)}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            {groups.map((group) => {
+              const span = group.event ? eventDays(group.event) : null;
+              const inWeek =
+                span && span.to >= monday && span.from <= sunday ? columns(monday, span.from, span.to) : null;
+              const headingId = `week-groep-${group.key}`;
+              return (
+                <section
+                  key={group.key}
+                  aria-labelledby={headingId}
+                  className="relative border-t border-vtk-navy/10 nth-2:border-t-0 last:overflow-hidden last:rounded-b-[18px]"
+                >
+                  <DayGrid todayIndex={todayIndex} />
+                  <div className="relative grid gap-1.5 pb-2.5 pt-3">
+                    {/* Dekkend, zodat de dagkolommen pas onder de naam beginnen en er niet doorheen lopen. */}
+                    <div className="-mt-3 flex flex-wrap items-center gap-x-3.5 gap-y-1 bg-vtk-surface px-3 pb-1 pt-3">
+                      <h4 id={headingId} className="kit-title">
+                        {group.event ? (
+                          <Link
+                            href={`/beheer/evenementen#${group.event.id}`}
+                            className="underline decoration-vtk-yellow decoration-2 underline-offset-4"
+                          >
+                            {group.event.name}
+                          </Link>
+                        ) : (
+                          'Zonder evenement'
+                        )}
+                      </h4>
+                      {group.event ? (
+                        <span className="kit-meta">
+                          {group.event.group ? <Tag srPrefix="van ">{group.event.group.nameNl}</Tag> : null}
+                          <Meta icon="clock">
+                            {span
+                              ? span.from.getTime() === span.to.getTime()
+                                ? shortDate.format(span.from)
+                                : `${shortDate.format(span.from)} tot ${shortDate.format(span.to)}`
+                              : 'nog geen datum'}
+                          </Meta>
+                          {group.event.location ? <Meta icon="pin">{group.event.location}</Meta> : null}
+                          {group.reservations.length === 0 ? <Meta>Geen aanvragen in deze week</Meta> : null}
+                        </span>
+                      ) : null}
+                    </div>
+                    {/* Wanneer het evenement zelf loopt: een gele lijn in de kolommen. */}
+                    {inWeek ? (
+                      <div aria-hidden="true" className="hidden grid-cols-7 md:grid">
+                        <div
+                          className="mx-1 h-1.5 rounded-full bg-vtk-yellow [grid-column:var(--bar-start)/var(--bar-end)]"
+                          style={{ '--bar-start': inWeek.start, '--bar-end': inWeek.end } as React.CSSProperties}
+                        />
+                      </div>
+                    ) : null}
+                    {group.reservations.length > 0 ? (
+                      <ul className="grid grid-cols-7 gap-y-1.5 max-md:px-2">
+                        {group.reservations.map((reservation) => (
+                          <RequestBar
+                            key={reservation.id}
+                            reservation={reservation}
+                            monday={monday}
+                            sunday={sunday}
+                            showEventName={!group.event}
+                            short={shortIds.has(reservation.id)}
+                          />
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+        ) : null}
+      </Group>
+    </Stack>
   );
 }
 
-function ShortageRow({
-  kind,
-  name,
-  needed,
-  stock,
-  fits,
-  note,
-  neededLabel,
-  requests,
-}: {
-  kind: string;
+type ShortageView = {
+  key: string;
+  kind: 'materiaal' | 'flesserke';
   name: string;
   needed: number;
   stock: number;
@@ -410,110 +428,100 @@ function ShortageRow({
   note: string | null;
   neededLabel: string;
   requests: Array<{ reservation: WeekReservation; quantity: number; open: boolean }>;
-}) {
+};
+
+/**
+ * Eén item dat in meer dan één aanvraag zit. Past het niet, dan staan de
+ * aanvragen meteen open: dat is wat je nodig hebt om te kiezen.
+ */
+function ShortageRow({ row }: { row: ShortageView }) {
   return (
-    <li
-      className={`grid gap-3 rounded-[14px] border bg-vtk-surface px-4 py-3 text-sm md:grid-cols-[minmax(0,16rem)_minmax(0,1fr)] ${
-        fits ? 'border-vtk-navy/10' : 'border-vtk-danger-line'
-      }`}
+    <FoldRow
+      open={!row.fits}
+      lead={<Tile icon={row.fits ? CONTENT_ICONS[row.kind][0] : 'alert'} tone={row.fits ? undefined : 'danger'} />}
+      title={row.name}
+      tags={<Tag>{row.kind}</Tag>}
+      meta={
+        <>
+          <Meta strong tone={row.fits ? undefined : 'danger'}>
+            {row.needed} {row.neededLabel}
+          </Meta>
+          <Meta icon="box">{row.stock} in voorraad</Meta>
+          <Meta icon="request">
+            {row.requests.length} {row.requests.length === 1 ? 'aanvraag' : 'aanvragen'}
+          </Meta>
+        </>
+      }
+      side={
+        row.fits ? (
+          <Status tone="ok">Past</Status>
+        ) : (
+          <Status tone="no">Past niet: {row.needed - row.stock} te weinig</Status>
+        )
+      }
     >
-      <div className="grid content-start gap-1.5">
-        <h4 className="font-semibold text-vtk-ink">
-          {name} <span className="font-normal text-vtk-muted">({kind.toLowerCase()})</span>
-        </h4>
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 tabular-nums">
-          <dt className="text-vtk-muted">{neededLabel}</dt>
-          <dd className={fits ? 'text-vtk-ink' : 'font-semibold text-vtk-danger'}>{needed}</dd>
-          <dt className="text-vtk-muted">Voorraad</dt>
-          <dd className="text-vtk-ink">{stock}</dd>
-          <dt className="text-vtk-muted">Uitkomst</dt>
-          <dd>
-            {fits ? (
-              <span className="text-vtk-success">Past</span>
-            ) : (
-              <span className="inline-flex items-center gap-1 font-semibold text-vtk-danger">
-                <LogisticsIcon name="alert" className="h-3.5 w-3.5" aria-hidden="true" />
-                Past niet: {needed - stock} te weinig
-              </span>
-            )}
-          </dd>
-        </dl>
-        {note ? <p className="text-xs text-vtk-muted">{note}</p> : null}
-      </div>
-      <table className="hidden w-full text-left text-sm md:table">
-        <caption className="sr-only">Aanvragen met {name}</caption>
-        <thead className="text-xs text-vtk-muted">
+      {row.note ? <p className="kit-quiet">{row.note}</p> : null}
+      <table className="kit-table hidden md:table">
+        <caption className="sr-only">Aanvragen met {row.name}</caption>
+        <thead>
           <tr>
-            <th scope="col" className="pb-1 pr-3 font-medium">
-              Aanvraag
-            </th>
-            <th scope="col" className="pb-1 pr-3 font-medium">
-              Periode
-            </th>
-            <th scope="col" className="pb-1 pr-3 text-right font-medium">
+            <th scope="col">Aanvraag</th>
+            <th scope="col">Evenement</th>
+            <th scope="col">Periode</th>
+            <th scope="col" data-num>
               Aantal
             </th>
-            <th scope="col" className="pb-1 font-medium">
-              Status
-            </th>
+            <th scope="col">Status</th>
           </tr>
         </thead>
         <tbody>
-          {requests.map(({ reservation, quantity, open }) => (
-            <tr key={reservation.id} className="border-t border-vtk-navy/10 align-top">
-              <td className="py-1 pr-3">
-                <Link
-                  href={beheerRequestHref(reservation)}
-                  className="font-medium text-vtk-ink underline decoration-vtk-yellow underline-offset-4"
-                >
-                  {requesterLabel(reservation)}
-                </Link>
-                <span className="block text-xs text-vtk-muted">{reservation.eventName}</span>
+          {row.requests.map((request) => (
+            <tr key={request.reservation.id}>
+              <td>
+                <TextLink href={beheerRequestHref(request.reservation)}>{requesterLabel(request.reservation)}</TextLink>
               </td>
-              <td className="py-1 pr-3 text-vtk-body">
-                {shortDate.format(reservation.pickupDate)} tot {shortDate.format(reservation.returnDate)}
+              <td>{request.reservation.eventName}</td>
+              <td className="tabular-nums">{periodOf(request.reservation)}</td>
+              <td data-num>
+                <strong>{request.quantity}</strong>
               </td>
-              <td className="py-1 pr-3 text-right tabular-nums text-vtk-ink">{quantity}</td>
-              <td className="py-1 text-xs">
-                {open ? (
-                  <span className="font-semibold text-vtk-warn">Nog niet goedgekeurd</span>
-                ) : (
-                  <span className="text-vtk-muted">
-                    {reservation.status === 'PICKED_UP' ? 'Afgehaald' : 'Goedgekeurd'}
-                  </span>
-                )}
+              <td>
+                <RequestStatus open={request.open} status={request.reservation.status} />
               </td>
             </tr>
           ))}
         </tbody>
       </table>
       {/* Op een telefoon past de tabel niet; daar krijgt elke waarde haar label. */}
-      <ul className="grid gap-2 md:hidden" aria-label={`Aanvragen met ${name}`}>
-        {requests.map(({ reservation, quantity, open }) => (
-          <li key={reservation.id} className="border-t border-vtk-navy/10 pt-2">
-            <Link
-              href={beheerRequestHref(reservation)}
-              className="font-medium text-vtk-ink underline decoration-vtk-yellow underline-offset-4"
-            >
-              {requesterLabel(reservation)}
-            </Link>
-            <dl className="mt-1 grid grid-cols-[6rem_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-xs">
+      <ul className="grid gap-3 md:hidden" aria-label={`Aanvragen met ${row.name}`}>
+        {row.requests.map((request) => (
+          <li key={request.reservation.id} className="border-t border-vtk-navy/10 pt-3">
+            <TextLink href={beheerRequestHref(request.reservation)}>{requesterLabel(request.reservation)}</TextLink>
+            <dl className="mt-1.5 grid grid-cols-[6rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-[13px]">
               <dt className="text-vtk-muted">Evenement</dt>
-              <dd className="text-vtk-body">{reservation.eventName}</dd>
+              <dd className="text-vtk-body">{request.reservation.eventName}</dd>
               <dt className="text-vtk-muted">Periode</dt>
-              <dd className="text-vtk-body">
-                {shortDate.format(reservation.pickupDate)} tot {shortDate.format(reservation.returnDate)}
-              </dd>
+              <dd className="text-vtk-body">{periodOf(request.reservation)}</dd>
               <dt className="text-vtk-muted">Aantal</dt>
-              <dd className="tabular-nums text-vtk-ink">{quantity}</dd>
+              <dd className="font-semibold tabular-nums text-vtk-ink">{request.quantity}</dd>
               <dt className="text-vtk-muted">Status</dt>
-              <dd className={open ? 'font-semibold text-vtk-warn' : 'text-vtk-muted'}>
-                {open ? 'Nog niet goedgekeurd' : reservation.status === 'PICKED_UP' ? 'Afgehaald' : 'Goedgekeurd'}
+              <dd>
+                <RequestStatus open={request.open} status={request.reservation.status} />
               </dd>
             </dl>
           </li>
         ))}
       </ul>
-    </li>
+    </FoldRow>
   );
+}
+
+function periodOf(reservation: WeekReservation): string {
+  return `${shortDate.format(reservation.pickupDate)} tot ${shortDate.format(reservation.returnDate)}`;
+}
+
+function RequestStatus({ open, status }: { open: boolean; status: string }) {
+  if (open) return <Status tone="wait">Nog niet goedgekeurd</Status>;
+  if (status === 'PICKED_UP') return <Status tone="busy">Afgehaald</Status>;
+  return <Status tone="ok">Goedgekeurd</Status>;
 }

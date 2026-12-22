@@ -1,20 +1,37 @@
+import type { ReactNode } from 'react';
 import { notFound } from 'next/navigation';
-import Link from '@vtk/ui/link';
 import { cancelVanBookingAction } from '@/app/actions/uitleen';
 import { TripHelpers } from '@/components/trip-helpers';
 import { TripShift } from '@/components/trip-shift';
 import { mayCreateTripShift } from '@/lib/bijrijdshift';
 import { EditTripForm } from './edit-trip-form';
 import { CancelButton } from '@/components/cancel-button';
+import {
+  BackLink,
+  DetailGrid,
+  Facts,
+  LogisticsNote,
+  MapsButton,
+  Notice,
+  People,
+  Person,
+  Quiet,
+  RouteStops,
+  Section,
+  Stack,
+  Who,
+} from '@/components/kit';
+import { LinkedText } from '@/components/linked-text';
 import { LoginGate } from '@/components/login-gate';
 import { MarkSeen } from '@/components/mark-seen';
 import { PageShell } from '@/components/page-shell';
 import { PayButton } from '@/components/pay-button';
+import { HeadStatus, vehicleIcon, vehicleName } from '@/components/request-rows';
 import { VanStatusBadge } from '@/components/status-badge';
 import { reconcilePayments } from '@/lib/payments';
 import { getLocale } from '@/lib/i18n';
 import { canManage, getSession } from '@/lib/session';
-import { formatDateTime, formatPriceCents, helperPhoneFor, toDatetimeLocalValue } from '@/lib/uitleen';
+import { formatBrusselsDay, formatPriceCents, helperPhoneFor, toDatetimeLocalValue, tripHoursLabel } from '@/lib/uitleen';
 import {
   hasSucceededPayment,
   postMemberNames,
@@ -25,6 +42,16 @@ import {
 import { localizedTitle } from '@/lib/page-title';
 
 export const generateMetadata = localizedTitle({ nl: 'Ritaanvraag', en: 'Trip request' });
+
+/** Zoals `Block` uit de kit, maar met een h2: hier staat er geen kop tussen de paginatitel en dit. */
+function Part({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="kit-block">
+      <h2 className="kit-block-title">{title}</h2>
+      {children}
+    </div>
+  );
+}
 
 const SHIFT_URL = `${process.env.VTK_MAIN_URL || 'https://vtk.be'}/shift`;
 
@@ -90,190 +117,204 @@ export default async function VanBookingDetailPage({
   const cancellable =
     isOwner && (booking.status === 'REQUESTED' || booking.status === 'APPROVED') && !paid;
 
+  const open = booking.status === 'REQUESTED' || booking.status === 'APPROVED';
+  // Aanpassen mag ook na de goedkeuring (T5); die valt dan wel weg. Niet meer
+  // zodra er betaald is of de rit gereden werd.
+  const editable = isOwner && !paid && open;
+  const pay =
+    isOwner &&
+    (booking.status === 'APPROVED' || booking.status === 'COMPLETED') &&
+    booking.paymentMode === 'ONLINE' &&
+    booking.priceCents !== null &&
+    !paid;
+  const groupName = booking.group ? (en ? booking.group.nameEn : booking.group.nameNl) : null;
+
   return (
     <PageShell
-      kicker={
-        <Link href="/reservaties" className="hover:underline">
-          ← {en ? 'My requests' : 'Mijn aanvragen'}
-        </Link>
+      kicker={<BackLink href="/reservaties">{en ? 'My requests' : 'Mijn aanvragen'}</BackLink>}
+      title={booking.purpose}
+      action={
+        <HeadStatus>
+          <VanStatusBadge status={booking.status} locale={locale} />
+        </HeadStatus>
       }
-      title="Transport"
     >
       {/* Zie de reservatiedetail: het merkteken "Gewijzigd" verdwijnt zodra je
           de rit zelf bekeken hebt (R5). */}
       {isOwner ? <MarkSeen target="transport" id={booking.id} /> : null}
 
-      {/* `items-start`: zonder dat rekt de linkerkaart mee met de zijbalk, en
-          bij een korte rit is dat een half scherm leeg wit. */}
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <section className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-semibold tracking-tight text-vtk-ink">{booking.purpose}</h2>
-            <VanStatusBadge status={booking.status} locale={locale} />
-          </div>
-
-          <dl className="mt-4 space-y-2 text-sm">
-            <div className="flex justify-between gap-4 sm:grid sm:grid-cols-[10rem_minmax(0,1fr)]">
-              <dt className="text-vtk-muted">{en ? 'Vehicle' : 'Voertuig'}</dt>
-              <dd className="text-right font-medium text-vtk-ink sm:text-left">
-                {en ? booking.vehicle.nameEn : booking.vehicle.nameNl}
-              </dd>
-            </div>
-            {booking.pickupAddress ? (
-              <div className="flex justify-between gap-4 sm:grid sm:grid-cols-[10rem_minmax(0,1fr)]">
-                <dt className="text-vtk-muted">{en ? 'Loading address' : 'Laadadres'}</dt>
-                <dd className="text-right font-medium text-vtk-ink sm:text-left">{booking.pickupAddress}</dd>
-              </div>
-            ) : null}
-            {booking.destination ? (
-              <div className="flex justify-between gap-4 sm:grid sm:grid-cols-[10rem_minmax(0,1fr)]">
-                <dt className="text-vtk-muted">{en ? 'Destination' : 'Bestemming'}</dt>
-                <dd className="text-right font-medium text-vtk-ink sm:text-left">{booking.destination}</dd>
-              </div>
-            ) : null}
-            {booking.driver ? (
-              <div className="flex justify-between gap-4 sm:grid sm:grid-cols-[10rem_minmax(0,1fr)]">
-                <dt className="text-vtk-muted">{en ? 'Driver' : 'Chauffeur'}</dt>
-                <dd className="text-right font-medium text-vtk-ink sm:text-left">{booking.driver.name}</dd>
-              </div>
-            ) : null}
-          </dl>
-
-          {/* Een rit van een collega uit je post: zichtbaar, niet van jou. */}
-          {!isOwner ? (
-            <p className="mt-4 rounded-lg border border-vtk-navy/10 bg-vtk-paper px-3 py-2 text-sm leading-6 text-vtk-body">
-              {en
-                ? `Requested by ${booking.user.name} for your post. You can see it; changing or cancelling stays with the requester.`
-                : `Aangevraagd door ${booking.user.name} voor jouw post. Je kan ze bekijken; aanpassen of annuleren blijft bij de aanvrager.`}
-            </p>
-          ) : null}
-
-          {/* Wat Logistiek aan de aanvraag veranderde (F6.11): bovenaan, want het is het enige in deze kaart dat jij niet zelf
-              deed, en een goedkeuring met andere uren valt anders niet op. */}
-          {teamChanges.length > 0 ? (
-            <div className="mt-4 rounded-lg bg-vtk-paper px-4 py-3 text-sm text-vtk-body">
-              <p className="font-semibold text-vtk-ink">
-                {en ? 'Logistics changed your request' : 'Logistiek paste je aanvraag aan'}
-              </p>
-              <ul className="mt-1 grid gap-0.5">
-                {teamChanges.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-
-          {booking.memberNote ? (
-            <p className="mt-4 rounded-lg bg-vtk-paper px-4 py-3 text-sm text-vtk-body">
-              <span className="font-medium text-vtk-ink">{en ? 'Your note:' : 'Jouw nota:'}</span> {booking.memberNote}
-            </p>
-          ) : null}
-          {booking.adminNote ? (
-            <p className="mt-3 rounded-lg bg-vtk-paper px-4 py-3 text-sm text-vtk-body">
-              <span className="font-medium text-vtk-ink">{en ? 'Note from Logistics:' : 'Nota van Logistiek:'}</span>{' '}
-              {booking.adminNote}
-            </p>
-          ) : null}
-        </section>
-
-        <aside className="h-fit rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6">
-          <dl className="space-y-2 text-sm">
-            <div className="flex justify-between gap-4">
-              <dt className="text-vtk-muted">{en ? 'From' : 'Van'}</dt>
-              <dd className="text-right font-medium text-vtk-ink">{formatDateTime(booking.startAt, locale)}</dd>
-            </div>
-            <div className="flex justify-between gap-4">
-              <dt className="text-vtk-muted">{en ? 'To' : 'Tot'}</dt>
-              <dd className="text-right font-medium text-vtk-ink">{formatDateTime(booking.endAt, locale)}</dd>
-            </div>
-            <div className="flex justify-between gap-4">
-              <dt className="text-vtk-muted">{en ? 'Price' : 'Prijs'}</dt>
-              <dd className="font-medium text-vtk-ink">{formatPriceCents(booking.priceCents, locale)}</dd>
-            </div>
-            {booking.status !== 'REQUESTED' && booking.paymentMode ? (
-              <div className="flex justify-between gap-4">
-                <dt className="text-vtk-muted">{en ? 'Payment' : 'Betaling'}</dt>
-                <dd className="text-right font-medium text-vtk-ink">
-                  {paid
-                    ? en ? 'Paid' : 'Betaald'
-                    : booking.paymentMode === 'ONLINE'
-                      ? en ? 'Online, still to pay' : 'Online, nog te betalen'
-                      : en ? 'On site' : 'Ter plaatse'}
-                </dd>
-              </div>
-            ) : null}
-          </dl>
-
-          {booking.status === 'REQUESTED' ? (
-            <p className="mt-4 text-sm leading-6 text-vtk-muted">
-              {en
-                ? 'The Logistics team reviews your request and assigns a driver on approval.'
-                : 'Het team van Logistiek bekijkt je aanvraag en wijst bij goedkeuring een chauffeur toe.'}
-            </p>
-          ) : null}
-
-          {betaling && paid ? (
-            <p className="mt-4 rounded-lg border border-vtk-yellow-dark/40 bg-vtk-yellow/20 px-3 py-2 text-sm font-medium text-vtk-ink">
-              {en ? 'Your payment succeeded. Have a good trip!' : 'Je betaling is gelukt. Goede rit!'}
-            </p>
-          ) : null}
-
-          {isOwner &&
-          (booking.status === 'APPROVED' || booking.status === 'COMPLETED') &&
-          booking.paymentMode === 'ONLINE' &&
-          booking.priceCents !== null &&
-          !paid ? (
-            <div className="mt-5 border-t border-vtk-navy/10 pt-4">
-              <PayButton target="van" id={booking.id} amountLabel={formatPriceCents(booking.priceCents, locale)} locale={locale} />
-            </div>
-          ) : null}
-
-          {/* V2: bijrijders mogen ook achteraf nog, en niet enkel door de
-              aanvrager: wie er meerijdt is vaak pas de dag voordien bekend, en
-              vaak bij iemand anders van dezelfde post. Vandaar `canEdit` op wie
-              de rit mag zien en niet enkel op de eigenaar. */}
-          {booking.status === 'REQUESTED' || booking.status === 'APPROVED' ? (
-            <div className="mt-5 border-t border-vtk-navy/10 pt-4">
-              <TripHelpers
-                bookingId={booking.id}
-                helpers={booking.helpers.map((helper) => ({
-                  ...helper,
-                  // Een gekozen lid: zijn nummer enkel voor het team en de chauffeur.
-                  phone: helperPhoneFor(helper, {
-                    manages: canManage(session),
-                    driver: booking.driverId === session.user.id,
-                    typed: true,
-                  }),
-                }))}
-                legacyNote={booking.helpersNote}
-                canEdit
+      <Stack>
+        {betaling && paid ? (
+          <Notice tone="success" icon="check" role="status" title={en ? 'Your payment succeeded.' : 'Je betaling is gelukt.'}>
+            {en ? 'Have a good trip!' : 'Goede rit!'}
+          </Notice>
+        ) : null}
+        {pay ? (
+          <Notice
+            icon="euro"
+            title={en ? 'Still to pay' : 'Nog te betalen'}
+            action={
+              <PayButton
+                target="van"
+                id={booking.id}
+                amountLabel={formatPriceCents(booking.priceCents, locale)}
                 locale={locale}
-                pickMembers={pickMembers}
               />
-              <div className="mt-4 empty:hidden">
-                <TripShift
-                  bookingId={booking.id}
-                  trip={{
-                    status: booking.status,
-                    startAt: booking.startAt.toISOString(),
-                    endAt: booking.endAt.toISOString(),
-                  }}
-                  shifts={shifts}
-                  canCreate={canCreateShift}
-                  groupName={booking.group ? (en ? booking.group.nameEn : booking.group.nameNl) : null}
-                  shiftUrl={SHIFT_URL}
-                  locale={locale}
-                />
-              </div>
-            </div>
-          ) : null}
+            }
+          >
+            {en ? 'Logistics approved this trip.' : 'Logistiek keurde deze rit goed.'}
+          </Notice>
+        ) : null}
 
-          {/* Aanpassen mag ook na de goedkeuring (T5); die valt dan wel weg. Niet
-              meer zodra er betaald is of de rit gereden werd. */}
-          {isOwner &&
-          !paid &&
-          (booking.status === 'REQUESTED' || booking.status === 'APPROVED') ? (
-            <div className="mt-5 border-t border-vtk-navy/10 pt-4">
+        {/* Wat Logistiek aan de aanvraag veranderde (F6.11): bovenaan, want een
+            goedkeuring met andere uren valt anders niet op. */}
+        {teamChanges.length > 0 || booking.adminNote ? (
+          <LogisticsNote locale={locale}>
+            {teamChanges.length > 0 ? (
+              <span className="block font-semibold">
+                {en ? 'Logistics changed your request' : 'Logistiek paste je aanvraag aan'}
+              </span>
+            ) : null}
+            {teamChanges.map((line) => (
+              <span key={line} className="block">
+                {line}
+              </span>
+            ))}
+            {booking.adminNote ? (
+              <span className="block">
+                <LinkedText text={booking.adminNote} locale={locale} />
+              </span>
+            ) : null}
+          </LogisticsNote>
+        ) : null}
+
+        {/* Een rit van een collega uit je post: zichtbaar, niet van jou. */}
+        {!isOwner ? (
+          <Notice tone="info" size="small" icon="person">
+            {en
+              ? `Requested by ${booking.user.name} for your post. You can see it; changing or cancelling stays with the requester.`
+              : `Aangevraagd door ${booking.user.name} voor jouw post. Je kan ze bekijken; aanpassen of annuleren blijft bij de aanvrager.`}
+          </Notice>
+        ) : booking.status === 'REQUESTED' ? (
+          <Quiet>
+            {en
+              ? 'The Logistics team reviews your request and assigns a driver on approval.'
+              : 'Het team van Logistiek bekijkt je aanvraag en wijst bij goedkeuring een chauffeur toe.'}
+          </Quiet>
+        ) : null}
+
+        <Section>
+          <div className="grid gap-6">
+            <Facts
+              items={[
+                {
+                  icon: 'clock',
+                  label: en ? 'When' : 'Wanneer',
+                  value: formatBrusselsDay(booking.startAt, locale),
+                  note: tripHoursLabel(booking.startAt, booking.endAt, locale),
+                },
+                {
+                  icon: vehicleIcon(booking.vehicle),
+                  label: en ? 'Vehicle' : 'Voertuig',
+                  value: vehicleName(booking.vehicle, locale),
+                },
+                groupName
+                  ? { icon: 'people', label: en ? 'On behalf of' : 'Namens', value: groupName }
+                  : null,
+                {
+                  icon: 'euro',
+                  label: en ? 'Price' : 'Prijs',
+                  value: formatPriceCents(booking.priceCents, locale),
+                  note:
+                    booking.status !== 'REQUESTED' && booking.paymentMode
+                      ? paid
+                        ? en ? 'Paid' : 'Betaald'
+                        : booking.paymentMode === 'ONLINE'
+                          ? en ? 'Online, still to pay' : 'Online, nog te betalen'
+                          : en ? 'Pay on site' : 'Ter plaatse te betalen'
+                      : undefined,
+                },
+              ]}
+            />
+            {/* Dezelfde kolommen als een opengeklapte rit op "Mijn ritten". */}
+            <div className="border-t border-vtk-navy/10 md:pt-5">
+              <DetailGrid>
+                <Part title="Route">
+                  <RouteStops pickup={booking.pickupAddress} destination={booking.destination} en={en} />
+                  <MapsButton pickup={booking.pickupAddress} destination={booking.destination} />
+                </Part>
+                <Part title={en ? 'People' : 'Mensen'}>
+                  {booking.driver ? (
+                    <People>
+                      <Person name={booking.driver.name} role={en ? 'Driver' : 'Chauffeur'} en={en} />
+                    </People>
+                  ) : (
+                    <Who
+                      en={en}
+                      label={en ? 'Driver' : 'Chauffeur'}
+                      empty={
+                        open
+                          ? en ? 'No driver yet' : 'Nog geen chauffeur'
+                          : en ? 'No driver' : 'Geen chauffeur'
+                      }
+                    />
+                  )}
+                  {/* V2: bijrijders mogen ook achteraf nog, en niet enkel door de
+                      aanvrager: wie er meerijdt is vaak pas de dag voordien bekend, en
+                      vaak bij iemand anders van dezelfde post. Vandaar `canEdit` op wie
+                      de rit mag zien en niet enkel op de eigenaar. */}
+                  {open ? (
+                    <>
+                      <TripHelpers
+                        bookingId={booking.id}
+                        helpers={booking.helpers.map((helper) => ({
+                          ...helper,
+                          // Een gekozen lid: zijn nummer enkel voor het team en de chauffeur.
+                          phone: helperPhoneFor(helper, {
+                            manages: canManage(session),
+                            driver: booking.driverId === session.user.id,
+                            typed: true,
+                          }),
+                        }))}
+                        legacyNote={booking.helpersNote}
+                        canEdit
+                        variant="people"
+                        locale={locale}
+                        pickMembers={pickMembers}
+                      />
+                      <div className="empty:hidden">
+                        <TripShift
+                          bookingId={booking.id}
+                          trip={{
+                            status: booking.status,
+                            startAt: booking.startAt.toISOString(),
+                            endAt: booking.endAt.toISOString(),
+                          }}
+                          shifts={shifts}
+                          canCreate={canCreateShift}
+                          groupName={groupName}
+                          shiftUrl={SHIFT_URL}
+                          locale={locale}
+                        />
+                      </div>
+                    </>
+                  ) : null}
+                </Part>
+                {booking.memberNote ? (
+                  <Part title={!isOwner ? (en ? 'Note' : 'Nota') : en ? 'Your note' : 'Jouw nota'}>
+                    <p className="text-sm leading-6 text-vtk-body">
+                      <LinkedText text={booking.memberNote} locale={locale} />
+                    </p>
+                  </Part>
+                ) : null}
+              </DetailGrid>
+            </div>
+          </div>
+        </Section>
+
+        {editable || cancellable ? (
+          <div className="flex flex-wrap items-start gap-3 [&>div]:mb-4 [&>div]:min-w-0 [&>div]:basis-full">
+            {editable ? (
               <EditTripForm
                 bookingId={booking.id}
                 approved={booking.status === 'APPROVED'}
@@ -286,11 +327,8 @@ export default async function VanBookingDetailPage({
                   pickupAddress: booking.pickupAddress ?? '',
                 }}
               />
-            </div>
-          ) : null}
-
-          {cancellable ? (
-            <div className="mt-5 border-t border-vtk-navy/10 pt-4">
+            ) : null}
+            {cancellable ? (
               <CancelButton
                 label={en ? 'Cancel trip' : 'Rit annuleren'}
                 dialogTitle={en ? 'Cancel trip?' : 'Rit annuleren?'}
@@ -302,10 +340,10 @@ export default async function VanBookingDetailPage({
                 action={cancelVanBookingAction.bind(null, booking.id)}
                 locale={locale}
               />
-            </div>
-          ) : null}
-        </aside>
-      </div>
+            ) : null}
+          </div>
+        ) : null}
+      </Stack>
     </PageShell>
   );
 }

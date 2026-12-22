@@ -1,6 +1,6 @@
-import Link from '@vtk/ui/link';
 import { notFound } from 'next/navigation';
 import { prisma } from '@vtk/db';
+import { BackLink, Meta } from '@/components/kit';
 import { requireManage } from '@/lib/session';
 import { manageTitle } from '@/lib/page-title';
 import { startOfWeek, toDateInputValue } from '@/lib/uitleen';
@@ -35,13 +35,23 @@ export default async function LogikotRequestPage({
   const week = toDateInputValue(startOfWeek(view.pickupDate));
 
   return (
-    <div className="grid gap-2">
-      <Link href={`/beheer/logikot?week=${week}`} className="w-fit text-sm text-vtk-muted hover:underline">
-        ← Logikot
-      </Link>
+    <div className="grid gap-1">
+      <BackLink href={`/beheer/logikot?week=${week}`}>Logikot</BackLink>
       <LogikotChecklist
         title={view.event?.name ?? view.eventName}
-        subtitle={`${request.requester} · ${request.userName} · afhalen ${request.pickupLabel}`}
+        subtitle={
+          <>
+            <Meta strong icon="clock" label="Afhalen">
+              {request.pickupLabel}
+            </Meta>
+            <Meta icon="people" label="Voor">
+              {request.requester}
+            </Meta>
+            <Meta icon="person" label="Aanvrager">
+              {request.userName}
+            </Meta>
+          </>
+        }
         printHref={`/beheer/aanvragen/${id}/print`}
         printLabel={`Afdrukken: ${view.eventName}`}
         requests={[request]}

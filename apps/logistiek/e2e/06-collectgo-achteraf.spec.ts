@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { createMemberRequest, db, FLESSERKE, ITEMS } from './support/data';
-import { loginAs, shot } from './support/session';
+import { gotoReady, loginAs, shot } from './support/session';
 
 /**
  * Het Collect&Go-nummer achteraf doorgeven (M29): Carol (post Sport) opent
@@ -120,7 +120,7 @@ async function shots(page: Page, name: string) {
 
 test('Carol geeft op Mijn evenementen het nummer door bij een afgehaalde aanvraag', async ({ page }) => {
   await loginAs(page, 'post');
-  await page.goto('/evenementen');
+  await gotoReady(page, '/evenementen');
   await page.getByRole('link', { name: new RegExp(SINGLE) }).click();
   await expect(page.getByRole('heading', { level: 1, name: SINGLE })).toBeVisible();
 
@@ -158,7 +158,7 @@ test('Carol geeft op Mijn evenementen het nummer door bij een afgehaalde aanvraa
 
 test('de afgehaalde aanvraag zelf toont het nummer, de producten en het veld om te wijzigen', async ({ page }) => {
   await loginAs(page, 'post');
-  await page.goto(`/reservaties/${ids.reservations[0]}`);
+  await gotoReady(page, `/reservaties/${ids.reservations[0]}`);
   await expect(page.getByText('E2E Cantusbier')).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Collect&Go-ordernummer' })).toHaveValue(NUMBER);
   await hydrated(page);
@@ -177,7 +177,7 @@ test('de afgehaalde aanvraag zelf toont het nummer, de producten en het veld om 
 
 test('met twee aanvragen staat het veld bij elke aanvraag', async ({ page }) => {
   await loginAs(page, 'post');
-  await page.goto(`/evenementen/${ids.events[1]}`);
+  await gotoReady(page, `/evenementen/${ids.events[1]}`);
   const section = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Collect&Go' }) });
   await expect(section.getByRole('heading', { level: 3 })).toHaveText(['Materiaal', 'Flesserke']);
   await expect(section.getByRole('textbox')).toHaveCount(2);

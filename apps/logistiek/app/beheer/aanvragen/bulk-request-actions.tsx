@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useRouter } from 'next/navigation';
-import { Button, ConfirmDialog } from '@vtk/ui';
+import { ConfirmDialog } from '@vtk/ui';
 import { useToast } from '@vtk/ui/toast';
 import {
   bulkMarkPickedUpAction,
@@ -18,6 +18,7 @@ import {
   type BulkActionResult,
 } from '@/app/actions/beheer';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
+import { ActionButton } from '@/components/kit';
 
 type Selection = {
   selected: Set<string>;
@@ -37,8 +38,8 @@ function useSelection(): Selection {
 }
 
 /**
- * Bewaart welke "Lopend"-aanvragen aangevinkt zijn voor een bulk-actie (N4).
- * Enkel rond die sectie: "Te beslissen" en "Afgelopen" krijgen geen
+ * Bewaart welke aanvragen aangevinkt zijn voor een bulk-actie (N4). Enkel rond
+ * "Goedgekeurd" en "Buiten", elk apart: de andere groepen krijgen geen
  * bulk-acties, dus die rijen hebben geen checkbox en delen deze context niet.
  *
  * `flesserkeIds` komt van de server (welke van de getoonde aanvragen
@@ -88,7 +89,7 @@ export function BulkSelectionProvider({
 export function RowSelectCheckbox({ id, label }: { id: string; label: string }) {
   const { selected, toggle } = useSelection();
   return (
-    <label className="flex cursor-pointer items-start pt-1">
+    <label className="-mx-2 grid h-11 w-8 cursor-pointer place-items-center">
       <input
         type="checkbox"
         checked={selected.has(id)}
@@ -105,7 +106,7 @@ export function SelectAllCheckbox({ ids }: { ids: string[] }) {
   const allSelected = ids.length > 0 && ids.every((id) => selected.has(id));
   if (ids.length === 0) return null;
   return (
-    <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-vtk-muted">
+    <label className="flex min-h-8 cursor-pointer items-center gap-2 text-[13px] font-medium text-vtk-muted">
       <input
         type="checkbox"
         checked={allSelected}
@@ -117,40 +118,43 @@ export function SelectAllCheckbox({ ids }: { ids: string[] }) {
   );
 }
 
-type PendingAction = 'pickedUp' | 'returned' | null;
+type BulkAction = 'pickedUp' | 'returned';
+
+const ACTION_LABELS: Record<BulkAction, string> = {
+  pickedUp: 'Markeer als afgehaald',
+  returned: 'Markeer als teruggebracht',
+};
 
 /**
- * Actiebalk boven "Lopend": de twee bulk-knoppen worden pas getoond zodra er
- * iets aangevinkt is, met het aantal in de knoptekst. Een aanvraag die de
- * overgang niet kan maken (verkeerde status, ondertussen gewijzigd) blokkeert
- * de rest van de batch niet: de server action verwerkt wat kan en de toast
- * meldt hoeveel er gelukt zijn.
+ * Actiebalk onder de kop van "Goedgekeurd" of "Buiten": de knop komt pas zodra
+ * er iets aangevinkt is, met het aantal in de tekst. Elke groep heeft enkel de
+ * stap die haar aanvragen kunnen maken. Een aanvraag die intussen gewijzigd is,
+ * blokkeert de rest van de batch niet: de server action verwerkt wat kan en de
+ * toast meldt hoeveel er gelukt zijn.
  */
 export function BulkActionBar({
-  allowReturn = true,
+  ids,
+  action,
 }: {
-  /**
-   * In de lijst van flesserke (M4) kan niets in bulk terug: daar moet je per
-   * lijn tellen wat er ongeopend terugkwam, en de knop sloeg dus elke aanvraag
-   * over.
-   */
-  allowReturn?: boolean;
+  /** De rijen die nu in beeld staan; enkel daarvan gaat iets mee. */
+  ids: string[];
+  action: BulkAction;
 }) {
   const { selected, flesserkeIds, clear } = useSelection();
   const router = useRouter();
   const showToast = useToast();
   const [pending, startTransition] = useTransition();
-  const [confirmAction, setConfirmAction] = useState<PendingAction>(null);
+  const [confirming, setConfirming] = useState(false);
 
-  const count = selected.size;
+  const chosen = ids.filter((id) => selected.has(id));
+  const count = chosen.length;
 
-  function run(kind: 'pickedUp' | 'returned') {
-    const ids = Array.from(selected);
+  function run() {
     startTransition(async () => {
       const result: BulkActionResult | typeof UNSENT = await unsentGuard.run(() =>
-        kind === 'pickedUp' ? bulkMarkPickedUpAction(ids) : bulkMarkReturnedAction(ids)
+        action === 'pickedUp' ? bulkMarkPickedUpAction(chosen) : bulkMarkReturnedAction(chosen)
       );
-      setConfirmAction(null);
+      setConfirming(false);
       if (result === UNSENT) return;
       if (result.succeeded > 0) {
         clear();
@@ -172,61 +176,41 @@ export function BulkActionBar({
   const plural = count === 1 ? 'aanvraag' : 'aanvragen';
   // Vóór de klik zeggen wat er niet mee zal gaan; achteraf melden dat er iets
   // overgeslagen is, leest als een fout van de gebruiker.
-  const drinksSelected = Array.from(selected).filter((id) => flesserkeIds.has(id)).length;
+  const drinksSelected = chosen.filter((id) => flesserkeIds.has(id)).length;
+
+  const chosenText = count === 1 ? 'de geselecteerde aanvraag' : 'de geselecteerde aanvragen';
 
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-[14px] border border-vtk-navy/15 bg-vtk-paper-2 px-4 py-3">
-      <p className="text-sm font-medium text-vtk-ink">
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-[18px] border border-vtk-navy/15 bg-vtk-surface py-2 pl-[18px] pr-2">
+      <p className="text-sm font-medium text-vtk-ink" role="status">
         {count} {plural} geselecteerd
       </p>
-      <div className="ml-auto flex flex-wrap gap-2">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => setConfirmAction('pickedUp')}
-          disabled={pending}
-        >
-          Markeer als afgehaald ({count})
-        </Button>
-        {allowReturn ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => setConfirmAction('returned')}
-            disabled={pending}
-          >
-            Markeer als teruggebracht ({count})
-          </Button>
-        ) : null}
-      </div>
+      <ActionButton
+        icon={action === 'pickedUp' ? 'forward' : 'undo'}
+        onClick={() => setConfirming(true)}
+        disabled={pending}
+      >
+        {ACTION_LABELS[action]} ({count})
+      </ActionButton>
 
       <ConfirmDialog
-        open={confirmAction === 'pickedUp'}
-        title={`${count} ${plural} als afgehaald markeren?`}
-        description={`Dit zet ${count === 1 ? 'de geselecteerde aanvraag' : 'de geselecteerde aanvragen'} op "Afgehaald". Enkel goedgekeurde aanvragen kunnen deze stap maken; de rest wordt overgeslagen en gemeld.`}
-        confirmLabel="Markeer als afgehaald"
+        open={confirming}
+        title={`${count} ${plural} als ${action === 'pickedUp' ? 'afgehaald' : 'teruggebracht'} markeren?`}
+        description={
+          action === 'pickedUp'
+            ? `Dit zet ${chosenText} op "Afgehaald". Enkel goedgekeurde aanvragen kunnen deze stap maken; de rest wordt overgeslagen en gemeld.`
+            : `Dit zet ${chosenText} op "Teruggebracht". Enkel afgehaalde aanvragen kunnen deze stap maken; de rest wordt overgeslagen en gemeld.${
+                drinksSelected > 0
+                  ? ` ${drinksSelected} van je selectie ${drinksSelected === 1 ? 'bevat' : 'bevatten'} flesserke en ${drinksSelected === 1 ? 'blijft' : 'blijven'} staan: daar moet je per lijn invullen hoeveel er terugkwam, anders wordt alles als verbruikt afgeboekt.`
+                  : ''
+              }`
+        }
+        confirmLabel={ACTION_LABELS[action]}
         cancelLabel="Annuleren"
         destructive={false}
         pending={pending}
-        onConfirm={() => run('pickedUp')}
-        onCancel={() => setConfirmAction(null)}
-      />
-      <ConfirmDialog
-        open={confirmAction === 'returned'}
-        title={`${count} ${plural} als teruggebracht markeren?`}
-        description={`Dit zet ${count === 1 ? 'de geselecteerde aanvraag' : 'de geselecteerde aanvragen'} op "Teruggebracht". Enkel afgehaalde aanvragen kunnen deze stap maken; de rest wordt overgeslagen en gemeld.${
-          drinksSelected > 0
-            ? ` ${drinksSelected} van je selectie ${drinksSelected === 1 ? 'bevat' : 'bevatten'} flesserke en ${drinksSelected === 1 ? 'blijft' : 'blijven'} staan: daar moet je per lijn invullen hoeveel er terugkwam, anders wordt alles als verbruikt afgeboekt.`
-            : ''
-        }`}
-        confirmLabel="Markeer als teruggebracht"
-        cancelLabel="Annuleren"
-        destructive={false}
-        pending={pending}
-        onConfirm={() => run('returned')}
-        onCancel={() => setConfirmAction(null)}
+        onConfirm={run}
+        onCancel={() => setConfirming(false)}
       />
     </div>
   );

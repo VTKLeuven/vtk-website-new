@@ -1,7 +1,20 @@
+import type { CSSProperties } from 'react';
+import { InfoTip } from '@vtk/ui/info-tip';
 import { addDriverFromGroupAction } from '@/app/actions/beheer';
 import { ConfirmActionButton } from '@/components/ui/confirm-action-button';
 import { LogisticsIcon } from '@/components/logistics-icon';
-import { Disclosure } from '@/components/disclosure';
+import {
+  FoldGroup,
+  FoldRow,
+  Group,
+  GroupTitle,
+  Notice,
+  Panel,
+  People,
+  Person,
+  Status,
+  Tile,
+} from '@/components/kit';
 import type { GroupDrivers } from '@/lib/uitleen-server';
 
 /**
@@ -21,67 +34,74 @@ import type { GroupDrivers } from '@/lib/uitleen-server';
  * dan ze doet.
  */
 
+const TILE_COLUMN = { '--kit-lead-width': '30px', '--kit-lead-width-small': '30px' } as CSSProperties;
+
 function memberWord(count: number): string {
   return count === 1 ? 'lid' : 'leden';
 }
 
 function GroupRow({ group }: { group: GroupDrivers }) {
   const total = group.drivers.length + group.others.length;
+  const parts = {
+    lead: (
+      <Tile size="small" tone={group.drivers.length === 0 ? 'quiet' : undefined}>
+        {group.drivers.length}
+      </Tile>
+    ),
+    title: group.name,
+    meta:
+      group.drivers.length > 0
+        ? group.drivers.map((driver) => driver.name).join(', ')
+        : 'Kan zelf geen chauffeur aanduiden op een rit die je doorgeeft.',
+    side:
+      group.drivers.length === 0 ? (
+        <Status tone="wait" icon="alert">
+          Nog geen chauffeur
+        </Status>
+      ) : (
+        <Status tone="ok">
+          {group.drivers.length} van de {total} {memberWord(total)}
+        </Status>
+      ),
+  };
+
+  // Ook deze rij klapt open: zonder pijl schuift haar laatste kolom uit de lijn van de andere.
+  if (group.others.length === 0) {
+    return (
+      <FoldRow {...parts}>
+        <p className="kit-quiet">Iedereen staat al in de chauffeurslijst; er is niemand om toe te voegen.</p>
+      </FoldRow>
+    );
+  }
 
   return (
-    <li className="rounded-[14px] border border-vtk-navy/10 bg-vtk-paper/40 px-4 py-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <p className="font-medium text-vtk-ink">{group.name}</p>
-        {group.drivers.length === 0 ? (
-          <span className="rounded-full bg-vtk-warn-soft px-2.5 py-0.5 text-xs font-semibold text-vtk-ink">
-            nog geen chauffeur
-          </span>
-        ) : (
-          <span className="text-xs text-vtk-muted">
-            {group.drivers.length} van de {total} {memberWord(total)}
-          </span>
-        )}
-      </div>
-
-      <p className="mt-1 text-sm text-vtk-body">
-        {group.drivers.length > 0 ? (
-          group.drivers.map((driver) => driver.name).join(' · ')
-        ) : (
-          <span className="text-vtk-muted">
-            Deze post kan zelf geen chauffeur aanduiden op een rit die je doorgeeft.
-          </span>
-        )}
-      </p>
-
-      {group.others.length > 0 ? (
-        <details className="mt-2">
-          <summary className="cursor-pointer text-xs font-semibold text-vtk-navy">
-            Chauffeur toevoegen ({group.others.length} {memberWord(group.others.length)} nog niet)
-          </summary>
-          <ul className="mt-2 grid gap-1.5">
-            {group.others.map((member) => (
-              <li
-                key={member.id}
-                className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg bg-vtk-surface px-3 py-1.5"
-              >
-                <span className="min-w-0 text-sm text-vtk-body">{member.name}</span>
-                {/* Een icoonknop en geen tekst: dit is een rij-actie, en de
-                    uitklapper erboven zegt al wat er gebeurt. De naam zit in de
-                    tooltip, anders leest een screenreader tien keer dezelfde
-                    zin. */}
+    <FoldRow {...parts}>
+      <h4 className="kit-block-title">
+        Chauffeur toevoegen ({group.others.length} {memberWord(group.others.length)} nog niet)
+      </h4>
+      <div className="max-w-md">
+        <People>
+          {group.others.map((member) => (
+            <Person
+              key={member.id}
+              name={member.name}
+              // Een icoonknop en geen tekst: dit is een rij-actie, en de kop
+              // erboven zegt al wat er gebeurt. De naam zit in de tooltip, anders
+              // leest een screenreader tien keer dezelfde zin.
+              actions={
                 <ConfirmActionButton
                   label={`Chauffeur maken: ${member.name}`}
-                  icon={<LogisticsIcon name="driver" className="h-4 w-4" />}
+                  icon={<LogisticsIcon name="plus" className="h-4 w-4" />}
                   successMessage={`${member.name} staat nu in de chauffeurslijst.`}
                   action={addDriverFromGroupAction.bind(null, member.id)}
                   confirm={false}
                 />
-              </li>
-            ))}
-          </ul>
-        </details>
-      ) : null}
-    </li>
+              }
+            />
+          ))}
+        </People>
+      </div>
+    </FoldRow>
   );
 }
 
@@ -94,26 +114,25 @@ function GroupRow({ group }: { group: GroupDrivers }) {
 function GroupSection({ title, groups, empty }: { title: string; groups: GroupDrivers[]; empty: string }) {
   // Niets om open te klappen: dan gewoon de kop en de zin.
   if (groups.length === 0) {
-    return (
-      <section>
-        <h3 className="text-sm font-semibold text-vtk-ink">{title} (0)</h3>
-        <p className="mt-1 text-sm text-vtk-muted">{empty}</p>
-      </section>
-    );
+    return <GroupTitle as="h3" title={title} count={0} note={empty} />;
   }
   const missing = groups.filter((group) => group.drivers.length === 0).length;
-  const summary =
-    missing === 0
-      ? 'Overal staat al iemand in de chauffeurslijst.'
-      : `${missing} van de ${groups.length} zonder chauffeur.`;
   return (
-    <Disclosure variant="plain" title={`${title} (${groups.length})`} summary={summary}>
-      <ul className="grid gap-2">
+    <FoldGroup
+      title={title}
+      count={groups.length}
+      note={
+        missing === 0
+          ? 'overal staat al iemand in de chauffeurslijst'
+          : `${missing} van de ${groups.length} zonder chauffeur`
+      }
+    >
+      <Panel>
         {groups.map((group) => (
           <GroupRow key={group.id} group={group} />
         ))}
-      </ul>
-    </Disclosure>
+      </Panel>
+    </FoldGroup>
   );
 }
 
@@ -126,25 +145,47 @@ export function GroupDriverList({ groups }: { groups: GroupDrivers[] }) {
   const withoutDriver = groups.filter((group) => group.drivers.length === 0).length;
 
   return (
-    <div className="grid gap-5">
-      {withoutDriver > 0 ? (
-        <p className="rounded-[12px] border border-vtk-warn-line bg-vtk-warn-soft px-4 py-2.5 text-sm text-vtk-ink">
-          Bij {withoutDriver} van de {groups.length} posten, werkgroepen en jaarwerkingen staat nog niemand in de
-          chauffeurslijst.
-        </p>
-      ) : null}
+    <div style={TILE_COLUMN}>
+      <Group labelledBy="chauffeurs-per-post">
+        <GroupTitle
+          id="chauffeurs-per-post"
+          title="Per post en werkgroep"
+          info={
+            <InfoTip label="Waarom deze lijst per post?">
+              <p>
+                Geef je een rit door aan een post, dan kiest die post een chauffeur uit haar eigen leden die in de
+                chauffeurslijst staan. Hier staat per post wie dat zijn.
+              </p>
+              <p>
+                Iemand toevoegen zet hem in diezelfde ene lijst: hij is daarna ook bij de andere posten kiesbaar en ziet
+                zijn ritten onder &quot;Mijn ritten&quot;. Wie in welke post zit, beheer je op vtk.be.
+              </p>
+            </InfoTip>
+          }
+        />
+        {withoutDriver > 0 ? (
+          <Notice size="small" icon="driver">
+            Bij {withoutDriver} van de {groups.length} posten, werkgroepen en jaarwerkingen staat nog niemand in de
+            chauffeurslijst.
+          </Notice>
+        ) : null}
 
-      <GroupSection title="Posten" groups={posts} empty="Geen enkele post heeft dit werkingsjaar al leden." />
-      <GroupSection
-        title="Werkgroepen"
-        groups={workgroups}
-        empty="Geen enkele werkgroep heeft dit werkingsjaar al leden."
-      />
-      {/* Enkel wanneer er een jaarwerking met leden is: de meeste krijgen hun
-          ploeg pas laat in het jaar, en een lege sectie zegt dan niets. */}
-      {yearly.length > 0 ? (
-        <GroupSection title="Jaarwerkingen" groups={yearly} empty="Geen enkele jaarwerking heeft dit werkingsjaar al leden." />
-      ) : null}
+        <GroupSection title="Posten" groups={posts} empty="Geen enkele post heeft dit werkingsjaar al leden." />
+        <GroupSection
+          title="Werkgroepen"
+          groups={workgroups}
+          empty="Geen enkele werkgroep heeft dit werkingsjaar al leden."
+        />
+        {/* Enkel wanneer er een jaarwerking met leden is: de meeste krijgen hun
+            ploeg pas laat in het jaar, en een lege sectie zegt dan niets. */}
+        {yearly.length > 0 ? (
+          <GroupSection
+            title="Jaarwerkingen"
+            groups={yearly}
+            empty="Geen enkele jaarwerking heeft dit werkingsjaar al leden."
+          />
+        ) : null}
+      </Group>
     </div>
   );
 }

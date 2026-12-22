@@ -1,4 +1,5 @@
 import { ExternClosed } from '@/components/extern-closed';
+import { Empty, Notice } from '@/components/kit';
 import { LoginGate } from '@/components/login-gate';
 import { PageShell } from '@/components/page-shell';
 import { externalRequestsBlocked, getSession, requestsAsExternal } from '@/lib/session';
@@ -97,18 +98,20 @@ export default async function MateriaalPage({
       {/* Een externe die een link naar het depot volgde: zeggen waarom hij de
           loods ziet, in plaats van stil van bron te wisselen. */}
       {external && source === 'depot' ? (
-        <p className="mb-6 max-w-3xl rounded-[14px] border border-vtk-navy/15 bg-vtk-surface px-4 py-3 text-sm leading-6 text-vtk-body">
-          {catalogCopy[locale].externDepot}
-        </p>
+        <div className="mb-[22px]">
+          <Notice tone="info" icon="building">
+            {catalogCopy[locale].externDepot}
+          </Notice>
+        </div>
       ) : null}
       {catalog.length === 0 && depot.length === 0 ? (
-        <p className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-7 text-vtk-body">
+        <Empty>
           {locale === 'en' ? 'The catalogue is still empty. Check back later, or email ' : 'De catalogus is nog leeg. Kom later terug, of mail '}
-          <a href="mailto:logistiek@vtk.be" className="font-medium underline underline-offset-4">
+          <a href="mailto:logistiek@vtk.be" className="kit-link">
             logistiek@vtk.be
           </a>
           .
-        </p>
+        </Empty>
       ) : (
         <MaterialRequestForm
           sources={sources}

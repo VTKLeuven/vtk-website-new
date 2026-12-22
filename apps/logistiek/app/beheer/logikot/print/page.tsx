@@ -84,7 +84,7 @@ export default async function LogikotPrintPage({
         {reservations.length > 0 ? <PrintButton label="Alles afdrukken" /> : null}
       </div>
 
-      <div className="grid gap-6 print:gap-0">
+      <div className="grid grid-cols-1 gap-6 print:gap-0">
         {reservations.map((reservation) => (
           <PrintSheet key={reservation.id} reservation={reservation} />
         ))}

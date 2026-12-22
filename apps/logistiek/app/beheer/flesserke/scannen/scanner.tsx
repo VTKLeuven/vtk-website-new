@@ -1,9 +1,20 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import Link from '@vtk/ui/link';
-import { Button } from '@vtk/ui';
+import { InfoTip } from '@vtk/ui/info-tip';
 import { addScannedStockAction } from '@/app/actions/beheer/flesserke-scan';
+import {
+  ActionButton,
+  AdminHead,
+  BackLink,
+  CheckRow,
+  Field,
+  fieldClass,
+  FieldGrid,
+  Notice,
+  Section,
+  Stack,
+} from '@/components/kit';
 import { SaveForm } from '@/components/ui/save-form';
 import {
   gtinCheckDigitValid,
@@ -14,8 +25,6 @@ import {
 import { chooseScanEngine, nativeScanFormats, zxingFormats } from '@/lib/flesserke-scanner';
 
 type Item = ScanItem & { quantity: number };
-
-const inputClass = 'h-10 min-w-0 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink';
 
 const SCAN_ERRORS = {
   CODE_INVALID: 'Dit is geen streepjescode. Scan opnieuw, of tik de cijfers onder de streepjes in.',
@@ -267,60 +276,70 @@ export function FlesserkeScanner({ items, barcodes }: { items: Item[]; barcodes:
           : null;
 
   return (
-    <div className="grid gap-6">
-      <section className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-5 sm:p-6">
-        <Link href="/beheer/flesserke" className="text-sm text-vtk-muted underline-offset-2 hover:underline">
-          ← Flesserke
-        </Link>
-        <h2 className="mt-2 text-2xl font-semibold tracking-[-0.03em] text-vtk-ink">Voorraad scannen</h2>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-vtk-body">
-          Scan een product met een USB- of bluetoothscanner, of tik de cijfers onder de streepjes in en druk op
-          Enter. Vul daarna het aantal en de vervaldatum in. Een code die we nog niet kennen, koppel je één keer
-          aan een product; de volgende scan herkent ze.
-        </p>
+    <Stack>
+      <AdminHead
+        back={<BackLink href="/beheer/flesserke">Flesserke</BackLink>}
+        title="Voorraad scannen"
+        note="Scan een product, of tik de cijfers onder de streepjes in en druk op Enter."
+        info={
+          <InfoTip label="Hoe scannen werkt">
+            <p>Een USB- of bluetoothscanner typt de code vanzelf in het veld en drukt op Enter.</p>
+            <p>
+              Daarna vul je het aantal en de vervaldatum in. Een code die we nog niet kennen, koppel je één keer aan
+              een product; de volgende scan herkent ze.
+            </p>
+          </InfoTip>
+        }
+      />
 
-        <form onSubmit={onScan} className="mt-4 flex flex-wrap items-end gap-3">
-          <label className="grid w-full gap-1 text-sm sm:w-auto sm:min-w-64 sm:max-w-sm sm:flex-1">
-            <span className="font-medium text-vtk-ink">Streepjescode</span>
-            <input
-              ref={scanInput}
-              autoFocus
-              type="text"
-              inputMode="numeric"
-              autoComplete="off"
-              spellCheck={false}
-              value={entry}
-              onChange={(e) => setEntry(e.target.value)}
-              aria-invalid={entryError ? true : undefined}
-              aria-describedby={entryError ? 'scan-error' : undefined}
-              className={inputClass}
-            />
-          </label>
-          <Button type="submit">Zoeken</Button>
-          {cameraSupported ? (
-            camera === 'on' || camera === 'starting' ? (
-              <Button type="button" variant="ghost" onClick={stopCamera}>
-                Camera stoppen
-              </Button>
-            ) : (
-              <Button type="button" variant="ghost" onClick={startCamera}>
-                Camera gebruiken
-              </Button>
-            )
-          ) : null}
+      <Section>
+        <form onSubmit={onScan} className="flex flex-wrap items-end gap-3">
+          <div className="w-full sm:w-auto sm:min-w-64 sm:max-w-md sm:flex-1">
+            <Field label="Streepjescode">
+              <input
+                ref={scanInput}
+                autoFocus
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                spellCheck={false}
+                value={entry}
+                onChange={(e) => setEntry(e.target.value)}
+                aria-invalid={entryError ? true : undefined}
+                aria-describedby={entryError ? 'scan-error' : undefined}
+                className={`${fieldClass} !text-base tabular-nums tracking-wide`}
+              />
+            </Field>
+          </div>
+          <span className="flex min-h-11 flex-wrap items-center gap-2">
+            <ActionButton type="submit" icon="search">
+              Zoeken
+            </ActionButton>
+            {cameraSupported ? (
+              camera === 'on' || camera === 'starting' ? (
+                <ActionButton variant="light" icon="close" onClick={stopCamera}>
+                  Camera stoppen
+                </ActionButton>
+              ) : (
+                <ActionButton variant="light" icon="scan" onClick={startCamera}>
+                  Camera gebruiken
+                </ActionButton>
+              )
+            ) : null}
+          </span>
         </form>
         {entryError ? (
-          <p id="scan-error" role="alert" className="mt-2 text-sm text-vtk-danger">
+          <p id="scan-error" role="alert" className="mt-3 text-sm font-medium text-vtk-danger">
             {entryError}
           </p>
         ) : null}
         {cameraMessage ? (
-          <p role="alert" className="mt-2 text-sm text-vtk-danger">
+          <p role="alert" className="mt-3 text-sm font-medium text-vtk-danger">
             {cameraMessage}
           </p>
         ) : null}
         {/* Altijd in de pagina: een live region die pas verschijnt, leest een screenreader niet altijd voor. */}
-        <p role="status" className="mt-2 text-sm text-vtk-muted empty:hidden">
+        <p role="status" className="mt-3 text-sm text-vtk-muted empty:hidden">
           {camera === 'starting'
             ? 'Wacht op toegang tot de camera. Vraagt je browser het, sta het dan toe.'
             : camera === 'on'
@@ -336,68 +355,59 @@ export function FlesserkeScanner({ items, barcodes }: { items: Item[]; barcodes:
             className="mt-4 aspect-video w-full max-w-md rounded-[14px] bg-vtk-paper object-cover"
           />
         ) : null}
-      </section>
+      </Section>
 
       {code ? (
-        <section
-          aria-live="polite"
-          className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-5 sm:p-6"
-        >
-          <div className="flex flex-wrap items-baseline justify-between gap-3">
-            <h3 className="text-lg font-semibold tracking-tight text-vtk-ink">
-              {knownItem ? itemLabel(knownItem) : 'Onbekende code'}
-            </h3>
-            <span className="text-sm tabular-nums text-vtk-muted">Code {code}</span>
-          </div>
-          {checkDigit === false ? (
-            <p className="mt-2 rounded-lg border border-vtk-warn-line bg-vtk-warn-soft px-3 py-2 text-sm text-vtk-warn">
-              Het controlecijfer van deze code klopt niet. Is ze goed ingetikt?
-            </p>
-          ) : null}
+        <div aria-live="polite">
+          <Section
+            title={knownItem ? itemLabel(knownItem) : 'Onbekende code'}
+            note={
+              knownItem
+                ? `Nu ${knownItem.quantity} in voorraad.`
+                : 'Kies het product waar ze bij hoort, of maak een nieuw product aan.'
+            }
+            action={<span className="text-sm tabular-nums text-vtk-muted">Code {code}</span>}
+          >
+            <div className="grid gap-5">
+              {checkDigit === false ? (
+                <Notice size="small">Het controlecijfer van deze code klopt niet. Is ze goed ingetikt?</Notice>
+              ) : null}
 
-          {knownItem ? (
-            <p className="mt-1 text-sm text-vtk-body">Nu {knownItem.quantity} in voorraad.</p>
-          ) : (
-            <div className="mt-3 grid gap-3">
-              <p className="text-sm text-vtk-body">
-                Deze code kennen we nog niet. Kies het product waar ze bij hoort, of maak een nieuw product aan.
-              </p>
-              {!creating ? (
-                <>
-                  <label className="grid gap-1 text-sm sm:max-w-md">
-                    <span className="font-medium text-vtk-ink">Zoek een product</span>
-                    <input
-                      ref={searchInput}
-                      type="search"
-                      value={query}
-                      onChange={(e) => {
-                        setQuery(e.target.value);
-                        setChosenId(null);
-                      }}
-                      placeholder="Bv. cola"
-                      className={inputClass}
-                    />
-                  </label>
+              {knownItem ? null : !creating ? (
+                <div className="grid gap-3">
+                  <div className="sm:max-w-md">
+                    <Field label="Zoek een product">
+                      <input
+                        ref={searchInput}
+                        type="search"
+                        value={query}
+                        onChange={(e) => {
+                          setQuery(e.target.value);
+                          setChosenId(null);
+                        }}
+                        placeholder="Bv. cola"
+                        className={fieldClass}
+                      />
+                    </Field>
+                  </div>
                   {results.length > 0 ? (
                     <fieldset>
                       <legend className="sr-only">Kies het product</legend>
-                      <ul className="grid gap-1.5 sm:max-w-md">
+                      <ul className="divide-y divide-vtk-navy/10 sm:max-w-md">
                         {results.map((item) => (
                           <li key={item.id}>
                             <label
-                              className={`flex min-h-10 cursor-pointer items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm ${
-                                chosenId === item.id
-                                  ? 'border-vtk-ink bg-vtk-paper text-vtk-ink'
-                                  : 'border-vtk-navy/15 text-vtk-body hover:border-vtk-navy/40'
+                              className={`flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-2 text-sm hover:bg-vtk-surface-2 ${
+                                chosenId === item.id ? 'font-semibold text-vtk-ink' : 'text-vtk-body'
                               }`}
                             >
-                              <span className="flex items-center gap-2">
+                              <span className="flex items-center gap-2.5">
                                 <input
                                   type="radio"
                                   name="scan-product"
                                   checked={chosenId === item.id}
                                   onChange={() => setChosenId(item.id)}
-                                  className="h-4 w-4"
+                                  className="h-4 w-4 accent-vtk-navy"
                                 />
                                 {itemLabel(item)}
                               </span>
@@ -411,99 +421,99 @@ export function FlesserkeScanner({ items, barcodes }: { items: Item[]; barcodes:
                     <p className="text-sm text-vtk-muted">Geen product gevonden met &quot;{query.trim()}&quot;.</p>
                   ) : null}
                   <div>
-                    <Button type="button" variant="ghost" size="sm" onClick={() => setCreating(true)}>
+                    <ActionButton variant="light" size="small" icon="plus" onClick={() => setCreating(true)}>
                       Nieuw product
-                    </Button>
+                    </ActionButton>
                   </div>
-                </>
+                </div>
               ) : (
                 <div>
-                  <Button type="button" variant="ghost" size="sm" onClick={() => setCreating(false)}>
+                  <ActionButton variant="light" size="small" icon="back" onClick={() => setCreating(false)}>
                     Toch een bestaand product kiezen
-                  </Button>
+                  </ActionButton>
                 </div>
               )}
-            </div>
-          )}
 
-          {chosenItem || creating ? (
-            <SaveForm
-              key={`${code}-${chosenItem?.id ?? 'nieuw'}`}
-              action={addScannedStockAction}
-              submitLabel="Toevoegen aan voorraad"
-              savingLabel="Toevoegen..."
-              savedMessage="Toegevoegd aan de voorraad."
-              errorMessages={SCAN_ERRORS}
-              onSuccess={() => {
-                if (!knownItem && chosenItem) setKnown((map) => ({ ...map, [code]: chosenItem.id }));
-                reset();
-              }}
-              className="mt-4 grid gap-4"
-            >
-              <input type="hidden" name="code" value={code} />
-              {chosenItem ? <input type="hidden" name="itemId" value={chosenItem.id} /> : null}
-              {creating && !chosenItem ? (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="grid gap-1 text-sm">
-                    <span className="font-medium text-vtk-ink">Naam van het product</span>
-                    <input type="text" name="newName" required autoFocus placeholder="Bv. Cola 1,5 L" className={inputClass} />
-                  </label>
-                  <label className="grid gap-1 text-sm">
-                    <span className="font-medium text-vtk-ink">Merk (optioneel)</span>
-                    <input type="text" name="newBrand" placeholder="Bv. Coca-Cola" className={inputClass} />
-                  </label>
-                </div>
+              {chosenItem || creating ? (
+                <SaveForm
+                  key={`${code}-${chosenItem?.id ?? 'nieuw'}`}
+                  action={addScannedStockAction}
+                  submitLabel="Toevoegen aan voorraad"
+                  savingLabel="Toevoegen..."
+                  savedMessage="Toegevoegd aan de voorraad."
+                  errorMessages={SCAN_ERRORS}
+                  onSuccess={() => {
+                    if (!knownItem && chosenItem) setKnown((map) => ({ ...map, [code]: chosenItem.id }));
+                    reset();
+                  }}
+                  className="grid gap-4"
+                >
+                  <input type="hidden" name="code" value={code} />
+                  {chosenItem ? <input type="hidden" name="itemId" value={chosenItem.id} /> : null}
+                  {creating && !chosenItem ? (
+                    <FieldGrid>
+                      <Field label="Naam van het product">
+                        <input
+                          type="text"
+                          name="newName"
+                          required
+                          autoFocus
+                          placeholder="Bv. Cola 1,5 L"
+                          className={fieldClass}
+                        />
+                      </Field>
+                      <Field label="Merk" optional="optioneel">
+                        <input type="text" name="newBrand" placeholder="Bv. Coca-Cola" className={fieldClass} />
+                      </Field>
+                    </FieldGrid>
+                  ) : null}
+                  {!knownItem && chosenItem ? (
+                    <p className="text-sm text-vtk-body">
+                      De code wordt gekoppeld aan{' '}
+                      <span className="font-semibold text-vtk-ink">{itemLabel(chosenItem)}</span>.
+                    </p>
+                  ) : null}
+                  <div className="grid gap-4 sm:grid-cols-[8rem_12rem_minmax(0,1fr)] sm:items-end">
+                    <Field label="Aantal">
+                      <input
+                        ref={quantityInput}
+                        type="number"
+                        name="quantity"
+                        min={1}
+                        step={1}
+                        defaultValue={1}
+                        required
+                        className={fieldClass}
+                      />
+                    </Field>
+                    <Field label="Vervaldatum">
+                      <input
+                        type="date"
+                        name="expiryDate"
+                        required={!noExpiry}
+                        disabled={noExpiry}
+                        className={fieldClass}
+                      />
+                    </Field>
+                    <CheckRow
+                      name="noExpiry"
+                      checked={noExpiry}
+                      onChange={(e) => setNoExpiry(e.target.checked)}
+                      label="Vervalt niet (borden, bekers, kuisgerief)"
+                    />
+                  </div>
+                </SaveForm>
               ) : null}
-              {!knownItem && chosenItem ? (
-                <p className="text-sm text-vtk-body">
-                  De code wordt gekoppeld aan <span className="font-medium text-vtk-ink">{itemLabel(chosenItem)}</span>.
-                </p>
-              ) : null}
-              <div className="grid gap-3 sm:grid-cols-[8rem_12rem_minmax(0,1fr)] sm:items-end">
-                <label className="grid gap-1 text-sm">
-                  <span className="font-medium text-vtk-ink">Aantal</span>
-                  <input
-                    ref={quantityInput}
-                    type="number"
-                    name="quantity"
-                    min={1}
-                    step={1}
-                    defaultValue={1}
-                    required
-                    className={inputClass}
-                  />
-                </label>
-                <label className="grid gap-1 text-sm">
-                  <span className="font-medium text-vtk-ink">Vervaldatum</span>
-                  <input
-                    type="date"
-                    name="expiryDate"
-                    required={!noExpiry}
-                    disabled={noExpiry}
-                    className={inputClass}
-                  />
-                </label>
-                <label className="flex min-h-10 items-center gap-2 text-sm text-vtk-body">
-                  <input
-                    type="checkbox"
-                    name="noExpiry"
-                    checked={noExpiry}
-                    onChange={(e) => setNoExpiry(e.target.checked)}
-                    className="h-4 w-4"
-                  />
-                  Vervalt niet (borden, bekers, kuisgerief)
-                </label>
+
+              <div className="border-t border-vtk-navy/10 pt-4">
+                <ActionButton variant="light" size="small" icon="scan" onClick={reset}>
+                  Andere code scannen
+                </ActionButton>
               </div>
-            </SaveForm>
-          ) : null}
-
-          <div className="mt-4">
-            <Button type="button" variant="ghost" size="sm" onClick={reset}>
-              Andere code scannen
-            </Button>
-          </div>
-        </section>
+            </div>
+          </Section>
+        </div>
       ) : null}
-    </div>
+    </Stack>
   );
 }

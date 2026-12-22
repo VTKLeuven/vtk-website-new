@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { CategoryIcon } from '@/components/category-thumb';
+import { ButtonAnchor, Section, Tag, Tile } from '@/components/kit';
 import type { CatalogEntry } from '@/lib/catalog-entry';
 import { ItemGallery } from './[id]/item-gallery';
 import { catalogCopy } from './catalog-copy';
@@ -30,9 +32,9 @@ function propertyGroups(properties: EntryProperty[]): Array<{ title: string | nu
 
 function PropertyList({ rows, lang }: { rows: EntryProperty[]; lang: string | undefined }) {
   return (
-    <dl lang={lang} className="mt-3 divide-y divide-vtk-navy/10">
+    <dl lang={lang} className="divide-y divide-vtk-navy/10">
       {rows.map((property, index) => (
-        <div key={`${property.label}-${index}`} className="grid gap-1 py-2.5 sm:grid-cols-2">
+        <div key={`${property.label}-${index}`} className="grid gap-x-4 gap-y-0.5 py-2.5 @md:grid-cols-2">
           <dt className="text-sm text-vtk-muted">{property.label}</dt>
           <dd className="text-sm font-medium text-vtk-ink">{property.value}</dd>
         </div>
@@ -40,6 +42,7 @@ function PropertyList({ rows, lang }: { rows: EntryProperty[]; lang: string | un
     </dl>
   );
 }
+
 export function CatalogEntryBody({
   entry,
   categoryName,
@@ -59,68 +62,79 @@ export function CatalogEntryBody({
   // Een naam en een tekst van de provincie zijn Nederlandstalig.
   const theirs = entry.source === 'depot' && locale === 'en' ? 'nl-BE' : undefined;
   return (
-    <div className="space-y-6">
-      <section className="overflow-hidden rounded-[18px] border border-vtk-navy/10 bg-vtk-surface">
-        <ItemGallery name={entry.name} photos={entry.photos} categoryName={categoryName} />
-        <div className="p-6">
+    <div className="grid min-w-0 content-start gap-[22px]">
+      <section className="kit-card overflow-hidden p-0!">
+        <ItemGallery name={entry.name} photos={entry.photos} cutout={entry.source === 'depot'} locale={locale} />
+        <div className="grid gap-3 p-5">
           <div className="flex flex-wrap items-center gap-2">
+            {/* Zonder foto de tekening van de categorie, klein: een leeg vlak van
+                een half scherm hoog zegt niets over het item. */}
+            {entry.photos.length === 0 ? (
+              <Tile>
+                <CategoryIcon categoryName={categoryName} />
+              </Tile>
+            ) : null}
             {categoryName ? (
-              <span lang={theirs} className="rounded-full bg-vtk-paper-2 px-2.5 py-0.5 text-xs font-medium text-vtk-navy">
-                {categoryName}
-              </span>
+              <Tag>
+                <span lang={theirs}>{categoryName}</span>
+              </Tag>
             ) : null}
             {markers}
           </div>
           {entry.subtitle ? (
-            <p lang={theirs} className="mt-3 text-sm font-medium text-vtk-muted">
+            <p lang={theirs} className="font-semibold text-vtk-ink">
               {entry.subtitle}
             </p>
           ) : null}
           {entry.description ? (
-            <p lang={theirs} className="mt-3 whitespace-pre-line leading-7 text-vtk-body">
+            <p lang={theirs} className="max-w-[72ch] text-[15px] leading-7 whitespace-pre-line text-vtk-body">
               {entry.description}
             </p>
-          ) : null}
+          ) : (
+            <p className="kit-quiet">{t.noDescription}</p>
+          )}
         </div>
       </section>
 
       {entry.properties.length > 0 ? (
-        <section className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6">
-          <h2 className="text-lg font-semibold tracking-tight text-vtk-ink">{t.properties}</h2>
-          {propertyGroups(entry.properties).map((group, index) =>
-            group.title ? (
-              <div key={`${group.title}-${index}`} className="mt-5 first-of-type:mt-3">
-                <h3 lang={theirs} className="text-sm font-semibold text-vtk-ink">
-                  {group.title}
-                </h3>
-                <PropertyList rows={group.rows} lang={theirs} />
-              </div>
-            ) : (
-              <PropertyList key={`zonder-${index}`} rows={group.rows} lang={theirs} />
-            )
-          )}
-        </section>
+        <Section title={t.properties}>
+          <div className="@container grid gap-5">
+            {propertyGroups(entry.properties).map((group, index) =>
+              group.title ? (
+                <div key={`${group.title}-${index}`}>
+                  <h3 lang={theirs} className="text-sm font-semibold text-vtk-ink">
+                    {group.title}
+                  </h3>
+                  <PropertyList rows={group.rows} lang={theirs} />
+                </div>
+              ) : (
+                <PropertyList key={`zonder-${index}`} rows={group.rows} lang={theirs} />
+              )
+            )}
+          </div>
+        </Section>
       ) : null}
 
       {entry.downloads.length > 0 ? (
-        <section className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-6">
-          <h2 className="text-lg font-semibold tracking-tight text-vtk-ink">{t.downloads}</h2>
-          <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+        <Section title={t.downloads}>
+          <div className="flex flex-wrap gap-2">
             {entry.downloads.map((download) => (
-              <li key={download.href}>
-                <a
-                  href={download.href}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center justify-between rounded-[14px] border border-vtk-navy/10 px-4 py-3 text-sm font-medium text-vtk-ink transition hover:border-vtk-navy/30"
-                >
-                  <span lang={theirs}>{download.label}</span>
-                  <span aria-hidden>↓</span>
-                </a>
-              </li>
+              <ButtonAnchor
+                key={download.href}
+                href={download.href}
+                target="_blank"
+                rel="noreferrer"
+                variant="light"
+                size="small"
+                icon="download"
+              >
+                <span lang={theirs} className="whitespace-normal py-1.5 text-left">
+                  {download.label}
+                </span>
+              </ButtonAnchor>
             ))}
-          </ul>
-        </section>
+          </div>
+        </Section>
       ) : null}
 
       {children}

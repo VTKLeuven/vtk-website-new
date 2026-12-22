@@ -22,8 +22,19 @@ const dayKeyFormatter = new Intl.DateTimeFormat('en-CA', {
   day: '2-digit',
 });
 
+const weekdayFormatter = new Intl.DateTimeFormat('nl-BE', { timeZone: 'Europe/Brussels', weekday: 'short' });
+
 export function dateLabel(moment: Date): string {
   return dateFormatter.format(moment);
+}
+
+/** "za", naast een datumtegel die de maand toont. */
+export function weekdayLabel(moment: Date): string {
+  return weekdayFormatter.format(moment);
+}
+
+export function isToday(moment: Date, now: Date = new Date()): boolean {
+  return dayKeyFormatter.format(moment) === dayKeyFormatter.format(now);
 }
 
 /** Uren van de rit; bij een rit over meerdere dagen ook de einddag. */

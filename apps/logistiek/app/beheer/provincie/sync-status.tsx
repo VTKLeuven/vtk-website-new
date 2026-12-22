@@ -1,5 +1,7 @@
 import { syncProvincieNowAction } from '@/app/actions/provincie';
+import { AdminHead, Facts, Notice, Section, type Fact } from '@/components/kit';
 import { ConfirmActionButton } from '@/components/ui/confirm-action-button';
+import { InfoTip } from '@vtk/ui/info-tip';
 import type { ProvincieSyncState } from '@/lib/provincie/schedule';
 import type { ImageSyncProgress } from '@/lib/provincie/image-sync';
 
@@ -53,121 +55,126 @@ export function SyncStatus({
   const attempt = when(state.lastAttemptAt);
   const failed = state.ok === false;
 
+  const facts: Fact[] = [
+    {
+      icon: 'clock',
+      label: 'Laatst bijgewerkt',
+      value: success ?? 'Nog nooit',
+      note: success
+        ? [
+            typeof state.items === 'number' ? `${state.items} in ${state.categories ?? 0} categorieën` : null,
+            state.created ? `${state.created} nieuw` : null,
+            state.missing ? `${state.missing} niet meer in de catalogus` : null,
+          ]
+            .filter(Boolean)
+            .join(', ')
+        : 'De eerste nachtronde of de knop vult de catalogus.',
+    },
+    {
+      icon: 'link',
+      label: 'In de catalogus',
+      value: `${present} artikels`,
+      note: `${linked} gekoppeld aan een item van ons`,
+    },
+    {
+      icon: 'image',
+      label: 'Foto’s',
+      value: images.referenced === 0 ? 'Nog geen' : `${images.stored} van ${images.referenced} in onze opslag`,
+      note:
+        images.referenced === 0
+          ? 'De volgende ronde zoekt ze op.'
+          : [
+              images.pending > 0 ? `${images.pending} volgen bij de volgende ronde.` : null,
+              images.itemsWithoutCopy > 0
+                ? `${images.itemsWithoutCopy} artikels tonen tot dan de foto bij de provincie.`
+                : null,
+              images.unreferenced > 0
+                ? `${images.unreferenced} niet meer gebruikt; die gaan na een week weg.`
+                : null,
+            ]
+              .filter(Boolean)
+              .join(' ') || undefined,
+    },
+  ];
+  if (last && success) {
+    facts.push({
+      icon: 'download',
+      label: 'Laatste ronde foto’s',
+      value: (
+        <span className={last.stopped || last.error ? 'text-vtk-danger' : undefined}>
+          {last.error ? 'Mislukt' : `${last.downloaded} nieuw opgehaald`}
+        </span>
+      ),
+      note:
+        [
+          last.error ? `${last.error}. De catalogus is wel bijgewerkt.` : null,
+          !last.error && last.removed > 0 ? `${last.removed} weggehaald.` : null,
+          !last.error && last.failed > 0 ? `${last.failed} overgeslagen (geen foto of niet gevonden).` : null,
+          !last.error && last.healed > 0 ? `${last.healed} niet meer in de opslag, opnieuw gevraagd.` : null,
+          last.stopped ? `Gestopt: ${last.stopped}` : null,
+        ]
+          .filter(Boolean)
+          .join(' ') || undefined,
+    });
+  }
+
   return (
-    <section className="rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-5 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h2 className="text-2xl font-semibold tracking-[-0.03em] text-vtk-ink">Provinciale uitleendienst</h2>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-vtk-body">
-            De publieke catalogus van de uitleendienst van Vlaams-Brabant (balies in Leuven, Bekkevoort en Asse),
-            elke nacht gelezen zonder aan te melden. Koppel een artikel aan een item van ons, dan ziet een lid op
-            de pagina van dat item dat hij het ook bij de provincie kan lenen.
-          </p>
-        </div>
-        {running ? (
-          <p className="text-sm font-medium text-vtk-ink" role="status">
-            {progress
-              ? `Bezig met de foto's: ${progress.done} van ${progress.total}. Ververs de pagina straks.`
-              : 'Bezig met bijwerken. Ververs de pagina over een minuut.'}
-          </p>
-        ) : canRun ? (
-          <div className="flex flex-col items-start gap-1.5 sm:items-end">
+    <>
+      <AdminHead
+        title="Provinciale uitleendienst"
+        note="Koppel een artikel aan een item van ons, dan zien leden dat het ook daar te leen is."
+        info={
+          <InfoTip label="Waar deze catalogus vandaan komt">
+            <p>
+              De publieke catalogus van de uitleendienst van Vlaams-Brabant (balies in Leuven, Bekkevoort en Asse),
+              elke nacht gelezen zonder aan te melden.
+            </p>
+            <p>
+              Bijwerken met de knop duurt een halve minuut tot een minuut. Nieuwe foto&apos;s komen er dan met een
+              handvol bij, de rest &apos;s nachts.
+            </p>
+            <p>
+              Met de knop lezen we hun catalogus hoogstens één keer per uur; de nachtronde loopt vanzelf tussen 2 en 6
+              uur, en niet binnen 20 uur na een geslaagde ronde.
+            </p>
+          </InfoTip>
+        }
+        actions={
+          running ? (
+            <p className="text-sm font-medium text-vtk-ink" role="status">
+              {progress
+                ? `Bezig met de foto's: ${progress.done} van ${progress.total}. Ververs de pagina straks.`
+                : 'Bezig met bijwerken. Ververs de pagina over een minuut.'}
+            </p>
+          ) : canRun ? (
             <ConfirmActionButton
               label="Nu bijwerken"
               srLabel="De catalogus van de provincie nu bijwerken"
               action={syncProvincieNowAction}
               successMessage="Catalogus bijgewerkt."
               confirm={false}
-              variant="secondary"
             />
-            <p className="text-xs text-vtk-muted">
-              Duurt een halve minuut tot een minuut. Nieuwe foto&apos;s komen er dan met een handvol bij, de rest
-              &apos;s nachts.
-            </p>
-          </div>
-        ) : null}
-      </div>
+          ) : nextAt ? (
+            <p className="text-[13px] text-vtk-muted">Opnieuw bijwerken kan vanaf {DATE_TIME.format(nextAt)}.</p>
+          ) : null
+        }
+      />
 
-      <dl className="mt-5 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_minmax(0,1fr)]">
-        <dt className="text-vtk-muted">Laatst bijgewerkt</dt>
-        <dd className="text-vtk-ink">
-          {success ? (
-            <>
-              {success}
-              {typeof state.items === 'number' ? `: ${state.items} artikels in ${state.categories ?? 0} categorieën` : ''}
-              {state.created ? `, ${state.created} nieuw` : ''}
-              {state.missing ? `, ${state.missing} niet meer in de catalogus` : ''}
-            </>
-          ) : (
-            'Nog nooit. De eerste nachtronde of de knop vult de catalogus.'
-          )}
-        </dd>
-        <dt className="text-vtk-muted">In de catalogus</dt>
-        <dd className="text-vtk-ink">
-          {present} artikels, waarvan {linked} gekoppeld aan een item van ons
-        </dd>
-        <dt className="text-vtk-muted">Foto&apos;s</dt>
-        <dd className="text-vtk-ink">
-          {images.referenced === 0 ? (
-            'Nog geen. De volgende ronde leest welke foto\'s de artikels hebben.'
-          ) : (
-            <>
-              {images.stored} van {images.referenced} in onze opslag
-              {images.pending > 0 ? `, ${images.pending} volgen bij de volgende ronde` : ''}
-              {images.itemsWithoutCopy > 0
-                ? ` (${images.itemsWithoutCopy} artikels tonen tot dan de foto bij de provincie)`
-                : ''}
-              {images.unreferenced > 0
-                ? `. ${images.unreferenced} niet meer gebruikt; die gaan na een week weg.`
-                : ''}
-            </>
-          )}
-        </dd>
-        {last && success ? (
-          <>
-            <dt className="text-vtk-muted">Laatste ronde foto&apos;s</dt>
-            <dd className={last.stopped || last.error ? 'text-vtk-danger' : 'text-vtk-body'}>
-              {last.error
-                ? `Mislukt: ${last.error}. De catalogus is wel bijgewerkt.`
-                : [
-                    `${last.downloaded} nieuw opgehaald`,
-                    last.removed > 0 ? `${last.removed} weggehaald` : null,
-                    last.failed > 0 ? `${last.failed} overgeslagen (geen foto of niet gevonden)` : null,
-                    last.healed > 0 ? `${last.healed} niet meer in de opslag, opnieuw gevraagd` : null,
-                  ]
-                    .filter(Boolean)
-                    .join(', ')}
-              {last.stopped ? `. Gestopt: ${last.stopped}` : ''}
-            </dd>
-          </>
-        ) : null}
-        {!running && !canRun && nextAt ? (
-          <>
-            <dt className="text-vtk-muted">Opnieuw bijwerken</dt>
-            <dd className="text-vtk-body">
-              Kan vanaf {DATE_TIME.format(nextAt)}. Met de knop lezen we hun catalogus hoogstens één keer per uur; de
-              nachtronde loopt vanzelf tussen 2 en 6 uur, en niet binnen 20 uur na een geslaagde ronde.
-            </dd>
-          </>
-        ) : null}
-        {failed && attempt ? (
-          <>
-            <dt className="text-vtk-muted">Laatste poging</dt>
-            <dd className="font-medium text-vtk-danger">
-              {attempt}, mislukt: {state.error ?? 'onbekende fout'}
-            </dd>
-          </>
-        ) : null}
-        {state.suspicious && !failed ? (
-          <>
-            <dt className="text-vtk-muted">Let op</dt>
-            <dd className="text-vtk-body">
-              De laatste sync vond veel minder artikels dan er stonden. Niets is daarom als verdwenen gemarkeerd; de
-              volgende nacht wordt opnieuw gekeken.
-            </dd>
-          </>
-        ) : null}
-      </dl>
-    </section>
+      {failed && attempt ? (
+        <Notice tone="danger" size="small">
+          De laatste poging ({attempt}) mislukte: {state.error ?? 'onbekende fout'}
+        </Notice>
+      ) : null}
+      {state.suspicious && !failed ? (
+        <Notice size="small">
+          De laatste sync vond veel minder artikels dan er stonden. Niets is daarom als verdwenen gemarkeerd; de
+          volgende nacht wordt opnieuw gekeken.
+        </Notice>
+      ) : null}
+
+      <Section>
+        <Facts items={facts} />
+      </Section>
+    </>
   );
 }

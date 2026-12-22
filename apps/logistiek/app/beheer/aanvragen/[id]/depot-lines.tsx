@@ -1,15 +1,14 @@
 'use client';
 
 import { useId, useState, useTransition } from 'react';
-import { Button } from '@vtk/ui';
 import { saveDepotLineAction, setDepotOrderedAction, setDepotWarehouseAction } from '@/app/actions/beheer';
 import type { ActionResult } from '@/app/actions/uitleen';
 import { useToast } from '@vtk/ui/toast';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
+import { ActionButton, IconAnchor, IconButton, Meta, QuantityStepper } from '@/components/kit';
 import { LineGrantBadge } from '@/components/grant-badge';
 import { DepotLineStatus, depotLineState } from '@/components/depot-line-status';
-import { LogisticsIcon } from '@/components/logistics-icon';
-import { QuantityInput } from '@/components/quantity-input';
+import { LineList, LineNote, LineRow } from './line-row';
 
 /**
  * De artikels uit het depot van de provincie op een aanvraag (D14), voor het
@@ -38,6 +37,8 @@ export type DepotDecisionLine = {
   orderedLabel: string | null;
   /** Staat het artikel niet meer in de catalogus van de provincie? */
   missing: boolean;
+  photo?: string | null;
+  categoryName?: string | null;
 };
 
 export function DepotLines({
@@ -52,11 +53,11 @@ export function DepotLines({
   approved: boolean;
 }) {
   return (
-    <ul className="mt-2 divide-y divide-vtk-navy/10">
+    <LineList label="Uit het depot (provincie)">
       {lines.map((line) => (
         <DepotRow key={line.id} line={line} editable={editable} approved={approved} />
       ))}
-    </ul>
+    </LineList>
   );
 }
 
@@ -97,135 +98,145 @@ function DepotRow({ line, editable, approved }: { line: DepotDecisionLine; edita
     run(() => saveDepotLineAction(line.id, { quantity, lineStatus, adminNote: note }));
 
   return (
-    <li className="py-3 text-sm">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className={rejected ? 'text-vtk-muted line-through' : 'font-medium text-vtk-ink'}>
-              {line.quantity}× {line.itemName}
-            </span>
-            {!rejected ? (
-              <LineGrantBadge
-                line={{ lineStatus: line.lineStatus, quantity: line.quantity, requestedQuantity: line.requestedQuantity }}
-              />
-            ) : null}
-            <DepotLineStatus state={depotLineState(line)} />
-          </p>
-          <p className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-vtk-muted">
-            {line.model ? <span>{line.model}</span> : null}
-            <span>Nr. {line.rentMagicId}</span>
-            {line.maxPerCustomer ? <span>Hoogstens {line.maxPerCustomer} per keer</span> : null}
-            {line.missing ? <span className="font-semibold text-vtk-danger">Niet meer in hun catalogus</span> : null}
-          </p>
-          <a
-            href={line.itemUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="mt-0.5 inline-flex min-h-6 items-center gap-1 text-xs font-medium text-vtk-ink underline underline-offset-2 hover:no-underline"
-          >
-            Op de site van de provincie
-            <LogisticsIcon name="external" className="h-3 w-3 shrink-0" />
-            <span className="sr-only"> (opent in een nieuw tabblad)</span>
-          </a>
-          {line.orderedLabel ? <p className="mt-0.5 text-xs text-vtk-muted">{line.orderedLabel}</p> : null}
-        </div>
-
-        {editable ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <label htmlFor={warehouseId} className="text-xs font-medium text-vtk-muted">
-              Balie
-            </label>
-            <select
-              id={warehouseId}
-              value={line.warehouse ?? ''}
-              disabled={pending || ordered || rejected}
-              onChange={(event) => run(() => setDepotWarehouseAction(line.id, event.target.value))}
-              className="h-9 rounded-lg border border-vtk-navy/15 bg-vtk-field px-2 text-sm text-vtk-ink disabled:opacity-60"
-            >
-              <option value="">Kies een balie</option>
-              {line.warehouses.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-            {approved && !rejected ? (
-              <Button
-                type="button"
-                size="sm"
-                variant={ordered ? 'ghost' : 'primary'}
-                disabled={pending}
-                onClick={() => run(() => setDepotOrderedAction(line.id, !ordered))}
-              >
-                {ordered ? 'Niet besteld' : 'Besteld bij de provincie'}
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-
-      {line.note ? (
-        <p className="mt-1 text-xs italic text-vtk-body">
-          <span className="font-semibold not-italic">Lid:</span> {line.note}
-        </p>
-      ) : null}
-
-      {changeable ? (
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          {!rejected ? (
-            <span className="flex shrink-0 items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                disabled={pending || quantity <= 1}
-                aria-label={`Minder: ${line.itemName}`}
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-vtk-navy/25 text-lg font-medium text-vtk-navy transition hover:bg-vtk-navy/5 disabled:opacity-30"
-              >
-                −
-              </button>
-              <QuantityInput value={quantity} max={max} onChange={setQuantity} label={`Aantal: ${line.itemName}`} />
-              <button
-                type="button"
-                onClick={() => setQuantity((q) => Math.min(max, q + 1))}
-                disabled={pending || quantity >= max}
-                aria-label={`Meer: ${line.itemName}`}
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-vtk-navy/25 text-lg font-medium text-vtk-navy transition hover:bg-vtk-navy/5 disabled:opacity-30"
-              >
-                +
-              </button>
-            </span>
+    <LineRow
+      photo={line.photo}
+      categoryName={line.categoryName}
+      title={changeable && !rejected ? line.itemName : `${line.quantity}× ${line.itemName}`}
+      struck={rejected}
+      tint={rejected ? 'danger' : undefined}
+      tags={
+        rejected ? null : (
+          <LineGrantBadge
+            line={{ lineStatus: line.lineStatus, quantity: line.quantity, requestedQuantity: line.requestedQuantity }}
+          />
+        )
+      }
+      meta={
+        <>
+          {line.missing ? (
+            <Meta icon="alert" tone="danger">
+              Niet meer in hun catalogus
+            </Meta>
           ) : null}
-          <label className="flex min-w-[12rem] flex-1 items-center gap-2 text-xs text-vtk-muted">
-            <span className="shrink-0 font-semibold text-vtk-ink">Logi:</span>
+          {line.model ? <Meta icon="material">{line.model}</Meta> : null}
+          <Meta icon="hash">Nr. {line.rentMagicId}</Meta>
+          {line.maxPerCustomer ? <Meta>Hoogstens {line.maxPerCustomer} per keer</Meta> : null}
+          {line.note ? (
+            <Meta icon="person" label="Nota van het lid">
+              {line.note}
+            </Meta>
+          ) : null}
+        </>
+      }
+      amount={
+        <>
+          {changeable && !rejected ? (
+            <QuantityStepper
+              value={quantity}
+              min={1}
+              max={max}
+              onChange={setQuantity}
+              name={line.itemName}
+              disabled={pending}
+            />
+          ) : null}
+          <DepotLineStatus state={depotLineState(line)} />
+        </>
+      }
+      note={
+        changeable ? (
+          <LineNote
+            after={
+              dirty ? (
+                <ActionButton
+                  size="small"
+                  variant="yellow"
+                  disabled={pending}
+                  onClick={() => save(line.lineStatus)}
+                >
+                  Bewaren
+                </ActionButton>
+              ) : null
+            }
+          >
             <input
               type="text"
               aria-label={`Logi-nota: ${line.itemName}`}
               value={note}
               onChange={(event) => setNote(event.target.value)}
-              placeholder={rejected ? 'Waarom niet toegekend?' : 'Bv. Leuven had er geen, het wordt Asse'}
-              className="h-8 min-w-0 flex-1 rounded-lg border border-vtk-navy/15 bg-vtk-field px-2.5 text-xs text-vtk-ink"
+              placeholder={rejected ? 'Waarom niet toegekend?' : 'Nota bij deze lijn'}
+              className="kit-input"
+              data-size="small"
             />
-          </label>
-          {dirty ? (
-            <Button type="button" size="sm" variant="secondary" disabled={pending} onClick={() => save(line.lineStatus)}>
-              Bewaren
-            </Button>
+          </LineNote>
+        ) : line.adminNote ? (
+          <Meta icon="note" label="Nota van Logistiek">
+            {line.adminNote}
+          </Meta>
+        ) : null
+      }
+      actions={
+        <>
+          <IconAnchor
+            icon="external"
+            href={line.itemUrl}
+            target="_blank"
+            rel="noreferrer"
+            label="Op de site van de provincie"
+            srLabel={`Op de site van de provincie: ${line.itemName} (opent in een nieuw tabblad)`}
+          />
+          {changeable ? (
+            <IconButton
+              icon={rejected ? 'undo' : 'close'}
+              tone={rejected ? undefined : 'danger'}
+              label={rejected ? 'Toch toekennen' : 'Niet toekennen'}
+              srLabel={`${rejected ? 'Toch toekennen' : 'Niet toekennen'}: ${line.itemName}`}
+              disabled={pending}
+              onClick={() => save(rejected ? 'APPROVED' : 'REJECTED')}
+            />
           ) : null}
-          <Button
-            type="button"
-            size="sm"
-            variant={rejected ? 'secondary' : 'ghost'}
-            disabled={pending}
-            onClick={() => save(rejected ? 'APPROVED' : 'REJECTED')}
-          >
-            {rejected ? 'Toch toekennen' : 'Niet toekennen'}
-          </Button>
-        </div>
-      ) : line.adminNote ? (
-        <p className="mt-1 text-xs italic text-vtk-body">
-          <span className="font-semibold not-italic">Logi:</span> {line.adminNote}
-        </p>
-      ) : null}
-    </li>
+        </>
+      }
+      below={
+        (editable && !rejected) || line.orderedLabel ? (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13.5px]">
+            {editable && !rejected ? (
+              <span className="flex items-center gap-2">
+                <label htmlFor={warehouseId} className="font-medium text-vtk-muted">
+                  Balie
+                </label>
+                <select
+                  id={warehouseId}
+                  value={line.warehouse ?? ''}
+                  disabled={pending || ordered}
+                  onChange={(event) => run(() => setDepotWarehouseAction(line.id, event.target.value))}
+                  className="kit-input !w-auto"
+                  data-size="small"
+                >
+                  <option value="">Kies een balie</option>
+                  {line.warehouses.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </span>
+            ) : null}
+            {editable && approved && !rejected ? (
+              <ActionButton
+                size="small"
+                variant={ordered ? 'light' : 'yellow'}
+                icon={ordered ? 'undo' : 'check'}
+                disabled={pending}
+                onClick={() => run(() => setDepotOrderedAction(line.id, !ordered))}
+              >
+                {ordered ? 'Niet besteld' : 'Besteld bij de provincie'}
+              </ActionButton>
+            ) : null}
+            {line.orderedLabel ? <span className="text-vtk-muted">{line.orderedLabel}</span> : null}
+          </div>
+        ) : null
+      }
+    />
   );
 }

@@ -1,7 +1,21 @@
 'use client';
 
-import Link from '@vtk/ui/link';
-import { createContext, useContext, useMemo, useState } from 'react';
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import {
+  ActionButton,
+  Facts,
+  Group,
+  GroupTitle,
+  SearchField,
+  Section,
+  SegButtons,
+  TextLink,
+  Toolbar,
+  ToolbarGroup,
+  type Fact,
+} from '@/components/kit';
+import { LogisticsIcon } from '@/components/logistics-icon';
+import { SortIndicator } from '@/app/beheer/sort';
 import type { DriverStat, GroupStat, StatsRow, TransportStats } from '@/lib/uitleen-stats';
 import {
   driverHourChart,
@@ -44,8 +58,6 @@ const SERIES_REST = 'var(--chart-rest)';
  */
 const RAMP = Array.from({ length: 10 }, (_, index) => `var(--chart-ramp-${index + 1})`);
 
-const MUTED = 'var(--muted)';
-const GRID = 'var(--chart-grid)';
 
 const WEEKDAYS = ['ma', 'di', 'wo', 'do', 'vr', 'za', 'zo'];
 const WEEKDAYS_LONG = ['maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag', 'zondag'];
@@ -132,14 +144,17 @@ function TableView({
 }) {
   const alignOf = (index: number) => align?.[index] ?? (index === 0 ? 'left' : 'right');
   return (
-    <details className="mt-3">
-      <summary className="cursor-pointer text-xs font-semibold text-vtk-navy">Toon als tabel</summary>
-      <div className="relative mt-2 overflow-x-auto">
-        <table className="w-full min-w-[20rem] text-left text-xs">
+    <details className="group mt-4">
+      <summary className="inline-flex min-h-7 cursor-pointer list-none items-center gap-1 rounded text-[13px] font-semibold text-vtk-muted hover:text-vtk-ink [&::-webkit-details-marker]:hidden">
+        <LogisticsIcon name="chevron" className="h-4 w-4 -rotate-90 group-open:rotate-0" strokeWidth={2} />
+        Toon als tabel
+      </summary>
+      <div className="relative mt-1 overflow-x-auto">
+        <table className="kit-table min-w-[20rem]">
           <thead>
-            <tr className="border-b border-vtk-navy/10 text-vtk-muted">
+            <tr>
               {columns.map((column, index) => (
-                <th key={column} className={`py-1 pr-3 font-medium ${alignOf(index) === 'right' ? 'text-right' : ''}`}>
+                <th key={column} scope="col" data-num={alignOf(index) === 'right' ? '' : undefined}>
                   {column}
                 </th>
               ))}
@@ -147,13 +162,12 @@ function TableView({
           </thead>
           <tbody>
             {rows.map((row, rowIndex) => (
-              <tr key={rowIndex} className="border-b border-vtk-navy/5">
+              <tr key={rowIndex}>
                 {row.map((cell, index) => (
                   <td
                     key={index}
-                    className={`py-1 pr-3 ${
-                      index === 0 ? 'text-vtk-ink' : 'tabular-nums text-vtk-body'
-                    } ${alignOf(index) === 'right' ? 'text-right' : ''}`}
+                    data-num={alignOf(index) === 'right' ? '' : undefined}
+                    className={index === 0 ? 'text-vtk-ink' : undefined}
                   >
                     {cell}
                   </td>
@@ -169,7 +183,7 @@ function TableView({
 
 function Legend({ entries }: { entries: Array<{ color: string; label: string }> }) {
   return (
-    <ul className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-vtk-muted">
+    <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-vtk-muted">
       {entries.map((entry) => (
         <li key={entry.label} className="flex items-center gap-1.5">
           <span aria-hidden className="h-2.5 w-2.5 rounded-[3px]" style={{ backgroundColor: entry.color }} />
@@ -180,17 +194,7 @@ function Legend({ entries }: { entries: Array<{ color: string; label: string }> 
   );
 }
 
-function Panel({
-  id,
-  title,
-  hint,
-  children,
-}: {
-  id?: string;
-  title: string;
-  hint?: string;
-  children: React.ReactNode;
-}) {
+function ChartCard({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
     // `min-w-0`: zonder dat is de kleinste breedte van een raster-item zijn
     // inhoud, en dan groeit de kolom mee met de breedste tabel erin in plaats
@@ -198,58 +202,38 @@ function Panel({
     // telefoon twee keer zo breed als het venster: de tabel met alle ritten
     // (46rem) en de drukteweergave (34rem) duwden de kolom naar 778px in een
     // venster van 390.
-    <section
-      id={id}
-      tabIndex={id ? -1 : undefined}
-      className="min-w-0 scroll-mt-4 rounded-[18px] border border-vtk-navy/10 bg-vtk-surface p-5 outline-none"
-    >
-      <h3 className="text-base font-semibold tracking-tight text-vtk-ink">{title}</h3>
-      {hint ? <p className="mt-1 text-sm text-vtk-muted">{hint}</p> : null}
-      <div className="mt-4">{children}</div>
-    </section>
-  );
-}
-
-/**
- * Een kerncijfer met de vorige periode ernaast.
- *
- * De pijl staat er enkel wanneer er een vorige periode is om mee te vergelijken;
- * "+100%" tegenover een periode zonder ritten zegt niets, en een pijl die altijd
- * omhoog wijst omdat het vorige jaar leeg was, is misleidend.
- */
-function StatTile({
-  label,
-  value,
-  sub,
-  previous,
-}: {
-  label: string;
-  value: string;
-  sub?: string;
-  previous?: { value: number; now: number };
-}) {
-  const trend =
-    previous && previous.value > 0 ? Math.round(((previous.now - previous.value) / previous.value) * 100) : null;
-  return (
-    <div className="min-w-0 rounded-[16px] border border-vtk-navy/10 bg-vtk-surface px-4 py-3">
-      <p className="text-xs font-semibold uppercase tracking-[0.06em] text-vtk-muted">{label}</p>
-      <p className="mt-1 break-words text-xl font-semibold tabular-nums tracking-tight text-vtk-ink sm:text-2xl">
-        {value}
-      </p>
-      <p className="mt-0.5 text-xs text-vtk-muted">
-        {sub}
-        {trend !== null ? (
-          <span>
-            {sub ? ' · ' : ''}
-            {trend >= 0 ? '▲' : '▼'} {Math.abs(trend)}% tegenover de vorige periode
-          </span>
-        ) : null}
-      </p>
+    <div className="grid min-w-0">
+      <Section as="h3" title={title} note={note}>
+        {children}
+      </Section>
     </div>
   );
 }
 
-const PODIUM = ['🥇', '🥈', '🥉'];
+/**
+ * Eén rij van een rangorde: nummer of pijltje, naam, balk en getal. Op een
+ * telefoon staat de balk op een eigen regel, want naast de naam bleef er zes
+ * pixels van over.
+ */
+const BAR_ROW =
+  'grid min-h-control-compact w-full grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1 rounded-lg px-1.5 py-1.5 text-left transition hover:bg-vtk-paper sm:grid-cols-[1.25rem_minmax(6rem,11rem)_1fr_4.5rem] sm:py-1 md:min-h-0';
+const BAR_TRACK =
+  'order-last col-span-2 col-start-2 h-2.5 rounded-[4px] bg-vtk-paper-2 sm:order-none sm:col-span-1 sm:col-start-auto sm:h-4';
+
+/**
+ * Het verschil met de vorige periode, als zin.
+ *
+ * Enkel wanneer er een vorige periode is om mee te vergelijken: "100% meer"
+ * tegenover een periode zonder ritten zegt niets.
+ */
+function trendLabel(now: number, previous: number): string | null {
+  if (previous <= 0) return null;
+  const trend = Math.round(((now - previous) / previous) * 100);
+  if (trend === 0) return 'evenveel als de vorige periode';
+  return `${Math.abs(trend)}% ${trend > 0 ? 'meer' : 'minder'} dan de vorige periode`;
+}
+
+const joined = (parts: Array<string | null>) => parts.filter(Boolean).join(', ') || undefined;
 
 /**
  * Wie er het meest reed, met per chauffeur de verdeling over de voertuigen.
@@ -292,7 +276,7 @@ function DriverLeaderboard({
           ...(vehicles.length > SERIES.length ? [{ color: SERIES_REST, label: 'Overige voertuigen' }] : []),
         ]}
       />
-      <ul className="mt-3 grid gap-2">
+      <ul className="mt-3 grid gap-1.5">
         {top.map((driver, index) => (
           <li key={driver.id}>
             {/* Een tweede klik laat los. De filter werkt twee panelen lager; de
@@ -302,20 +286,20 @@ function DriverLeaderboard({
               onClick={() => onPickDriver(selected === driver.id ? null : driver.id)}
               aria-pressed={selected === driver.id}
               title={`Enkel de uren en de ritten van ${driver.name}`}
-              className={`grid min-h-control-compact w-full grid-cols-[1.25rem_minmax(6rem,9rem)_1fr_4.5rem] items-center gap-2 rounded-lg px-1 py-0.5 text-left transition hover:bg-vtk-paper md:min-h-0 ${
+              className={`${BAR_ROW} ${
                 selected === driver.id ? 'bg-vtk-paper ring-1 ring-vtk-navy/20' : ''
               }`}
             >
               <span aria-hidden className="text-sm tabular-nums text-vtk-muted">
-                {PODIUM[index] ?? index + 1}
+                {index + 1}
               </span>
               <span className="min-w-0">
-                <span className="block truncate text-sm font-medium text-vtk-ink">{driver.name}</span>
+                <span className="block break-words text-sm font-medium text-vtk-ink">{driver.name}</span>
                 {/* Gewild naast gereden (M17, M20), per week. Enkel voor wie een
                     aantal opgaf; een voorkeur, dus geen rood bij "meer". */}
                 {driver.wanted ? (
                   <span
-                    className="block truncate text-xs tabular-nums text-vtk-muted"
+                    className="block text-xs tabular-nums text-vtk-muted"
                     title={`Gemiddeld per week, over ${driver.wanted.weeks} ${driver.wanted.weeks === 1 ? 'week' : 'weken'} met een opgegeven aantal`}
                   >
                     {formatTenth(driver.wanted.driven)} gereden, {formatTenth(driver.wanted.wanted)} gewild /week
@@ -324,7 +308,7 @@ function DriverLeaderboard({
               </span>
               {/* De staaf. Een witte streep van 2px tussen de segmenten, zodat
                   twee voertuigen naast elkaar niet in elkaar overlopen. */}
-              <span className="flex h-4 items-stretch overflow-hidden rounded-[4px] bg-vtk-paper">
+              <span className={`flex items-stretch overflow-hidden ${BAR_TRACK}`}>
                 <span className="flex h-full" style={{ width: `${(driver.hours / max) * 100}%` }}>
                   {vehicles.map((vehicle) => {
                     const value = driver.perVehicle[vehicle.id] ?? 0;
@@ -332,7 +316,7 @@ function DriverLeaderboard({
                     return (
                       <span
                         key={vehicle.id}
-                        title={`${driver.name} · ${vehicle.name}: ${fmt(value)}`}
+                        title={`${driver.name}, ${vehicle.name}: ${fmt(value)}`}
                         className="h-full first:rounded-l-[4px] last:rounded-r-[4px]"
                         style={{
                           width: `${(value / driver.hours) * 100}%`,
@@ -344,19 +328,17 @@ function DriverLeaderboard({
                   })}
                 </span>
               </span>
-              <span className="text-right text-sm tabular-nums text-vtk-body">{fmt(driver.hours)}</span>
+              <span className="text-right text-sm font-semibold tabular-nums text-vtk-ink">{fmt(driver.hours)}</span>
             </button>
           </li>
         ))}
       </ul>
       {drivers.length > shown ? (
-        <button
-          type="button"
-          onClick={() => setShown(drivers.length)}
-          className="mt-3 text-xs font-semibold text-vtk-navy underline decoration-vtk-yellow underline-offset-4"
-        >
-          Alle {drivers.length} chauffeurs tonen
-        </button>
+        <div className="mt-3">
+          <ActionButton variant="light" size="small" onClick={() => setShown(drivers.length)}>
+            Alle {drivers.length} chauffeurs tonen
+          </ActionButton>
+        </div>
       ) : null}
       {/* In ritten staat het aantal ritten ook in `hours`: dan geen tweede kolom. */}
       <TableView
@@ -380,8 +362,6 @@ function DriverLeaderboard({
 function GroupBars({ groups, onPickGroup }: { groups: GroupStat[]; onPickGroup: (groupKey: string | null) => void }) {
   const fmt = useFormat();
   const measure = useContext(MeasureContext);
-  // In ritten is "10× · 10 ritten" twee keer hetzelfde; dan enkel het getal.
-  const label = (count: number, value: number) => (measure === 'trips' ? fmt(value) : `${count}× · ${fmt(value)}`);
   const [open, setOpen] = useState<string | null>(null);
   const max = niceCeiling(groups[0]?.hours ?? 1);
 
@@ -398,42 +378,52 @@ function GroupBars({ groups, onPickGroup }: { groups: GroupStat[]; onPickGroup: 
               type="button"
               onClick={() => setOpen((current) => (current === group.key ? null : group.key))}
               aria-expanded={open === group.key}
-              className="grid min-h-control-compact w-full grid-cols-[minmax(6rem,10rem)_1fr_6rem] items-center gap-2 rounded-lg px-1 py-0.5 text-left transition hover:bg-vtk-paper md:min-h-0"
+              className={BAR_ROW}
             >
-              <span className="truncate text-sm font-medium text-vtk-ink">{group.name}</span>
-              <span className="h-4 rounded-[4px] bg-vtk-paper">
+              <LogisticsIcon
+                name="chevron"
+                className={`h-4 w-4 text-vtk-muted ${open === group.key ? '' : '-rotate-90'}`}
+                strokeWidth={2}
+              />
+              <span className="min-w-0">
+                <span className="block break-words text-sm font-medium text-vtk-ink">{group.name}</span>
+                {/* In ritten staat het aantal al rechts; dan geen tweede keer. */}
+                {measure === 'hours' ? (
+                  <span className="block text-xs tabular-nums text-vtk-muted">{trips(group.trips)}</span>
+                ) : null}
+              </span>
+              <span className={BAR_TRACK}>
                 <span
                   className="block h-full rounded-[4px]"
                   style={{ width: `${(group.hours / max) * 100}%`, backgroundColor: SERIES[0] }}
                 />
               </span>
-              <span className="text-right text-sm tabular-nums text-vtk-body">
-                {label(group.trips, group.hours)}
-              </span>
+              <span className="text-right text-sm font-semibold tabular-nums text-vtk-ink">{fmt(group.hours)}</span>
             </button>
             {open === group.key ? (
-              <div className="mb-2 ml-2 mt-1 border-l-2 border-vtk-yellow pl-3">
+              <div className="mb-3 ml-[2.15rem] mt-1">
                 {group.drivers.length === 0 ? (
-                  <p className="text-xs text-vtk-muted">Er stond nog geen chauffeur op deze ritten.</p>
+                  <p className="text-[13px] text-vtk-muted">Er stond nog geen chauffeur op deze ritten.</p>
                 ) : (
-                  <ul className="grid gap-0.5 text-xs text-vtk-body">
+                  <ul className="grid divide-y divide-vtk-navy/10 border-y border-vtk-navy/10 text-[13px] text-vtk-body">
                     {group.drivers.map((driver) => (
-                      <li key={driver.id} className="flex items-center justify-between gap-3">
-                        <span className="truncate">{driver.name}</span>
-                        <span className="shrink-0 tabular-nums">
-                          {label(driver.trips, driver.hours)}
+                      <li key={driver.id} className="flex items-center justify-between gap-3 py-1.5">
+                        <span className="min-w-0 break-words">{driver.name}</span>
+                        <span className="flex shrink-0 gap-4 tabular-nums">
+                          {measure === 'hours' ? (
+                            <span className="text-vtk-muted">{trips(driver.trips)}</span>
+                          ) : null}
+                          <span className="min-w-16 text-right font-medium text-vtk-ink">{fmt(driver.hours)}</span>
                         </span>
                       </li>
                     ))}
                   </ul>
                 )}
-                <button
-                  type="button"
-                  onClick={() => onPickGroup(group.key)}
-                  className="mt-2 text-xs font-semibold text-vtk-navy underline decoration-vtk-yellow underline-offset-4"
-                >
-                  Deze ritten in de tabel onderaan
-                </button>
+                <div className="mt-2.5">
+                  <ActionButton variant="light" size="small" onClick={() => onPickGroup(group.key)}>
+                    Deze ritten in de tabel onderaan
+                  </ActionButton>
+                </div>
               </div>
             ) : null}
           </li>
@@ -507,7 +497,7 @@ function Heatmap({
                 </li>
               ))}
             </ol>
-            <p className="mt-2 text-xs text-vtk-muted">Het volledige rooster staat op een breder scherm.</p>
+            <p className="mt-2 text-[12.5px] leading-5 text-vtk-muted">Het volledige rooster staat op een breder scherm.</p>
           </>
         )}
       </div>
@@ -539,7 +529,7 @@ function Heatmap({
                 {row.map((value, hour) => (
                   <td
                     key={hour}
-                    title={`${WEEKDAYS[day]} ${String(hour).padStart(2, '0')}:00 · ${fmt(value)}`}
+                    title={`${WEEKDAYS[day]} ${String(hour).padStart(2, '0')}:00: ${fmt(value)}`}
                     className="h-5 rounded-[3px]"
                     style={{ backgroundColor: step(value) }}
                   >
@@ -554,7 +544,7 @@ function Heatmap({
         </table>
       </div>
       {focusName ? (
-        <p className="mt-2 text-xs text-vtk-muted">
+        <p className="mt-2 text-[12.5px] leading-5 text-vtk-muted">
           Enkel de uren van {focusName}.{' '}
           <button
             type="button"
@@ -611,23 +601,17 @@ function ToggleGroup<T extends string>({
   options: Array<{ value: T; label: string }>;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={label}>
-      <span className="text-xs font-medium text-vtk-muted">{label}</span>
-      {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          onClick={() => onChange(option.value)}
-          aria-pressed={value === option.value}
-          className={`inline-flex min-h-control-compact items-center rounded-full border px-3 py-1 text-xs font-medium transition md:min-h-0 ${
-            value === option.value
-              ? 'border-vtk-navy bg-vtk-navy text-vtk-on-emphasis'
-              : 'border-vtk-navy/15 text-vtk-ink hover:border-vtk-navy/40'
-          }`}
-        >
-          {option.label}
-        </button>
-      ))}
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+      <span aria-hidden className="text-[13px] text-vtk-muted">
+        {label}
+      </span>
+      <SegButtons
+        size="small"
+        label={label}
+        active={value}
+        onChange={onChange}
+        items={options.map((option) => ({ key: option.value, label: option.label }))}
+      />
     </div>
   );
 }
@@ -651,13 +635,13 @@ function ProfileGrid({ profiles }: { profiles: DriverProfiles }) {
       <p className="text-xs text-vtk-muted">
         Elke chauffeur op dezelfde schaal, tot {fmt(ceiling)} per kolom.
       </p>
-      <ul className="mt-2 grid gap-3 sm:grid-cols-2">
+      <ul className="mt-3 grid gap-x-8 gap-y-5 sm:grid-cols-2">
         {profiles.rows.map((row) => (
-          <li key={row.key} className="rounded-[12px] border border-vtk-navy/10 p-3">
+          <li key={row.key}>
             <div className="flex items-baseline justify-between gap-2">
               <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-vtk-ink">
                 <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ backgroundColor: row.color }} />
-                <span className="truncate">{row.name}</span>
+                <span className="min-w-0 break-words">{row.name}</span>
               </span>
               <span className="shrink-0 text-xs tabular-nums text-vtk-muted">{fmt(row.hours)}</span>
             </div>
@@ -667,7 +651,7 @@ function ProfileGrid({ profiles }: { profiles: DriverProfiles }) {
                 {row.values.map((value, index) => (
                   <span
                     key={profiles.columns[index].key}
-                    title={`${row.name} · ${profiles.columns[index].rangeLabel}: ${fmt(value)}`}
+                    title={`${row.name}, ${profiles.columns[index].rangeLabel}: ${fmt(value)}`}
                     className="block flex-1 rounded-t-[2px]"
                     style={{
                       height: `${ceiling > 0 ? (value / ceiling) * 100 : 0}%`,
@@ -754,7 +738,7 @@ function HourOfDay({
     <div>
       {/* Drie keuzes die elkaar niet bijten: wat op de x-as staat, hoe de
           chauffeurs getekend worden, en (enkel per uur) hoeveel uur een balk is. */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-2">
         <ToggleGroup
           label="Per"
           value={by}
@@ -835,7 +819,7 @@ function HourOfDay({
                   {[...column.segments].reverse().map((segment) => (
                     <span
                       key={segment.key}
-                      title={`${segment.name} · ${column.rangeLabel}: ${fmt(segment.hours)}`}
+                      title={`${segment.name}, ${column.rangeLabel}: ${fmt(segment.hours)}`}
                       className="block w-full shrink-0 first:rounded-t-[3px]"
                       style={{
                         height: `${(segment.hours / max) * 100}%`,
@@ -862,7 +846,7 @@ function HourOfDay({
         </div>
       </div>
 
-      <p className="mt-2 text-xs text-vtk-muted">
+      <p className="mt-2 text-[12.5px] leading-5 text-vtk-muted">
         {by === 'hour'
           ? measure === 'trips'
             ? 'Het beginuur staat onder de balk; een rit telt op het uur waarop ze vertrekt, in Belgische tijd.'
@@ -880,20 +864,14 @@ function HourOfDay({
       </p>
 
       {clashing.length > 0 ? (
-        <p className="mt-1 text-xs text-vtk-muted">
+        <p className="mt-1 text-[12.5px] leading-5 text-vtk-muted">
           {clashing.map((names) => names.join(' en ')).join('; ')} hebben dezelfde kleur in de planning.{' '}
-          <Link
-            href="/beheer/chauffeurs"
-            className="font-semibold text-vtk-navy underline decoration-vtk-yellow underline-offset-4"
-          >
-            Geef er een andere bij Chauffeurs
-          </Link>
-          .
+          <TextLink href="/beheer/chauffeurs">Geef er een andere bij Chauffeurs</TextLink>.
         </p>
       ) : null}
 
       {focus ? (
-        <p className="mt-1 text-xs text-vtk-muted">
+        <p className="mt-1 text-[12.5px] leading-5 text-vtk-muted">
           Enkel de uren van {focus.name}.{' '}
           <button
             type="button"
@@ -944,70 +922,66 @@ function WeekChart({
     return <p className="text-sm text-vtk-muted">Geen ritten in deze periode.</p>;
   }
   const max = niceCeiling(Math.max(...weeks.map((week) => week[field])));
-  const width = Math.max(weeks.length * 18, 240);
-  const height = 120;
+  // Hoogstens een zestal data onder de as, ook met een heel werkingsjaar.
+  const every = Math.max(1, Math.ceil(weeks.length / 6));
 
   return (
     <div>
-      <div className="relative overflow-x-auto">
-        <svg
-          viewBox={`0 0 ${width} ${height + 18}`}
-          className="h-[9rem] w-full min-w-[20rem]"
-          role="img"
-          aria-label={`${label} per week`}
-        >
+      {/* Balken in HTML zoals de uurgrafiek erboven, geen svg: die schaalde haar
+          letters mee en vulde haar kaart niet. */}
+      <div role="img" aria-label={`${label} per week`} className="grid grid-cols-[2.25rem_1fr] gap-x-1 pt-2">
+        <div className="relative h-32">
           {[0, 0.5, 1].map((fraction) => (
-            <g key={fraction}>
-              <line
-                x1={0}
-                x2={width}
-                y1={height - fraction * height}
-                y2={height - fraction * height}
-                style={{ stroke: GRID }}
-                strokeWidth={1}
-              />
-              <text x={2} y={height - fraction * height - 3} style={{ fill: MUTED }} fontSize={9}>
-                {format(max * fraction)}
-              </text>
-            </g>
+            <span
+              key={fraction}
+              className="absolute right-0 translate-y-1/2 text-[10px] tabular-nums text-vtk-muted"
+              style={{ bottom: `${fraction * 100}%` }}
+            >
+              {format(max * fraction)}
+            </span>
           ))}
-          {weeks.map((week, index) => {
-            const value = week[field];
-            const barHeight = (value / max) * height;
-            return (
-              <rect
-                key={week.key}
-                x={index * 18 + 3}
-                y={height - barHeight}
-                width={12}
-                height={Math.max(barHeight, value > 0 ? 2 : 0)}
-                rx={4}
-                style={{ fill: color }}
-              >
-                {/* Eén expressie en niet drie stukken tekst naast elkaar: in een
-                    SVG-<title> maakte dat drie tekstknopen, en daarop faalde de
-                    hydratie van deze pagina. React tekende de boom dan opnieuw en
-                    wiste onderweg `data-theme` van <html>, dus het scherm sprong
-                    terug naar licht. */}
-                <title>{`Week van ${week.label}: ${format(value)}`}</title>
-              </rect>
-            );
-          })}
-          {weeks.map((week, index) =>
-            index % 4 === 0 ? (
-              <text
-                key={week.key}
-                x={index * 18 + 9}
-                y={height + 12}
-                style={{ fill: MUTED }}
-                fontSize={9}
-                textAnchor="middle"
-              >
-                {week.label}
-              </text>
-            ) : null
-          )}
-        </svg>
+        </div>
+        <div className="relative h-32">
+          {[0, 0.5, 1].map((fraction) => (
+            <span
+              key={fraction}
+              className="absolute inset-x-0 border-t border-vtk-navy/10"
+              style={{ bottom: `${fraction * 100}%` }}
+            />
+          ))}
+          <div className="absolute inset-0 flex items-end gap-px sm:gap-1">
+            {weeks.map((week) => {
+              const value = week[field];
+              return (
+                <span
+                  key={week.key}
+                  title={`Week van ${week.label}: ${format(value)}`}
+                  className="flex h-full min-w-0 flex-1 items-end justify-center"
+                >
+                  <span
+                    className="block w-full max-w-7 rounded-t-[3px]"
+                    style={{
+                      height: `${(value / max) * 100}%`,
+                      minHeight: value > 0 ? 2 : 0,
+                      backgroundColor: color,
+                    }}
+                  />
+                </span>
+              );
+            })}
+          </div>
+        </div>
+        <span />
+        <div className="mt-1 flex gap-px sm:gap-1">
+          {weeks.map((week, index) => (
+            <span
+              key={week.key}
+              className="flex min-w-0 flex-1 justify-center whitespace-nowrap text-[10px] tabular-nums text-vtk-muted"
+            >
+              {index % every === 0 ? <span>{week.label}</span> : null}
+            </span>
+          ))}
+        </div>
       </div>
       <TableView columns={['Week van', label]} rows={weeks.map((week) => [week.label, week[field]])} />
     </div>
@@ -1132,66 +1106,60 @@ function TripTable({
     URL.revokeObjectURL(url);
   }
 
-  const header = (key: SortKey, label: string) => (
-    <th scope="col" className="py-2 pr-3 font-medium">
+  const header = (key: SortKey, label: string, numeric = false) => (
+    <th
+      scope="col"
+      data-num={numeric ? '' : undefined}
+      aria-sort={sort === key ? (descending ? 'descending' : 'ascending') : undefined}
+    >
       <button
         type="button"
         onClick={() => toggle(key)}
-        className="inline-flex items-center gap-1 text-vtk-muted transition hover:text-vtk-ink"
+        className={`inline-flex min-h-6 items-center gap-1 transition hover:text-vtk-ink ${sort === key ? 'text-vtk-ink' : ''}`}
       >
         {label}
-        {sort === key ? <span aria-hidden>{descending ? '▾' : '▴'}</span> : null}
+        <SortIndicator active={sort === key} dir={descending ? 'desc' : 'asc'} />
       </button>
     </th>
   );
 
   return (
-    <div>
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="grid gap-1 text-xs font-medium text-vtk-muted">
-          Zoeken
-          <input
-            type="search"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="naam, post, evenement"
-            className="h-9 w-56 rounded-lg border border-vtk-navy/15 bg-vtk-field px-3 text-sm text-vtk-ink"
-          />
-        </label>
-        {driverFilter || groupFilter ? (
-          <button
-            type="button"
-            onClick={onClearFilters}
-            className="h-9 rounded-full border border-vtk-navy/15 px-3 text-sm font-medium text-vtk-ink transition hover:border-vtk-navy/40"
-          >
-            Selectie uit de grafiek loslaten
-          </button>
-        ) : null}
-        <button
-          type="button"
-          onClick={exportCsv}
-          className="ml-auto h-9 rounded-full border border-vtk-navy bg-vtk-navy px-3.5 text-sm font-semibold text-vtk-on-emphasis transition hover:bg-vtk-ink"
-        >
-          Exporteer naar CSV
-        </button>
-      </div>
+    <>
+      <Toolbar>
+        <SearchField
+          label="Zoeken"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Naam, post of evenement"
+        />
+        <ToolbarGroup>
+          {driverFilter || groupFilter ? (
+            <ActionButton variant="light" size="small" icon="close" onClick={onClearFilters}>
+              Selectie uit de grafiek loslaten
+            </ActionButton>
+          ) : null}
+          <ActionButton variant="light" icon="download" onClick={exportCsv}>
+            Exporteer naar CSV
+          </ActionButton>
+        </ToolbarGroup>
+      </Toolbar>
 
-      <p className="mt-2 text-xs text-vtk-muted">
+      <p className="text-[13px] text-vtk-muted">
         {shown.length} van {rows.length} ritten
         {filterLabel ? <span>, {filterLabel}</span> : null}
       </p>
 
-      <ul className="mt-2 grid md:hidden">
+      <ul className="kit-panel md:hidden">
         {(allOnPhone ? shown : shown.slice(0, PHONE_ROWS)).map((row) => (
-          <li key={row.id} className="border-b border-vtk-navy/5 py-2">
+          <li key={row.id} className="grid gap-0.5 px-4 py-3">
             <p className="flex items-baseline justify-between gap-3">
-              <span className="font-medium tabular-nums text-vtk-ink">
-                {row.dateLabel}, {row.timeLabel}
-              </span>
-              <span className="shrink-0 tabular-nums text-vtk-muted">{hours(row.hours)}</span>
+              <span className="font-semibold text-vtk-ink">{row.purpose}</span>
+              <span className="shrink-0 text-sm font-medium tabular-nums text-vtk-ink">{hours(row.hours)}</span>
             </p>
-            <p className="text-sm text-vtk-body">{row.purpose}</p>
-            <p className="text-xs text-vtk-muted">
+            <p className="text-[13.5px] tabular-nums text-vtk-body">
+              {row.dateLabel}, {row.timeLabel}
+            </p>
+            <p className="text-[13px] text-vtk-muted">
               {row.vehicleName}, chauffeur {row.driverName || 'nog geen'}, voor {row.groupName}
               {row.status === 'COMPLETED' && !row.excluded
                 ? ''
@@ -1199,65 +1167,62 @@ function TripTable({
             </p>
           </li>
         ))}
+        {shown.length === 0 ? (
+          <li className="px-4 py-4 text-sm text-vtk-muted">Geen ritten die hierop passen.</li>
+        ) : null}
       </ul>
       {!allOnPhone && shown.length > PHONE_ROWS ? (
-        <button
-          type="button"
-          onClick={() => setAllOnPhone(true)}
-          className="mt-2 inline-flex min-h-control items-center rounded-pill border border-vtk-navy/15 px-4 text-sm font-medium text-vtk-ink md:hidden"
-        >
-          Toon alle {shown.length} ritten
-        </button>
-      ) : null}
-      {shown.length === 0 ? (
-        <p className="py-4 text-sm text-vtk-muted md:hidden">Geen ritten die hierop passen.</p>
+        <div className="md:hidden">
+          <ActionButton variant="light" onClick={() => setAllOnPhone(true)}>
+            Toon alle {shown.length} ritten
+          </ActionButton>
+        </div>
       ) : null}
 
-      {/* `position: relative` op de scroller: `sr-only` is absoluut
-          gepositioneerd, en zonder gepositioneerde ouder ankert ze op de pagina
-          in plaats van op de tabel. Zie de admin-conventies. */}
-      <div className="relative mt-2 hidden overflow-x-auto md:block">
-        <table className="w-full min-w-[46rem] text-left text-sm">
-          <thead className="border-b border-vtk-navy/10 text-xs">
+      <div className="kit-table-wrap hidden md:block">
+        <table className="kit-table min-w-[52rem]">
+          <thead>
             <tr>
               {header('date', 'Datum')}
-              <th scope="col" className="py-2 pr-3 font-medium text-vtk-muted">
-                Uren
-              </th>
-              {header('hours', 'Duur')}
-              <th scope="col" className="py-2 pr-3 font-medium text-vtk-muted">
-                Voertuig
-              </th>
+              <th scope="col">Uren</th>
+              {header('hours', 'Duur', true)}
+              <th scope="col">Voertuig</th>
               {header('driver', 'Chauffeur')}
               {header('group', 'Voor')}
-              <th scope="col" className="py-2 pr-3 font-medium text-vtk-muted">
-                Waarvoor
-              </th>
-              <th scope="col" className="py-2 font-medium text-vtk-muted">
-                Status
-              </th>
+              <th scope="col">Waarvoor</th>
+              <th scope="col">Status</th>
             </tr>
           </thead>
           <tbody>
             {shown.map((row) => (
-              <tr key={row.id} className="border-b border-vtk-navy/5">
-                <td className="py-1.5 pr-3 tabular-nums text-vtk-body">{row.dateLabel}</td>
-                <td className="py-1.5 pr-3 tabular-nums text-vtk-body">{row.timeLabel}</td>
-                <td className="py-1.5 pr-3 tabular-nums text-vtk-body">{hours(row.hours)}</td>
-                <td className="py-1.5 pr-3 text-vtk-body">{row.vehicleName}</td>
-                <td className="py-1.5 pr-3 text-vtk-ink">{row.driverName || '—'}</td>
-                <td className="py-1.5 pr-3 text-vtk-body">{row.groupName}</td>
-                <td className="py-1.5 pr-3 text-vtk-body">{row.purpose}</td>
-                <td className={`py-1.5 ${row.excluded ? 'font-medium text-vtk-warn' : 'text-vtk-muted'}`}>
+              <tr key={row.id}>
+                <td className="whitespace-nowrap tabular-nums">{row.dateLabel}</td>
+                <td className="whitespace-nowrap tabular-nums">{row.timeLabel}</td>
+                <td data-num className="whitespace-nowrap">
+                  {hours(row.hours)}
+                </td>
+                <td>{row.vehicleName}</td>
+                <td>
+                  {row.driverName ? (
+                    <span className="font-medium text-vtk-ink">{row.driverName}</span>
+                  ) : (
+                    <span className="text-vtk-muted">nog geen</span>
+                  )}
+                </td>
+                <td>{row.groupName}</td>
+                <td>{row.purpose}</td>
+                <td className={row.excluded ? 'font-medium text-vtk-warn' : 'text-vtk-muted'}>
                   {statusLabel(row, maxTripHours)}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
-        {shown.length === 0 ? <p className="py-4 text-sm text-vtk-muted">Geen ritten die hierop passen.</p> : null}
+        {shown.length === 0 ? (
+          <p className="px-[18px] py-4 text-sm text-vtk-muted">Geen ritten die hierop passen.</p>
+        ) : null}
       </div>
-    </div>
+    </>
   );
 }
 
@@ -1317,58 +1282,59 @@ export function TransportCharts({ stats, periodLabel }: { stats: TransportStats;
     table.focus({ preventScroll: true });
   };
 
+  const facts: Fact[] = [
+    {
+      icon: 'van',
+      label: 'Ritten',
+      value: stats.totals.trips,
+      note: joined([
+        trendLabel(stats.totals.trips, stats.previous.trips),
+        `${stats.totals.cancelled + stats.totals.rejected} geannuleerd of afgewezen`,
+        stats.totals.tooLong > 0
+          ? `${stats.totals.tooLong} langer dan ${stats.maxTripHours}\u00a0u, telt niet mee`
+          : null,
+      ]),
+    },
+    {
+      icon: 'clock',
+      label: 'Uren onderweg',
+      value: hours(stats.totals.hours),
+      note: joined([trendLabel(stats.totals.hours, stats.previous.hours), 'het geboekte venster']),
+    },
+    {
+      icon: 'driver',
+      label: 'Chauffeurs',
+      value: stats.totals.drivers,
+      note: joined([
+        trendLabel(stats.totals.drivers, stats.previous.drivers),
+        `${stats.totals.withoutDriver} ritten zonder chauffeur`,
+      ]),
+    },
+    {
+      icon: 'swap',
+      label: 'Gemiddelde rit',
+      value: hours(stats.totals.averageHours),
+      note: joined([trendLabel(stats.totals.averageHours, stats.previous.averageHours)]),
+    },
+    {
+      icon: 'people',
+      label: 'Vroeg het meest vervoer',
+      value: busiest?.name ?? 'Niemand',
+      note: busiest ? `${trips(busiest.trips)}, ${hours(busiest.hours)}` : undefined,
+    },
+    {
+      icon: 'event',
+      label: 'Ritten per week',
+      value: stats.weeks.length > 0 ? formatTenth(stats.totals.trips / stats.weeks.length) : '0',
+      note: `over ${stats.weeks.length} ${stats.weeks.length === 1 ? 'week' : 'weken'} met ritten`,
+    },
+  ];
+
   return (
-    <div className="grid gap-5">
-      {/* Twee per rij, ook op een telefoon (M4): onder elkaar waren de zes
-          tegels samen al een scherm hoog. */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <StatTile
-          label="Ritten"
-          value={String(stats.totals.trips)}
-          sub={[
-            `${stats.totals.cancelled + stats.totals.rejected} geannuleerd of afgewezen`,
-            stats.totals.tooLong > 0
-              ? `${stats.totals.tooLong} langer dan ${stats.maxTripHours}\u00a0u, telt niet mee`
-              : null,
-          ]
-            .filter(Boolean)
-            .join(', ')}
-          previous={{ value: stats.previous.trips, now: stats.totals.trips }}
-        />
-        <StatTile
-          label="Uren onderweg"
-          value={hours(stats.totals.hours)}
-          sub="het geboekte venster"
-          previous={{ value: stats.previous.hours, now: stats.totals.hours }}
-        />
-        <StatTile
-          label="Chauffeurs"
-          value={String(stats.totals.drivers)}
-          sub={`${stats.totals.withoutDriver} ritten zonder chauffeur`}
-          previous={{ value: stats.previous.drivers, now: stats.totals.drivers }}
-        />
-        <StatTile
-          label="Gemiddelde rit"
-          value={hours(stats.totals.averageHours)}
-          previous={{ value: stats.previous.averageHours, now: stats.totals.averageHours }}
-        />
-        <StatTile
-          label="Vroeg het meest vervoer"
-          value={busiest?.name ?? '—'}
-          sub={busiest ? `${busiest.trips} ritten · ${hours(busiest.hours)}` : undefined}
-        />
-        <StatTile
-          label="Ritten per week"
-          value={
-            stats.weeks.length > 0
-              ? (stats.totals.trips / stats.weeks.length).toLocaleString('nl-BE', {
-                  maximumFractionDigits: 1,
-                })
-              : '0'
-          }
-          sub={`over ${stats.weeks.length} ${stats.weeks.length === 1 ? 'week' : 'weken'} met ritten`}
-        />
-      </div>
+    <>
+      <Section>
+        <Facts items={facts} />
+      </Section>
 
       <MeasureContext.Provider value={measure}>
         <FormatContext.Provider value={format}>
@@ -1383,16 +1349,16 @@ export function TransportCharts({ stats, periodLabel }: { stats: TransportStats;
                 { value: 'trips', label: 'Ritten' },
               ]}
             />
-            <span className="text-xs text-vtk-muted">
+            <span className="text-[13px] text-vtk-muted">
               {measure === 'hours'
                 ? 'Het geboekte venster van elke rit.'
                 : 'Elke rit één keer, op het uur en de dag waarop ze vertrekt.'}
             </span>
           </div>
 
-          <Panel
+          <ChartCard
             title="Wie reed het meest"
-            hint={`${measure === 'hours' ? 'Uren' : 'Ritten'} per chauffeur, opgesplitst per voertuig. Klik iemand aan om enkel zijn uren en zijn ritten te zien, hieronder en in de tabel onderaan.`}
+            note={`${measure === 'hours' ? 'Uren' : 'Ritten'} per chauffeur, opgesplitst per voertuig. Klik iemand aan om enkel die uren en ritten te zien, hieronder en in de tabel onderaan.`}
           >
             <DriverLeaderboard
               drivers={drivers}
@@ -1403,9 +1369,9 @@ export function TransportCharts({ stats, periodLabel }: { stats: TransportStats;
                 setGroupFilter(null);
               }}
             />
-          </Panel>
+          </ChartCard>
 
-          <Panel title="Voor wie er gereden werd" hint="Klik een post open om te zien wie er voor hen reed.">
+          <ChartCard title="Voor wie er gereden werd" note="Klik een post open om te zien wie er voor hen reed.">
             <GroupBars
               groups={groups}
               onPickGroup={(key) => {
@@ -1414,26 +1380,26 @@ export function TransportCharts({ stats, periodLabel }: { stats: TransportStats;
                 showTable();
               }}
             />
-          </Panel>
+          </ChartCard>
 
-          <Panel
+          <ChartCard
             title={measure === 'hours' ? 'Wanneer de voertuigen weg zijn' : 'Wanneer de ritten vertrekken'}
-            hint={`${
+            note={`${
               measure === 'hours'
                 ? 'Bezette uren per weekdag en uur van de dag'
                 : 'Vertrekkende ritten per weekdag en uur van de dag'
-            }, over de hele periode opgeteld. Klik bij Wie reed het meest iemand aan om enkel zijn weekdagen en uren te zien.`}
+            }, over de hele periode opgeteld. Klik bij Wie reed het meest iemand aan om enkel die weekdagen en uren te zien.`}
           >
             <Heatmap
               heatmap={heatmapFor(measure === 'hours' ? stats.heatmap : stats.heatmapTrips, focusedDriver)}
               focusName={focusedDriver?.name}
               onClearFocus={() => setDriverFilter(null)}
             />
-          </Panel>
+          </ChartCard>
 
-          <Panel
+          <ChartCard
             title="Wanneer er gereden wordt"
-            hint={`${measure === 'hours' ? 'Uren' : 'Ritten'} per uur van de dag of per weekdag. Gestapeld toont wie er samen reed; Per chauffeur zet elke chauffeur op dezelfde schaal, zodat je profielen kan vergelijken.`}
+            note={`${measure === 'hours' ? 'Uren' : 'Ritten'} per uur van de dag of per weekdag. Gestapeld toont wie er samen reed; Per chauffeur zet elke chauffeur op dezelfde schaal, zodat je profielen kan vergelijken.`}
           >
             <HourOfDay
               drivers={drivers}
@@ -1443,12 +1409,12 @@ export function TransportCharts({ stats, periodLabel }: { stats: TransportStats;
               }
               onClearFocus={() => setDriverFilter(null)}
             />
-          </Panel>
+          </ChartCard>
         </FormatContext.Provider>
       </MeasureContext.Provider>
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        <Panel title="Ritten per week">
+      <div className="grid gap-[18px] lg:grid-cols-2">
+        <ChartCard title="Ritten per week">
           <WeekChart
             weeks={stats.weeks}
             field="trips"
@@ -1456,8 +1422,8 @@ export function TransportCharts({ stats, periodLabel }: { stats: TransportStats;
             label="Ritten"
             format={(value) => String(Math.round(value))}
           />
-        </Panel>
-        <Panel title="Uren per week">
+        </ChartCard>
+        <ChartCard title="Uren per week">
           <WeekChart
             weeks={stats.weeks}
             field="hours"
@@ -1465,23 +1431,27 @@ export function TransportCharts({ stats, periodLabel }: { stats: TransportStats;
             label="Uren"
             format={(value) => String(Math.round(value))}
           />
-        </Panel>
+        </ChartCard>
       </div>
 
-      <Panel id="alle-ritten" title="Alle ritten">
-        <TripTable
-          rows={stats.rows}
-          driverFilter={driverFilter}
-          groupFilter={groupFilter}
-          filterLabel={filterLabel}
-          onClearFilters={() => {
-            setDriverFilter(null);
-            setGroupFilter(null);
-          }}
-          periodLabel={periodLabel}
-          maxTripHours={stats.maxTripHours}
-        />
-      </Panel>
-    </div>
+      {/* De focus komt hier terecht vanuit "Deze ritten in de tabel onderaan". */}
+      <div id="alle-ritten" tabIndex={-1} className="min-w-0 scroll-mt-20 outline-none">
+        <Group labelledBy="alle-ritten-kop">
+          <GroupTitle as="h3" id="alle-ritten-kop" title="Alle ritten" />
+          <TripTable
+            rows={stats.rows}
+            driverFilter={driverFilter}
+            groupFilter={groupFilter}
+            filterLabel={filterLabel}
+            onClearFilters={() => {
+              setDriverFilter(null);
+              setGroupFilter(null);
+            }}
+            periodLabel={periodLabel}
+            maxTripHours={stats.maxTripHours}
+          />
+        </Group>
+      </div>
+    </>
   );
 }
