@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * een tweede gebouw. Het eerste houdt zijn eigen duur, het tweede krijgt de rest.
  */
 
-const { findFirst, update, create, remove, transaction } = vi.hoisted(() => ({
+const { secret, findFirst, update, create, remove, transaction } = vi.hoisted(() => ({
+  secret: vi.fn(async (): Promise<string[]> => []),
   findFirst: vi.fn(),
   update: vi.fn((args: unknown) => ({ op: "update", args })),
   create: vi.fn((args: unknown) => ({ op: "create", args })),
@@ -20,6 +21,7 @@ vi.mock("@vtk/db", () => ({
   },
 }));
 vi.mock("@/lib/app-api/studyLocks", () => ({ lockedBuildingsOf: vi.fn(async () => []) }));
+vi.mock("@/lib/app-api/studySecretBuildings", () => ({ secretBuildingsOf: secret }));
 
 import { STUDY_BUILDINGS, studyBuildingMinutes } from "@/lib/app-api/contract";
 import { chooseOvertimeBuilding, chooseStopwatchBuilding } from "@/lib/app-api/studySittings";
@@ -54,6 +56,14 @@ describe("chooseOvertimeBuilding", () => {
     expect(result).toEqual({ seconds: own, coinsLost: 0, coins: 42, building: SMALL.key });
     expect(update).toHaveBeenCalledWith({ where: { id: "b1" }, data: { seconds: own } });
     expect(create.mock.calls[0][0]).toMatchObject({ data: { building: SMALL.key, seconds: 3600, completed: true, coins: 0, overtimeOfId: "b1" } });
+  });
+
+  it("geeft een verborgen gebouw enkel aan wie het mag bouwen", async () => {
+    findFirst.mockResolvedValue(build({ seconds: own + 67 * 60 }));
+    await expect(chooseOvertimeBuilding("u1", "b1", "triflexkot")).rejects.toMatchObject({ code: "NOT_REACHED" });
+    secret.mockResolvedValueOnce(["triflexkot"]);
+    await chooseOvertimeBuilding("u1", "b1", "triflexkot");
+    expect(create.mock.calls[0][0]).toMatchObject({ data: { building: "triflexkot", minutes: 67 } });
   });
 
   it("vervangt het gebouw uit de overuren bij een nieuwe keuze", async () => {

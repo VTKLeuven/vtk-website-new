@@ -2,7 +2,8 @@ import { notFound } from "next/navigation";
 import { hasLocale } from "@/lib/locale";
 import { requirePermission } from "@/lib/session";
 import { listStudyCouples, listStudyKringSashes, STUDY_KRING_SASH_KEYS } from "@/lib/app-api/studyEasterEggs";
-import { CoupleForm, KringSashForm, RemoveButton } from "./EasterEggForms";
+import { listStudySecretBuildings } from "@/lib/app-api/studySecretBuildings";
+import { CoupleForm, KringSashForm, RemoveButton, SecretBuildingForm } from "./EasterEggForms";
 
 /** Hoe een kringlint in de admin heet: de kring zelf. */
 const KRING_NAMES: Record<string, string> = {
@@ -15,7 +16,7 @@ const kringName = (key: string) => KRING_NAMES[key] ?? key.replace(/^extras\.lin
 /**
  * De easter eggs van Blokken die bij een persoon horen (december 2026): koppels die op de
  * groepsfoto van de praesidiumgroep hand in hand vooraan staan, en het lint van een andere
- * kring voor zijn praeses. Ze staan hier en niet in de code, zodat er geen namen in GitHub
+ * kring voor zijn praeses, en wie buiten het praesidium het Triflexkot ziet. Ze staan hier en niet in de code, zodat er geen namen in GitHub
  * staan. Je zoekt mensen op naam, dus naast `home.edit` ook `users.search`.
  */
 export default async function AdminAppEasterEggs({ params }: { params: Promise<{ locale: string }> }) {
@@ -26,7 +27,8 @@ export default async function AdminAppEasterEggs({ params }: { params: Promise<{
   const nl = locale === "nl";
   const t = (dutch: string, english: string) => (nl ? dutch : english);
   const dateFormat = new Intl.DateTimeFormat(nl ? "nl-BE" : "en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/Brussels" });
-  const [couples, sashes] = await Promise.all([listStudyCouples(), listStudyKringSashes()]);
+  const [couples, sashes, secrets] = await Promise.all([listStudyCouples(), listStudyKringSashes(), listStudySecretBuildings()]);
+  const triflex = secrets.filter((row) => row.key === "triflexkot");
   const kringOptions = STUDY_KRING_SASH_KEYS.map((key) => ({ key, name: kringName(key) }));
 
   return (
@@ -117,6 +119,49 @@ export default async function AdminAppEasterEggs({ params }: { params: Promise<{
           )}
           <div className="border-t border-zinc-100 pt-4">
             <KringSashForm nl={nl} options={kringOptions} />
+          </div>
+        </div>
+      </section>
+
+      <section className="space-y-3" aria-labelledby="easter-triflexkot">
+        <div>
+          <h2 id="easter-triflexkot" className="text-lg font-semibold">
+            Triflexkot
+          </h2>
+          <p className="mt-1 text-sm text-zinc-500">
+            {t(
+              "Een gebouw van 67 minuten dat niet iedereen in Blokken ziet. Het huidige praesidium heeft het vanzelf; duid hier aan wie het nog krijgt. Een ander ziet het nergens: op het eiland van een groepsgenoot staat er dan een gewoon gebouw. Haal je iemand weg, dan kan die er geen nieuw meer bouwen; wat al op zijn eiland staat, blijft.",
+              "A 67 minute building that not everyone sees in Blokken. The current praesidium has it automatically; choose here who else gets it. Nobody else sees it: on a group member's island they see an ordinary building instead. Remove someone and they can no longer build a new one; what is already on their island stays.",
+            )}
+          </p>
+        </div>
+        <div className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-5">
+          {triflex.length > 0 ? (
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-zinc-500">
+                  <th className="pb-2 font-medium">{t("Wie", "Who")}</th>
+                  <th className="pb-2 font-medium">{t("Sinds", "Since")}</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {triflex.map((row) => (
+                  <tr key={row.user.id} className="border-t border-zinc-100">
+                    <td className="py-2 font-medium">{row.user.name}</td>
+                    <td className="py-2 text-zinc-500">{dateFormat.format(row.createdAt)}</td>
+                    <td className="py-2 text-right">
+                      <RemoveButton kind="building" userId={row.user.id} building={row.key} nl={nl} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p className="text-sm text-zinc-500">{t("Nog niemand buiten het praesidium.", "Nobody outside the praesidium yet.")}</p>
+          )}
+          <div className="border-t border-zinc-100 pt-4">
+            <SecretBuildingForm nl={nl} building="triflexkot" />
           </div>
         </div>
       </section>

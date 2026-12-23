@@ -43,6 +43,7 @@ import { cityRange, longestStreak, secondsPerSubject } from "@/lib/app-api/study
 import { birdDayBounds, birdsOnDay } from "@/lib/app-api/studyBirds";
 import { dailyGoals, groupForHistory, StudyGroupError, studyPeriod, toBirdSessions } from "@/lib/app-api/studyGroups";
 import { lockedBuildingsFor } from "@/lib/app-api/studyLocks";
+import { secretBuildingsOf, veilBuilding } from "@/lib/app-api/studySecretBuildings";
 import { brusselsMinutesOfDay, brusselsWallClockMinutes, brusselsYMD, parseYMD, shiftYMD, ymdKey, type YMD } from "@/lib/brussels";
 
 /**
@@ -478,7 +479,7 @@ export async function studyGroupCity(
   };
   if (lt <= group.since || group.members.length === 0) return empty;
 
-  const [rows, lockedOf] = await Promise.all([
+  const [rows, lockedOf, secret] = await Promise.all([
     prisma.studyBuild.findMany({
       where: {
         userId: { in: group.members },
@@ -491,7 +492,10 @@ export async function studyGroupCity(
       select: { id: true, userId: true, building: true, mode: true, startedAt: true, endedAt: true, seconds: true, completed: true },
     }),
     lockedBuildingsFor(group.members),
+    secretBuildingsOf(userId),
   ]);
+  // Een verborgen gebouw van een ander ziet enkel wie het kent.
+  const shown = (ownerId: string, building: string) => (ownerId === userId ? building : veilBuilding(building, secret));
   const openIds = rows.filter((row) => row.endedAt === null).map((row) => row.id);
   const openSessions = openIds.length
     ? await prisma.studySession.findMany({ where: { buildId: { in: openIds } }, include: STUDY_SESSION_BUILD_INCLUDE })
@@ -504,7 +508,7 @@ export async function studyGroupCity(
     if (row.endedAt !== null) {
       builds.push({
         at,
-        build: { id: row.id, userId: row.userId, building: row.building, seconds: row.seconds ?? 0, completed: row.completed, live: false },
+        build: { id: row.id, userId: row.userId, building: shown(row.userId, row.building), seconds: row.seconds ?? 0, completed: row.completed, live: false },
       });
       continue;
     }
@@ -515,7 +519,7 @@ export async function studyGroupCity(
     const seconds = sessions.reduce((total, session) => total + netSeconds(session, now), 0);
     const locked = (lockedOf.get(row.userId) ?? []).map((entry) => entry.key);
     const building = row.mode === "stopwatch" ? stopwatchBuilding(seconds, row.id, locked) : row.building;
-    builds.push({ at, build: { id: row.id, userId: row.userId, building, seconds, completed: false, live: true } });
+    builds.push({ at, build: { id: row.id, userId: row.userId, building: shown(row.userId, building), seconds, completed: false, live: true } });
   }
 
   // De nieuwste houden, en een werf van nu altijd.

@@ -5,8 +5,10 @@ import { SaveForm } from "@/components/ui/SaveForm";
 import { UserSearchField, type SearchUser } from "@/app/[locale]/admin/(leden)/leden/UserSearchField";
 import {
   addStudyCoupleAction,
+  grantStudySecretBuildingAction,
   removeStudyCoupleAction,
   removeStudyKringSashAction,
+  revokeStudySecretBuildingAction,
   setStudyKringSashAction,
 } from "../actions";
 
@@ -15,6 +17,7 @@ const errors = (nl: boolean) => ({
   SAME_USER: nl ? "Kies twee verschillende mensen." : "Pick two different people.",
   ALREADY_COUPLED: nl ? "Een van beiden staat al in een koppel." : "One of them is already in a couple.",
   INVALID_SASH: nl ? "Dat lint bestaat niet." : "That sash does not exist.",
+  INVALID_BUILDING: nl ? "Dat gebouw bestaat niet." : "That building does not exist.",
 });
 
 /** Een koppel toevoegen: twee mensen zoeken. */
@@ -82,11 +85,54 @@ export function KringSashForm({ nl, options }: { nl: boolean; options: { key: st
   );
 }
 
-/** Een rij weghalen: een koppel uit elkaar, of een lint terugnemen. */
-export function RemoveButton({ kind, userId, nl }: { kind: "couple" | "sash"; userId: string; nl: boolean }) {
+/** Iemand buiten het praesidium een verborgen gebouw geven. */
+export function SecretBuildingForm({ nl, building }: { nl: boolean; building: string }) {
+  const [user, setUser] = useState<SearchUser | null>(null);
+  const [resetKey, setResetKey] = useState(0);
   return (
     <SaveForm
-      action={kind === "couple" ? removeStudyCoupleAction : removeStudyKringSashAction}
+      action={grantStudySecretBuildingAction}
+      submitLabel={nl ? "Toevoegen" : "Add"}
+      savingLabel={nl ? "Bezig..." : "Saving..."}
+      savedMessage={nl ? "Die persoon ziet het gebouw nu in Blokken." : "This person now sees the building in Blokken."}
+      submitDisabled={!user}
+      errorMessages={errors(nl)}
+      fallbackErrorMessage={nl ? "Toevoegen lukte niet." : "Adding failed."}
+      onSuccess={() => {
+        setUser(null);
+        setResetKey((key) => key + 1);
+      }}
+      resetOnSuccess={false}
+      className="flex flex-wrap items-end gap-3"
+    >
+      <input type="hidden" name="key" value={building} />
+      {user ? <input type="hidden" name="userId" value={user.id} /> : null}
+      <UserSearchField key={resetKey} label={nl ? "Wie" : "Who"} selected={user} onSelect={setUser} />
+    </SaveForm>
+  );
+}
+
+const REMOVE_ACTIONS = {
+  couple: removeStudyCoupleAction,
+  sash: removeStudyKringSashAction,
+  building: revokeStudySecretBuildingAction,
+};
+
+/** Een rij weghalen: een koppel uit elkaar, een lint terugnemen, of een verborgen gebouw. */
+export function RemoveButton({
+  kind,
+  userId,
+  building,
+  nl,
+}: {
+  kind: keyof typeof REMOVE_ACTIONS;
+  userId: string;
+  building?: string;
+  nl: boolean;
+}) {
+  return (
+    <SaveForm
+      action={REMOVE_ACTIONS[kind]}
       submitLabel={nl ? "Verwijderen" : "Remove"}
       submitVariant="ghost"
       submitSize="sm"
@@ -96,6 +142,7 @@ export function RemoveButton({ kind, userId, nl }: { kind: "couple" | "sash"; us
       className="inline-flex"
     >
       <input type="hidden" name="userId" value={userId} />
+      {building ? <input type="hidden" name="key" value={building} /> : null}
     </SaveForm>
   );
 }

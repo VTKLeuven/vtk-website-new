@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const findBuilds = vi.fn();
 const findSessions = vi.fn();
+const secret = vi.fn(async (): Promise<string[]> => []);
 vi.mock("@vtk/db", () => ({
   prisma: { studyBuild: { findMany: (...args: unknown[]) => findBuilds(...args) }, studySession: { findMany: (...args: unknown[]) => findSessions(...args) } },
 }));
@@ -16,7 +17,12 @@ vi.mock("@/lib/app-api/studyGroups", async (original) => ({
 }));
 vi.mock("@/lib/app-api/studyLocks", () => ({ lockedBuildingsFor: vi.fn(async () => new Map()) }));
 
-import { STUDY_GROUP_CITY_MAX } from "@/lib/app-api/contract";
+vi.mock("@/lib/app-api/studySecretBuildings", async (original) => ({
+  ...(await original<typeof import("@/lib/app-api/studySecretBuildings")>()),
+  secretBuildingsOf: () => secret(),
+}));
+
+import { STUDY_GROUP_CITY_MAX, STUDY_SECRET_STAND_IN } from "@/lib/app-api/contract";
 import { studyGroupCity } from "@/lib/app-api/studyStats";
 
 const NOW = new Date("2026-12-14T11:00:00.000Z");
@@ -68,6 +74,15 @@ describe("studyGroupCity", () => {
       ["werf", false, true],
     ]);
     expect(city.builds[1].seconds).toBe(30 * 60);
+  });
+
+  it("toont een verborgen gebouw enkel aan wie het kent, en altijd aan wie het bouwde", async () => {
+    findBuilds.mockResolvedValue([build("eigen", { building: "triflexkot" }), build("ander", { userId: "b", building: "triflexkot" })]);
+    findSessions.mockResolvedValue([]);
+    const seen = async () => Object.fromEntries((await studyGroupCity("a", "g", "dag", 0, "nl", NOW)).builds.map((entry) => [entry.id, entry.building]));
+    expect(await seen()).toEqual({ eigen: "triflexkot", ander: STUDY_SECRET_STAND_IN });
+    secret.mockResolvedValueOnce(["triflexkot"]);
+    expect(await seen()).toEqual({ eigen: "triflexkot", ander: "triflexkot" });
   });
 
   it("laat een werf zonder levensteken weg tot ze sluit", async () => {

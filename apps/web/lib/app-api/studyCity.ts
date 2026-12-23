@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@vtk/db";
 
 import { kringSashesOf } from "@/lib/app-api/studyEasterEggs";
+import { secretBuildingsOf } from "@/lib/app-api/studySecretBuildings";
 
 import {
   STUDY_AVATARS,
@@ -14,6 +15,8 @@ import {
   STUDY_DRAWING_SLOTS,
   STUDY_BAT_SITTINGS,
   STUDY_BUILDINGS,
+  STUDY_SECRET_BUILDINGS,
+  studyBuildingsFor,
   STUDY_EARNED_AVATARS,
   STUDY_FREE_DAY_PRICE,
   STUDY_HEDGEHOG_BEFORE,
@@ -660,7 +663,7 @@ export async function grantEarnedAvatars(
  * wordt nooit teruggenomen: wie later zijn dagdoel verhoogt, houdt zijn 14 dagen.
  */
 export async function studyCollection(userId: string, now: Date = new Date()): Promise<AppStudyCollection> {
-  const [rows, sessions, profile, freeDays, stored, landmarks, visitors, visits] = await Promise.all([
+  const [rows, sessions, profile, freeDays, stored, landmarks, visitors, visits, open] = await Promise.all([
     prisma.studyBuild.findMany({
       where: { userId, endedAt: { not: null } },
       orderBy: { startedAt: "asc" },
@@ -673,8 +676,13 @@ export async function studyCollection(userId: string, now: Date = new Date()): P
     landmarkStates(userId, now),
     foundVisitors(userId),
     prisma.studyNote.count({ where: { fromId: userId } }),
+    secretBuildingsOf(userId),
   ]);
   const builds = rows.map((row) => ({ ...row, seconds: row.seconds ?? 0 }));
+  // Een verborgen gebouw staat er enkel voor wie het mag bouwen, of het ooit bouwde.
+  const secret = STUDY_SECRET_BUILDINGS.map((entry) => entry.key).filter(
+    (key) => open.includes(key) || builds.some((build) => build.completed && build.building === key),
+  );
   const progress = achievementProgress({
     builds,
     totals: totalsPerDay(sessions, now),
@@ -707,7 +715,7 @@ export async function studyCollection(userId: string, now: Date = new Date()): P
   const earnedAt = new Map(earnedItems.map((row) => [row.item.slice("avatar:".length), row.createdAt]));
 
   return {
-    buildings: STUDY_BUILDINGS.map(({ key }) => {
+    buildings: studyBuildingsFor(secret).map(({ key }) => {
       const mine = builds.filter((build) => build.completed && build.building === key);
       return { key, count: mine.length, firstAt: mine[0]?.startedAt.toISOString() ?? null };
     }),

@@ -42,6 +42,7 @@ import {
 import { birdsOf, birdsSince, type BirdSession } from "@/lib/app-api/studyBirds";
 import { lockedBuildingsFor, lockedBuildingsOf } from "@/lib/app-api/studyLocks";
 import { openPausesOf } from "@/lib/app-api/studyPauses";
+import { secretBuildingsOf, veilBuilding } from "@/lib/app-api/studySecretBuildings";
 import { readStudyLook, wornStudyDrawing } from "@/lib/app-api/studyCity";
 import { partnersAmong } from "@/lib/app-api/studyEasterEggs";
 import { brusselsWallClockMinutes, brusselsYMD, shiftYMD, ymdKey, type YMD } from "@/lib/brussels";
@@ -493,7 +494,7 @@ export async function studyOverview(
   await closeAbandonedSessions(userId, now);
 
   const since = new Date(dayStart(now).getTime() - HISTORY_DAYS * 24 * 60 * 60 * 1000);
-  const [mine, memberships, profile, freeDays, landmarks, lockedBuildings] = await Promise.all([
+  const [mine, memberships, profile, freeDays, landmarks, lockedBuildings, secretBuildings] = await Promise.all([
     prisma.studySession.findMany({
       where: { userId, OR: [{ startedAt: { gte: since } }, { endedAt: null }, { endedAt: { gt: since } }] },
       orderBy: { startedAt: "desc" },
@@ -519,6 +520,7 @@ export async function studyOverview(
     freeDaysOf(userId),
     landmarkStates(userId, now),
     lockedBuildingsOf(userId),
+    secretBuildingsOf(userId),
   ]);
   // Je examendagen staan al in `freeDays` (`freeDaysOf`); hier apart, om ze "examen" te noemen.
   const examDays = [
@@ -569,7 +571,7 @@ export async function studyOverview(
     ...memberships.map((row) => ({ ...row.group, kind: "friends" as const })),
     ...(praesidium.row ? [{ ...praesidium.row, kind: "praesidium" as const }] : []),
   ];
-  const groups = await groupStates(request, userId, rows, now, periodFrom, praesidium.postsOf);
+  const groups = await groupStates(request, userId, rows, now, periodFrom, praesidium.postsOf, secretBuildings);
 
   return {
     now: now.toISOString(),
@@ -595,6 +597,7 @@ export async function studyOverview(
     landmark: landmarks.find((landmark) => landmark.key === currentLandmarkKey(profile?.landmark) && !landmark.completed)?.key ?? null,
     landmarks,
     lockedBuildings,
+    ...(secretBuildings.length > 0 ? { secretBuildings } : {}),
   };
 }
 
@@ -637,6 +640,8 @@ async function groupStates(
   now: Date,
   periodFrom: Date,
   postsOf: Map<string, PraesidiumPostRow[]>,
+  /** De verborgen gebouwen die de kijker kent; een ander ziet hij als een gewoon gebouw. */
+  secretBuildings: readonly string[],
 ): Promise<AppStudyGroup[]> {
   if (groups.length === 0) return [];
 
@@ -715,6 +720,7 @@ async function groupStates(
         Boolean(open?.pausedAt) || (position !== null && !open?.manualBreaks && position >= (open?.focusSeconds ?? 0));
       // Wie nu zit, zie je altijd; in de totalen telt enkel wat mag meetellen.
       const counted = theirs.filter((session) => countsOnBoard(session, lockFrom));
+      const building = live ? buildingOf(open, theirs, now, (lockedOf.get(memberId) ?? []).map((entry) => entry.key)) : null;
 
       return {
         userId: memberId,
@@ -723,7 +729,7 @@ async function groupStates(
         avatar: profile?.avatar ?? null,
         ...(profile?.look ? { look: readStudyLook(profile.look) } : {}),
         ...(profile?.avatar === STUDY_AVATAR_DRAWN ? { drawing: wornStudyDrawing(profile) } : {}),
-        building: live ? buildingOf(open, theirs, now, (lockedOf.get(memberId) ?? []).map((entry) => entry.key)) : null,
+        building: memberId === userId ? building : veilBuilding(building, secretBuildings),
         studying: live && !resting,
         paused: live && resting,
         // Wie zijn vak verbergt, verbergt het voor iedereen behalve zichzelf.
