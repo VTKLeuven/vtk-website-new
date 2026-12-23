@@ -29,7 +29,15 @@ Groep 5 hebben het via `admin`).
 - Een ban koppelt het account los, zodat de POC-worker geen rol meer geeft. Een jaar na het
   einde wist `lib/privacy/retention.ts` de ban.
 
+- De eerste koppeling neemt geen rollen af. Pas wie zijn rollen op `/discord` opslaat, krijgt
+  precies die keuze.
+- `DISCORD_TEST_GUESTS="true"` laat elk VTK-account koppelen, ook een zelfgemaakt van
+  `/registreren`. Dat werkt enkel op dev.vtk.be en localhost.
+
 ## De bot
+
+De bot heft een ban op Discord pas op als `@everyone` geen kanalen meer ziet; tot dan blijft ze
+daar staan.
 
 De site belt de bot nooit. De bot haalt elke vijf seconden taken op bij
 `POST /api/discord/bot` met `DISCORD_BOT_SYNC_SECRET`. Zijn token heeft beheerdersrechten

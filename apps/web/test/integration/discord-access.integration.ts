@@ -52,7 +52,8 @@ describe("toegang tot de studentendiscord", () => {
     const discordId = snowflake();
     expect(await link(id, discordId)).toEqual({ ok: true });
     const [task] = await tasksFor(discordId);
-    expect((task.payload as { add: string[] }).add).toEqual([VERIFIED_ROLE_NAME, "Master", "CW"]);
+    // De eerste keer neemt de bot niets af wat iemand al op Discord had.
+    expect(task.payload).toEqual({ add: [VERIFIED_ROLE_NAME, "Master", "CW"], remove: [] });
     expect(await restoreRolesAfterJoin(discordId, new Date())).toBe(true);
   });
 

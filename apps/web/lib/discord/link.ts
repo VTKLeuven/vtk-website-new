@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@vtk/db";
-import { accessRefusal, studentLoginAt, type AccessRefusal } from "./access";
+import { accessRefusal, guestsAllowed, studentLoginAt, type AccessRefusal } from "./access";
 import { activeBans, attachBansToPerson } from "./bans";
 import { enqueueBotTask } from "./botQueue";
 import type { DiscordIdentity } from "./oauth";
@@ -30,6 +30,10 @@ export async function linkRefusal(userId: string, discordId: string | null, now:
     bans: await activeBans({ userId, discordId: discordId ?? user.discordId, rNumber: user.rNumber }, now),
     kulLoginAt: studentLoginAt(user.accounts),
     now,
+    guests: guestsAllowed({
+      DISCORD_TEST_GUESTS: process.env.DISCORD_TEST_GUESTS,
+      BETTER_AUTH_URL: process.env.BETTER_AUTH_URL,
+    }),
   });
 }
 
@@ -48,6 +52,10 @@ export async function linkVerifiedDiscord(userId: string, identity: DiscordIdent
   if (refusal) return { ok: false, reason: refusal };
 
   const chosen = user.discordChosenRoles.length > 0 ? cleanRoleChoice(user.discordChosenRoles) : suggestedRoles(user);
+  // Bij de eerste keer neemt de bot niets af: wat iemand al op Discord koos, blijft
+  // staan tot hij zijn rollen hier zelf opslaat.
+  const payload = rolePayload(true, chosen);
+  if (user.discordChosenRoles.length === 0) payload.remove = [];
   const previous = user.discordId && user.discordId !== identity.discordId ? user.discordId : null;
   await prisma.$transaction(async (tx) => {
     await tx.user.update({
@@ -62,7 +70,7 @@ export async function linkVerifiedDiscord(userId: string, identity: DiscordIdent
       },
     });
     if (previous) await enqueueBotTask({ kind: "SYNC_ROLES", discordId: previous, payload: rolePayload(false, []) }, tx);
-    await enqueueBotTask({ kind: "SYNC_ROLES", discordId: identity.discordId, payload: rolePayload(true, chosen) }, tx);
+    await enqueueBotTask({ kind: "SYNC_ROLES", discordId: identity.discordId, payload }, tx);
   });
   return { ok: true };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accessRefusal, banIsActive, FRESH_LOGIN_MS, studentLoginAt } from "@/lib/discord/access";
+import { accessRefusal, banIsActive, FRESH_LOGIN_MS, guestsAllowed, studentLoginAt } from "@/lib/discord/access";
 
 const now = new Date("2027-01-10T12:00:00Z");
 const ago = (ms: number) => new Date(now.getTime() - ms);
@@ -23,6 +23,21 @@ describe("accessRefusal", () => {
   it("weigert een gewist of inactief account", () => {
     expect(check({ account: { ...student, active: false } })).toBe("INACTIVE");
     expect(check({ account: { ...student, deletedAt: now } })).toBe("INACTIVE");
+  });
+});
+
+describe("guestsAllowed", () => {
+  it("geldt enkel op een testomgeving", () => {
+    const on = (BETTER_AUTH_URL?: string) => guestsAllowed({ DISCORD_TEST_GUESTS: "true", BETTER_AUTH_URL });
+    expect(on("https://dev.vtk.be")).toBe(true);
+    for (const url of ["https://vtk.be", "https://www.vtk.be", "https://dev.vtk.be.example.com", "", undefined]) expect(on(url)).toBe(false);
+    expect(guestsAllowed({ BETTER_AUTH_URL: "https://dev.vtk.be" })).toBe(false);
+  });
+  it("laat een gast zonder studentenlogin toe, maar geen geband of inactief account", () => {
+    const guest = { ...student, kulStudent: false };
+    expect(check({ account: guest, kulLoginAt: null, guests: true })).toBeNull();
+    expect(check({ account: guest, bans: [ban], guests: true })).toBe("BANNED");
+    expect(check({ account: { ...guest, active: false }, guests: true })).toBe("INACTIVE");
   });
 });
 
