@@ -129,7 +129,7 @@ export default async function AdminAppBlokken({
     const reasonLabel: Record<string, string> = {
       user: t("Zelf gestopt", "Stopped by the member"),
       timeout: t("Drie uur niets van de app gehoord", "No sign of the app for three hours"),
-      cap: t("Afgekapt op acht uur", "Capped at eight hours"),
+      cap: t("Afgekapt op het maximum (12 uur, tot 23 december 2026 8 uur)", "Capped at the maximum (12 hours, 8 until 23 December 2026)"),
       lock: t("Geknipt aan het slot, rest buiten de periode", "Split at the lock, rest outside the period"),
       open: t("Loopt nog", "Still running"),
       unknown: t("Onbekend", "Unknown"),

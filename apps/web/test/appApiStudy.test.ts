@@ -92,7 +92,7 @@ describe("de apps op slot", () => {
 
   it("gaat open op de eerste grens: geen levensteken of het maximum", () => {
     expect(closesAt(session(), NOW).getTime()).toBe(NOW.getTime() + STUDY_AWAY_SECONDS * 1000);
-    const long = session({ startedAt: new Date("2026-08-25T05:00:00.000Z") });
+    const long = session({ startedAt: new Date("2026-08-25T01:00:00.000Z") });
     expect(closesAt(long, NOW).getTime()).toBe(NOW.getTime() + 60 * 60 * 1000);
   });
 });
@@ -244,6 +244,30 @@ describe("een lopende sessie", () => {
     const long = session({ pausedAt: new Date("2026-08-25T11:30:00.000Z") });
     // Dertig minuten weg, waarvan de eerste minuut niet telt.
     expect(netSeconds(long, NOW)).toBe(2 * 60 * 60 - (30 * 60 - 60));
+  });
+
+  it("loopt na acht uur gewoon door zolang de app zich meldt", () => {
+    // Een lid liet de hele dag dezelfde stopwatch lopen, en die stopte zonder uitleg op acht uur.
+    const day = session({ startedAt: new Date("2026-08-25T02:00:00.000Z") });
+    expect(netSeconds(day, NOW)).toBe(10 * 60 * 60);
+    expect(isLive(day, NOW)).toBe(true);
+  });
+
+  it("vraagt ook na een lange dag of je je teller vergat, maar niet na een hele nacht", () => {
+    // Zes uur gestudeerd, dan vier uur zonder de app: samen tien uur.
+    const day = session({
+      startedAt: new Date("2026-08-25T02:00:00.000Z"),
+      lastSeenAt: new Date("2026-08-25T08:00:00.000Z"),
+    });
+    expect(awaitsAnswer(day, NOW)).toBe(true);
+    // Negen uur zonder de app, ook al blijft het onder het maximum: die sluit op de grens.
+    const night = session({
+      startedAt: new Date("2026-08-25T03:00:00.000Z"),
+      lastSeenAt: new Date("2026-08-25T03:00:00.000Z"),
+    });
+    expect(netSeconds({ ...night, lastSeenAt: NOW }, NOW)).toBeLessThan(STUDY_MAX_SECONDS);
+    expect(awaitsAnswer(night, NOW)).toBe(false);
+    expect(netSeconds(night, NOW)).toBe(STUDY_AWAY_SECONDS);
   });
 
   it("kapt af op de maximumduur", () => {

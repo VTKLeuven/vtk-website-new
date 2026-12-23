@@ -2667,6 +2667,14 @@ export const STUDY_POMODOROS = [
 
 /** Wat je in deze sessie wil afwerken; hoogstens drie. */
 export const STUDY_MAX_TASKS = 3;
+
+/**
+ * Zoveel netto studietijd telt één keer hoogstens; daar stopt de teller echt. Tot 23 december
+ * 2026 was dat acht uur, en een lid dat de hele dag dezelfde teller liet lopen, met pauzes
+ * ertussen, zag hem daar zonder uitleg stoppen. Helemaal zonder grens kan niet: een vergeten
+ * tabblad van Burgieclan stuurt de hele nacht levenstekens.
+ */
+export const STUDY_MAX_SECONDS = 12 * 60 * 60;
 export type AppStudyTask = { text: string; done: boolean };
 
 /** Het gebouw waar de lopende sessie aan werkt. */
@@ -2965,7 +2973,7 @@ export type AppStudyPause = { from: string; to: string };
  * vertrouwen. Wat er afgaat, kost de muntjes die het opleverde; **tijd erbij levert nooit
  * muntjes op** (ze telt als tijd zonder slot) en maakt een werf niet af. `OVERLAP`: dan
  * loopt ze over een andere keer; `BAD_RANGE`: het einde ligt voor het begin of in de
- * toekomst; `TOO_LONG`: meer dan acht uur. `DELETE` gooit ze weg.
+ * toekomst; `TOO_LONG`: meer dan `STUDY_MAX_SECONDS`. `DELETE` gooit ze weg.
  *
  * Met `{ seconds }` kort een oudere app een keer in van achteraan; langer kan daar niet
  * (`TOO_LONG`).

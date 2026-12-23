@@ -183,7 +183,7 @@ Burgieclan gewoon verder. Zelfde richting als de peilingen:
   groepen blijven op vtk.be.
 - `POST { action: start | pause | resume | heartbeat | stop }` gebruikt exact de
   functies van de app (`lib/app-api/study.ts`), dus dezelfde regels: het
-  levensteken, de pauzemarge van een minuut, het maximum van acht uur. Starten
+  levensteken, de pauzemarge van een minuut, het maximum van twaalf uur. Starten
   stuurt ook hier het bericht "de eerste is begonnen" naar de groep.
 - Burgieclan stuurt elke minuut een `heartbeat` zolang de pagina openstaat, ook
   in een tabblad op de achtergrond: op een laptop studeer je in een ander

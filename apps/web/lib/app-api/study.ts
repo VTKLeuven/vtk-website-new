@@ -5,6 +5,7 @@ import { prisma } from "@vtk/db";
 
 import {
   STUDY_LANDMARKS,
+  STUDY_MAX_SECONDS,
   currentLandmarkKey,
   STUDY_POMODOROS,
   builtMinutes,
@@ -48,7 +49,7 @@ import { brusselsYMD, brusselsWallClockMinutes, shiftYMD, ymdKey, type YMD } fro
  * vanzelf, maar wacht op een antwoord (`awaitsAnswer`); tot dan telt ze tot de
  * grens, voor hem en voor zijn groep. "Nee" telt alles tot nu en de teller loopt
  * door (`countAway`), "Ja" stopt op het moment dat hij kiest. Komt er geen
- * antwoord voor de sessie aan `STUDY_MAX_SECONDS` zou zitten, dan sluit ze zoals
+ * antwoord voor er `STUDY_ASK_SECONDS` bij zou komen, dan sluit ze zoals
  * vroeger op de grens: een nacht levert dat dus nog altijd niet op. Een pauze van
  * meer dan drie uur sluit wel meteen, en laat een onafgewerkt gebouw instorten.
  *
@@ -153,8 +154,18 @@ function closePause(session: StudySessionRow, end: Date): Prisma.InputJsonValue 
   return [...(storedPauses(session) ?? []), pause];
 }
 
-/** Netto maximum per sessie. Wie langer zit, splitst maar. */
-export const STUDY_MAX_SECONDS = 8 * 60 * 60;
+/**
+ * Netto maximum per sessie; het staat in het contract, want de app meldt het en rekent ermee
+ * bij het aanpassen van een keer.
+ */
+export { STUDY_MAX_SECONDS };
+
+/**
+ * Zoveel netto tijd zonder de app kan je nog laten meetellen met "Nee, ik studeerde door"
+ * (`awaitsAnswer`). Los van `STUDY_MAX_SECONDS`, zodat een langere sessie geen langere
+ * vergeten nacht oplevert.
+ */
+export const STUDY_ASK_SECONDS = 8 * 60 * 60;
 
 export type StudySessionRow = {
   id: string;
@@ -229,12 +240,14 @@ function wallSecondsForFocus(needed: number, pos: number, focus: number, rest: n
 /**
  * Of deze sessie wacht op het antwoord op "Vergeten je timer af te zetten?": ze loopt
  * (geen pauze), de app bleef langer weg dan `awayLimit`, en wie alles laat meetellen,
- * zit nog onder `STUDY_MAX_SECONDS`. Tot het antwoord telt ze tot de grens (`cutoffFor`)
- * en sluit niemand haar; daarna sluit `closeAbandonedSessions` haar zoals vroeger.
+ * krijgt er minder dan `STUDY_ASK_SECONDS` bij en zit nog onder `STUDY_MAX_SECONDS`. Tot
+ * het antwoord telt ze tot de grens (`cutoffFor`) en sluit niemand haar; daarna sluit
+ * `closeAbandonedSessions` haar zoals vroeger.
  */
 export function awaitsAnswer(session: StudySessionRow, now: Date): boolean {
   if (session.endedAt || session.pausedAt || isLive(session, now)) return false;
-  return netSeconds({ ...session, lastSeenAt: now }, now) < STUDY_MAX_SECONDS;
+  const all = netSeconds({ ...session, lastSeenAt: now }, now);
+  return all < STUDY_MAX_SECONDS && all - focusedAt(session, session.lastSeenAt) < STUDY_ASK_SECONDS;
 }
 
 /** Of deze sessie nu loopt: open, en nog voor haar uiterste tijd zonder levensteken of pauze. */
