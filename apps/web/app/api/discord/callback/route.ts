@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { linkVerifiedDiscord } from "@/lib/discord/link";
 import { DISCORD_STATE_COOKIE, exchangeDiscordCode } from "@/lib/discord/oauth";
 import { getActualSession } from "@/lib/session";
+import { siteUrl } from "@/lib/seo";
 
 export const runtime = "nodejs";
 
@@ -14,7 +15,9 @@ export async function GET(request: Request) {
   const jar = await cookies();
   const expected = jar.get(DISCORD_STATE_COOKIE)?.value;
   jar.delete(DISCORD_STATE_COOKIE);
-  const base = `${url.origin}${expected?.startsWith("en.") ? "/en" : ""}`;
+  // Niet de host van het verzoek: achter de proxy is dat het adres in de container.
+  const origin = siteUrl();
+  const base = `${origin}${expected?.startsWith("en.") ? "/en" : ""}`;
   const fail = (code: string) => Response.redirect(`${base}/discord?fout=${code}`, 302);
 
   const session = await getActualSession();
@@ -24,7 +27,7 @@ export async function GET(request: Request) {
   const code = url.searchParams.get("code");
   if (!code) return fail("STATE");
 
-  const identity = await exchangeDiscordCode(url.origin, code);
+  const identity = await exchangeDiscordCode(origin, code);
   if (!identity) return fail("DISCORD_FAILED");
   const result = await linkVerifiedDiscord(session.user.id, identity, new Date());
   if (!result.ok) return fail(result.reason);

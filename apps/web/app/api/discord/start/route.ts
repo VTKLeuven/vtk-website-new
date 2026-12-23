@@ -3,6 +3,7 @@ import { cookies, headers } from "next/headers";
 import { linkRefusal } from "@/lib/discord/link";
 import { DISCORD_STATE_COOKIE, discordAuthorizeUrl, discordLoginConfigured } from "@/lib/discord/oauth";
 import { getActualSession } from "@/lib/session";
+import { siteUrl } from "@/lib/seo";
 
 export const runtime = "nodejs";
 
@@ -13,7 +14,9 @@ export const runtime = "nodejs";
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const locale = url.searchParams.get("locale") === "en" ? "en" : "nl";
-  const base = `${url.origin}${locale === "en" ? "/en" : ""}`;
+  // Niet de host van het verzoek: achter de proxy is dat het adres in de container.
+  const origin = siteUrl();
+  const base = `${origin}${locale === "en" ? "/en" : ""}`;
 
   const session = await getActualSession();
   if (!session) return Response.redirect(`${base}/inloggen?next=${encodeURIComponent("/discord")}`, 302);
@@ -29,5 +32,5 @@ export async function GET(request: Request) {
     path: "/",
     maxAge: 600,
   });
-  return Response.redirect(discordAuthorizeUrl(url.origin, state), 302);
+  return Response.redirect(discordAuthorizeUrl(origin, state), 302);
 }
