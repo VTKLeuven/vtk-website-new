@@ -6,6 +6,7 @@ import { finishBotTask, leaseBotTasks } from "@/lib/discord/botQueue";
 import { linkVerifiedDiscord, restoreRolesAfterJoin } from "@/lib/discord/link";
 import { VERIFIED_ROLE_NAME } from "@/lib/discord/roleCatalog";
 import { eraseUserData } from "@/lib/privacy/account";
+import { purgeDiscordRecords } from "@/lib/privacy/retention";
 
 const users: string[] = [];
 const discordIds: string[] = [];
@@ -75,6 +76,8 @@ describe("toegang tot de studentendiscord", () => {
     expect(first.created).toBe(true);
     expect(await recordBan(input)).toEqual({ id: first.id, created: false });
     expect(await restoreRolesAfterJoin(discordId, new Date())).toBe(false);
+    // Losgekoppeld, dus de POC-worker kan dit lid geen rol meer geven.
+    expect(await prisma.user.findUniqueOrThrow({ where: { id }, select: { discordId: true } })).toEqual({ discordId: null });
     expect(await link(id, snowflake())).toEqual({ ok: false, reason: "BANNED" });
   });
 
@@ -115,5 +118,17 @@ describe("toegang tot de studentendiscord", () => {
     expect(await has(later)).toBe(true);
     await finishBotTask(id, null, later);
     expect(await has(new Date(later.getTime() + 61_000))).toBe(false);
+  });
+
+  it("wist een ban een jaar na het einde en laat een lopende ban staan", async () => {
+    const now = new Date();
+    const days = (n: number) => new Date(now.getTime() - n * 86_400_000);
+    const make = (data: { endsAt?: Date; liftedAt?: Date }) =>
+      prisma.discordBan.create({ data: { discordId: snowflake(), reason: "x", source: "ADMIN", createdAt: days(900), ...data } });
+    const gone = [await make({ endsAt: days(366) }), await make({ liftedAt: days(366) })];
+    const kept = [await make({}), await make({ endsAt: days(300) })];
+    await purgeDiscordRecords(now);
+    const left = await prisma.discordBan.findMany({ where: { id: { in: [...gone, ...kept].map((b) => b.id) } }, select: { id: true } });
+    expect(left.map((b) => b.id).sort()).toEqual(kept.map((b) => b.id).sort());
   });
 });

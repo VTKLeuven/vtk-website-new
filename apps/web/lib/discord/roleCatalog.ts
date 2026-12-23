@@ -33,6 +33,8 @@ export const DISCORD_ROLES = {
   ENERGIE: { group: "programme", name: "Energie" },
   MOBILITEIT: { group: "programme", name: "Mobiliteit" },
   NANO: { group: "programme", name: "Nano" },
+  // Opent elk vakkanaal; ook voor wie al lid was zonder jaar of richting.
+  ALLES: { group: "programme", name: "Alle vakken" },
   CYAAN: { group: "colour", name: "Appelblauwzeegroen" },
   LICHTBLAUW: { group: "colour", name: "Lichtblauw" },
   DONKERBLAUW: { group: "colour", name: "Donkerblauw" },

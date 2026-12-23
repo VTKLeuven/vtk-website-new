@@ -26,6 +26,9 @@ Groep 5 hebben het via `admin`).
   dat Discord-account wil koppelen. Met een nieuw Discord-account geraakt zo iemand wel binnen.
 - Een ban opheffen geeft geen toegang terug: het lid koppelt opnieuw.
 
+- Een ban koppelt het account los, zodat de POC-worker geen rol meer geeft. Een jaar na het
+  einde wist `lib/privacy/retention.ts` de ban.
+
 ## De bot
 
 De site belt de bot nooit. De bot haalt elke vijf seconden taken op bij
@@ -40,3 +43,11 @@ pas ze dan ook daar aan.
 - Site: `DISCORD_LINK_CLIENT_SECRET` en `DISCORD_BOT_SYNC_SECRET`.
 - Bot: `VTK_SITE_URL`, `DISCORD_BOT_SYNC_SECRET` (hetzelfde) en `VTK_SYNC_GUILD_ID`.
 - Developer Portal, VTK bot, OAuth2, Redirects: `https://vtk.be/api/discord/callback`.
+
+## De server omzetten
+
+`switchover.py` staat bij de bot, niet in deze repo: `plan`, `prepare`, `members`, `close`, en
+`rollback` met de backup die `close` maakt. Zonder `--apply` toont het enkel. Onboarding gaat
+uit, want Discord eist daarvoor kanalen die `@everyone` ziet. Vakkanalen gaan open met de rol
+van de richting of het jaar, of met `Alle vakken`. De POC-kanalen krijgen eigen rollen
+(`POC CW`); kies die daarna per POC in `/admin/pocs`, dan volgen ze de richting op het account.

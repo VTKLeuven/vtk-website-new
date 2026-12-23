@@ -61,20 +61,27 @@ export async function recordBan(input: {
   now: Date;
 }): Promise<{ id: string; created: boolean }> {
   const user = input.userId
-    ? await prisma.user.findUnique({ where: { id: input.userId }, select: { id: true, rNumber: true, discordId: true } })
+    ? await prisma.user.findUnique({ where: { id: input.userId }, select: { id: true, rNumber: true, discordId: true, discordUsername: true } })
     : input.discordId
-      ? await prisma.user.findUnique({ where: { discordId: input.discordId }, select: { id: true, rNumber: true, discordId: true } })
+      ? await prisma.user.findUnique({ where: { discordId: input.discordId }, select: { id: true, rNumber: true, discordId: true, discordUsername: true } })
       : null;
   const discordId = input.discordId ?? user?.discordId ?? null;
   const [existing] = await activeBans({ userId: user?.id, discordId, rNumber: user?.rNumber }, input.now);
   if (existing) return { id: existing.id, created: false };
 
   const ban = await prisma.$transaction(async (tx) => {
-    if (user) await tx.user.update({ where: { id: user.id }, data: { discordVerifiedAt: null } });
+    // Ook loskoppelen: anders geeft de worker een geband lid later opnieuw een
+    // POC-rol. Het Discord-id blijft op de ban staan.
+    if (user) {
+      await tx.user.update({
+        where: { id: user.id },
+        data: { discordId: null, discordUsername: null, discordVerifiedAt: null, discordRoleIds: { set: [] } },
+      });
+    }
     return tx.discordBan.create({
       data: {
         discordId,
-        discordUsername: input.discordUsername ?? null,
+        discordUsername: input.discordUsername ?? user?.discordUsername ?? null,
         userId: user?.id ?? null,
         personKey: banPersonKey(user?.rNumber),
         reason: input.reason,

@@ -156,6 +156,7 @@ export default async function AdminDiscordPage({
                     {[
                       date.format(ban.createdAt),
                       by ? `${nl ? "door" : "by"} ${by}` : null,
+                      person && ban.discordId ? `Discord: ${ban.discordUsername ?? ban.discordId}` : null,
                       ban.source === "DISCORD" ? (nl ? "via Discord" : "through Discord") : null,
                       ban.endsAt ? `${nl ? "tot en met" : "until"} ${date.format(ban.endsAt)}` : nl ? "geen einddatum" : "no end date",
                       ban.userId || ban.personKey ? null : nl ? "geen VTK-account gekoppeld" : "no VTK account linked",
