@@ -171,6 +171,13 @@ export const ADMIN_NAV_ICONS: Record<string, ReactNode> = {
       <path d="M6 12v5c0 1 2.5 3 6 3s6-2 6-3v-5" />
     </Svg>
   ),
+  // discord: een gesprek -> tekstballon met twee punten
+  discord: (
+    <Svg>
+      <path d="M4 5h16v11H11l-4 3.5V16H4z" />
+      <path d="M9 10.5h.01M15 10.5h.01" />
+    </Svg>
+  ),
   // polls: de vragen van de RiVers -> balkjes
   polls: (
     <Svg>

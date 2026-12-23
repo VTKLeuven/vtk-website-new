@@ -66,3 +66,16 @@ export async function linkVerifiedDiscord(userId: string, identity: DiscordIdent
   });
   return { ok: true };
 }
+
+/** Wie geverifieerd is en opnieuw op de server komt, krijgt meteen zijn rollen terug. */
+export async function restoreRolesAfterJoin(discordId: string, now: Date): Promise<boolean> {
+  const user = await prisma.user.findUnique({
+    where: { discordId },
+    select: { id: true, rNumber: true, active: true, discordVerifiedAt: true, discordChosenRoles: true },
+  });
+  if (!user?.active || !user.discordVerifiedAt) return false;
+  if ((await activeBans({ userId: user.id, discordId, rNumber: user.rNumber }, now)).length > 0) return false;
+  const payload = rolePayload(true, cleanRoleChoice(user.discordChosenRoles));
+  await enqueueBotTask({ kind: "SYNC_ROLES", discordId, payload });
+  return true;
+}

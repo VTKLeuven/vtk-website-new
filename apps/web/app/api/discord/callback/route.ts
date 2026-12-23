@@ -1,5 +1,4 @@
 import { cookies } from "next/headers";
-import { logAudit } from "@/lib/audit";
 import { linkVerifiedDiscord } from "@/lib/discord/link";
 import { DISCORD_STATE_COOKIE, exchangeDiscordCode } from "@/lib/discord/oauth";
 import { getActualSession } from "@/lib/session";
@@ -30,12 +29,5 @@ export async function GET(request: Request) {
   const result = await linkVerifiedDiscord(session.user.id, identity, new Date());
   if (!result.ok) return fail(result.reason);
 
-  await logAudit({
-    action: "update",
-    entity: "user",
-    entityId: session.user.id,
-    target: session.user.name,
-    summary: `zelf gekoppeld aan het Discord-account ${identity.username || identity.discordId}`,
-  });
   return Response.redirect(`${base}/discord?gekoppeld=1`, 302);
 }

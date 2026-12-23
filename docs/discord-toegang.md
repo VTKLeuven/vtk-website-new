@@ -1,0 +1,42 @@
+# Toegang tot de studentendiscord
+
+Elke uitnodiging blijft werken, maar wie binnenkomt ziet niets tot het VTK-account
+gekoppeld is op `/discord`. Wie al lid was, houdt zijn toegang.
+
+## Hoe het loopt
+
+1. Het lid meldt zich opnieuw aan met KU Leuven (`prompt=login`). Een studentenlogin
+   (r-nummer) van hoogstens een kwartier oud telt, samen met `User.kulStudent`: die
+   vlag valt na het afstuderen niet vanzelf weg.
+2. Het lid meldt zich aan bij Discord (scope `identify`). We bewaren naam en id, geen token.
+3. De site zet een taak klaar; de VTK bot geeft `Geverifieerd` en de gekozen rollen.
+4. Rollen wijzigen kan daarna op `/discord`. Jaar en richting staan vooraf aangevinkt.
+
+Alumni en personeel laat je toe op `/admin/discord` (recht `discord.manage`; IT en
+Groep 5 hebben het via `admin`).
+
+## Bans
+
+- Een ban hangt aan de persoon: `DiscordBan.personKey` is een HMAC van het r-nummer met
+  `BETTER_AUTH_SECRET`. Roteer je dat secret, dan herkent de site een gewist account of
+  een ander account met hetzelfde r-nummer niet meer; `userId` en `discordId` blijven werken.
+- Een ban op Discord zelf komt met reden en moderator in de lijst. Pas als de site ze
+  bewaarde, heft de bot ze op Discord op, zodat het IP van de campus niet geblokkeerd blijft.
+- Was er geen VTK-account gekoppeld, dan schuift de ban door naar de persoon zodra die
+  dat Discord-account wil koppelen. Met een nieuw Discord-account geraakt zo iemand wel binnen.
+- Een ban opheffen geeft geen toegang terug: het lid koppelt opnieuw.
+
+## De bot
+
+De site belt de bot nooit. De bot haalt elke vijf seconden taken op bij
+`POST /api/discord/bot` met `DISCORD_BOT_SYNC_SECRET`. Zijn token heeft beheerdersrechten
+en staat daarom niet op de webserver. Mislukte taken staan op `/admin/discord`.
+
+De bot zoekt rollen op naam (`lib/discord/roleCatalog.ts`). Hernoem je een rol op Discord,
+pas ze dan ook daar aan.
+
+## Instellen
+
+- Site: `DISCORD_LINK_CLIENT_SECRET` en `DISCORD_BOT_SYNC_SECRET`.
+- Bot: `VTK_SITE_URL`, `DISCORD_BOT_SYNC_SECRET` (hetzelfde) en `VTK_SYNC_GUILD_ID`.
+- Developer Portal, VTK bot, OAuth2, Redirects: `https://vtk.be/api/discord/callback`.
