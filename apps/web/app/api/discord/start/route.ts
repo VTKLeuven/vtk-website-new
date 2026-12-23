@@ -1,0 +1,33 @@
+import { randomBytes } from "node:crypto";
+import { cookies, headers } from "next/headers";
+import { linkRefusal } from "@/lib/discord/link";
+import { DISCORD_STATE_COOKIE, discordAuthorizeUrl, discordLoginConfigured } from "@/lib/discord/oauth";
+import { getActualSession } from "@/lib/session";
+
+export const runtime = "nodejs";
+
+/**
+ * Stuurt een lid dat mag koppelen naar Discord. De `state` beschermt enkel de
+ * terugkeer; wie het lid is, komt daar uit de sessie en nooit uit de state.
+ */
+export async function GET(request: Request) {
+  const url = new URL(request.url);
+  const locale = url.searchParams.get("locale") === "en" ? "en" : "nl";
+  const base = `${url.origin}${locale === "en" ? "/en" : ""}`;
+
+  const session = await getActualSession();
+  if (!session) return Response.redirect(`${base}/inloggen?next=${encodeURIComponent("/discord")}`, 302);
+  if (!discordLoginConfigured()) return Response.redirect(`${base}/discord?fout=NOT_CONFIGURED`, 302);
+  const refusal = await linkRefusal(session.user.id, null, new Date());
+  if (refusal) return Response.redirect(`${base}/discord?fout=${refusal}`, 302);
+
+  const state = `${locale}.${randomBytes(24).toString("base64url")}`;
+  (await cookies()).set(DISCORD_STATE_COOKIE, state, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: (await headers()).get("x-forwarded-proto") === "https",
+    path: "/",
+    maxAge: 600,
+  });
+  return Response.redirect(discordAuthorizeUrl(url.origin, state), 302);
+}

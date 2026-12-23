@@ -77,6 +77,7 @@ export const PERMISSIONS = [
 
   // POCs
   { code: "pocs.manage", labelNl: "POC's beheren", labelEn: "Manage POCs", category: "general" },
+  { code: "discord.manage", labelNl: "Discord: koppelingen en bans beheren", labelEn: "Discord: manage links and bans", category: "general" },
 
   // Partners
   { code: "partners.manage", labelNl: "Partners beheren", labelEn: "Manage partners", category: "general" },

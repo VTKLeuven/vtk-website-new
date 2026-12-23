@@ -685,6 +685,15 @@ model User {
   /// De POC-rollen die de site dit account op Discord gaf. Zo ziet de worker
   /// zonder Discord te bevragen bij wie er iets moet veranderen.
   discordRoleIds          String[]            @default([])
+  /// Wanneer dit lid met een verse KU Leuven-login bewees student te zijn (of
+  /// door het beheer goedgekeurd werd). Leeg = enkel gekoppeld voor peilingen,
+  /// dus nog geen toegang tot de studentendiscord. Zie docs/discord-toegang.md.
+  discordVerifiedAt       DateTime?           @db.Timestamptz(3)
+  /// Goedgekeurd door het beheer zonder studentenlogin (alumni, personeel).
+  discordApprovedById     String?
+  /// De rollen die het lid zelf koos op /discord, als codes uit
+  /// apps/web/lib/discord/roleCatalog.ts; los van de POC-rollen.
+  discordChosenRoles      String[]            @default([])
   // Lid dat niet aan de faculteit Ingenieurswetenschappen studeert. Bewust geen
   // `StudyProgramme`-waarde: het is geen richting, en als enum-waarde zou het
   // overal opduiken waar richtingen opgelijst worden (o.a. de career-export).
@@ -12001,4 +12010,70 @@ model TheokotCardPayment {
   @@index([status, createdAt])
   @@index([deviceId])
   @@index([startedById])
+}
+
+// -----------------------------------------------------------------------------
+// Toegang tot de studentendiscord
+//
+// De site beslist, de VTK bot voert uit: hij haalt taken op en meldt bans. Zijn
+// token staat daardoor nooit op de webserver. Zie docs/discord-toegang.md.
+// -----------------------------------------------------------------------------
+
+enum DiscordBanSource {
+  /// Uitgesproken in /admin/discord.
+  ADMIN
+  /// Uitgesproken op Discord zelf en door de bot gemeld.
+  DISCORD
+}
+
+/// Een ban van de studentendiscord. Hangt aan de persoon en niet aan het
+/// Discord-account: `personKey` is een HMAC van het r-nummer en overleeft dus
+/// het wissen van het VTK-account. Zonder gekoppeld account is enkel `discordId`
+/// gekend; die ban schuift door zodra iemand dat Discord-account wil koppelen.
+model DiscordBan {
+  id              String           @id @default(cuid())
+  discordId       String?
+  discordUsername String?
+  userId          String?
+  personKey       String?
+  reason          String
+  source          DiscordBanSource
+  /// Wie op Discord bande, zoals het auditlog het zegt.
+  moderatorName   String?
+  createdById     String?
+  createdAt       DateTime         @default(now()) @db.Timestamptz(3)
+  /// Leeg = zonder einddatum.
+  endsAt          DateTime?        @db.Timestamptz(3)
+  liftedAt        DateTime?        @db.Timestamptz(3)
+  liftedById      String?
+
+  @@index([discordId])
+  @@index([userId])
+  @@index([personKey])
+}
+
+enum DiscordBotTaskKind {
+  /// Zet de beheerde rollen van een lid gelijk met `payload`.
+  SYNC_ROLES
+  /// Haal een lid van de server, zonder ban op Discord.
+  KICK
+  /// Hef een ban op Discord op nadat ze hier bewaard is.
+  UNBAN
+}
+
+/// Werk voor de VTK bot. Blijft staan tot de bot bevestigt dat het gelukt is.
+model DiscordBotTask {
+  id        String             @id @default(cuid())
+  kind      DiscordBotTaskKind
+  discordId String
+  payload   Json?
+  attempts  Int                @default(0)
+  error     String?
+  createdAt DateTime           @default(now()) @db.Timestamptz(3)
+  /// Tot wanneer de bot deze taak voor zich houdt; daarna mag ze opnieuw.
+  leasedAt  DateTime?          @db.Timestamptz(3)
+  doneAt    DateTime?          @db.Timestamptz(3)
+
+  @@index([doneAt, createdAt])
+  @@index([discordId])
 }

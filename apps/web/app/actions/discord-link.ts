@@ -3,8 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { prisma } from "@vtk/db";
+import { enqueueBotTask } from "@/lib/discord/botQueue";
 import { readDiscordLinkToken } from "@/lib/discord/linkToken";
 import { removeDiscordRoles, syncDiscordRolesForUser } from "@/lib/discord/pocAccess";
+import { cleanRoleChoice, rolePayload } from "@/lib/discord/roleCatalog";
 import { saveError, saveOk, type SaveState } from "@/lib/saveState";
 import { requireSession } from "@/lib/session";
 
@@ -44,16 +46,40 @@ export async function unlinkDiscordAccountAction(): Promise<SaveState> {
   const session = await requireSession();
   const current = await prisma.user.findUnique({
     where: { id: session.user.id },
-    select: { discordId: true, discordRoleIds: true },
+    select: { discordId: true, discordRoleIds: true, discordVerifiedAt: true },
   });
   await prisma.user.update({
     where: { id: session.user.id },
-    data: { discordId: null, discordUsername: null, discordRoleIds: { set: [] } },
+    data: { discordId: null, discordUsername: null, discordRoleIds: { set: [] }, discordVerifiedAt: null },
   });
   if (current?.discordId) {
     const { discordId, discordRoleIds } = current;
+    // Wie nooit geverifieerd was (bestaande leden), houdt zijn toegang.
+    if (current.discordVerifiedAt) {
+      await enqueueBotTask({ kind: "SYNC_ROLES", discordId, payload: rolePayload(false, []) });
+    }
     after(() => removeDiscordRoles(discordId, discordRoleIds));
   }
   revalidatePath("/[locale]/account", "page");
+  revalidatePath("/[locale]/discord", "page");
+  return saveOk();
+}
+
+/** De rollen die een geverifieerd lid op /discord kiest. */
+export async function saveDiscordRolesAction(_previous: SaveState, formData: FormData): Promise<SaveState> {
+  const session = await requireSession();
+  const chosen = cleanRoleChoice(formData.getAll("role").filter((v): v is string => typeof v === "string"));
+  const saved = await prisma.$transaction(async (tx) => {
+    const user = await tx.user.findUnique({
+      where: { id: session.user.id },
+      select: { discordId: true, discordVerifiedAt: true },
+    });
+    if (!user?.discordId || !user.discordVerifiedAt) return false;
+    await tx.user.update({ where: { id: session.user.id }, data: { discordChosenRoles: { set: chosen } } });
+    await enqueueBotTask({ kind: "SYNC_ROLES", discordId: user.discordId, payload: rolePayload(true, chosen) }, tx);
+    return true;
+  });
+  if (!saved) return saveError("DISCORD_NOT_LINKED");
+  revalidatePath("/[locale]/discord", "page");
   return saveOk();
 }

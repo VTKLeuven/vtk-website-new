@@ -74,6 +74,7 @@ export const MCP_PERMISSION_POLICY = {
   // lid maken is een geldbeslissing.
   "leden.manage": { reads: [], creates: [], blocked: ["read the member list or grant memberships"] },
   "pocs.manage": { reads: ["pocs"], creates: ["app_create:poc"], blocked: ["add representatives, update or delete POCs"] },
+  "discord.manage": { reads: [], creates: [], blocked: ["link or unlink Discord accounts, ban or lift bans"] },
   "partners.manage": { reads: ["partners"], creates: ["app_create:partner"], blocked: ["upload logos, update or delete partners"] },
   "home.edit": { reads: ["editorial_settings"], creates: [], blocked: ["overwrite homepage settings"] },
   "announcements.manage": { reads: ["announcements"], creates: ["app_create:announcement"], blocked: ["activate announcements"] },
