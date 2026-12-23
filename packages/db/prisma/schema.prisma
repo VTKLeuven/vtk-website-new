@@ -862,6 +862,7 @@ model User {
   studyCouple                    StudyCouple?                @relation("StudyCoupleUser")
   studyCouplePartners            StudyCouple[]               @relation("StudyCouplePartner")
   studyKringSash                 StudyKringSash?             @relation("StudyKringSashUser")
+  studySecretBuildings           StudySecretBuilding[]       @relation("StudySecretBuildingUser")
   almaRatings                    AlmaRating[]
   studyNotesSent                 StudyNote[]                 @relation("StudyNoteFrom")
   studyNotesReceived             StudyNote[]                 @relation("StudyNoteTo")
@@ -10117,6 +10118,19 @@ model StudyKringSash {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 
   user User @relation("StudyKringSashUser", fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// Wie buiten het praesidium een verborgen gebouw van Blokken mag zien en bouwen (december
+/// 2026): een sleutel uit `STUDY_SECRET_BUILDINGS` van het app-contract. Het bestuur duidt ze
+/// aan onder Admin › Website › App › Easter eggs; het huidige praesidium heeft ze vanzelf.
+model StudySecretBuilding {
+  userId    String
+  key       String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  user User @relation("StudySecretBuildingUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, key])
 }
 
 /// Iets dat een groepsgenoot op je eiland achterliet (december 2026): een bloem, een

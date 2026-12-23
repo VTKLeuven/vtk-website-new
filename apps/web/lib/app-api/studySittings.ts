@@ -4,11 +4,11 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@vtk/db";
 
 import {
-  STUDY_BUILDINGS,
   STUDY_BUILDINGS_BEFORE_2026_12_18,
   stopwatchBuilding,
   builtMinutes,
   studyBuildingMinutes,
+  studyBuildingsFor,
   type AppStudySittingChange,
   type AppStudySittingErrorCode,
 } from "@/lib/app-api/contract";
@@ -22,6 +22,7 @@ import {
   type StudySessionRow,
 } from "@/lib/app-api/study";
 import { lockedBuildingsOf } from "@/lib/app-api/studyLocks";
+import { secretBuildingsOf } from "@/lib/app-api/studySecretBuildings";
 import { buildReward, earnableSeconds } from "@/lib/app-api/studyRewards";
 import { brusselsWallClockMinutes, brusselsYMD } from "@/lib/brussels";
 
@@ -191,6 +192,7 @@ export async function deleteStudySitting(userId: string, id: string, now: Date =
 
 /**
  * Hoeveel minuten `building` duurt voor wie `seconds` zat, of `null` als die tijd niet volstaat.
+ * `secret` zijn de verborgen gebouwen die deze persoon mag bouwen; een ander bestaat hier niet.
  * Enkel wat vandaag te bouwen valt, niet een gebouw dat ooit verdween (`FORMER_BUILDINGS`).
  *
  * Een app van voor 18 december 2026 biedt na een stopwatch of bij de overuren aan wat met de
@@ -198,8 +200,8 @@ export async function deleteStudySitting(userId: string, id: string, now: Date =
  * aan wie de update nog niet had. Daarom telt de oude duur van zo'n gebouw ook. Er hangen geen
  * bakstenen aan: een stopwatch en de overuren krijgen er geen voor het gebouw zelf.
  */
-function reachedMinutes(building: string, seconds: number): number | null {
-  const now = STUDY_BUILDINGS.find((entry) => entry.key === building)?.minutes;
+function reachedMinutes(building: string, seconds: number, secret: readonly string[]): number | null {
+  const now = studyBuildingsFor(secret).find((entry) => entry.key === building)?.minutes;
   if (now === undefined) return null;
   for (const minutes of [now, STUDY_BUILDINGS_BEFORE_2026_12_18[building]]) {
     if (minutes !== undefined && minutes * 60 <= seconds + FINISH_MARGIN_SECONDS) return minutes;
@@ -216,7 +218,7 @@ export async function chooseStopwatchBuilding(userId: string, id: string, buildi
   if (!build) throw new StudySittingError("NOT_FOUND");
   if (!build.endedAt) throw new StudySittingError("RUNNING");
   if (build.mode !== "stopwatch") throw new StudySittingError("NOT_STOPWATCH");
-  const minutes = reachedMinutes(building, build.seconds ?? 0);
+  const minutes = reachedMinutes(building, build.seconds ?? 0, await secretBuildingsOf(userId));
   const locked = (await lockedBuildingsOf(userId)).map((entry) => entry.key);
   if (minutes === null || locked.includes(building)) throw new StudySittingError("NOT_REACHED");
   await prisma.studyBuild.update({ where: { id: build.id }, data: { building, minutes, completed: true } });
@@ -268,7 +270,7 @@ export async function chooseOvertimeBuilding(userId: string, id: string, buildin
     return { seconds: total, coinsLost: 0, coins: await balance() };
   }
 
-  const minutes = reachedMinutes(building, spare);
+  const minutes = reachedMinutes(building, spare, await secretBuildingsOf(userId));
   const locked = (await lockedBuildingsOf(userId)).map((entry) => entry.key);
   if (minutes === null || locked.includes(building)) throw new StudySittingError("NOT_REACHED");
   const endedAt = build.endedAt;

@@ -19,6 +19,7 @@ import {
   removeStudyKringSash,
   setStudyKringSash,
 } from "@/lib/app-api/studyEasterEggs";
+import { grantStudySecretBuilding, revokeStudySecretBuilding } from "@/lib/app-api/studySecretBuildings";
 import { encryptSecret } from "@/lib/secrets";
 import {
   ANDROID_STATUSES,
@@ -247,7 +248,7 @@ export async function saveAppReleaseTokenAction(_prev: SaveState, formData: Form
 
 /**
  * De easter eggs van Blokken (Admin › Website › App › Easter eggs): koppels op de
- * groepsfoto van het praesidium en kringlinten, per gebruiker. Je zoekt mensen op naam,
+ * groepsfoto van het praesidium, kringlinten en verborgen gebouwen, per gebruiker. Je zoekt mensen op naam,
  * dus naast `home.edit` ook `users.search`, zoals de zoekbalk zelf.
  */
 async function requireEasterEggAdmin() {
@@ -310,6 +311,31 @@ export async function removeStudyKringSashAction(_prev: SaveState, formData: For
   const name = await nameOf(userId);
   await removeStudyKringSash(userId);
   await logAudit({ action: "delete", entity: "studyEasterEggs", target: name, summary: "kringlint" });
+  revalidatePath("/[locale]/admin/app/easter-eggs", "page");
+  return saveOk();
+}
+
+export async function grantStudySecretBuildingAction(_prev: SaveState, formData: FormData): Promise<SaveState> {
+  await requireEasterEggAdmin();
+  const userId = String(formData.get("userId") ?? "");
+  const key = String(formData.get("key") ?? "");
+  try {
+    await grantStudySecretBuilding(userId, key);
+  } catch (err) {
+    return easterEggError(err);
+  }
+  await logAudit({ action: "create", entity: "studyEasterEggs", target: await nameOf(userId), summary: `gebouw ${key}` });
+  revalidatePath("/[locale]/admin/app/easter-eggs", "page");
+  return saveOk();
+}
+
+export async function revokeStudySecretBuildingAction(_prev: SaveState, formData: FormData): Promise<SaveState> {
+  await requireEasterEggAdmin();
+  const userId = String(formData.get("userId") ?? "");
+  const key = String(formData.get("key") ?? "");
+  const name = await nameOf(userId);
+  await revokeStudySecretBuilding(userId, key);
+  await logAudit({ action: "delete", entity: "studyEasterEggs", target: name, summary: `gebouw ${key}` });
   revalidatePath("/[locale]/admin/app/easter-eggs", "page");
   return saveOk();
 }

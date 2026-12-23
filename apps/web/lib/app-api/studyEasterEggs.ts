@@ -20,7 +20,7 @@ export const STUDY_KRING_SASH_KEYS: readonly string[] = Object.entries(STUDY_LOO
 );
 
 export class StudyEasterEggError extends Error {
-  constructor(readonly code: "INVALID_USER" | "SAME_USER" | "ALREADY_COUPLED" | "INVALID_SASH") {
+  constructor(readonly code: "INVALID_USER" | "SAME_USER" | "ALREADY_COUPLED" | "INVALID_SASH" | "INVALID_BUILDING") {
     super(code);
   }
 }

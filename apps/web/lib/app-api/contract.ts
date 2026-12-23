@@ -1638,7 +1638,30 @@ export const STUDY_BUILDINGS = [
   { key: "hal", minutes: 480 },
 ] as const;
 
-export type AppStudyBuildingKey = (typeof STUDY_BUILDINGS)[number]["key"];
+/**
+ * Een gebouw dat niet iedereen ziet (23 december 2026), een easter egg: enkel het huidige
+ * praesidium en wie het bestuur aanduidt (Admin › Website › App › Easter eggs). Het staat niet
+ * in `STUDY_BUILDINGS`, dus de stopwatch, de prestatie "alle gebouwen" en een app die het niet
+ * kent, weten er niets van. Welke voor jou open zijn, staat in `secretBuildings` van het
+ * overzicht. Wie het niet mag zien, krijgt op het eiland van een ander `STUDY_SECRET_STAND_IN`.
+ * De duur toont de app altijd in minuten: 67 min, en niet 1u 07.
+ */
+export const STUDY_SECRET_BUILDINGS = [{ key: "triflexkot", minutes: 67 }] as const;
+
+/** Wat een ander in de plaats ziet: even groot, en net iets langer, zodat een werf nooit te vroeg af is. */
+export const STUDY_SECRET_STAND_IN = "heverlee";
+
+export type AppStudyBuildingKey = (typeof STUDY_BUILDINGS)[number]["key"] | (typeof STUDY_SECRET_BUILDINGS)[number]["key"];
+
+export function isSecretStudyBuilding(key: string | null | undefined): boolean {
+  return STUDY_SECRET_BUILDINGS.some((entry) => entry.key === key);
+}
+
+/** De gebouwen waaruit iemand kiest, van kort naar lang, met wat er voor die persoon bij komt. */
+export function studyBuildingsFor(secret: readonly string[] | undefined): { key: AppStudyBuildingKey; minutes: number }[] {
+  const extra = STUDY_SECRET_BUILDINGS.filter((entry) => secret?.includes(entry.key));
+  return extra.length === 0 ? [...STUDY_BUILDINGS] : [...STUDY_BUILDINGS, ...extra].sort((a, b) => a.minutes - b.minutes);
+}
 
 /**
  * Deze vier bouwde je in de eerste week met een timer; nu zijn het grote bouwwerken
@@ -1660,7 +1683,12 @@ export const STUDY_BUILDINGS_BEFORE_2026_12_18: Record<string, number> = {
 };
 
 export function studyBuildingMinutes(key: string): number | null {
-  return STUDY_BUILDINGS.find((entry) => entry.key === key)?.minutes ?? FORMER_BUILDINGS[key] ?? null;
+  return (
+    STUDY_BUILDINGS.find((entry) => entry.key === key)?.minutes ??
+    STUDY_SECRET_BUILDINGS.find((entry) => entry.key === key)?.minutes ??
+    FORMER_BUILDINGS[key] ??
+    null
+  );
 }
 
 /**
@@ -3577,6 +3605,8 @@ export type AppStudyOverview = {
    * Leeg of afwezig: alles is open.
    */
   lockedBuildings?: { key: string; price: number }[];
+  /** De verborgen gebouwen die jij mag bouwen (`STUDY_SECRET_BUILDINGS`). Afwezig: geen. */
+  secretBuildings?: string[];
 };
 
 /** Wat het stoppen van een sessie oplevert: de uitkomst plus het verse overzicht. */

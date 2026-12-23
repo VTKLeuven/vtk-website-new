@@ -9,6 +9,7 @@ import {
   currentLandmarkKey,
   STUDY_POMODOROS,
   builtMinutes,
+  isSecretStudyBuilding,
   STUDY_BUILDINGS_BEFORE_2026_12_18,
   stopwatchBuilding,
   studyBuildingMinutes,
@@ -20,6 +21,7 @@ import {
   type AppStudyTask,
 } from "@/lib/app-api/contract";
 import { lockedBuildingsOf, StudyBuildingLockedError } from "@/lib/app-api/studyLocks";
+import { secretBuildingsOf } from "@/lib/app-api/studySecretBuildings";
 import { buildReward, earnableSeconds } from "@/lib/app-api/studyRewards";
 import { brusselsYMD, brusselsWallClockMinutes, shiftYMD, ymdKey, type YMD } from "@/lib/brussels";
 
@@ -975,6 +977,10 @@ export async function startStudySession(
   const mode: AppStudyMode = input.building ? (input.mode ?? "stopwatch") : "stopwatch";
   // Een gebouw dat het bestuur vergrendelde, bouw je pas na het ontgrendelen.
   if (mode !== "stopwatch" && (await lockedBuildingsOf(userId)).some((entry) => entry.key === input.building)) {
+    throw new StudyBuildingLockedError();
+  }
+  // Een verborgen gebouw is dicht voor wie het niet mag zien.
+  if (mode !== "stopwatch" && isSecretStudyBuilding(input.building) && !(await secretBuildingsOf(userId)).includes(input.building as string)) {
     throw new StudyBuildingLockedError();
   }
   const pomodoro = mode === "pomodoro" ? STUDY_POMODOROS[input.pomodoro ?? 0] : undefined;

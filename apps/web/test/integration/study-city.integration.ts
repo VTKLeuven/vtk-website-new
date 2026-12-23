@@ -18,7 +18,8 @@ const { deleteStudySitting, editStudySitting, setSittingSubject, shortenStudySit
 const { notificationPreferences, setNotificationPreference } = await import('@/lib/app-api/notificationPrefs');
 const { currentWorkingYear } = await import('@/lib/workingYear');
 const { StudyPauseError, replyToPause, sendStudyNudge, studyPause } = await import('@/lib/app-api/studyNudges');
-const { leaveStudyNote } = await import('@/lib/app-api/studyNotes');
+const { leaveStudyNote, studyMemberIsland } = await import('@/lib/app-api/studyNotes');
+const { grantStudySecretBuilding, listStudySecretBuildings, revokeStudySecretBuilding } = await import('@/lib/app-api/studySecretBuildings');
 const { addFriend, createFriendLink, friendInvite, friendLink } = await import('@/lib/burgieclan/friends');
 
 /**
@@ -89,6 +90,37 @@ describe('samen blokken als pixelstad', () => {
     const city = await studyCity(lotte, 'dag', 0, after(60));
     expect(city).toMatchObject({ seconds: 50 * 60, hasOlder: false, subjects: [{ name: 'Analyse', seconds: 50 * 60 }] });
     expect(city.builds).toMatchObject([{ building: 'waaiberg', completed: true, subject: 'Analyse', coins: 7 }]);
+  });
+
+  it('laat enkel wie aangeduid is het verborgen gebouw bouwen, en een ander ziet een gewoon', async () => {
+    const [lotte, daan] = people;
+    const timer = { subject: 'Analyse', locked: false, mode: 'timer' as const, building: 'triflexkot' };
+    await expect(startStudySession(lotte, timer, START)).rejects.toThrow();
+    expect((await studyOverview(request, lotte, START)).secretBuildings).toBeUndefined();
+    await grantStudySecretBuilding(lotte, 'triflexkot');
+    await grantStudySecretBuilding(lotte, 'triflexkot'); // twee keer aanduiden blijft één rij
+    expect((await listStudySecretBuildings()).filter((row) => row.user.id === lotte)).toHaveLength(1);
+    await expect(grantStudySecretBuilding(lotte, 'cba')).rejects.toMatchObject({ code: 'INVALID_BUILDING' });
+
+    await startStudySession(lotte, timer, START);
+    const mine = await studyOverview(request, lotte, after(10));
+    expect(mine.secretBuildings).toEqual(['triflexkot']);
+    expect(mine.session?.build).toMatchObject({ building: 'triflexkot', targetSeconds: 67 * 60 });
+    const seenBy = async (viewer: string) =>
+      (await studyOverview(request, viewer, after(10))).groups.find((group) => group.id === groupId)?.members.find((member) => member.userId === lotte)?.building;
+    expect(await seenBy(lotte)).toBe('triflexkot');
+    expect(await seenBy(daan)).toBe('heverlee');
+
+    for (let minute = 10; minute <= 70; minute += 10) await updateStudySession(lotte, { action: 'heartbeat', locked: false }, after(minute));
+    await stopStudySession(lotte, after(68));
+    const island = async (viewer: string) => (await studyMemberIsland(request, viewer, groupId, lotte, 'nl', after(80))).builds.map((build) => [build.building, build.completed]);
+    expect(await island(daan)).toEqual([['heverlee', true]]);
+    await grantStudySecretBuilding(daan, 'triflexkot');
+    expect(await island(daan)).toEqual([['triflexkot', true]]);
+
+    await revokeStudySecretBuilding(lotte, 'triflexkot');
+    await revokeStudySecretBuilding(daan, 'triflexkot');
+    await expect(startStudySession(lotte, timer, after(90))).rejects.toThrow();
   });
 
   it('laat je van vak wisselen zonder dat het gebouw stopt', async () => {

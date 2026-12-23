@@ -3,6 +3,7 @@ import "server-only";
 import { prisma } from "@vtk/db";
 
 import { absoluteMediaUrl } from "@/lib/app-api/media";
+import { secretBuildingsOf, veilBuilding } from "@/lib/app-api/studySecretBuildings";
 import {
   STUDY_NOTE_DAYS,
   STUDY_NOTE_FLOWERS,
@@ -130,7 +131,7 @@ export async function studyMemberIsland(
   await requireFriend(userId, groupId, memberId, locale);
   await closeAbandonedSessions(memberId, now);
   const today = ymdKey(brusselsYMD(now));
-  const [person, profile, builds, landmarks, notes, left] = await Promise.all([
+  const [person, profile, builds, landmarks, notes, left, secret] = await Promise.all([
     prisma.user.findUniqueOrThrow({ where: { id: memberId }, select: { name: true } }),
     prisma.studyProfile.findUnique({ where: { userId: memberId }, select: { theme: true, landmark: true } }),
     prisma.studyBuild.findMany({
@@ -142,6 +143,7 @@ export async function studyMemberIsland(
     landmarkStates(memberId, now),
     notesOn(request, memberId, userId, now),
     prisma.studyNote.findFirst({ where: { fromId: userId, toId: memberId, date: today }, select: { id: true } }),
+    secretBuildingsOf(userId),
   ]);
   // Wat die persoon nu bouwt, zolang het niet af is: op bezoek zie je hoever het staat.
   const chosen = profile?.landmark ? currentLandmarkKey(profile.landmark) : null;
@@ -150,7 +152,8 @@ export async function studyMemberIsland(
     userId: memberId,
     name: firstName(person.name),
     theme: profile?.theme ?? "gewoon",
-    builds: builds.reverse(),
+    // Een verborgen gebouw ziet enkel wie het kent.
+    builds: builds.reverse().map((build) => (memberId === userId ? build : { ...build, building: veilBuilding(build.building, secret) })),
     landmarks: landmarks.filter((landmark) => landmark.seconds > 0 || landmark.key === building?.key),
     landmark: building?.key ?? null,
     notes,
