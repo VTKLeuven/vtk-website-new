@@ -67,8 +67,8 @@ export default async function DiscordPage({
             <>
               <p className="text-sm text-vtk-body">
                 {nl
-                  ? `Gekoppeld als ${user.discordUsername ?? "Discord-gebruiker"}. Je rollen bepalen welke kanalen je ziet; een wijziging staat meestal binnen een minuut op Discord.`
-                  : `Linked as ${user.discordUsername ?? "Discord user"}. Your roles decide which channels you see; a change usually reaches Discord within a minute.`}
+                  ? `Gekoppeld als ${user.discordUsername ?? "Discord-gebruiker"}. Met je rollen kies je welke kanalen je ziet.`
+                  : `Linked as ${user.discordUsername ?? "Discord user"}. Your roles decide which channels you see.`}
               </p>
               <SaveForm
                 action={saveDiscordRolesAction}
@@ -110,8 +110,8 @@ export default async function DiscordPage({
             <>
               <p className="text-sm text-vtk-body">
                 {nl
-                  ? "Meld je aan bij Discord met het account dat je op de server gebruikt. We bewaren je Discord-naam en -id bij je VTK-account; een ban geldt voor je VTK-account."
-                  : "Log in to Discord with the account you use on the server. We keep your Discord name and id with your VTK account; a ban applies to your VTK account."}
+                  ? "Hiermee koppel je je VTK-account aan je Discord-account."
+                  : "This links your VTK account to your Discord account."}
               </p>
               {/* Een route handler die doorstuurt naar Discord: geen <Link>, die zou prefetchen. */}
               <a className="vtk-button vtk-button-primary" href={`/api/discord/start?locale=${locale}`}>
