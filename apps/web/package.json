@@ -29,7 +29,7 @@
     "@vtk/ui": "*",
     "@zxing/browser": "^0.2.1",
     "archiver": "^8.0.0",
-    "better-auth": "1.7.14",
+    "better-auth": "1.7.16",
     "imapflow": "^2.0.0",
     "jsonwebtoken": "^9.0.3",
     "lucide-react": "^1.24.0",
