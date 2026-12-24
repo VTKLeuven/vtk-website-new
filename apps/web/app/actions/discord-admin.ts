@@ -5,7 +5,7 @@ import { prisma } from "@vtk/db";
 import { logAudit } from "@/lib/audit";
 import { recordBan } from "@/lib/discord/bans";
 import { enqueueBotTask } from "@/lib/discord/botQueue";
-import { rolePayload } from "@/lib/discord/roleCatalog";
+import { unlinkDiscord } from "@/lib/discord/moderation";
 import { saveError, saveOk, type SaveState } from "@/lib/saveState";
 import { requirePermission } from "@/lib/session";
 
@@ -109,19 +109,8 @@ export async function approveForDiscordAction(_previous: SaveState, formData: Fo
 export async function unlinkDiscordByAdminAction(formData: FormData): Promise<SaveState> {
   await requirePermission("discord.manage");
   const id = text(formData, "id");
-  const name = await prisma.$transaction(async (tx) => {
-    const user = await tx.user.findUnique({ where: { id }, select: { name: true, discordId: true } });
-    if (!user) return null;
-    await tx.user.update({
-      where: { id },
-      data: { discordId: null, discordUsername: null, discordVerifiedAt: null, discordApprovedById: null, discordRoleIds: { set: [] } },
-    });
-    if (user.discordId) {
-      await enqueueBotTask({ kind: "SYNC_ROLES", discordId: user.discordId, payload: rolePayload(false, []) }, tx);
-    }
-    return user.name;
-  });
-  if (name === null) return saveError("NOT_FOUND");
-  await logAudit({ action: "update", entity: "user", entityId: id, target: name, summary: "Discord-koppeling losgemaakt door het beheer" });
+  const user = await unlinkDiscord({ id });
+  if (!user) return saveError("NOT_FOUND");
+  await logAudit({ action: "update", entity: "user", entityId: id, target: user.name, summary: "Discord-koppeling losgemaakt door het beheer" });
   return done();
 }

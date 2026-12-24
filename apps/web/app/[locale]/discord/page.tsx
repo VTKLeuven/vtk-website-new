@@ -16,8 +16,10 @@ export const metadata: Metadata = { title: "Discord", robots: { index: false, fo
 const ERRORS: Record<string, [nl: string, en: string]> = {
   BANNED: ["Je bent geband van de studentendiscord. Mail it@vtk.be als dat niet klopt.", "You are banned from the student Discord. Mail it@vtk.be if that is wrong."],
   INACTIVE: ["Je VTK-account is niet actief.", "Your VTK account is not active."],
-  NOT_STUDENT: ["Dit is geen studentenaccount van KU Leuven. Was je student of werk je hier? Mail it@vtk.be.", "This is not a KU Leuven student account. Former student or staff? Mail it@vtk.be."],
+  NOT_STUDENT: ["Dit is geen studentenaccount van KU Leuven. Alumni en personeel koppelen met de link hieronder, nadat een moderator hun Discord-account toeliet.", "This is not a KU Leuven student account. Alumni and staff link below, once a moderator has let their Discord account in."],
   DISCORD_TAKEN: ["Dit Discord-account hangt al aan een ander VTK-account.", "This Discord account is already linked to another VTK account."],
+  // Enkel na de terugkeer van Discord; vooraf toont de pagina gewoon de KU Leuven-knop.
+  LOGIN_TOO_OLD: ["Koppelen is niet gelukt. Ben je student, meld je dan opnieuw aan met KU Leuven. Ben je alumnus of werk je hier, vraag dan een moderator om je Discord-account toe te laten.", "Linking did not work. If you are a student, log in with KU Leuven again. If you are an alumnus or staff, ask a moderator to let your Discord account in."],
   CANCELLED: ["Je brak het aanmelden bij Discord af.", "You cancelled the Discord login."],
   DISCORD_FAILED: ["Discord antwoordde niet zoals verwacht. Probeer het opnieuw.", "Discord did not answer as expected. Please try again."],
   STATE: ["De aanmelding is verlopen. Probeer het opnieuw.", "The login expired. Please try again."],
@@ -67,8 +69,8 @@ export default async function DiscordPage({
             <>
               <p className="text-sm text-vtk-body">
                 {nl
-                  ? `Gekoppeld als ${user.discordUsername ?? "Discord-gebruiker"}. Met je rollen kies je welke kanalen je ziet.`
-                  : `Linked as ${user.discordUsername ?? "Discord user"}. Your roles decide which channels you see.`}
+                  ? `Gekoppeld als ${user.discordUsername ?? "Discord-gebruiker"}. Met je rollen kies je welke kanalen je ziet. Je kan ze hier altijd veranderen, ook via de knop in #account-en-rollen op Discord.`
+                  : `Linked as ${user.discordUsername ?? "Discord user"}. Your roles decide which channels you see. You can always change them here, or with the button in #account-en-rollen on Discord.`}
               </p>
               <SaveForm
                 action={saveDiscordRolesAction}
@@ -120,6 +122,14 @@ export default async function DiscordPage({
             </>
           ) : refusal === null && !error ? (
             <p className="text-sm text-vtk-body">{ERRORS.NOT_CONFIGURED[nl ? 0 : 1]}</p>
+          ) : null}
+          {(refusal === "LOGIN_TOO_OLD" || refusal === "NOT_STUDENT") && discordLoginConfigured() ? (
+            <p className="text-sm text-vtk-body">
+              {nl ? "Alumnus, of toegelaten door een moderator? " : "Alumnus, or let in by a moderator? "}
+              <a className="underline" href={`/api/discord/start?locale=${locale}`}>
+                {nl ? "Aanmelden met Discord" : "Log in with Discord"}
+              </a>
+            </p>
           ) : null}
         </Card>
       </div>

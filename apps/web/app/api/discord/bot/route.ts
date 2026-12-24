@@ -3,6 +3,7 @@ import { z } from "zod";
 import { recordBan } from "@/lib/discord/bans";
 import { restoreRolesAfterJoin } from "@/lib/discord/link";
 import { finishBotTask, leaseBotTasks } from "@/lib/discord/botQueue";
+import { modApprove, modBan, modBans, modOverview, modStatus, modSyncRoles, modUnban, modUnlink } from "@/lib/discord/moderation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,6 +16,7 @@ export const dynamic = "force-dynamic";
  * bot ze op Discord opheffen. Zie docs/discord-toegang.md.
  */
 const snowflake = z.string().regex(/^\d{15,22}$/);
+const moderator = { moderator: z.object({ id: snowflake, name: z.string().min(1).max(100) }) };
 const message = z.discriminatedUnion("type", [
   z.object({ type: z.literal("poll") }),
   z.object({ type: z.literal("result"), taskId: z.string().min(1).max(64), error: z.string().max(2000).nullable() }),
@@ -26,6 +28,21 @@ const message = z.discriminatedUnion("type", [
     reason: z.string().max(1000).nullable(),
     moderator: z.string().max(100).nullable(),
   }),
+  z.object({
+    type: z.literal("mod.ban"),
+    ...moderator,
+    discordId: snowflake,
+    username: z.string().max(100).nullable(),
+    reason: z.string().trim().min(1).max(500),
+    days: z.number().int().min(1).max(3650).nullable(),
+  }),
+  z.object({ type: z.literal("mod.unban"), ...moderator, discordId: snowflake.nullable(), code: z.string().max(20).nullable() }),
+  z.object({ type: z.literal("mod.bans"), ...moderator, page: z.number().int().min(1).max(1000) }),
+  z.object({ type: z.literal("mod.status"), ...moderator, discordId: snowflake }),
+  z.object({ type: z.literal("mod.approve"), ...moderator, discordId: snowflake }),
+  z.object({ type: z.literal("mod.unlink"), ...moderator, discordId: snowflake }),
+  z.object({ type: z.literal("mod.roles"), ...moderator, discordId: snowflake }),
+  z.object({ type: z.literal("mod.overview"), ...moderator }),
 ]);
 
 function authorized(request: Request): boolean {
@@ -62,5 +79,22 @@ export async function POST(request: Request) {
       });
       return Response.json({ saved: true, banId: ban.id });
     }
+    // De bot controleerde al of dit een moderator is; zie lib/discord/moderation.ts.
+    case "mod.ban":
+      return Response.json(await modBan(body.moderator, body, now));
+    case "mod.unban":
+      return Response.json(await modUnban(body.moderator, body, now));
+    case "mod.bans":
+      return Response.json(await modBans(body.page, now));
+    case "mod.status":
+      return Response.json(await modStatus(body.discordId, now));
+    case "mod.approve":
+      return Response.json(await modApprove(body.moderator, body.discordId, now));
+    case "mod.unlink":
+      return Response.json(await modUnlink(body.moderator, body.discordId));
+    case "mod.roles":
+      return Response.json(await modSyncRoles(body.discordId, now));
+    case "mod.overview":
+      return Response.json(await modOverview(now));
   }
 }

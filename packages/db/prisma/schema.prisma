@@ -12066,6 +12066,14 @@ model DiscordBan {
   @@index([personKey])
 }
 
+/// Een Discord-account dat een moderator op Discord toeliet zonder studentenlogin.
+/// Hangt aan het Discord-account, want wie erachter zit, weet de moderator niet.
+model DiscordApproval {
+  discordId     String   @id
+  moderatorName String
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+}
+
 enum DiscordBotTaskKind {
   /// Zet de beheerde rollen van een lid gelijk met `payload`.
   SYNC_ROLES

@@ -25,8 +25,10 @@ const LINK_SELECT = {
 /** Mag dit lid nu koppelen? Zonder `discordId` is dat de vraag vóór het naar Discord gaat. */
 export async function linkRefusal(userId: string, discordId: string | null, now: Date): Promise<AccessRefusal | null> {
   const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: LINK_SELECT });
+  // Enkel voor het Discord-account dat Discord net bevestigde.
+  const approval = discordId ? await prisma.discordApproval.findUnique({ where: { discordId } }) : null;
   return accessRefusal({
-    account: { ...user, approved: user.discordApprovedById !== null },
+    account: { ...user, approved: user.discordApprovedById !== null || approval !== null },
     bans: await activeBans({ userId, discordId: discordId ?? user.discordId, rNumber: user.rNumber }, now),
     kulLoginAt: studentLoginAt(user.accounts),
     now,

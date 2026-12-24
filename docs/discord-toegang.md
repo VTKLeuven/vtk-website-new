@@ -34,6 +34,14 @@ Groep 5 hebben het via `admin`).
 - `DISCORD_TEST_GUESTS="true"` laat elk VTK-account koppelen, ook een zelfgemaakt van
   `/registreren`. Dat werkt enkel op dev.vtk.be en localhost.
 
+## Beheer vanuit Discord
+
+`/vtk ban`, `unban`, `bans`, `status`, `toelaten`, `loskoppelen`, `rollen` en `overzicht`, voor wie
+op Discord leden mag bannen. De antwoorden ziet enkel de moderator. `lib/discord/moderation.ts`
+geeft nooit terug wie er achter een account zit; bij een ban van op de site valt ook de reden weg,
+want daar kan een naam in staan. `toelaten` hangt aan het Discord-account (`DiscordApproval`). Elke
+wijziging staat in het auditlog onder "VTK bot", met de moderator erbij.
+
 ## De bot
 
 De bot heft een ban op Discord pas op als `@everyone` geen kanalen meer ziet; tot dan blijft ze
@@ -54,8 +62,10 @@ pas ze dan ook daar aan.
 
 ## De server omzetten
 
-`switchover.py` staat bij de bot, niet in deze repo: `plan`, `prepare`, `members`, `close`, en
+`switchover.py` staat bij de bot, niet in deze repo: `plan`, `prepare`, `members`, `alumni`, `close`, en
 `rollback` met de backup die `close` maakt. Zonder `--apply` toont het enkel. Onboarding gaat
 uit, want Discord eist daarvoor kanalen die `@everyone` ziet. Vakkanalen gaan open met de rol
 van de richting of het jaar, of met `Alle vakken`. De POC-kanalen krijgen eigen rollen
 (`POC CW`); kies die daarna per POC in `/admin/pocs`, dan volgen ze de richting op het account.
+
+`alumni` laat wie op dat moment de rol Alumni heeft koppelen zonder studentenlogin.

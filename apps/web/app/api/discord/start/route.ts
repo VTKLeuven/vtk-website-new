@@ -22,7 +22,9 @@ export async function GET(request: Request) {
   if (!session) return Response.redirect(`${base}/inloggen?next=${encodeURIComponent("/discord")}`, 302);
   if (!discordLoginConfigured()) return Response.redirect(`${base}/discord?fout=NOT_CONFIGURED`, 302);
   const refusal = await linkRefusal(session.user.id, null, new Date());
-  if (refusal) return Response.redirect(`${base}/discord?fout=${refusal}`, 302);
+  // Een moderator kan het Discord-account zelf toegelaten hebben. Welk account dat is,
+  // weten we pas na Discord, dus daar beslist de callback.
+  if (refusal === "BANNED" || refusal === "INACTIVE") return Response.redirect(`${base}/discord?fout=${refusal}`, 302);
 
   const state = `${locale}.${randomBytes(24).toString("base64url")}`;
   (await cookies()).set(DISCORD_STATE_COOKIE, state, {
