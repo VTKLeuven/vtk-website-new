@@ -37,12 +37,6 @@ export function cleanChannelChoice(values: readonly string[], channels: readonly
   return [...new Set(values)].filter((id) => known.has(id));
 }
 
-export function channelsByCategory(channels: readonly CourseChannel[]): [category: string, channels: CourseChannel[]][] {
-  const groups = new Map<string, CourseChannel[]>();
-  for (const channel of channels) groups.set(channel.category, [...(groups.get(channel.category) ?? []), channel]);
-  return [...groups];
-}
-
 export const isFull = (channel: CourseChannel) => channel.used >= FULL_AT;
 
 export function crowdedChannels(channels: readonly CourseChannel[]): CourseChannel[] {

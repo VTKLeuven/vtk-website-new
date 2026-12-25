@@ -4,12 +4,13 @@ import { Card } from "@vtk/ui";
 import { prisma } from "@vtk/db";
 import { saveDiscordRolesAction } from "@/app/actions/discord-link";
 import { SaveForm } from "@/components/ui/SaveForm";
-import { channelsByCategory, courseChannels, isFull, MAX_EXTRA_CHANNELS } from "@/lib/discord/courseChannels";
+import { courseChannels, isFull, MAX_EXTRA_CHANNELS } from "@/lib/discord/courseChannels";
 import { linkRefusal } from "@/lib/discord/link";
 import { discordLoginConfigured } from "@/lib/discord/oauth";
 import { DISCORD_ROLE_CODES, DISCORD_ROLES, isDiscordRoleCode, type DiscordRoleCode, type DiscordRoleGroup } from "@/lib/discord/roleCatalog";
 import { hasLocale } from "@/lib/locale";
 import { requireSession } from "@/lib/session";
+import { CoursePicker } from "./CoursePicker";
 import { FreshKulLogin } from "./FreshKulLogin";
 
 export const metadata: Metadata = { title: "Discord", robots: { index: false, follow: false } };
@@ -58,7 +59,9 @@ export default async function DiscordPage({
     select: { discordId: true, discordUsername: true, discordVerifiedAt: true, discordChosenRoles: true, discordChosenChannels: true },
   });
   const linked = Boolean(user.discordId && user.discordVerifiedAt);
-  const categories = linked ? channelsByCategory(await courseChannels()) : [];
+  const courses = linked
+    ? (await courseChannels()).map((channel) => ({ id: channel.id, label: channel.name.replaceAll("-", " "), category: channel.category, full: isFull(channel) }))
+    : [];
   const hasColour = user.discordChosenRoles.some((code) => isDiscordRoleCode(code) && DISCORD_ROLES[code].group === "colour");
   const refusal = linked ? null : await linkRefusal(session.user.id, null, new Date());
   const errorCode = refusal && refusal !== "LOGIN_TOO_OLD" ? refusal : fout;
@@ -119,7 +122,7 @@ export default async function DiscordPage({
                     </div>
                   </fieldset>
                 ))}
-                {categories.length > 0 ? (
+                {courses.length > 0 ? (
                   <fieldset>
                     <legend className="mb-2 text-sm font-semibold">{nl ? "Losse vakken" : "Extra courses"}</legend>
                     <p className="mb-2 text-sm text-vtk-body">
@@ -127,31 +130,7 @@ export default async function DiscordPage({
                         ? `Vakken van een andere richting of een ander jaar. Je kan er ${MAX_EXTRA_CHANNELS} kiezen, of "Alle vakken" hierboven.`
                         : `Courses from another programme or year. You can pick ${MAX_EXTRA_CHANNELS}, or "Alle vakken" above.`}
                     </p>
-                    <div className="divide-y divide-vtk-blue/10">
-                      {categories.map(([category, channels]) => {
-                        const count = channels.filter((channel) => user.discordChosenChannels.includes(channel.id)).length;
-                        return (
-                          <details key={category} className="py-2" open={count > 0}>
-                            <summary className="cursor-pointer text-sm">{count > 0 ? `${category} (${count})` : category}</summary>
-                            <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                              {channels.map((channel) => {
-                                const chosen = user.discordChosenChannels.includes(channel.id);
-                                const full = isFull(channel) && !chosen;
-                                return (
-                                  <label key={channel.id} className={`flex min-w-0 items-center gap-2 text-sm ${full ? "opacity-60" : ""}`}>
-                                    <input type="checkbox" name="channel" value={channel.id} defaultChecked={chosen} disabled={full} />
-                                    <span className="min-w-0 break-words">
-                                      {channel.name.replaceAll("-", " ")}
-                                      {full ? (nl ? " (vol)" : " (full)") : ""}
-                                    </span>
-                                  </label>
-                                );
-                              })}
-                            </div>
-                          </details>
-                        );
-                      })}
-                    </div>
+                    <CoursePicker courses={courses} initial={user.discordChosenChannels} max={MAX_EXTRA_CHANNELS} nl={nl} />
                   </fieldset>
                 ) : null}
               </SaveForm>
