@@ -4,6 +4,7 @@ import { logSystemAudit } from "@/lib/audit";
 import { banIsActive } from "./access";
 import { activeBans, recordBan } from "./bans";
 import { enqueueBotTask } from "./botQueue";
+import { courseChannels, crowdedChannels } from "./courseChannels";
 import { restoreRolesAfterJoin } from "./link";
 import { removeDiscordRoles } from "./pocAccess";
 import { rolePayload } from "./roleCatalog";
@@ -138,7 +139,8 @@ export async function modSyncRoles(discordId: string, now: Date) {
 }
 
 export async function modOverview(now: Date) {
-  const [linked, banned, failed] = await Promise.all([
+  const [channels, linked, banned, failed] = await Promise.all([
+    courseChannels(),
     prisma.user.count({ where: { discordId: { not: null }, discordVerifiedAt: { not: null }, deletedAt: null } }),
     prisma.discordBan.count({ where: running(now) }),
     prisma.discordBotTask.findMany({
@@ -148,5 +150,5 @@ export async function modOverview(now: Date) {
       select: { kind: true, discordId: true, error: true },
     }),
   ]);
-  return { linked, banned, failed };
+  return { linked, banned, failed, crowded: crowdedChannels(channels).slice(0, 10).map(({ name, used }) => ({ name, used })) };
 }

@@ -8,11 +8,17 @@ import { prisma } from "@vtk/db";
  * vakken" opengaat staat erin, dus nooit een kanaal van het bestuur of een POC.
  */
 const SETTING = "discord.courseChannels";
-/** Discord laat maar een beperkt aantal uitzonderingen per kanaal toe; wie meer wil, neemt "Alle vakken". */
+/** Wie meer wil, neemt "Alle vakken". */
 export const MAX_EXTRA_CHANNELS = 30;
+/** Discord laat 1000 rollen en leden samen toe in de rechten van een kanaal (foutcode 30060). */
+export const CHANNEL_CAPACITY = 1000;
+/** Vanaf hier waarschuwen we het beheer: geef het vak dan een eigen rol. */
+const CROWDED_AT = CHANNEL_CAPACITY * 0.8;
+/** We stoppen vroeger dan Discord, zodat er plaats blijft voor rollen en moderatoren. */
+const FULL_AT = CHANNEL_CAPACITY - 50;
 
 export const courseChannelsSchema = z
-  .array(z.object({ id: z.string().regex(/^\d{15,22}$/), name: z.string().min(1).max(100), category: z.string().max(100) }))
+  .array(z.object({ id: z.string().regex(/^\d{15,22}$/), name: z.string().min(1).max(100), category: z.string().max(100), used: z.number().int().min(0).default(0) }))
   .max(500);
 export type CourseChannel = z.infer<typeof courseChannelsSchema>[number];
 
@@ -35,4 +41,15 @@ export function channelsByCategory(channels: readonly CourseChannel[]): [categor
   const groups = new Map<string, CourseChannel[]>();
   for (const channel of channels) groups.set(channel.category, [...(groups.get(channel.category) ?? []), channel]);
   return [...groups];
+}
+
+export const isFull = (channel: CourseChannel) => channel.used >= FULL_AT;
+
+export function crowdedChannels(channels: readonly CourseChannel[]): CourseChannel[] {
+  return channels.filter((channel) => channel.used >= CROWDED_AT).sort((a, b) => b.used - a.used);
+}
+
+/** Volle vakken die er nu bij komen; wie er al in zit, mag blijven. */
+export function newlyChosenFull(chosen: readonly string[], current: readonly string[], channels: readonly CourseChannel[]): CourseChannel[] {
+  return channels.filter((channel) => isFull(channel) && chosen.includes(channel.id) && !current.includes(channel.id));
 }

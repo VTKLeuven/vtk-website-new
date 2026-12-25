@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { prisma } from "@vtk/db";
 import { enqueueBotTask } from "@/lib/discord/botQueue";
-import { cleanChannelChoice, courseChannels, MAX_EXTRA_CHANNELS } from "@/lib/discord/courseChannels";
+import { cleanChannelChoice, courseChannels, MAX_EXTRA_CHANNELS, newlyChosenFull } from "@/lib/discord/courseChannels";
 import { readDiscordLinkToken } from "@/lib/discord/linkToken";
 import { removeDiscordRoles, syncDiscordRolesForUser } from "@/lib/discord/pocAccess";
 import { cleanRoleChoice, rolePayload } from "@/lib/discord/roleCatalog";
@@ -70,20 +70,22 @@ export async function unlinkDiscordAccountAction(): Promise<SaveState> {
 export async function saveDiscordRolesAction(_previous: SaveState, formData: FormData): Promise<SaveState> {
   const session = await requireSession();
   const picked = (name: string) => formData.getAll(name).filter((v): v is string => typeof v === "string");
+  const available = await courseChannels();
   const chosen = cleanRoleChoice([...picked("role"), ...picked("colour")]);
-  const channels = cleanChannelChoice(picked("channel"), await courseChannels());
+  const channels = cleanChannelChoice(picked("channel"), available);
   if (channels.length > MAX_EXTRA_CHANNELS) return saveError("TOO_MANY_CHANNELS");
-  const saved = await prisma.$transaction(async (tx) => {
+  const refused = await prisma.$transaction(async (tx) => {
     const user = await tx.user.findUnique({
       where: { id: session.user.id },
-      select: { discordId: true, discordVerifiedAt: true },
+      select: { discordId: true, discordVerifiedAt: true, discordChosenChannels: true },
     });
-    if (!user?.discordId || !user.discordVerifiedAt) return false;
+    if (!user?.discordId || !user.discordVerifiedAt) return "DISCORD_NOT_LINKED";
+    if (newlyChosenFull(channels, user.discordChosenChannels, available).length > 0) return "COURSE_FULL";
     await tx.user.update({ where: { id: session.user.id }, data: { discordChosenRoles: { set: chosen }, discordChosenChannels: { set: channels } } });
     await enqueueBotTask({ kind: "SYNC_ROLES", discordId: user.discordId, payload: rolePayload(true, chosen, channels) }, tx);
-    return true;
+    return null;
   });
-  if (!saved) return saveError("DISCORD_NOT_LINKED");
+  if (refused) return saveError(refused);
   revalidatePath("/[locale]/discord", "page");
   return saveOk();
 }

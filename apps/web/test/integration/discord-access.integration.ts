@@ -138,7 +138,7 @@ describe("toegang tot de studentendiscord", () => {
   it("geeft gekozen vakken mee, zonder verdwenen kanalen, en neemt ze af bij loskoppelen", async () => {
     const { id } = await student();
     const [discordId, course, gone] = [snowflake(), snowflake(), snowflake()];
-    await saveCourseChannels([{ id: course, name: "analyse", category: "POC" }]);
+    await saveCourseChannels([{ id: course, name: "analyse", category: "POC", used: 3 }]);
     await prisma.user.update({ where: { id }, data: { discordChosenChannels: [course, gone] } });
     await link(id, discordId);
     await unlinkDiscord({ id });

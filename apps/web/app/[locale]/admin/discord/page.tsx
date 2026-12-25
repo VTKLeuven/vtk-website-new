@@ -13,6 +13,7 @@ import { IconLink } from "@/components/ui/IconButton";
 import { LinkOffIcon, UndoIcon, UserIcon } from "@/components/ui/icons";
 import { SaveForm } from "@/components/ui/SaveForm";
 import { banIsActive } from "@/lib/discord/access";
+import { CHANNEL_CAPACITY, courseChannels, crowdedChannels, isFull } from "@/lib/discord/courseChannels";
 import { hasLocale } from "@/lib/locale";
 import { requirePermission } from "@/lib/session";
 
@@ -43,6 +44,7 @@ export default async function AdminDiscordPage({
       ...(q ? [{ OR: [{ name: contains }, { rNumber: contains }, { email: contains }, { discordUsername: contains }, { discordId: q }] }] : []),
     ],
   };
+  const crowded = crowdedChannels(await courseChannels());
   const [linked, linkedCount, bans, stuck] = await Promise.all([
     prisma.user.findMany({
       where: linkedWhere,
@@ -89,6 +91,24 @@ export default async function AdminDiscordPage({
           <ul className="space-y-1 text-sm text-vtk-danger">
             {stuck.map((task) => (
               <li key={task.id}>{`${task.kind} ${task.discordId}: ${task.error}`}</li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
+
+      {crowded.length > 0 ? (
+        <Card className="space-y-2 p-5">
+          <h2 className="text-lg font-semibold">{nl ? "Vakkanalen die vol raken" : "Course channels filling up"}</h2>
+          <p className="text-sm">
+            {nl
+              ? `Discord laat ${CHANNEL_CAPACITY} rollen en leden toe per kanaal. Geef deze vakken een eigen rol voor ze vol zijn.`
+              : `Discord allows ${CHANNEL_CAPACITY} roles and members per channel. Give these courses their own role before they are full.`}
+          </p>
+          <ul className="space-y-1 text-sm">
+            {crowded.map((channel) => (
+              <li key={channel.id} className={isFull(channel) ? "text-vtk-danger" : undefined}>
+                {`#${channel.name}: ${channel.used} / ${CHANNEL_CAPACITY}${isFull(channel) ? (nl ? " (vol, niet meer te kiezen)" : " (full, cannot be picked)") : ""}`}
+              </li>
             ))}
           </ul>
         </Card>

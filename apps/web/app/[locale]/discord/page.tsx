@@ -4,7 +4,7 @@ import { Card } from "@vtk/ui";
 import { prisma } from "@vtk/db";
 import { saveDiscordRolesAction } from "@/app/actions/discord-link";
 import { SaveForm } from "@/components/ui/SaveForm";
-import { channelsByCategory, courseChannels, MAX_EXTRA_CHANNELS } from "@/lib/discord/courseChannels";
+import { channelsByCategory, courseChannels, isFull, MAX_EXTRA_CHANNELS } from "@/lib/discord/courseChannels";
 import { linkRefusal } from "@/lib/discord/link";
 import { discordLoginConfigured } from "@/lib/discord/oauth";
 import { DISCORD_ROLE_CODES, DISCORD_ROLES, isDiscordRoleCode, type DiscordRoleCode, type DiscordRoleGroup } from "@/lib/discord/roleCatalog";
@@ -15,7 +15,7 @@ import { FreshKulLogin } from "./FreshKulLogin";
 export const metadata: Metadata = { title: "Discord", robots: { index: false, follow: false } };
 
 const ERRORS: Record<string, [nl: string, en: string]> = {
-  BANNED: ["Je bent geband van de studentendiscord. Mail it@vtk.be als dat niet klopt.", "You are banned from the student Discord. Mail it@vtk.be if that is wrong."],
+  BANNED: ["Je bent geband van de studentendiscord. Mail discord@vtk.be als dat niet klopt.", "You are banned from the student Discord. Mail discord@vtk.be if that is wrong."],
   INACTIVE: ["Je VTK-account is niet actief.", "Your VTK account is not active."],
   NOT_STUDENT: ["Dit is geen studentenaccount van KU Leuven. Alumni en personeel koppelen met de link hieronder, nadat een moderator hun Discord-account toeliet.", "This is not a KU Leuven student account. Alumni and staff link below, once a moderator has let their Discord account in."],
   DISCORD_TAKEN: ["Dit Discord-account hangt al aan een ander VTK-account.", "This Discord account is already linked to another VTK account."],
@@ -88,6 +88,7 @@ export default async function DiscordPage({
                 savingLabel={nl ? "Bezig..." : "Saving..."}
                 savedMessage={nl ? "Rollen opgeslagen." : "Roles saved."}
                 errorMessages={{
+                  COURSE_FULL: nl ? 'Een van de vakken die je bijkoos is vol. Herlaad de pagina, of neem "Alle vakken".' : 'One of the courses you added is full. Reload the page, or take "Alle vakken".',
                   TOO_MANY_CHANNELS: nl ? `Kies hoogstens ${MAX_EXTRA_CHANNELS} losse vakken, of neem "Alle vakken".` : `Pick at most ${MAX_EXTRA_CHANNELS} extra courses, or take "Alle vakken".`,
                   DISCORD_NOT_LINKED: nl ? "Koppel eerst je Discord-account." : "Link your Discord account first.",
                 }}
@@ -133,12 +134,19 @@ export default async function DiscordPage({
                           <details key={category} className="py-2" open={count > 0}>
                             <summary className="cursor-pointer text-sm">{count > 0 ? `${category} (${count})` : category}</summary>
                             <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                              {channels.map((channel) => (
-                                <label key={channel.id} className="flex min-w-0 items-center gap-2 text-sm">
-                                  <input type="checkbox" name="channel" value={channel.id} defaultChecked={user.discordChosenChannels.includes(channel.id)} />
-                                  <span className="min-w-0 break-words">{channel.name.replaceAll("-", " ")}</span>
-                                </label>
-                              ))}
+                              {channels.map((channel) => {
+                                const chosen = user.discordChosenChannels.includes(channel.id);
+                                const full = isFull(channel) && !chosen;
+                                return (
+                                  <label key={channel.id} className={`flex min-w-0 items-center gap-2 text-sm ${full ? "opacity-60" : ""}`}>
+                                    <input type="checkbox" name="channel" value={channel.id} defaultChecked={chosen} disabled={full} />
+                                    <span className="min-w-0 break-words">
+                                      {channel.name.replaceAll("-", " ")}
+                                      {full ? (nl ? " (vol)" : " (full)") : ""}
+                                    </span>
+                                  </label>
+                                );
+                              })}
                             </div>
                           </details>
                         );

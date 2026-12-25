@@ -77,3 +77,7 @@ Losse vakken: de bot meldt elk kanaal dat de rol `Alle vakken` opent, en op `/di
 los bijkiezen. De bot zet daarvoor een uitzondering op naam van het lid. Die blijft op Discord staan
 als iemand vertrekt, dus haalt de bot ze weg bij een vertrek, een kick en het loskoppelen. "Browse
 Channels" op Discord kan enkel verbergen wat iemand al mag zien.
+
+Discord laat 1000 rollen en leden samen toe in de rechten van een kanaal. Vanaf 800 waarschuwen
+`/admin/discord` en `/vtk overzicht`, vanaf 950 kan niemand het vak nog los kiezen. Geef zo'n vak
+een eigen rol.
