@@ -69,3 +69,6 @@ van de richting of het jaar, of met `Alle vakken`. De POC-kanalen krijgen eigen 
 (`POC CW`); kies die daarna per POC in `/admin/pocs`, dan volgen ze de richting op het account.
 
 `alumni` laat wie op dat moment de rol Alumni heeft koppelen zonder studentenlogin.
+
+De keuzepakketten van de 3de bachelor hadden nog geen rol. `prepare` maakt `Keuzepakket A` tot `H`;
+wie nu in de 3de bachelor zit, krijgt ze allemaal, want Discord zegt niet welk pakket iemand koos.

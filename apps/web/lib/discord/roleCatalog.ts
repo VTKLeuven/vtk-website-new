@@ -8,8 +8,9 @@ import type { StudyProgrammeValue, StudyYearValue } from "@/lib/profile";
 
 export const VERIFIED_ROLE_NAME = "Geverifieerd";
 
-export type DiscordRoleGroup = "year" | "programme" | "colour";
-type CatalogRole = { group: DiscordRoleGroup; name: string };
+export type DiscordRoleGroup = "year" | "programme" | "package" | "colour";
+/** `detail` staat enkel op de site, naast de naam van de rol. */
+type CatalogRole = { group: DiscordRoleGroup; name: string; detail?: string };
 
 export const DISCORD_ROLES = {
   BA1: { group: "year", name: "1ste bachelor" },
@@ -35,6 +36,14 @@ export const DISCORD_ROLES = {
   NANO: { group: "programme", name: "Nano" },
   // Opent elk vakkanaal; ook voor wie al lid was zonder jaar of richting.
   ALLES: { group: "programme", name: "Alle vakken" },
+  PAKKET_A: { group: "package", name: "Keuzepakket A", detail: "AI for Biomedical Data Analysis, Chemische reactorkunde" },
+  PAKKET_B: { group: "package", name: "Keuzepakket B", detail: "Elektrische energie en aandrijvingen, Energieconversie" },
+  PAKKET_C: { group: "package", name: "Keuzepakket C", detail: "Gegevensbanken, Ontwerp en theorie van algoritmen" },
+  PAKKET_D: { group: "package", name: "Keuzepakket D", detail: "Biomaterials, Kunststoffen, Materialen (micro-elektronica, duurzaam)" },
+  PAKKET_E: { group: "package", name: "Keuzepakket E", detail: "Motion and Vibrations, Decision Making" },
+  PAKKET_F: { group: "package", name: "Keuzepakket F", detail: "Decision Making, Traffic Flow Operations and Control" },
+  PAKKET_G: { group: "package", name: "Keuzepakket G", detail: "Halfgeleidercomponenten, Quantum en Semiconductor Physics" },
+  PAKKET_H: { group: "package", name: "Keuzepakket H", detail: "Modulair programmeren, Numerieke benadering" },
   CYAAN: { group: "colour", name: "Appelblauwzeegroen" },
   LICHTBLAUW: { group: "colour", name: "Lichtblauw" },
   DONKERBLAUW: { group: "colour", name: "Donkerblauw" },

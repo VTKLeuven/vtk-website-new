@@ -10,6 +10,9 @@ describe("rollen op de studentendiscord", () => {
   it("weigert onbekende codes en houdt één kleur over", () => {
     expect(cleanRoleChoice(["CW", "Technician", "toString", "ROZE", "CW", "LICHTBLAUW"])).toEqual(["CW", "ROZE"]);
   });
+  it("laat meerdere keuzepakketten toe", () => {
+    expect(rolePayload(true, cleanRoleChoice(["ELT", "PAKKET_C", "PAKKET_H"])).add).toEqual([VERIFIED_ROLE_NAME, "ELT", "Keuzepakket C", "Keuzepakket H"]);
+  });
   it("neemt alles van de site weg bij wie niet geverifieerd is", () => {
     const off = rolePayload(false, ["CW"]);
     expect(off.add).toEqual([]);

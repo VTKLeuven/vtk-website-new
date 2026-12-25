@@ -6,7 +6,7 @@ import { saveDiscordRolesAction } from "@/app/actions/discord-link";
 import { SaveForm } from "@/components/ui/SaveForm";
 import { linkRefusal } from "@/lib/discord/link";
 import { discordLoginConfigured } from "@/lib/discord/oauth";
-import { DISCORD_ROLE_CODES, DISCORD_ROLES, type DiscordRoleGroup } from "@/lib/discord/roleCatalog";
+import { DISCORD_ROLE_CODES, DISCORD_ROLES, type DiscordRoleCode, type DiscordRoleGroup } from "@/lib/discord/roleCatalog";
 import { hasLocale } from "@/lib/locale";
 import { requireSession } from "@/lib/session";
 import { FreshKulLogin } from "./FreshKulLogin";
@@ -29,8 +29,14 @@ const ERRORS: Record<string, [nl: string, en: string]> = {
 const GROUPS: [group: DiscordRoleGroup, nl: string, en: string][] = [
   ["year", "Jaar", "Year"],
   ["programme", "Richting", "Programme"],
+  ["package", "Keuzepakket (3de bachelor)", "Elective package (3rd bachelor)"],
   ["colour", "Kleur van je naam (één)", "Colour of your name (one)"],
 ];
+
+function roleLabel(code: DiscordRoleCode): string {
+  const role: { name: string; detail?: string } = DISCORD_ROLES[code];
+  return role.detail ? `${role.name}: ${role.detail}` : role.name;
+}
 
 /** Koppelen met de studentendiscord, en daarna je rollen kiezen. Zie docs/discord-toegang.md. */
 export default async function DiscordPage({
@@ -91,7 +97,7 @@ export default async function DiscordPage({
                       {DISCORD_ROLE_CODES.filter((code) => DISCORD_ROLES[code].group === group).map((code) => (
                         <label key={code} className="flex items-center gap-2 text-sm">
                           <input type="checkbox" name="role" value={code} defaultChecked={user.discordChosenRoles.includes(code)} />
-                          {DISCORD_ROLES[code].name}
+                          {roleLabel(code)}
                         </label>
                       ))}
                     </div>
