@@ -89,7 +89,10 @@ describe("beheer vanuit Discord", () => {
     const ban = { discordId, username: "naam", reason: "spam", days: 7 };
     expect(await call("mod.ban", ban)).toEqual({ created: true });
     expect(await call("mod.ban", ban)).toEqual({ created: false });
-    expect((await tasks(discordId)).filter((task) => task.kind === "KICK")).toHaveLength(1);
+    const kicks = (await tasks(discordId)).filter((task) => task.kind === "KICK");
+    expect(kicks).toHaveLength(1);
+    const days = ((kicks[0].payload as { until: number }).until * 1000 - Date.now()) / 86_400_000;
+    expect(Math.round(days)).toBe(7);
     expect(await link(id, snowflake())).toEqual({ ok: false, reason: "BANNED" });
     expect(await call("mod.unban", { discordId, code: null })).toEqual({ lifted: 1 });
     expect(await link(id, discordId)).toEqual({ ok: true });

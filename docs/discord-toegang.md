@@ -74,10 +74,18 @@ De keuzepakketten van de 3de bachelor hadden nog geen rol. `prepare` maakt `Keuz
 wie nu in de 3de bachelor zit, krijgt ze allemaal, want Discord zegt niet welk pakket iemand koos.
 
 Losse vakken: de bot meldt elk kanaal dat de rol `Alle vakken` opent, en op `/discord` kan een lid er
-los bijkiezen. De bot zet daarvoor een uitzondering op naam van het lid. Die blijft op Discord staan
-als iemand vertrekt, dus haalt de bot ze weg bij een vertrek, een kick en het loskoppelen. "Browse
-Channels" op Discord kan enkel verbergen wat iemand al mag zien.
+los bijkiezen. De bot zet daarvoor een uitzondering op naam van het lid. "Browse Channels" op Discord
+kan enkel verbergen wat iemand al mag zien.
+
+In besloten kanalen zoals `free-the-molen-hideout` beslist een moderator; wie zijn rollen opslaat,
+verandert daar niets. Uitzonderingen op naam blijven op Discord staan als iemand vertrekt. Daarom sluit
+de bot bij een vertrek, kick, ban, loskoppeling en terugkeer alles op naam, onthoudt hij wat een
+moderator gaf (`/data/parked.json`), en zet hij dat terug zodra het lid weer gekoppeld is. Een verbod
+blijft staan.
+
+Wie via de site of `/vtk ban` geband wordt, krijgt net voor de kick een privébericht met de duur en
+discord@vtk.be, zonder de reden. Bij een ban via Discord zelf kan dat niet, want dan is het lid al weg.
 
 Discord laat 1000 rollen en leden samen toe in de rechten van een kanaal. Vanaf 800 waarschuwen
-`/admin/discord` en `/vtk overzicht`, vanaf 950 kan niemand het vak nog los kiezen. Geef zo'n vak
+`/admin/discord`, `/vtk overzicht` en een ping aan de helpers in `helpers`, vanaf 950 kan niemand het vak nog los kiezen. Geef zo'n vak
 een eigen rol.

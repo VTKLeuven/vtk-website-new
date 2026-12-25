@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@vtk/db";
 import { logAudit } from "@/lib/audit";
 import { recordBan } from "@/lib/discord/bans";
-import { enqueueBotTask } from "@/lib/discord/botQueue";
+import { enqueueKick } from "@/lib/discord/botQueue";
 import { unlinkDiscord } from "@/lib/discord/moderation";
 import { saveError, saveOk, type SaveState } from "@/lib/saveState";
 import { requirePermission } from "@/lib/session";
@@ -59,7 +59,7 @@ export async function banFromDiscordAction(_previous: SaveState, formData: FormD
     now,
   });
   if (!ban.created) return saveError("ALREADY_BANNED");
-  if (discordId) await enqueueBotTask({ kind: "KICK", discordId });
+  if (discordId) await enqueueKick(discordId, endsAt);
   await logAudit({
     action: "create",
     entity: "discordBan",

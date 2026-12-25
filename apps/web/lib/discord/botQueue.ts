@@ -13,8 +13,16 @@ const BATCH = 20;
 
 export type RolesPayload = { add: string[]; remove: string[]; channels: string[] };
 
+/** Voor het bericht dat de bot net voor de kick stuurt: tot wanneer de ban loopt, in seconden. */
+export type KickPayload = { until: number | null };
+
+export function enqueueKick(discordId: string, endsAt: Date | null) {
+  const payload: KickPayload = { until: endsAt ? Math.floor(endsAt.getTime() / 1000) : null };
+  return enqueueBotTask({ kind: "KICK", discordId, payload });
+}
+
 export function enqueueBotTask(
-  task: { kind: DiscordBotTaskKind; discordId: string; payload?: RolesPayload },
+  task: { kind: DiscordBotTaskKind; discordId: string; payload?: RolesPayload | KickPayload },
   db: Prisma.TransactionClient = prisma,
 ) {
   return db.discordBotTask.create({

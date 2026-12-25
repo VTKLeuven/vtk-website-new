@@ -3,7 +3,7 @@ import { prisma } from "@vtk/db";
 import { logSystemAudit } from "@/lib/audit";
 import { banIsActive } from "./access";
 import { activeBans, recordBan } from "./bans";
-import { enqueueBotTask } from "./botQueue";
+import { enqueueBotTask, enqueueKick } from "./botQueue";
 import { courseChannels, crowdedChannels } from "./courseChannels";
 import { restoreRolesAfterJoin } from "./link";
 import { removeDiscordRoles } from "./pocAccess";
@@ -52,17 +52,18 @@ export async function modBan(
   input: { discordId: string; username: string | null; reason: string; days: number | null },
   now: Date,
 ) {
+  const endsAt = input.days ? new Date(now.getTime() + input.days * 86_400_000) : null;
   const { created } = await recordBan({
     discordId: input.discordId,
     discordUsername: input.username,
     reason: input.reason,
     source: "DISCORD",
     moderatorName: moderator.name,
-    endsAt: input.days ? new Date(now.getTime() + input.days * 86_400_000) : null,
+    endsAt,
     now,
   });
   if (created) {
-    await enqueueBotTask({ kind: "KICK", discordId: input.discordId });
+    await enqueueKick(input.discordId, endsAt);
     await audit(moderator, "create", "discordBan", input.discordId, "geband");
   }
   return { created };
