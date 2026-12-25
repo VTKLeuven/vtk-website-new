@@ -694,6 +694,8 @@ model User {
   /// De rollen die het lid zelf koos op /discord, als codes uit
   /// apps/web/lib/discord/roleCatalog.ts; los van de POC-rollen.
   discordChosenRoles      String[]            @default([])
+  /// Losse vakkanalen (Discord-id's) bovenop de rollen.
+  discordChosenChannels   String[]            @default([])
   // Lid dat niet aan de faculteit Ingenieurswetenschappen studeert. Bewust geen
   // `StudyProgramme`-waarde: het is geen richting, en als enum-waarde zou het
   // overal opduiken waar richtingen opgelijst worden (o.a. de career-export).

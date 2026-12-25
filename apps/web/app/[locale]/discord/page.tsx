@@ -4,9 +4,10 @@ import { Card } from "@vtk/ui";
 import { prisma } from "@vtk/db";
 import { saveDiscordRolesAction } from "@/app/actions/discord-link";
 import { SaveForm } from "@/components/ui/SaveForm";
+import { channelsByCategory, courseChannels, MAX_EXTRA_CHANNELS } from "@/lib/discord/courseChannels";
 import { linkRefusal } from "@/lib/discord/link";
 import { discordLoginConfigured } from "@/lib/discord/oauth";
-import { DISCORD_ROLE_CODES, DISCORD_ROLES, type DiscordRoleCode, type DiscordRoleGroup } from "@/lib/discord/roleCatalog";
+import { DISCORD_ROLE_CODES, DISCORD_ROLES, isDiscordRoleCode, type DiscordRoleCode, type DiscordRoleGroup } from "@/lib/discord/roleCatalog";
 import { hasLocale } from "@/lib/locale";
 import { requireSession } from "@/lib/session";
 import { FreshKulLogin } from "./FreshKulLogin";
@@ -30,7 +31,7 @@ const GROUPS: [group: DiscordRoleGroup, nl: string, en: string][] = [
   ["year", "Jaar", "Year"],
   ["programme", "Richting", "Programme"],
   ["package", "Keuzepakket (3de bachelor)", "Elective package (3rd bachelor)"],
-  ["colour", "Kleur van je naam (één)", "Colour of your name (one)"],
+  ["colour", "Kleur van je naam", "Colour of your name"],
 ];
 
 function roleLabel(code: DiscordRoleCode): string {
@@ -54,9 +55,11 @@ export default async function DiscordPage({
   const session = await requireSession(`${nl ? "" : "/en"}/inloggen?next=${encodeURIComponent(path)}`);
   const user = await prisma.user.findUniqueOrThrow({
     where: { id: session.user.id },
-    select: { discordId: true, discordUsername: true, discordVerifiedAt: true, discordChosenRoles: true },
+    select: { discordId: true, discordUsername: true, discordVerifiedAt: true, discordChosenRoles: true, discordChosenChannels: true },
   });
   const linked = Boolean(user.discordId && user.discordVerifiedAt);
+  const categories = linked ? channelsByCategory(await courseChannels()) : [];
+  const hasColour = user.discordChosenRoles.some((code) => isDiscordRoleCode(code) && DISCORD_ROLES[code].group === "colour");
   const refusal = linked ? null : await linkRefusal(session.user.id, null, new Date());
   const errorCode = refusal && refusal !== "LOGIN_TOO_OLD" ? refusal : fout;
   const error = errorCode && Object.hasOwn(ERRORS, errorCode) ? ERRORS[errorCode][nl ? 0 : 1] : null;
@@ -85,6 +88,7 @@ export default async function DiscordPage({
                 savingLabel={nl ? "Bezig..." : "Saving..."}
                 savedMessage={nl ? "Rollen opgeslagen." : "Roles saved."}
                 errorMessages={{
+                  TOO_MANY_CHANNELS: nl ? `Kies hoogstens ${MAX_EXTRA_CHANNELS} losse vakken, of neem "Alle vakken".` : `Pick at most ${MAX_EXTRA_CHANNELS} extra courses, or take "Alle vakken".`,
                   DISCORD_NOT_LINKED: nl ? "Koppel eerst je Discord-account." : "Link your Discord account first.",
                 }}
                 fallbackErrorMessage={nl ? "Opslaan mislukt." : "Saving failed."}
@@ -96,13 +100,52 @@ export default async function DiscordPage({
                     <div className="flex flex-wrap gap-x-5 gap-y-2">
                       {DISCORD_ROLE_CODES.filter((code) => DISCORD_ROLES[code].group === group).map((code) => (
                         <label key={code} className="flex items-center gap-2 text-sm">
-                          <input type="checkbox" name="role" value={code} defaultChecked={user.discordChosenRoles.includes(code)} />
+                          <input
+                            type={group === "colour" ? "radio" : "checkbox"}
+                            name={group === "colour" ? "colour" : "role"}
+                            value={code}
+                            defaultChecked={user.discordChosenRoles.includes(code)}
+                          />
                           {roleLabel(code)}
                         </label>
                       ))}
+                      {group === "colour" ? (
+                        <label className="flex items-center gap-2 text-sm">
+                          <input type="radio" name="colour" value="" defaultChecked={!hasColour} />
+                          {nl ? "Geen" : "None"}
+                        </label>
+                      ) : null}
                     </div>
                   </fieldset>
                 ))}
+                {categories.length > 0 ? (
+                  <fieldset>
+                    <legend className="mb-2 text-sm font-semibold">{nl ? "Losse vakken" : "Extra courses"}</legend>
+                    <p className="mb-2 text-sm text-vtk-body">
+                      {nl
+                        ? `Vakken van een andere richting of een ander jaar. Je kan er ${MAX_EXTRA_CHANNELS} kiezen, of "Alle vakken" hierboven.`
+                        : `Courses from another programme or year. You can pick ${MAX_EXTRA_CHANNELS}, or "Alle vakken" above.`}
+                    </p>
+                    <div className="divide-y divide-vtk-blue/10">
+                      {categories.map(([category, channels]) => {
+                        const count = channels.filter((channel) => user.discordChosenChannels.includes(channel.id)).length;
+                        return (
+                          <details key={category} className="py-2" open={count > 0}>
+                            <summary className="cursor-pointer text-sm">{count > 0 ? `${category} (${count})` : category}</summary>
+                            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                              {channels.map((channel) => (
+                                <label key={channel.id} className="flex min-w-0 items-center gap-2 text-sm">
+                                  <input type="checkbox" name="channel" value={channel.id} defaultChecked={user.discordChosenChannels.includes(channel.id)} />
+                                  <span className="min-w-0 break-words">{channel.name.replaceAll("-", " ")}</span>
+                                </label>
+                              ))}
+                            </div>
+                          </details>
+                        );
+                      })}
+                    </div>
+                  </fieldset>
+                ) : null}
               </SaveForm>
             </>
           ) : refusal === "LOGIN_TOO_OLD" ? (

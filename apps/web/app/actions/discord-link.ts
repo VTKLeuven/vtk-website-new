@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { prisma } from "@vtk/db";
 import { enqueueBotTask } from "@/lib/discord/botQueue";
+import { cleanChannelChoice, courseChannels, MAX_EXTRA_CHANNELS } from "@/lib/discord/courseChannels";
 import { readDiscordLinkToken } from "@/lib/discord/linkToken";
 import { removeDiscordRoles, syncDiscordRolesForUser } from "@/lib/discord/pocAccess";
 import { cleanRoleChoice, rolePayload } from "@/lib/discord/roleCatalog";
@@ -68,15 +69,18 @@ export async function unlinkDiscordAccountAction(): Promise<SaveState> {
 /** De rollen die een geverifieerd lid op /discord kiest. */
 export async function saveDiscordRolesAction(_previous: SaveState, formData: FormData): Promise<SaveState> {
   const session = await requireSession();
-  const chosen = cleanRoleChoice(formData.getAll("role").filter((v): v is string => typeof v === "string"));
+  const picked = (name: string) => formData.getAll(name).filter((v): v is string => typeof v === "string");
+  const chosen = cleanRoleChoice([...picked("role"), ...picked("colour")]);
+  const channels = cleanChannelChoice(picked("channel"), await courseChannels());
+  if (channels.length > MAX_EXTRA_CHANNELS) return saveError("TOO_MANY_CHANNELS");
   const saved = await prisma.$transaction(async (tx) => {
     const user = await tx.user.findUnique({
       where: { id: session.user.id },
       select: { discordId: true, discordVerifiedAt: true },
     });
     if (!user?.discordId || !user.discordVerifiedAt) return false;
-    await tx.user.update({ where: { id: session.user.id }, data: { discordChosenRoles: { set: chosen } } });
-    await enqueueBotTask({ kind: "SYNC_ROLES", discordId: user.discordId, payload: rolePayload(true, chosen) }, tx);
+    await tx.user.update({ where: { id: session.user.id }, data: { discordChosenRoles: { set: chosen }, discordChosenChannels: { set: channels } } });
+    await enqueueBotTask({ kind: "SYNC_ROLES", discordId: user.discordId, payload: rolePayload(true, chosen, channels) }, tx);
     return true;
   });
   if (!saved) return saveError("DISCORD_NOT_LINKED");

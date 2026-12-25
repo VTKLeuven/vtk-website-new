@@ -108,8 +108,8 @@ export function cleanRoleChoice(values: readonly string[]): DiscordRoleCode[] {
 }
 
 /** De volledige stand voor de bot: wat het lid hoort te hebben, en wat van de site weg moet. */
-export function rolePayload(verified: boolean, chosen: readonly DiscordRoleCode[]): { add: string[]; remove: string[] } {
+export function rolePayload(verified: boolean, chosen: readonly DiscordRoleCode[], channels: readonly string[] = []) {
   const add = verified ? [VERIFIED_ROLE_NAME, ...chosen.map((code) => DISCORD_ROLES[code].name)] : [];
   const all = [VERIFIED_ROLE_NAME, ...DISCORD_ROLE_CODES.map((code) => DISCORD_ROLES[code].name)];
-  return { add, remove: all.filter((name) => !add.includes(name)) };
+  return { add, remove: all.filter((name) => !add.includes(name)), channels: verified ? [...channels] : [] };
 }

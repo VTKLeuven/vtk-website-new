@@ -3,6 +3,7 @@ import { prisma } from "@vtk/db";
 import { accessRefusal, guestsAllowed, studentLoginAt, type AccessRefusal } from "./access";
 import { activeBans, attachBansToPerson } from "./bans";
 import { enqueueBotTask } from "./botQueue";
+import { cleanChannelChoice, courseChannels } from "./courseChannels";
 import type { DiscordIdentity } from "./oauth";
 import { cleanRoleChoice, rolePayload, suggestedRoles } from "./roleCatalog";
 
@@ -17,6 +18,7 @@ const LINK_SELECT = {
   discordId: true,
   discordApprovedById: true,
   discordChosenRoles: true,
+  discordChosenChannels: true,
   studyYears: true,
   studyProgrammes: true,
   accounts: { where: { providerId: "kuleuven" }, select: { accountId: true, updatedAt: true } },
@@ -56,7 +58,7 @@ export async function linkVerifiedDiscord(userId: string, identity: DiscordIdent
   const chosen = user.discordChosenRoles.length > 0 ? cleanRoleChoice(user.discordChosenRoles) : suggestedRoles(user);
   // Bij de eerste keer neemt de bot niets af: wat iemand al op Discord koos, blijft
   // staan tot hij zijn rollen hier zelf opslaat.
-  const payload = rolePayload(true, chosen);
+  const payload = rolePayload(true, chosen, cleanChannelChoice(user.discordChosenChannels, await courseChannels()));
   if (user.discordChosenRoles.length === 0) payload.remove = [];
   const previous = user.discordId && user.discordId !== identity.discordId ? user.discordId : null;
   await prisma.$transaction(async (tx) => {
@@ -81,11 +83,15 @@ export async function linkVerifiedDiscord(userId: string, identity: DiscordIdent
 export async function restoreRolesAfterJoin(discordId: string, now: Date): Promise<boolean> {
   const user = await prisma.user.findUnique({
     where: { discordId },
-    select: { id: true, rNumber: true, active: true, discordVerifiedAt: true, discordChosenRoles: true },
+    select: { id: true, rNumber: true, active: true, discordVerifiedAt: true, discordChosenRoles: true, discordChosenChannels: true },
   });
   if (!user?.active || !user.discordVerifiedAt) return false;
   if ((await activeBans({ userId: user.id, discordId, rNumber: user.rNumber }, now)).length > 0) return false;
-  const payload = rolePayload(true, cleanRoleChoice(user.discordChosenRoles));
+  const payload = rolePayload(
+    true,
+    cleanRoleChoice(user.discordChosenRoles),
+    cleanChannelChoice(user.discordChosenChannels, await courseChannels()),
+  );
   await enqueueBotTask({ kind: "SYNC_ROLES", discordId, payload });
   return true;
 }

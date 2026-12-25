@@ -3,7 +3,9 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@vtk/db";
 import { activeBans, recordBan } from "@/lib/discord/bans";
 import { finishBotTask, leaseBotTasks } from "@/lib/discord/botQueue";
+import { saveCourseChannels } from "@/lib/discord/courseChannels";
 import { linkVerifiedDiscord, restoreRolesAfterJoin } from "@/lib/discord/link";
+import { unlinkDiscord } from "@/lib/discord/moderation";
 import { VERIFIED_ROLE_NAME } from "@/lib/discord/roleCatalog";
 import { eraseUserData } from "@/lib/privacy/account";
 import { purgeDiscordRecords } from "@/lib/privacy/retention";
@@ -53,7 +55,7 @@ describe("toegang tot de studentendiscord", () => {
     expect(await link(id, discordId)).toEqual({ ok: true });
     const [task] = await tasksFor(discordId);
     // De eerste keer neemt de bot niets af wat iemand al op Discord had.
-    expect(task.payload).toEqual({ add: [VERIFIED_ROLE_NAME, "Master", "CW"], remove: [] });
+    expect(task.payload).toEqual({ add: [VERIFIED_ROLE_NAME, "Master", "CW"], remove: [], channels: [] });
     expect(await restoreRolesAfterJoin(discordId, new Date())).toBe(true);
   });
 
@@ -131,5 +133,16 @@ describe("toegang tot de studentendiscord", () => {
     await purgeDiscordRecords(now);
     const left = await prisma.discordBan.findMany({ where: { id: { in: [...gone, ...kept].map((b) => b.id) } }, select: { id: true } });
     expect(left.map((b) => b.id).sort()).toEqual(kept.map((b) => b.id).sort());
+  });
+
+  it("geeft gekozen vakken mee, zonder verdwenen kanalen, en neemt ze af bij loskoppelen", async () => {
+    const { id } = await student();
+    const [discordId, course, gone] = [snowflake(), snowflake(), snowflake()];
+    await saveCourseChannels([{ id: course, name: "analyse", category: "POC" }]);
+    await prisma.user.update({ where: { id }, data: { discordChosenChannels: [course, gone] } });
+    await link(id, discordId);
+    await unlinkDiscord({ id });
+    const payloads = (await tasksFor(discordId)).map((task) => (task.payload as { channels: string[] }).channels);
+    expect(payloads).toEqual([[course], []]);
   });
 });

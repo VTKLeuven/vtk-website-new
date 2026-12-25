@@ -11,7 +11,7 @@ const LEASE_MS = 60_000;
 const MAX_ATTEMPTS = 10;
 const BATCH = 20;
 
-export type RolesPayload = { add: string[]; remove: string[] };
+export type RolesPayload = { add: string[]; remove: string[]; channels: string[] };
 
 export function enqueueBotTask(
   task: { kind: DiscordBotTaskKind; discordId: string; payload?: RolesPayload },

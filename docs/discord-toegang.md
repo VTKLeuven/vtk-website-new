@@ -72,3 +72,8 @@ van de richting of het jaar, of met `Alle vakken`. De POC-kanalen krijgen eigen 
 
 De keuzepakketten van de 3de bachelor hadden nog geen rol. `prepare` maakt `Keuzepakket A` tot `H`;
 wie nu in de 3de bachelor zit, krijgt ze allemaal, want Discord zegt niet welk pakket iemand koos.
+
+Losse vakken: de bot meldt elk kanaal dat de rol `Alle vakken` opent, en op `/discord` kan een lid er
+los bijkiezen. De bot zet daarvoor een uitzondering op naam van het lid. Die blijft op Discord staan
+als iemand vertrekt, dus haalt de bot ze weg bij een vertrek, een kick en het loskoppelen. "Browse
+Channels" op Discord kan enkel verbergen wat iemand al mag zien.
