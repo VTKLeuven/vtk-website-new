@@ -15,6 +15,7 @@ const { FRIENDS_GROUP_ID, PRAESIDIUM_GROUP_PREFIX, createStudyGroup, inPraesidiu
 const { findVisitor, visitorsOn } = await import('@/lib/app-api/studyVisitors');
 const { studyGroupBoard, studyMemberStats, studyStats } = await import('@/lib/app-api/studyStats');
 const { deleteStudySitting, editStudySitting, setSittingSubject, shortenStudySitting } = await import('@/lib/app-api/studySittings');
+const { demolishStudyBuild, replaceStudyBuild, swapStudyBuilds } = await import('@/lib/app-api/studyPlots');
 const { notificationPreferences, setNotificationPreference } = await import('@/lib/app-api/notificationPrefs');
 const { currentWorkingYear } = await import('@/lib/workingYear');
 const { StudyPauseError, replyToPause, sendStudyNudge, studyPause } = await import('@/lib/app-api/studyNudges');
@@ -60,6 +61,75 @@ describe('samen blokken als pixelstad', () => {
   afterAll(async () => {
     await prisma.studyGroup.deleteMany({ where: { id: groupId } });
     await prisma.user.deleteMany({ where: { id: { in: people } } });
+  });
+
+  it('knipt een pomodoro waarvan je een pauze overslaat, en toont elke pauze apart (intake #68)', async () => {
+    const [lotte] = people;
+    await startStudySession(lotte, { mode: 'pomodoro', pomodoro: 0, building: 'cba' }, START);
+    const { focusSeconds, breakSeconds } = await prisma.studySession.findFirstOrThrow({ where: { userId: lotte } });
+    const focus = focusSeconds! / 60;
+    const rest = breakSeconds! / 60;
+    // De eerste pauze helemaal, de tweede na twee minuten overgeslagen.
+    const skippedAt = focus * 2 + rest + 2;
+    await updateStudySession(lotte, { action: 'heartbeat' }, after(focus + 1));
+    await updateStudySession(lotte, { action: 'skipBreak' }, after(skippedAt));
+    await updateStudySession(lotte, { action: 'heartbeat' }, after(skippedAt + 5));
+    const stopped = await stopStudySession(lotte, after(skippedAt + 10));
+    expect(stopped?.seconds).toBe((focus * 2 + 10) * 60);
+    expect((await prisma.studySession.findMany({ where: { userId: lotte } })).every((row) => row.cycleSkip === 0)).toBe(true);
+    const [sitting] = (await studyStats(lotte, 'dag', 0, after(skippedAt + 20))).sittings ?? [];
+    expect(sitting.breaks).toEqual([
+      { from: after(focus).toISOString(), to: after(focus + rest).toISOString() },
+      { from: after(focus * 2 + rest).toISOString(), to: after(skippedAt).toISOString() },
+    ]);
+  });
+
+  it('telt geen minuut bij wanneer het slot wegvalt tijdens een pauze op een ander toestel (intake #68)', async () => {
+    const [lotte] = people;
+    await startStudySession(lotte, { mode: 'timer', building: 'cba' }, START);
+    await updateStudySession(lotte, { action: 'pause' }, after(20));
+    // Twee keer geknipt terwijl de pauze loopt: aan en weer uit.
+    await updateStudySession(lotte, { action: 'heartbeat', locked: true }, after(30));
+    await updateStudySession(lotte, { action: 'heartbeat', locked: false, lockLostAt: after(35).toISOString() }, after(35));
+    await updateStudySession(lotte, { action: 'resume' }, after(40));
+    // Twintig minuten, de ene minuut marge van de pauze, en tien na het hervatten.
+    expect((await stopStudySession(lotte, after(50)))?.seconds).toBe(31 * 60);
+  });
+
+  it('verplaatst, vervangt en breekt een gebouw af zonder je tijd of bakstenen te raken (intake #40 en #65)', async () => {
+    const [lotte, daan] = people;
+    const ids: string[] = [];
+    for (const [index, building] of ['cba', 'cba', 'cba'].entries()) {
+      const from = index * 70;
+      await startStudySession(lotte, { mode: 'timer', building, locked: true }, after(from));
+      await updateStudySession(lotte, { action: 'heartbeat', locked: true }, after(from + 60));
+      ids.push((await stopStudySession(lotte, after(from + 61)))!.settled!.id);
+    }
+    const now = after(240);
+    const before = await studyCity(lotte, 'dag', 0, now);
+    expect(before.builds.map((build) => build.id)).toEqual(ids);
+
+    await swapStudyBuilds(lotte, ids[0], ids[2]);
+    expect((await studyCity(lotte, 'dag', 0, now)).builds.map((build) => build.id)).toEqual([ids[2], ids[1], ids[0]]);
+    // Nog eens zet alles terug, en van een ander blijf je af.
+    await swapStudyBuilds(lotte, ids[0], ids[2]);
+    expect((await studyCity(lotte, 'dag', 0, now)).builds.map((build) => build.id)).toEqual(ids);
+    await expect(swapStudyBuilds(daan, ids[0], ids[1])).rejects.toMatchObject({ code: 'NOT_FOUND' });
+
+    await replaceStudyBuild(lotte, ids[1], 'waaiberg');
+    await expect(replaceStudyBuild(lotte, ids[1], 'universiteitshal')).rejects.toMatchObject({ code: 'NOT_REACHED' });
+    await expect(replaceStudyBuild(daan, ids[1], 'waaiberg')).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(demolishStudyBuild(daan, ids[2], now)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await demolishStudyBuild(lotte, ids[2], now);
+    await demolishStudyBuild(lotte, ids[2], now);
+
+    const city = await studyCity(lotte, 'dag', 0, now);
+    expect(city.builds.map((build) => [build.id, build.building, build.completed])).toEqual([
+      [ids[0], 'cba', true],
+      [ids[1], 'waaiberg', true],
+    ]);
+    expect(city.seconds).toBe(before.seconds);
+    expect((await studyShop(lotte)).coins).toBe(before.builds.reduce((total, build) => total + build.coins, 0));
   });
 
   it('bouwt door wanneer het slot wegvalt, en betaalt enkel de tijd met slot', async () => {

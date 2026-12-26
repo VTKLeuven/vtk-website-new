@@ -191,6 +191,8 @@ export type StudySessionRow = {
   /** Een pomodoro waar je zelf pauze neemt; zie `cycles`. Ontbreekt in een test of een smalle `select`. */
   manualBreaks?: boolean;
   landmark: string | null;
+  /** Waarom de rij stopte; `skip` als je de pauze van een pomodoro oversloeg. Ontbreekt in een test. */
+  endedReason?: string | null;
   /** Het gekozen gebouw, nodig om lopende gebouwen langer dan drie uur niet te vroeg af te breken. */
   build?: { building: string; mode: string; minutes?: number | null } | null;
 };
@@ -589,12 +591,8 @@ export async function landmarkGain(userId: string, buildId: string, now: Date): 
 
 export type DayTotal = { key: string; seconds: number };
 
-/**
- * Wanneer een rij echt liep, als `[van, tot]` in milliseconden: van haar begin tot haar
- * einde, zonder haar pauzes. Weten we niet waar die vielen (een rij van voor december
- * 2026), dan is het haar hele duur.
- */
-export function activeSpans(session: StudySessionRow, now: Date): StudyPause[] {
+/** De tijd van een rij zonder de pauzes die het lid zelf nam; de pauzes van een pomodoro zitten er nog in. */
+function runSpans(session: StudySessionRow, now: Date): StudyPause[] {
   const start = session.startedAt.getTime();
   const end = cutoffFor(session, now).getTime();
   const spans: StudyPause[] = [];
@@ -606,6 +604,72 @@ export function activeSpans(session: StudySessionRow, now: Date): StudyPause[] {
   }
   if (end > at) spans.push([at, end]);
   return spans.filter(([from, to]) => to > from);
+}
+
+/**
+ * De pauzes die een pomodoro zelf nam, oudste eerst (26 december 2026, intake #68: in de
+ * statistieken was een pomodoro van vier uur één groot blok). Ze staan nergens opgeslagen en
+ * volgen uit de klok: na elk werkblok een pauze, geteld in de tijd dat de rij liep, dus een
+ * pauze die je zelf nam schuift de cyclus mee op.
+ *
+ * `null` als we het niet weten: een rij waarin je een pauze oversloeg voor dat een eigen rij
+ * werd (`cycleSkip`), of een oude rij waarvan je eigen pauzes niet bekend zijn. Een pauze die
+ * je binnen de minuut oversloeg, telt niet als pauze.
+ */
+export function breaksOf(session: StudySessionRow, now: Date): StudyPause[] | null {
+  const { focusSeconds: focus, breakSeconds: rest } = session;
+  if (!focus || !rest || !cycles(session)) return [];
+  if (session.cycleSkip > 0 || pausesOf(session, now) === null) return null;
+  const cycle = (focus + rest) * 1000;
+  const found: StudyPause[] = [];
+  let position = (session.cycleOffset * 1000) % cycle;
+  for (const [from, to] of runSpans(session, now)) {
+    for (let at = from; at < to; ) {
+      const resting = position >= focus * 1000;
+      const next = Math.min(to, at + (resting ? cycle : focus * 1000) - position);
+      if (resting) found.push([at, next]);
+      position = (position + next - at) % cycle;
+      at = next;
+    }
+  }
+  const last = found.at(-1);
+  const skippedFast =
+    last &&
+    session.endedReason === "skip" &&
+    last[1] >= cutoffFor(session, now).getTime() &&
+    last[1] - last[0] < STUDY_PAUSE_GRACE_SECONDS * 1000;
+  return skippedFast ? found.slice(0, -1) : found;
+}
+
+/**
+ * Wanneer een rij echt liep, als `[van, tot]` in milliseconden: van haar begin tot haar
+ * einde, zonder haar pauzes en zonder die van de pomodoro (`breaksOf`). Weten we niet waar
+ * die vielen (een rij van voor december 2026), dan zitten ze er nog in.
+ */
+export function activeSpans(session: StudySessionRow, now: Date): StudyPause[] {
+  const breaks = breaksOf(session, now) ?? [];
+  if (breaks.length === 0) return runSpans(session, now);
+  return runSpans(session, now).flatMap(([start, end]) => {
+    const spans: StudyPause[] = [];
+    let at = start;
+    for (const [from, to] of breaks) {
+      if (to <= at || from >= end) continue;
+      if (from > at) spans.push([at, from]);
+      at = Math.max(at, to);
+    }
+    if (end > at) spans.push([at, end]);
+    return spans;
+  });
+}
+
+/**
+ * Waar een pomodoro in zijn cyclus zat op `at`, als `cycleOffset` voor een rij die pas daar
+ * begint. Enkel nodig als het begin van een rij verschuift; anders blijft de offset wat hij was.
+ */
+export function cycleOffsetAt(session: StudySessionRow, at: Date): number {
+  if (!session.focusSeconds || !session.breakSeconds || !cycles(session) || session.cycleSkip > 0) return session.cycleOffset;
+  const ran = runSpans(session, at).reduce((total, [from, to]) => total + Math.max(0, Math.min(to, at.getTime()) - from), 0);
+  return Math.round(session.cycleOffset + ran / 1000) % (session.focusSeconds + session.breakSeconds);
 }
 
 /**
@@ -691,6 +755,7 @@ export function clipSession(session: StudySessionRow, from: Date, to: Date, now:
     pausedAt: stillOpen ? session.pausedAt : null,
     lastSeenAt: stillOpen ? session.lastSeenAt : new Date(clipTo),
     seconds,
+    cycleOffset: clipFrom > start ? cycleOffsetAt(session, new Date(clipFrom)) : session.cycleOffset,
     pausedSeconds: paused,
     pauses: inside ?? null,
   };
@@ -791,18 +856,26 @@ export function lockChangePoint(session: StudySessionRow, reported: Date | null,
 }
 
 /**
- * Het slot ging aan of viel weg, of je wisselde van vak: deze sessie stopt hier en
- * loopt verder in een nieuwe rij aan hetzelfde gebouw. Zo is een rij altijd helemaal
+ * Het slot ging aan of viel weg, je wisselde van vak, of je sloeg de pauze van een
+ * pomodoro over (`skip`, 26 december 2026: dan begint de nieuwe rij met een vers werkblok, en
+ * weten we van elke pauze hoelang ze duurde). Deze sessie stopt hier en loopt verder in een nieuwe rij aan hetzelfde gebouw. Zo is een rij altijd helemaal
  * met of helemaal zonder slot en over één vak, en blijft het rekenwerk hierboven voor
  * allebei hetzelfde. `chainSessions` maakt er voor de cijfers weer één keer studeren van.
  */
 async function splitSession(
   session: StudySessionRow,
   at: Date,
-  reason: "lock" | "subject",
+  reason: "lock" | "subject" | "skip",
   change: { locked?: boolean; subject?: string | null; subjectHidden?: boolean },
 ): Promise<StudySessionRow> {
-  const position = pomodoroPosition(session, at);
+  const position = reason === "skip" ? 0 : pomodoroPosition(session, at);
+  const locked = change.locked ?? session.locked;
+  // Loopt er een pauze, dan krijgt de nieuwe rij enkel wat er van de marge nog over was.
+  // Met een pauze die opnieuw begon, telde er bij elke knip een minuut bij (intake #68).
+  const grace = pauseGrace({ ...session, locked });
+  const left = session.pausedAt
+    ? Math.min(grace, Math.max(0, pauseGrace(session) - (at.getTime() - session.pausedAt.getTime()) / 1000))
+    : 0;
   const [, next] = await prisma.$transaction([
     prisma.studySession.update({
       where: { id: session.id },
@@ -821,9 +894,9 @@ async function splitSession(
         subjectHidden: change.subjectHidden ?? session.subjectHidden,
         startedAt: at,
         lastSeenAt: at,
-        pausedAt: session.pausedAt ? at : null,
+        pausedAt: session.pausedAt ? new Date(at.getTime() - (grace - left) * 1000) : null,
         pauses: [],
-        locked: change.locked ?? session.locked,
+        locked,
         buildId: session.buildId,
         landmark: session.landmark,
         focusSeconds: session.focusSeconds,
@@ -1118,14 +1191,9 @@ export async function updateStudySession(
   // Wie zelf pauze neemt, heeft geen pauze om over te slaan.
   const position = input.action === "skipBreak" && cycles(session) ? pomodoroPosition(session, now) : null;
   const focus = session.focusSeconds ?? 0;
-  const skipped =
-    position !== null && position >= focus
-      ? Math.ceil(focus + (session.breakSeconds ?? 0) - position)
-      : 0;
-  await prisma.studySession.update({
-    where: { id: session.id },
-    data: { ...text, lastSeenAt: now, ...(skipped > 0 ? { cycleSkip: { increment: skipped } } : {}) },
-  });
+  // Overslaan knipt de rij: de pauze stopt hier en de volgende rij begint met een werkblok.
+  if (position !== null && position >= focus) session = await splitSession(session, now, "skip", {});
+  await prisma.studySession.update({ where: { id: session.id }, data: { ...text, lastSeenAt: now } });
 }
 
 /**

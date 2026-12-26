@@ -190,12 +190,15 @@ export function quarterLabel(index: number): string {
   return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 }
 
+/** Waarom de server een sessie knipt die gewoon doorloopt (`splitSession`). */
+const CUT_REASONS: ReadonlySet<string> = new Set(["lock", "subject", "skip"]);
+
 type ChainRow = { userId: string; startedAt: Date; endedReason: string | null; buildId: string | null };
 
 /**
  * De rijen van `StudySession` als studeerbeurten. Gaat het slot op de apps aan of uit,
- * of wissel je van vak, dan knipt de server de sessie (`endedReason` = `lock` of
- * `subject`) en loopt ze verder in een nieuwe rij met hetzelfde gebouw. Voor het lid is
+ * wissel je van vak of sla je een pauze van een pomodoro over, dan knipt de server de
+ * sessie (`endedReason` = `lock`, `subject` of `skip`) en loopt ze verder in een nieuwe rij met hetzelfde gebouw. Voor het lid is
  * dat één keer studeren, en zo telt het hier ook: anders lijkt wie zijn slot of zijn vak
  * wisselt twee korte sessies te hebben.
  */
@@ -205,7 +208,7 @@ export function chainSessions<T extends ChainRow>(rows: readonly T[]): T[][] {
   for (const row of sorted) {
     const chain = chains[chains.length - 1];
     const last = chain?.[chain.length - 1];
-    if (chain && last && last.userId === row.userId && (last.endedReason === "lock" || last.endedReason === "subject") && last.buildId === row.buildId) chain.push(row);
+    if (chain && last && last.userId === row.userId && CUT_REASONS.has(last.endedReason ?? "") && last.buildId === row.buildId) chain.push(row);
     else chains.push([row]);
   }
   return chains;

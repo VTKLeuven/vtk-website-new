@@ -157,6 +157,10 @@ describe("chainSessions", () => {
     expect(chainSessions([row("a", "14:00", "subject", "b1"), row("a", "14:40", "user", "b1")])).toHaveLength(1);
   });
 
+  it("voegt een pomodoro waarvan je een pauze oversloeg samen", () => {
+    expect(chainSessions([row("a", "14:00", "skip", "b1"), row("a", "14:27", "user", "b1")])).toHaveLength(1);
+  });
+
   it("knoopt geen sessie aan die van een ander gebouw is", () => {
     expect(chainSessions([row("a", "14:00", "lock", "b1"), row("a", "14:30", "user", "b2")])).toHaveLength(2);
   });

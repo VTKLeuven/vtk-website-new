@@ -9948,6 +9948,19 @@ bakstenen ruim je ze (`DELETE /api/app/v1/studeren/ruines/:id`, `clearedAt` op
 veranderen niet, enkel het eiland (ook dat op bezoek). Laten staan kost niets; het is
 enkel lelijk, en dat mag een reden zijn om je timer uit te zitten.
 
+**Je eiland mag je herschikken** (26 december 2026, op vraag van twee leden). Twee gebouwen
+wisselen van plaats, een gebouw dat af is wordt een ander dat niet langer duurt dan de tijd
+die je eraan zat, of je breekt het af (`lib/app-api/studyPlots.ts`). Alle drie zijn gratis en
+veranderen enkel het eiland: je tijd, je bakstenen en je cijfers blijven. Een plaats is geen
+nummer van een perceel, want het plan groeit mee met het aantal gebouwen; twee gebouwen
+ruilen het moment waarop de volgorde steunt (`StudyBuild.placeAt`).
+
+**Elk werkblok en elke pauze van een pomodoro is te zien** (26 december 2026). Ze staan niet
+opgeslagen maar volgen uit de klok (`breaksOf` in `lib/app-api/study.ts`). Sla je een pauze
+over, dan knipt de server de sessie daar (`endedReason` = `skip`), zodat bekend blijft hoelang
+ze duurde. Van een oudere keer met een overgeslagen pauze weten we het niet, en dan blijft het
+één blok.
+
 **Muntjes zijn geen bonnetjes en niet te koop.** Je krijgt er één per vijf minuten met
 je andere apps op slot, en een extraatje wie zijn timer uitzit of zijn dagdoel haalt
 op een reeks. Je koopt er avatars, thema's, stukken voor je figuur en een vrije dag
@@ -17081,3 +17094,15 @@ of per mailadres, en die blijft streng.
   script het formulier gebruiken om spam te versturen vanaf vtk.be, en dan
   belanden ook de tickets en bevestigingen in spamfilters.
 
+## Het algemene klassement van Spelen
+
+Naast de ranglijst van je vrienden en blokgroepen, die de standaard blijft, heeft elk spel, de
+quiz en Almadle een klassement van iedereen (26 december 2026, op vraag van twee leden).
+
+- **De beste dertig**, en eronder je eigen plaats als je daar niet bij staat.
+- **Standaard sta je erin; je kan het uitzetten** bij het klassement zelf. Dat geldt voor elk
+  spel tegelijk en raakt de ranglijst van je vrienden niet.
+- **Een onbekende krijgt zijn voornaam en de eerste letter van zijn achternaam.** Een vriend
+  staat er met de naam die je al ziet.
+- **Een score is niet na te rekenen.** De spelletjes draaien op de telefoon; de server houdt
+  enkel tegen wat buiten de grenzen van het contract valt.

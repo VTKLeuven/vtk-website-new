@@ -836,6 +836,7 @@ model User {
   spelQuizAttempts               SpelQuizAttempt[]           @relation("SpelQuizAttemptUser")
   spelAlmadles                   SpelAlmadle[]               @relation("SpelAlmadleUser")
   spelScores                     SpelScore[]                 @relation("SpelScoreUser")
+  spelProfile                    SpelProfile?                @relation("SpelProfileUser")
   spelAttempts                   SpelAttempt[]               @relation("SpelAttemptUser")
   spelDuelsSent                  SpelDuel[]                  @relation("SpelDuelChallenger")
   spelDuelsReceived              SpelDuel[]                  @relation("SpelDuelOpponent")
@@ -9322,6 +9323,17 @@ model SpelScore {
   @@index([game, week])
 }
 
+/// Of een lid in het algemene klassement van Spelen staat (26 december 2026, `lib/spel/everyone.ts`):
+/// de beste dertig van iedereen, naast de ranglijst van je vrienden en blokgroepen. Standaard
+/// wel, dus geen rij betekent "zichtbaar"; uitzetten doe je in de app bij het klassement.
+model SpelProfile {
+  userId             String   @id
+  hiddenFromEveryone Boolean  @default(false)
+  updatedAt          DateTime @updatedAt @db.Timestamptz(3)
+
+  user User @relation("SpelProfileUser", fields: [userId], references: [id], onDelete: Cascade)
+}
+
 /// Hoeveel pogingen een lid in een minispel begon in een periode van de ranglijst
 /// (`period` is haar eerste dag, zoals `week` in `SpelScore`). De n-de poging is
 /// voor iedereen dezelfde puzzel; de teller zegt welke n de volgende is.
@@ -9936,7 +9948,13 @@ model StudyBuild {
   coins        Int         @default(0)
   /// Een ruïne die het lid voor `STUDY_RUIN_CLEAR_PRICE` bakstenen liet ruimen: weg van
   /// het eiland, maar de tijd, de muntjes en de cijfers blijven.
+  /// Sinds 26 december 2026 ook een gebouw dat af is en dat het lid zelf afbrak (gratis).
   clearedAt    DateTime?   @db.Timestamptz(3)
+  /// Waar het op het eiland staat, voor wie het verplaatste (26 december 2026). Een eiland zet
+  /// zijn gebouwen op volgorde, het oudste in het midden; dit moment telt daarvoor in plaats
+  /// van `startedAt`. Twee gebouwen wisselen van plaats door dit moment te ruilen, dus het
+  /// klopt ook als het eiland groeit. Leeg voor elk gebouw dat nooit verplaatst werd.
+  placeAt      DateTime?   @db.Timestamptz(3)
   /// Hoogstens drie taken: `[{ text, done }]`.
   tasks        Json        @default("[]")
   /// Een gebouw uit de overuren van een timer of pomodoro (december 2026): de tijd na het

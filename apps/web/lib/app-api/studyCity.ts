@@ -57,6 +57,7 @@ import {
 } from "@/lib/app-api/study";
 import { getBuildingLocks } from "@/lib/app-api/studyLocks";
 import { studyNotesFor } from "@/lib/app-api/studyNotes";
+import { inPlace } from "@/lib/app-api/studyPlots";
 import { foundVisitors, visitorsToday } from "@/lib/app-api/studyVisitors";
 import {
   brusselsMinutesOfDay,
@@ -178,7 +179,7 @@ export async function studyCity(
     to: ymdKey(to),
     // Enkel wat binnen de periode liep; na middernacht telt voor de dag erna (15 december 2026).
     seconds: sessions.reduce((total, session) => total + secondsWithin(session, start, end, now), 0),
-    builds: builds.reverse().map(toAppBuild),
+    builds: inPlace(builds.reverse()).map(toAppBuild),
     subjects: secondsPerSubject(
       sessions.flatMap((session) => clipSession(session, start, end, now) ?? []),
       now,

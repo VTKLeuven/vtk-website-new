@@ -23,6 +23,7 @@ import {
 import {
   STUDY_SESSION_BUILD_INCLUDE,
   activeSpans,
+  breaksOf,
   clipSession,
   closeAbandonedSessions,
   countsOnBoard,
@@ -43,6 +44,7 @@ import { cityRange, longestStreak, secondsPerSubject } from "@/lib/app-api/study
 import { birdDayBounds, birdsOnDay } from "@/lib/app-api/studyBirds";
 import { dailyGoals, groupForHistory, StudyGroupError, studyPeriod, toBirdSessions } from "@/lib/app-api/studyGroups";
 import { lockedBuildingsFor } from "@/lib/app-api/studyLocks";
+import { placeOf } from "@/lib/app-api/studyPlots";
 import { secretBuildingsOf, veilBuilding } from "@/lib/app-api/studySecretBuildings";
 import { brusselsMinutesOfDay, brusselsWallClockMinutes, brusselsYMD, parseYMD, shiftYMD, ymdKey, type YMD } from "@/lib/brussels";
 
@@ -119,6 +121,25 @@ export function sittingPauses(rows: StudySessionRow[], now: Date): StudyPause[] 
   return all.sort((a, b) => a[0] - b[0]);
 }
 
+/**
+ * De pauzes die een pomodoro in deze keer zelf nam, oudste eerst. `null` als we het van een
+ * rij niet weten. Loopt een pauze over een knip heen, dan is ze één pauze.
+ */
+export function sittingBreaks(rows: StudySessionRow[], now: Date): StudyPause[] | null {
+  const all = rows.map((row) => breaksOf(row, now));
+  if (all.some((own) => own === null)) return null;
+  const merged: StudyPause[] = [];
+  for (const [from, to] of all.flatMap((own) => own ?? []).sort((a, b) => a[0] - b[0])) {
+    const last = merged.at(-1);
+    if (last && from <= last[1] + 1000) last[1] = Math.max(last[1], to);
+    else merged.push([from, to]);
+  }
+  return merged;
+}
+
+/** Of je in deze rij een pauze van de pomodoro oversloeg. */
+const skippedBreak = (row: StudySessionRow) => row.cycleSkip > 0 || row.endedReason === "skip";
+
 const pauseList = (pauses: StudyPause[] | null): AppStudyPause[] | null =>
   pauses?.map(([from, to]) => ({ from: new Date(from).toISOString(), to: new Date(to).toISOString() })) ?? null;
 
@@ -150,7 +171,7 @@ export function longestStretch(rows: StudySessionRow[], now: Date): number {
   if (sittingPauses(rows, now) === null) return net;
   const longest = Math.max(0, ...sittingSpans(rows, now).map(([from, to]) => Math.round((to - from) / 1000)));
   const focus = rows[0].focusSeconds;
-  const cap = focus && rows.every((row) => row.cycleSkip === 0 && !row.manualBreaks) ? focus : Infinity;
+  const cap = focus && rows.every((row) => !skippedBreak(row) && !row.manualBreaks) ? focus : Infinity;
   return Math.min(net, longest, cap);
 }
 
@@ -163,7 +184,7 @@ export const STUDY_SWITCH_GRACE_MS = 4 * 60 * 1000;
 
 /** Een pomodoro die zijn pauzes nam: die heeft er zelf, en sluit dus nooit aan. */
 const takesBreaks = (rows: StudySessionRow[]) =>
-  Boolean(rows[0].focusSeconds) && rows.every((row) => row.cycleSkip === 0 && !row.manualBreaks);
+  Boolean(rows[0].focusSeconds) && rows.every((row) => !skippedBreak(row) && !row.manualBreaks);
 
 /**
  * Het langste stuk zonder pauze over al deze keren (december 2026). Begin je binnen
@@ -222,6 +243,7 @@ function toSitting(rows: StudySessionRow[], builds: Map<string, BuildInfo>, now:
     lockedSeconds: rows.filter((row) => row.locked).reduce((total, row) => total + netSeconds(row, now), 0),
     pausedSeconds: sittingPaused(rows, now),
     pauses: pauseList(sittingPauses(rows, now)),
+    breaks: pauseList(sittingBreaks(rows, now)),
   };
 }
 
@@ -489,7 +511,7 @@ export async function studyGroupCity(
       },
       orderBy: { startedAt: "desc" },
       take: STUDY_GROUP_CITY_ALL,
-      select: { id: true, userId: true, building: true, mode: true, startedAt: true, endedAt: true, seconds: true, completed: true },
+      select: { id: true, userId: true, building: true, mode: true, startedAt: true, placeAt: true, endedAt: true, seconds: true, completed: true },
     }),
     lockedBuildingsFor(group.members),
     secretBuildingsOf(userId),
@@ -501,13 +523,16 @@ export async function studyGroupCity(
     ? await prisma.studySession.findMany({ where: { buildId: { in: openIds } }, include: STUDY_SESSION_BUILD_INCLUDE })
     : [];
 
-  // Met het begin erbij om te sorteren; enkel `build` gaat naar de app.
-  const builds: { at: number; build: AppStudyGroupBuild }[] = [];
+  // Met het begin erbij om de nieuwste te houden, en `place` voor de volgorde op het eiland (wie
+  // een gebouw verplaatste, wisselt het ook hier); enkel `build` gaat naar de app.
+  const builds: { at: number; place: number; build: AppStudyGroupBuild }[] = [];
   for (const row of rows) {
     const at = row.startedAt.getTime();
+    const place = placeOf(row);
     if (row.endedAt !== null) {
       builds.push({
         at,
+        place,
         build: { id: row.id, userId: row.userId, building: shown(row.userId, row.building), seconds: row.seconds ?? 0, completed: row.completed, live: false },
       });
       continue;
@@ -519,7 +544,7 @@ export async function studyGroupCity(
     const seconds = sessions.reduce((total, session) => total + netSeconds(session, now), 0);
     const locked = (lockedOf.get(row.userId) ?? []).map((entry) => entry.key);
     const building = row.mode === "stopwatch" ? stopwatchBuilding(seconds, row.id, locked) : row.building;
-    builds.push({ at, build: { id: row.id, userId: row.userId, building: shown(row.userId, building), seconds, completed: false, live: true } });
+    builds.push({ at, place, build: { id: row.id, userId: row.userId, building: shown(row.userId, building), seconds, completed: false, live: true } });
   }
 
   // De nieuwste houden, en een werf van nu altijd.
@@ -531,7 +556,7 @@ export async function studyGroupCity(
   return {
     ...empty,
     total: builds.length,
-    builds: [...live, ...done].sort((a, b) => a.at - b.at).map((entry) => entry.build),
+    builds: [...live, ...done].sort((a, b) => a.place - b.place).map((entry) => entry.build),
   };
 }
 
@@ -605,6 +630,7 @@ export async function studyMemberStats(
       subject: rows.find((row) => row.subject)?.subject ?? null,
       locked: rows.every((row) => row.locked),
       pauses: pauseList(sittingPauses(rows, now)),
+      breaks: pauseList(sittingBreaks(rows, now)),
     })),
     allowedApps:
       profile?.allowedAppCount === null || profile?.allowedAppCount === undefined

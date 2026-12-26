@@ -39,7 +39,7 @@ import {
   studyLookVariants,
 } from "@/lib/app-api/contract";
 import { appStudyLookSchema, appStudyShopSchema } from "@/lib/app-api/schemas";
-import { STUDY_MAX_SECONDS, netSeconds, pomodoroPosition, streakFrom, type StudySessionRow } from "@/lib/app-api/study";
+import { STUDY_MAX_SECONDS, activeSpans, breaksOf, clipSession, netSeconds, pomodoroPosition, streakFrom, type StudySessionRow } from "@/lib/app-api/study";
 import {
   StudyShopError,
   achievementProgress,
@@ -57,7 +57,7 @@ import {
 import { STUDY_KRING_SASH_KEYS } from "@/lib/app-api/studyEasterEggs";
 import { parseBuildingLocks } from "@/lib/app-api/studyLockRules";
 import { buildReward, earnableSeconds, nightSeconds } from "@/lib/app-api/studyRewards";
-import { lengthsOf, longestFocus, longestStretch, rhythmOf, secondsPerHour, sittingPauses, sittingsOf } from "@/lib/app-api/studyStats";
+import { lengthsOf, longestFocus, longestStretch, rhythmOf, secondsPerHour, sittingBreaks, sittingPauses, sittingsOf } from "@/lib/app-api/studyStats";
 import { ymdKey } from "@/lib/brussels";
 
 const START = new Date("2026-12-03T10:00:00.000Z");
@@ -127,6 +127,63 @@ describe("een pomodoro", () => {
     const paused = pomodoro({ pausedAt: after(10) }, 10);
     expect(netSeconds(paused, after(60))).toBe(10 * 60);
     expect(pomodoroPosition(paused, after(60))).toBe(10 * 60);
+  });
+});
+
+describe("de pauzes die een pomodoro zelf nam (intake #68)", () => {
+  const ms = (minutes: number) => after(minutes).getTime();
+  const done = (overrides: Partial<StudySessionRow> = {}) =>
+    pomodoro({ endedAt: after(80), seconds: 70 * 60, pauses: [], ...overrides });
+
+  it("volgen uit de klok, en wat overblijft zijn de werkblokken", () => {
+    expect(breaksOf(done(), after(90))).toEqual([
+      [ms(25), ms(30)],
+      [ms(55), ms(60)],
+    ]);
+    expect(activeSpans(done(), after(90))).toEqual([
+      [ms(0), ms(25)],
+      [ms(30), ms(55)],
+      [ms(60), ms(80)],
+    ]);
+    // Samen precies de netto tijd.
+    expect(netSeconds(done({ endedAt: null, seconds: null, lastSeenAt: after(80) }), after(80))).toBe(70 * 60);
+  });
+
+  it("schuiven op met een pauze die je zelf nam", () => {
+    const own = done({ pausedSeconds: 10 * 60, pauses: [[ms(10), ms(20)]] });
+    expect(breaksOf(own, after(90))).toEqual([
+      [ms(35), ms(40)],
+      [ms(65), ms(70)],
+    ]);
+  });
+
+  it("lopen door over een knip aan het slot, en zijn dan één pauze", () => {
+    const a = done({ id: "a", endedAt: after(27), seconds: 25 * 60, endedReason: "lock" });
+    const b = done({ id: "b", startedAt: after(27), endedAt: after(50), seconds: 20 * 60, cycleOffset: 27 * 60 });
+    expect(sittingBreaks([a, b], after(90))).toEqual([[ms(25), ms(30)]]);
+  });
+
+  it("weten we niet van een oude rij waarin je er een oversloeg, en zijn er niet bij een timer", () => {
+    expect(breaksOf(done({ cycleSkip: 4 * 60 }), after(90))).toBeNull();
+    expect(breaksOf(done({ manualBreaks: true }), after(90))).toEqual([]);
+    expect(breaksOf(done({ focusSeconds: null, breakSeconds: null }), after(90))).toEqual([]);
+  });
+
+  it("tellen niet als je ze binnen de minuut oversloeg", () => {
+    const fast = done({ endedAt: new Date(ms(25) + 30_000), seconds: 25 * 60, endedReason: "skip" });
+    const next = done({ id: "b", startedAt: new Date(ms(25) + 30_000), endedAt: after(45), seconds: 19.5 * 60 });
+    expect(breaksOf(fast, after(90))).toEqual([]);
+    // Zonder pauze ertussen is het één stuk.
+    expect(longestStretch([fast, next], after(90))).toBe(44.5 * 60);
+    const slow = done({ endedAt: after(28), seconds: 25 * 60, endedReason: "skip" });
+    expect(breaksOf(slow, after(90))).toEqual([[ms(25), ms(28)]]);
+  });
+
+  it("blijven juist als enkel het einde van de rij in de periode valt", () => {
+    const clipped = clipSession(done(), after(40), after(200), after(200));
+    expect(clipped?.cycleOffset).toBe(10 * 60);
+    expect(breaksOf(clipped!, after(200))).toEqual([[ms(55), ms(60)]]);
+    expect(clipped?.seconds).toBe(35 * 60);
   });
 });
 

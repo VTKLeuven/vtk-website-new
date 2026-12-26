@@ -3,6 +3,7 @@ import "server-only";
 import { prisma } from "@vtk/db";
 
 import { absoluteMediaUrl } from "@/lib/app-api/media";
+import { inPlace } from "@/lib/app-api/studyPlots";
 import { secretBuildingsOf, veilBuilding } from "@/lib/app-api/studySecretBuildings";
 import {
   STUDY_NOTE_DAYS,
@@ -135,7 +136,7 @@ export async function studyMemberIsland(
       where: { userId: memberId, endedAt: { not: null }, clearedAt: null },
       orderBy: { startedAt: "desc" },
       take: VISIT_BUILDS,
-      select: { id: true, building: true, completed: true },
+      select: { id: true, building: true, completed: true, startedAt: true, placeAt: true },
     }),
     landmarkStates(memberId, now),
     notesOn(request, memberId, userId, now),
@@ -150,7 +151,11 @@ export async function studyMemberIsland(
     name: firstName(person.name),
     theme: profile?.theme ?? "gewoon",
     // Een verborgen gebouw ziet enkel wie het kent.
-    builds: builds.reverse().map((build) => (memberId === userId ? build : { ...build, building: veilBuilding(build.building, secret) })),
+    builds: inPlace(builds.reverse()).map(({ id, building, completed }) => ({
+      id,
+      building: memberId === userId ? building : veilBuilding(building, secret),
+      completed,
+    })),
     landmarks: landmarks.filter((landmark) => landmark.seconds > 0 || landmark.key === building?.key),
     landmark: building?.key ?? null,
     notes,

@@ -23,7 +23,8 @@ const ALMADLE_OPEN_MS = 24 * 60 * 60 * 1000;
 
 type Row = { userId: string; startedAt: Date | null; finishedAt: Date | null; guesses: number | null; won: boolean | null };
 
-function seconds(row: Pick<Row, "startedAt" | "finishedAt">): number | null {
+/** Hoelang iemand over het gerecht deed; `null` als de start niet aankwam. */
+export function almadleSeconds(row: Pick<Row, "startedAt" | "finishedAt">): number | null {
   if (!row.startedAt || !row.finishedAt) return null;
   return Math.max(0, Math.round((row.finishedAt.getTime() - row.startedAt.getTime()) / 1000));
 }
@@ -58,7 +59,7 @@ async function boardFor(userId: string, date: string, friends: SpelFriend[]): Pr
         name: friend?.name ?? "",
         me: row.userId === userId,
         score: row.guesses ?? 0,
-        seconds: seconds(row),
+        seconds: almadleSeconds(row),
       };
     }),
   );
@@ -75,7 +76,7 @@ async function payload(userId: string, date: string): Promise<AppAlmadleBoard> {
   return {
     date,
     mine: mine
-      ? { guesses: mine.guesses, won: mine.won, seconds: seconds(mine), finished: Boolean(mine.finishedAt) }
+      ? { guesses: mine.guesses, won: mine.won, seconds: almadleSeconds(mine), finished: Boolean(mine.finishedAt) }
       : null,
     board: await boardFor(userId, date, friends),
   };

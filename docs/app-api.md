@@ -650,6 +650,9 @@ hetzelfde tonen en rekenen.
 
 - `GET /studeren/stad?periode=dag|week|maand|jaar&terug=0`: de gebouwen, de tijd en de
   tijd per vak van een periode (`AppStudyCity`). Een jaar loopt van 1 september.
+- `PATCH /studeren/gebouwen/:id` met `{ swapWith }` wisselt twee gebouwen van plaats, met
+  `{ building }` wordt een gebouw dat af is een ander; `DELETE` breekt het af, gratis (26
+  december 2026, `lib/app-api/studyPlots.ts`). Tijd, bakstenen en cijfers blijven gelijk.
 - `GET /studeren/verzameling`: welke gebouwen je afwerkte en hoever je staat met de
   prestaties. Wat gehaald is, wordt hier meteen bewaard en nooit teruggenomen.
 - `GET /studeren/winkel`, en `POST` met één van:
@@ -961,6 +964,14 @@ puzzel en niet nog eens dezelfde. Een score van een uitdaging telt niet voor de
 ranglijst: dat is de puzzel van je vriend, niet de volgende in je reeks. Een
 oudere app die `/start` niet kent, speelt nog met een eigen zaadje; zijn scores
 tellen nog tot hij bijgewerkt is.
+
+### `GET` en `PUT /api/app/v1/spel/iedereen`
+
+Het algemene klassement (26 december 2026, `lib/spel/everyone.ts`): `?bord=` is een spel
+uit `APP_GAMES`, `quiz` of `almadle`. Je krijgt de beste dertig van alle leden
+(`SPEL_EVERYONE_ROWS`) en je eigen plaats als je daar niet bij staat, in dezelfde periode
+als de ranglijst met je vrienden. `PUT` met `{ hidden: true }` haalt je uit elk algemeen
+klassement (`SpelProfile.hiddenFromEveryone`); bij je vrienden blijf je staan.
 
 ### `POST /api/app/v1/spel/duels` en `POST /spel/duels/[id]`
 
