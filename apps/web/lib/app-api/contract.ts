@@ -1562,7 +1562,7 @@ export type AppAbilities = {
  * december 2026 kwam Thomas Morus erbij, het kotcomplex aan de Tervuursevest, en op 21
  * december De Nijl, het standbeeld van Fathi van de kebabzaak (eerst 50 minuten, dezelfde dag
  * nog 6 uur). Op 23 december kwamen er zestien uit de binnenstad bij, van de Janseniustoren
- * tot het Provinciehuis.
+ * tot het Provinciehuis, en op 26 december het Theokot (2 uur).
  */
 export const STUDY_BUILDINGS = [
   { key: "bos", minutes: 15 },
@@ -1588,6 +1588,7 @@ export const STUDY_BUILDINGS = [
   { key: "wijk", minutes: 105 },
   { key: "busstation", minutes: 110 },
   { key: "iers", minutes: 115 },
+  { key: "theokot", minutes: 120 },
   { key: "tweebronnen", minutes: 120 },
   { key: "tafelrond", minutes: 130 },
   { key: "cw", minutes: 135 },
