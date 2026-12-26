@@ -2,9 +2,10 @@ import "server-only";
 import { prisma } from "@vtk/db";
 import { accessRefusal, guestsAllowed, studentLoginAt, type AccessRefusal } from "./access";
 import { activeBans, attachBansToPerson } from "./bans";
-import { enqueueBotTask } from "./botQueue";
+import { cancelKick, enqueueBotTask } from "./botQueue";
 import { cleanChannelChoice, courseChannels } from "./courseChannels";
 import type { DiscordIdentity } from "./oauth";
+import { removeDiscordRoles } from "./pocAccess";
 import { cleanRoleChoice, rolePayload, suggestedRoles } from "./roleCatalog";
 
 export type LinkResult = { ok: true } | { ok: false; reason: AccessRefusal | "DISCORD_TAKEN" };
@@ -16,6 +17,7 @@ const LINK_SELECT = {
   kulStudent: true,
   rNumber: true,
   discordId: true,
+  discordRoleIds: true,
   discordApprovedById: true,
   discordChosenRoles: true,
   discordChosenChannels: true,
@@ -73,9 +75,13 @@ export async function linkVerifiedDiscord(userId: string, identity: DiscordIdent
         ...(previous ? { discordRoleIds: { set: [] } } : {}),
       },
     });
+    // Wie mag koppelen, is niet meer geband: een kick die nog openstond, mag niet meer doorgaan.
+    await cancelKick(identity.discordId, tx);
     if (previous) await enqueueBotTask({ kind: "SYNC_ROLES", discordId: previous, payload: rolePayload(false, []) }, tx);
     await enqueueBotTask({ kind: "SYNC_ROLES", discordId: identity.discordId, payload }, tx);
   });
+  // De bot van de studentendiscord kent de POC-rollen niet; die neemt de site zelf af.
+  if (previous) await removeDiscordRoles(previous, user.discordRoleIds);
   return { ok: true };
 }
 

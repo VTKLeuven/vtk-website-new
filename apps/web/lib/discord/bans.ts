@@ -78,6 +78,11 @@ export async function recordBan(input: {
         data: { discordId: null, discordUsername: null, discordVerifiedAt: null, discordRoleIds: { set: [] } },
       });
     }
+    // Een rollentaak die nog openstond, zou het lid bij een nieuwe poging opnieuw toegang
+    // geven. Bij een ban op Discord zelf volgt geen kick die ze laat vervallen.
+    if (discordId) {
+      await tx.discordBotTask.updateMany({ where: { discordId, kind: "SYNC_ROLES", doneAt: null }, data: { doneAt: input.now, error: null } });
+    }
     return tx.discordBan.create({
       data: {
         discordId,

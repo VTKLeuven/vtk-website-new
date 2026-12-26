@@ -52,8 +52,8 @@ export async function enqueueBotTask(
 }
 
 /** Na het opheffen van een ban: een kick die nog klaarstond, mag niet meer doorgaan. */
-export async function cancelKick(discordId: string): Promise<void> {
-  await prisma.discordBotTask.updateMany({ where: { discordId, kind: "KICK", doneAt: null }, data: { doneAt: new Date(), error: null } });
+export async function cancelKick(discordId: string, db: Prisma.TransactionClient = prisma): Promise<void> {
+  await db.discordBotTask.updateMany({ where: { discordId, kind: "KICK", doneAt: null }, data: { doneAt: new Date(), error: null } });
 }
 
 /** Er draait één bot; de voorwaarde op `leasedAt` vangt een dubbele aanvraag op. */

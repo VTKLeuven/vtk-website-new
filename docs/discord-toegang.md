@@ -31,6 +31,9 @@ Groep 5 hebben het via `admin`).
 
 - De eerste koppeling neemt geen rollen af. Pas wie zijn rollen op `/discord` opslaat, krijgt
   precies die keuze.
+- De koppellink onder een peiling (`/koppel-discord`) weigert een geband lid ook, en geeft nooit
+  toegang: die link kan je doorsturen. Koppelt een geverifieerd lid daar een ander account, dan
+  verliest het vorige zijn toegang en koppelt het lid opnieuw op `/discord`.
 - `DISCORD_TEST_GUESTS="true"` laat elk VTK-account koppelen, ook een zelfgemaakt van
   `/registreren`. Dat werkt enkel op dev.vtk.be en localhost.
 

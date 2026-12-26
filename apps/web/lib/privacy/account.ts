@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "@vtk/db";
 import { deleteObject } from "@vtk/storage";
+import { enqueueBotTask } from "@/lib/discord/botQueue";
 import { removeDiscordRoles } from "@/lib/discord/pocAccess";
+import { rolePayload } from "@/lib/discord/roleCatalog";
 
 /**
  * A data-subject export deliberately excludes credentials, session tokens,
@@ -568,7 +570,7 @@ async function removeObject(key: string): Promise<void> {
 export async function eraseUserData(userId: string) {
   const user = await prisma.user.findUniqueOrThrow({
     where: { id: userId },
-    select: { email: true, name: true, avatarKey: true, rNumber: true, discordId: true, discordRoleIds: true },
+    select: { email: true, name: true, avatarKey: true, rNumber: true, discordId: true, discordRoleIds: true, discordVerifiedAt: true },
   });
   const tombstone = randomUUID();
   const deletedEmail = `deleted+${tombstone}@vtk.invalid`;
@@ -829,6 +831,11 @@ export async function eraseUserData(userId: string) {
       // anders is een account wissen de manier om ze te omzeilen. Wat overblijft
       // is het Discord-id en een HMAC van het r-nummer, zonder link naar deze rij.
       if (user.discordId) await tx.discordApproval.deleteMany({ where: { discordId: user.discordId } });
+      // Zoals bij loskoppelen: zonder VTK-account geen toegang meer. Wie nooit
+      // geverifieerd was (bestaande leden), houdt die.
+      if (user.discordId && user.discordVerifiedAt) {
+        await enqueueBotTask({ kind: "SYNC_ROLES", discordId: user.discordId, payload: rolePayload(false, []) }, tx);
+      }
       await tx.discordBan.updateMany({ where: { userId }, data: { userId: null, discordUsername: null } });
 
       await tx.user.update({

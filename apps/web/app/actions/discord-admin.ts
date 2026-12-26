@@ -6,6 +6,7 @@ import { logAudit } from "@/lib/audit";
 import { recordBan } from "@/lib/discord/bans";
 import { cancelKick, enqueueKick } from "@/lib/discord/botQueue";
 import { unlinkDiscord } from "@/lib/discord/moderation";
+import { parseBrusselsInput } from "@/lib/pocPolls/draft";
 import { saveError, saveOk, type SaveState } from "@/lib/saveState";
 import { requirePermission } from "@/lib/session";
 
@@ -21,12 +22,13 @@ function done(): SaveState {
   return saveOk();
 }
 
-/** `2027-03-01` geldt tot en met die dag. Leeg is zonder einddatum. */
+/** `2027-03-01` geldt tot en met die dag in Brussel. Leeg is zonder einddatum. */
 function endOfDay(value: string, now: Date): Date | null | "INVALID" {
   if (!value) return null;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return "INVALID";
-  const date = new Date(`${value}T23:59:59Z`);
-  return Number.isNaN(date.getTime()) || date <= now ? "INVALID" : date;
+  const lastMinute = parseBrusselsInput(`${value}T23:59`);
+  if (!lastMinute) return "INVALID";
+  const date = new Date(lastMinute.getTime() + 59_000);
+  return date <= now ? "INVALID" : date;
 }
 
 /** Bant een lid (r-nummer) of een los Discord-account (id). Een kick volgt via de bot. */

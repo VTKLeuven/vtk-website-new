@@ -25,6 +25,7 @@ export function discordLinkLabels(nl: boolean, username: string): DiscordLinkLab
         errors: {
           DISCORD_LINK_EXPIRED: "Niet gekoppeld: deze link is verlopen. Klik opnieuw op de knop in Discord.",
           DISCORD_TAKEN: "Niet gekoppeld: dit Discord-account hangt al aan een ander VTK-account.",
+          BANNED: "Niet gekoppeld: je bent geband van de studentendiscord. Mail discord@vtk.be als dat niet klopt.",
         },
       }
     : {
@@ -38,6 +39,7 @@ export function discordLinkLabels(nl: boolean, username: string): DiscordLinkLab
         errors: {
           DISCORD_LINK_EXPIRED: "Not linked: this link has expired. Press the button in Discord again.",
           DISCORD_TAKEN: "Not linked: this Discord account is already linked to another VTK account.",
+          BANNED: "Not linked: you are banned from the student Discord. Mail discord@vtk.be if that is wrong.",
         },
       };
 }

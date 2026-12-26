@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { prisma } from "@vtk/db";
+import { activeBans } from "@/lib/discord/bans";
 import { enqueueBotTask } from "@/lib/discord/botQueue";
 import { cleanChannelChoice, courseChannels, MAX_EXTRA_CHANNELS, newlyChosenFull } from "@/lib/discord/courseChannels";
 import { readDiscordLinkToken } from "@/lib/discord/linkToken";
@@ -20,26 +21,37 @@ export async function linkDiscordAccountAction(_previous: SaveState, formData: F
 
   const [taken, current] = await Promise.all([
     prisma.user.findUnique({ where: { discordId: link.discordId }, select: { id: true } }),
-    prisma.user.findUnique({ where: { id: session.user.id }, select: { discordId: true, discordRoleIds: true } }),
+    prisma.user.findUnique({ where: { id: session.user.id }, select: { discordId: true, discordRoleIds: true, discordVerifiedAt: true, rNumber: true } }),
   ]);
   if (taken && taken.id !== session.user.id) return saveError("DISCORD_TAKEN");
+  // Een ban koppelt los; zonder deze controle gaf de worker via deze weg opnieuw een POC-rol.
+  const bans = await activeBans({ userId: session.user.id, discordId: link.discordId, rNumber: current?.rNumber }, new Date());
+  if (bans.length > 0) return saveError("BANNED");
 
   // Wisselt iemand van Discord-account, dan gaan de rollen niet mee naar twee accounts.
   const previous = current?.discordId && current.discordId !== link.discordId ? current : null;
 
-  await prisma.user.update({
-    where: { id: session.user.id },
-    data: {
-      discordId: link.discordId,
-      discordUsername: link.username || null,
-      ...(previous ? { discordRoleIds: { set: [] } } : {}),
-    },
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: session.user.id },
+      data: {
+        discordId: link.discordId,
+        discordUsername: link.username || null,
+        // Deze link bewijst niet van wie het account is (je kan hem doorsturen), dus de
+        // verificatie van het vorige account gaat niet mee: dat gebeurt op /discord.
+        ...(previous ? { discordRoleIds: { set: [] }, discordVerifiedAt: null } : {}),
+      },
+    });
+    if (previous?.discordId && previous.discordVerifiedAt) {
+      await enqueueBotTask({ kind: "SYNC_ROLES", discordId: previous.discordId, payload: rolePayload(false, []) }, tx);
+    }
   });
   after(async () => {
     if (previous?.discordId) await removeDiscordRoles(previous.discordId, previous.discordRoleIds);
     await syncDiscordRolesForUser(session.user.id);
   });
   revalidatePath("/[locale]/account", "page");
+  revalidatePath("/[locale]/discord", "page");
   return saveOk();
 }
 
