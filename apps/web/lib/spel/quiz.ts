@@ -54,7 +54,8 @@ function vraag(id: string): Vraag {
   return found;
 }
 
-function seconds(attempt: Pick<AttemptRow, "startedAt" | "finishedAt">): number | null {
+/** Hoelang iemand over de quiz deed; `null` zolang hij niet klaar is. */
+export function quizSeconds(attempt: Pick<AttemptRow, "startedAt" | "finishedAt">): number | null {
   if (!attempt.finishedAt) return null;
   return Math.max(0, Math.round((attempt.finishedAt.getTime() - attempt.startedAt.getTime()) / 1000));
 }
@@ -112,7 +113,7 @@ async function boardFor(userId: string, date: string, friends: SpelFriend[]): Pr
         name: friend?.name ?? "",
         me: row.userId === userId,
         score: row.correct,
-        seconds: seconds(row),
+        seconds: quizSeconds(row),
       };
     }),
   );
@@ -127,7 +128,7 @@ function summary(attempt: AttemptRow | null, date: string, board: AppBoardRow[])
           answered: attempt.answers.filter((choice) => choice !== UNANSWERED).length,
           correct: attempt.correct,
           finished: Boolean(attempt.finishedAt),
-          seconds: seconds(attempt),
+          seconds: quizSeconds(attempt),
         }
       : null,
     board,

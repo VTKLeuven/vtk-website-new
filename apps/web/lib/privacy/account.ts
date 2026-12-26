@@ -338,6 +338,7 @@ async function exportAppData(userId: string) {
     quizAttempts,
     gameScores,
     gameDuels,
+    gameProfile,
     friendships,
     friendRequests,
     friendLessons,
@@ -443,6 +444,7 @@ async function exportAppData(userId: string) {
       },
       orderBy: { createdAt: "asc" },
     }),
+    prisma.spelProfile.findUnique({ where: { userId }, select: { hiddenFromEveryone: true } }),
     prisma.planningFriendship.findMany({
       where: { OR: [{ userAId: userId }, { userBId: userId }] },
       select: {
@@ -511,6 +513,7 @@ async function exportAppData(userId: string) {
     games: {
       quizzes: quizAttempts,
       scores: gameScores,
+      hiddenFromEveryone: gameProfile?.hiddenFromEveryone ?? false,
       challenges: gameDuels.map(({ challengerId, challenger, opponent, ...duel }) => ({
         ...duel,
         role: challengerId === userId ? "challenger" : "opponent",
@@ -710,6 +713,9 @@ export async function eraseUserData(userId: string) {
       await tx.studyNote.deleteMany({ where: { OR: [{ fromId: userId }, { toId: userId }] } });
       await tx.spelQuizAttempt.deleteMany({ where: { userId } });
       await tx.spelScore.deleteMany({ where: { userId } });
+      await tx.spelProfile.deleteMany({ where: { userId } });
+      await tx.spelAlmadle.deleteMany({ where: { userId } });
+      await tx.spelAttempt.deleteMany({ where: { userId } });
       await tx.spelDuel.deleteMany({ where: { OR: [{ challengerId: userId }, { opponentId: userId }] } });
       // De lessen die vrienden van dit lid overnamen, gaan mee met de vriendschap.
       await tx.planningFriendLesson.deleteMany({ where: { userId } });

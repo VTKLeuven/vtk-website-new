@@ -267,6 +267,15 @@ export const appStudySittingSchema = z.union([
   z.object({ subject: z.string().trim().max(60) }),
 ]);
 
+/** Een gebouw op je eiland van plaats wisselen, of een ander gebouw laten worden (26 december 2026). */
+export const appStudyBuildSchema = z.union([
+  z.object({ swapWith: z.string().min(1).max(60) }),
+  z.object({ building: z.string().min(1).max(40) }),
+]);
+
+/** Of je in het algemene klassement van Spelen staat. */
+export const appSpelEveryoneSchema = z.object({ hidden: z.boolean() });
+
 export const appStudyNudgeSchema = z.union([
   z.object({ kind: z.literal("pause") }),
   z.object({ kind: z.enum(["cheer", "nudge"]), userId: z.string().max(60) }),

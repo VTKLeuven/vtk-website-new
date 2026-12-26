@@ -34,7 +34,8 @@ import { attemptSeed } from "./random";
  * Wat hij wel doet: enkel spellen die bestaan, enkel scores binnen wat een mens
  * kan halen (`APP_GAMES` in het contract), en enkel je vrienden in de ranglijst.
  * Wie zijn eigen app ombouwt om valse scores te sturen, staat bovenaan in een
- * lijst die enkel zijn vrienden zien; dat is de prijs niet waard om meer te doen.
+ * ranglijst; dat is de prijs niet waard om meer te doen. Het klassement van iedereen
+ * staat in `everyone.ts`.
  */
 
 export function requireGame(key: string): AppGameKey {

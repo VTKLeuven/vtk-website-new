@@ -14,6 +14,7 @@ import {
 } from "@/lib/app-api/contract";
 import {
   closeAbandonedSessions,
+  cycleOffsetAt,
   FINISH_MARGIN_SECONDS,
   netSeconds,
   pausesOf,
@@ -200,7 +201,7 @@ export async function deleteStudySitting(userId: string, id: string, now: Date =
  * aan wie de update nog niet had. Daarom telt de oude duur van zo'n gebouw ook. Er hangen geen
  * bakstenen aan: een stopwatch en de overuren krijgen er geen voor het gebouw zelf.
  */
-function reachedMinutes(building: string, seconds: number, secret: readonly string[]): number | null {
+export function reachedMinutes(building: string, seconds: number, secret: readonly string[]): number | null {
   const now = studyBuildingsFor(secret).find((entry) => entry.key === building)?.minutes;
   if (now === undefined) return null;
   for (const minutes of [now, STUDY_BUILDINGS_BEFORE_2026_12_18[building]]) {
@@ -320,12 +321,14 @@ function clipRow(row: StudySessionRow, from: Date, to: Date): StudySessionRow {
         ? (row.pausedSeconds * (to.getTime() - from.getTime())) / (end - start)
         : 0,
   );
+  // Begint de rij later, dan zit een pomodoro op dat moment al verder in zijn cyclus.
+  const cycleOffset = from.getTime() > start ? cycleOffsetAt(row, from) : row.cycleOffset;
   // Zoals een open rij die nu op `to` stopt: dan rekent `netSeconds` ook een pomodoro juist.
   const seconds = netSeconds(
-    { ...row, startedAt: from, endedAt: null, seconds: null, pausedAt: null, pausedSeconds: paused, lastSeenAt: to },
+    { ...row, cycleOffset, startedAt: from, endedAt: null, seconds: null, pausedAt: null, pausedSeconds: paused, lastSeenAt: to },
     to,
   );
-  return { ...row, startedAt: from, endedAt: to, seconds, pausedSeconds: paused, pauses: inside ?? row.pauses ?? null };
+  return { ...row, cycleOffset, startedAt: from, endedAt: to, seconds, pausedSeconds: paused, pauses: inside ?? row.pauses ?? null };
 }
 
 /**
@@ -442,6 +445,7 @@ export async function editStudySitting(
           startedAt: session.startedAt,
           endedAt: session.endedAt,
           seconds: session.seconds,
+          cycleOffset: session.cycleOffset,
           pausedSeconds: session.pausedSeconds,
           ...(Array.isArray(session.pauses) ? { pauses: session.pauses as Prisma.InputJsonValue } : {}),
         },
