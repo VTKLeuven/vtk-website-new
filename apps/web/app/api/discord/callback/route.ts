@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { waitForBot } from "@/lib/discord/botQueue";
 import { linkVerifiedDiscord } from "@/lib/discord/link";
 import { DISCORD_STATE_COOKIE, exchangeDiscordCode } from "@/lib/discord/oauth";
 import { getActualSession } from "@/lib/session";
@@ -32,5 +33,6 @@ export async function GET(request: Request) {
   const result = await linkVerifiedDiscord(session.user.id, identity, new Date());
   if (!result.ok) return fail(result.reason);
 
-  return Response.redirect(`${base}/discord?gekoppeld=1`, 302);
+  const ready = await waitForBot(identity.discordId);
+  return Response.redirect(`${base}/discord?gekoppeld=${ready ? "1" : "wacht"}`, 302);
 }

@@ -32,6 +32,7 @@ const GROUPS: [group: DiscordRoleGroup, nl: string, en: string][] = [
   ["year", "Jaar", "Year"],
   ["programme", "Richting", "Programme"],
   ["package", "Keuzepakket (3de bachelor)", "Elective package (3rd bachelor)"],
+  ["interest", "Wat wil je nog zien?", "What else would you like to see?"],
   ["colour", "Kleur van je naam", "Colour of your name"],
 ];
 
@@ -86,9 +87,20 @@ export default async function DiscordPage({
               </p>
               {gekoppeld ? (
                 <p role="status" className="text-sm font-medium">
+                  {gekoppeld === "wacht"
+                    ? nl
+                      ? "Je bent gekoppeld. Had je al rollen op Discord? Herlaad deze pagina over een minuut, dan staan ze hier ook."
+                      : "You are linked. Did you already have roles on Discord? Reload this page in a minute to see them here too."
+                    : nl
+                      ? "Je bent gekoppeld. Kies hieronder wat je wil zien."
+                      : "You are linked. Pick what you want to see below."}
+                </p>
+              ) : null}
+              {user.discordChosenRoles.includes("ALLES") ? (
+                <p className="rounded-lg border border-vtk-yellow-dark bg-vtk-yellow/20 p-3 text-sm">
                   {nl
-                    ? "Je bent gekoppeld. Had je al rollen op Discord? Herlaad deze pagina na enkele seconden, dan staan ze hier ook."
-                    : "You are linked. Did you already have roles on Discord? Reload this page in a few seconds to see them here too."}
+                    ? 'Je ziet nu de kanalen van alle vakken. Wil je een kortere lijst? Vink "Alle vakken" uit en kies je jaar en richting.'
+                    : 'You now see the channels of every course. Want a shorter list? Untick "Alle vakken" and pick your year and programme.'}
                 </p>
               ) : null}
               <SaveForm

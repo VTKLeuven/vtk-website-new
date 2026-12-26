@@ -95,5 +95,6 @@ die over in de keuze op `/discord`. Een nieuwe rollentaak vervangt elke oudere o
 account, zodat een nieuwe poging nooit een oude stand terugzet.
 
 Jaarchats volgen het jaar en staan niet in de lijst met losse vakken. Wat in de onboarding onder "Wat
-wil je nog zien?" stond (erasmus, jobs, studiekeuze), is open voor iedereen die gekoppeld is. Vakken
+wil je nog zien?" stond (erasmus, tech, gaming), kies je op `/discord`, en elk heeft een eigen rol.
+Bestaande leden krijgen ze allemaal bij het omschakelen; nieuwe leden kiezen zelf. Vakken
 uit het archief of zonder optie in de onboarding ziet enkel wie ze los kiest.

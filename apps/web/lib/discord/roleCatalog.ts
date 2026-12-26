@@ -8,7 +8,7 @@ import type { StudyProgrammeValue, StudyYearValue } from "@/lib/profile";
 
 export const VERIFIED_ROLE_NAME = "Geverifieerd";
 
-export type DiscordRoleGroup = "year" | "programme" | "package" | "colour";
+export type DiscordRoleGroup = "year" | "programme" | "package" | "interest" | "colour";
 /** `detail` staat enkel op de site, naast de naam van de rol. */
 type CatalogRole = { group: DiscordRoleGroup; name: string; detail?: string };
 
@@ -44,6 +44,14 @@ export const DISCORD_ROLES = {
   PAKKET_F: { group: "package", name: "Keuzepakket F", detail: "Decision Making, Traffic Flow Operations and Control" },
   PAKKET_G: { group: "package", name: "Keuzepakket G", detail: "Halfgeleidercomponenten, Quantum en Semiconductor Physics" },
   PAKKET_H: { group: "package", name: "Keuzepakket H", detail: "Modulair programmeren, Numerieke benadering" },
+  GAMING: { group: "interest", name: "Gaming" },
+  MUZIEK: { group: "interest", name: "Muziek" },
+  FINANCE: { group: "interest", name: "Finance" },
+  TECH: { group: "interest", name: "Tech" },
+  JOBS: { group: "interest", name: "Jobs & bedrijven" },
+  ERASMUS: { group: "interest", name: "Erasmus" },
+  STUDIEKEUZE: { group: "interest", name: "Studiekeuze" },
+  BURGIECLAN: { group: "interest", name: "Ideeën voor Burgieclan" },
   CYAAN: { group: "colour", name: "Appelblauwzeegroen" },
   LICHTBLAUW: { group: "colour", name: "Lichtblauw" },
   DONKERBLAUW: { group: "colour", name: "Donkerblauw" },

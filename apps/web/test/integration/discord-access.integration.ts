@@ -2,7 +2,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@vtk/db";
 import { activeBans, recordBan } from "@/lib/discord/bans";
-import { cancelKick, enqueueKick, finishBotTask, leaseBotTasks } from "@/lib/discord/botQueue";
+import { cancelKick, enqueueKick, finishBotTask, leaseBotTasks, waitForBot } from "@/lib/discord/botQueue";
 import { saveCourseChannels } from "@/lib/discord/courseChannels";
 import { linkVerifiedDiscord, restoreRolesAfterJoin } from "@/lib/discord/link";
 import { unlinkDiscord } from "@/lib/discord/moderation";
@@ -172,6 +172,7 @@ describe("toegang tot de studentendiscord", () => {
     const { id } = await student();
     const discordId = snowflake();
     await link(id, discordId);
+    expect(await waitForBot(discordId, 2, 1)).toBe(false);
     const now = new Date();
     const [task] = (await leaseBotTasks(now)).filter((t) => t.discordId === discordId);
     await finishBotTask(task.id, "vol", now);
@@ -182,6 +183,7 @@ describe("toegang tot de studentendiscord", () => {
     await enqueueKick(discordId, null);
     expect((await tasksFor(discordId)).filter((t) => !t.doneAt).map((t) => t.kind)).toEqual(["KICK"]);
     await cancelKick(discordId);
+    expect(await waitForBot(discordId, 2, 1)).toBe(true);
     expect((await tasksFor(discordId)).filter((t) => !t.doneAt)).toEqual([]);
   });
 });

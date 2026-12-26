@@ -94,3 +94,15 @@ export async function finishBotTask(id: string, error: string | null, now: Date,
   const chosen = cleanRoleChoice([...user.discordChosenRoles, ...codesForRoleNames(roles)]);
   await prisma.user.update({ where: { id: user.id }, data: { discordChosenRoles: { set: chosen } } });
 }
+
+/**
+ * Wacht even tot de bot klaar is met dit account, zodat de pagina na het koppelen
+ * meteen toont welke rollen iemand al had. `false` als het te lang duurt.
+ */
+export async function waitForBot(discordId: string, tries = 10, pauseMs = 1000): Promise<boolean> {
+  for (let i = 0; i < tries; i++) {
+    if ((await prisma.discordBotTask.count({ where: { discordId, doneAt: null } })) === 0) return true;
+    await new Promise((resolve) => setTimeout(resolve, pauseMs));
+  }
+  return false;
+}
