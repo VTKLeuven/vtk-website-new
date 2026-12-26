@@ -107,6 +107,18 @@ export function cleanRoleChoice(values: readonly string[]): DiscordRoleCode[] {
   return codes.filter((code) => DISCORD_ROLES[code].group !== "colour" || code === colour);
 }
 
+export function codesForRoleNames(names: readonly string[]): DiscordRoleCode[] {
+  return DISCORD_ROLE_CODES.filter((code) => names.includes(DISCORD_ROLES[code].name));
+}
+
+/**
+ * Wat het lid aanvinkte, plus wat er sinds het laden van de pagina bijkwam (rollen
+ * die de bot net van Discord overnam). Die zag het lid niet, dus die gaan niet weg.
+ */
+export function mergeRoleChoice(picked: readonly string[], stored: readonly string[], shown: readonly string[]): DiscordRoleCode[] {
+  return cleanRoleChoice([...picked, ...stored.filter((code) => !shown.includes(code))]);
+}
+
 /** De volledige stand voor de bot: wat het lid hoort te hebben, en wat van de site weg moet. */
 export function rolePayload(verified: boolean, chosen: readonly DiscordRoleCode[], channels: readonly string[] = []) {
   const add = verified ? [VERIFIED_ROLE_NAME, ...chosen.map((code) => DISCORD_ROLES[code].name)] : [];

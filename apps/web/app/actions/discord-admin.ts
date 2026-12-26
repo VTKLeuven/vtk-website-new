@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@vtk/db";
 import { logAudit } from "@/lib/audit";
 import { recordBan } from "@/lib/discord/bans";
-import { enqueueKick } from "@/lib/discord/botQueue";
+import { cancelKick, enqueueKick } from "@/lib/discord/botQueue";
 import { unlinkDiscord } from "@/lib/discord/moderation";
 import { saveError, saveOk, type SaveState } from "@/lib/saveState";
 import { requirePermission } from "@/lib/session";
@@ -79,6 +79,7 @@ export async function liftDiscordBanAction(formData: FormData): Promise<SaveStat
     data: { liftedAt: new Date(), liftedById: session.user.id },
   });
   if (!ban || count === 0) return saveError("NOT_FOUND");
+  if (ban.discordId) await cancelKick(ban.discordId);
   const user = ban.userId ? await prisma.user.findUnique({ where: { id: ban.userId }, select: { name: true } }) : null;
   await logAudit({
     action: "update",

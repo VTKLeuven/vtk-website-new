@@ -3,7 +3,7 @@ import { prisma } from "@vtk/db";
 import { logSystemAudit } from "@/lib/audit";
 import { banIsActive } from "./access";
 import { activeBans, recordBan } from "./bans";
-import { enqueueBotTask, enqueueKick } from "./botQueue";
+import { cancelKick, enqueueBotTask, enqueueKick } from "./botQueue";
 import { courseChannels, crowdedChannels } from "./courseChannels";
 import { restoreRolesAfterJoin } from "./link";
 import { removeDiscordRoles } from "./pocAccess";
@@ -72,9 +72,9 @@ export async function modBan(
 /** Op Discord-account, of op de code uit de lijst voor een ban zonder Discord-account. */
 export async function modUnban(moderator: Moderator, input: { discordId: string | null; code: string | null }, now: Date) {
   const bans = input.discordId
-    ? await prisma.discordBan.findMany({ where: { discordId: input.discordId, ...running(now) }, select: { id: true } })
+    ? await prisma.discordBan.findMany({ where: { discordId: input.discordId, ...running(now) }, select: { id: true, discordId: true } })
     : input.code?.length === CODE_LENGTH
-      ? await prisma.discordBan.findMany({ where: { id: { endsWith: input.code }, ...running(now) }, select: { id: true }, take: 2 })
+      ? await prisma.discordBan.findMany({ where: { id: { endsWith: input.code }, ...running(now) }, select: { id: true, discordId: true }, take: 2 })
       : [];
   // Een code die twee bans raakt, heft er geen op.
   if (bans.length === 0 || (!input.discordId && bans.length > 1)) return { lifted: 0 };
@@ -82,6 +82,7 @@ export async function modUnban(moderator: Moderator, input: { discordId: string 
     where: { id: { in: bans.map((ban) => ban.id) }, liftedAt: null },
     data: { liftedAt: now },
   });
+  for (const discordId of new Set(bans.map((ban) => ban.discordId))) if (discordId) await cancelKick(discordId);
   if (count > 0) await audit(moderator, "update", "discordBan", input.discordId ?? `ban ${input.code}`, "ban opgeheven");
   return { lifted: count };
 }

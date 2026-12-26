@@ -20,7 +20,7 @@ const snowflake = z.string().regex(/^\d{15,22}$/);
 const moderator = { moderator: z.object({ id: snowflake, name: z.string().min(1).max(100) }) };
 const message = z.discriminatedUnion("type", [
   z.object({ type: z.literal("poll") }),
-  z.object({ type: z.literal("result"), taskId: z.string().min(1).max(64), error: z.string().max(2000).nullable() }),
+  z.object({ type: z.literal("result"), taskId: z.string().min(1).max(64), error: z.string().max(2000).nullable(), roles: z.array(z.string().max(100)).max(250).nullish() }),
   z.object({ type: z.literal("join"), discordId: snowflake }),
   z.object({ type: z.literal("channels"), channels: courseChannelsSchema }),
   z.object({
@@ -66,7 +66,7 @@ export async function POST(request: Request) {
     case "poll":
       return Response.json({ tasks: await leaseBotTasks(now) });
     case "result":
-      await finishBotTask(body.taskId, body.error, now);
+      await finishBotTask(body.taskId, body.error, now, body.roles);
       return Response.json({ ok: true });
     case "join":
       return Response.json({ restored: await restoreRolesAfterJoin(body.discordId, now) });

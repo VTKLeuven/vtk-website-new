@@ -89,3 +89,11 @@ discord@vtk.be, zonder de reden. Bij een ban via Discord zelf kan dat niet, want
 Discord laat 1000 rollen en leden samen toe in de rechten van een kanaal. Vanaf 800 waarschuwen
 `/admin/discord`, `/vtk overzicht` en een ping aan de helpers in `helpers`, vanaf 950 kan niemand het vak nog los kiezen. Geef zo'n vak
 een eigen rol.
+
+Bij de eerste koppeling neemt de bot niets af. Hij meldt welke rollen het lid al had, en de site neemt
+die over in de keuze op `/discord`. Een nieuwe rollentaak vervangt elke oudere open taak voor dat
+account, zodat een nieuwe poging nooit een oude stand terugzet.
+
+Jaarchats volgen het jaar en staan niet in de lijst met losse vakken. Wat in de onboarding onder "Wat
+wil je nog zien?" stond (erasmus, jobs, studiekeuze), is open voor iedereen die gekoppeld is. Vakken
+uit het archief of zonder optie in de onboarding ziet enkel wie ze los kiest.

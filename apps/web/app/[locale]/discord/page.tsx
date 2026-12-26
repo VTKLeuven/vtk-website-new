@@ -46,13 +46,13 @@ export default async function DiscordPage({
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ fout?: string }>;
+  searchParams: Promise<{ fout?: string; gekoppeld?: string }>;
 }) {
   const { locale } = await params;
   if (!hasLocale(locale)) notFound();
   const nl = locale === "nl";
   const path = nl ? "/discord" : "/en/discord";
-  const { fout } = await searchParams;
+  const { fout, gekoppeld } = await searchParams;
   const session = await requireSession(`${nl ? "" : "/en"}/inloggen?next=${encodeURIComponent(path)}`);
   const user = await prisma.user.findUniqueOrThrow({
     where: { id: session.user.id },
@@ -84,6 +84,13 @@ export default async function DiscordPage({
                   ? `Gekoppeld als ${user.discordUsername ?? "Discord-gebruiker"}. Met je rollen kies je welke kanalen je ziet. Je kan ze hier altijd veranderen, ook via de knop in #account-en-rollen op Discord.`
                   : `Linked as ${user.discordUsername ?? "Discord user"}. Your roles decide which channels you see. You can always change them here, or with the button in #account-en-rollen on Discord.`}
               </p>
+              {gekoppeld ? (
+                <p role="status" className="text-sm font-medium">
+                  {nl
+                    ? "Je bent gekoppeld. Had je al rollen op Discord? Herlaad deze pagina na enkele seconden, dan staan ze hier ook."
+                    : "You are linked. Did you already have roles on Discord? Reload this page in a few seconds to see them here too."}
+                </p>
+              ) : null}
               <SaveForm
                 action={saveDiscordRolesAction}
                 className="space-y-5"
@@ -98,6 +105,7 @@ export default async function DiscordPage({
                 fallbackErrorMessage={nl ? "Opslaan mislukt." : "Saving failed."}
                 resetOnSuccess={false}
               >
+                {user.discordChosenRoles.map((code) => <input key={code} type="hidden" name="shown" value={code} />)}
                 {GROUPS.map(([group, labelNl, labelEn]) => (
                   <fieldset key={group}>
                     <legend className="mb-2 text-sm font-semibold">{nl ? labelNl : labelEn}</legend>

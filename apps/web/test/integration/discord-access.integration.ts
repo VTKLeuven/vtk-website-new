@@ -2,7 +2,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@vtk/db";
 import { activeBans, recordBan } from "@/lib/discord/bans";
-import { finishBotTask, leaseBotTasks } from "@/lib/discord/botQueue";
+import { cancelKick, enqueueKick, finishBotTask, leaseBotTasks } from "@/lib/discord/botQueue";
 import { saveCourseChannels } from "@/lib/discord/courseChannels";
 import { linkVerifiedDiscord, restoreRolesAfterJoin } from "@/lib/discord/link";
 import { unlinkDiscord } from "@/lib/discord/moderation";
@@ -144,5 +144,44 @@ describe("toegang tot de studentendiscord", () => {
     await unlinkDiscord({ id });
     const payloads = (await tasksFor(discordId)).map((task) => (task.payload as { channels: string[] }).channels);
     expect(payloads).toEqual([[course], []]);
+  });
+
+  it("neemt bij de eerste koppeling over wat iemand al op Discord had, en neemt tot dan niets af", async () => {
+    const { id } = await student();
+    const discordId = snowflake();
+    await link(id, discordId);
+    const [first] = await tasksFor(discordId);
+    // Meteen opnieuw rollen vragen, voor de bot antwoordde: ook dat mag niets afnemen.
+    await restoreRolesAfterJoin(discordId, new Date());
+    const [old, second] = await tasksFor(discordId);
+    expect(old.doneAt).not.toBeNull();
+    expect(second.payload).toMatchObject({ remove: [] });
+    await finishBotTask(first.id, null, new Date(), ["ELT"]); // vervallen, telt niet meer
+    await finishBotTask(second.id, null, new Date(), ["3de bachelor", "Alle vakken", "Technician", "Roze"]);
+    const user = await prisma.user.findUniqueOrThrow({ where: { id } });
+    expect([...user.discordChosenRoles].sort()).toEqual(["ALLES", "BA3", "CW", "MASTER", "ROZE"]);
+    // Daarna telt enkel nog de site.
+    await restoreRolesAfterJoin(discordId, new Date());
+    const third = (await tasksFor(discordId)).at(-1)!;
+    expect((third.payload as { remove: string[] }).remove).toContain("ELT");
+    await finishBotTask(third.id, null, new Date(), ["ELT"]);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id } })).discordChosenRoles).not.toContain("ELT");
+  });
+
+  it("geeft na loskoppelen of een ban nooit een oude taak opnieuw uit", async () => {
+    const { id } = await student();
+    const discordId = snowflake();
+    await link(id, discordId);
+    const now = new Date();
+    const [task] = (await leaseBotTasks(now)).filter((t) => t.discordId === discordId);
+    await finishBotTask(task.id, "vol", now);
+    await unlinkDiscord({ id });
+    const later = (await leaseBotTasks(new Date(now.getTime() + 61_000))).filter((t) => t.discordId === discordId);
+    expect(later.map((t) => (t.payload as { add: string[] }).add)).toEqual([[]]);
+
+    await enqueueKick(discordId, null);
+    expect((await tasksFor(discordId)).filter((t) => !t.doneAt).map((t) => t.kind)).toEqual(["KICK"]);
+    await cancelKick(discordId);
+    expect((await tasksFor(discordId)).filter((t) => !t.doneAt)).toEqual([]);
   });
 });

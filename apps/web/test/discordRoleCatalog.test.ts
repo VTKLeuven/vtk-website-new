@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanRoleChoice, rolePayload, suggestedRoles, VERIFIED_ROLE_NAME } from "@/lib/discord/roleCatalog";
+import { cleanRoleChoice, rolePayload, suggestedRoles, VERIFIED_ROLE_NAME, mergeRoleChoice } from "@/lib/discord/roleCatalog";
 
 describe("rollen op de studentendiscord", () => {
   it("stelt jaar en richting voor, zonder dubbels en zonder richting die geen rol heeft", () => {
@@ -23,5 +23,12 @@ describe("rollen op de studentendiscord", () => {
     const { add, remove } = rolePayload(true, ["CW"]);
     expect(add).toEqual([VERIFIED_ROLE_NAME, "CW"]);
     for (const name of ["VTK", "Technician", "Helper", "Muted"]) expect([...add, ...remove]).not.toContain(name);
+  });
+});
+
+describe("rollen bewaren", () => {
+  it("houdt wat na het laden van de pagina bijkwam, en laat weg wat het lid uitvinkte", () => {
+    expect(mergeRoleChoice(["BA3"], ["BA3", "CW", "ALLES"], ["BA3", "CW"])).toEqual(["BA3", "ALLES"]);
+    expect(mergeRoleChoice(["ROZE"], ["LICHTROOD"], [])).toEqual(["ROZE"]);
   });
 });
