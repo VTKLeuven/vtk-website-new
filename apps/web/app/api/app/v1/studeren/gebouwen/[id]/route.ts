@@ -2,7 +2,7 @@ import { corsPreflight } from "@/lib/cors";
 import { requireStudyMember } from "@/lib/burgieclan/member";
 import { appError, appErrorResponse, appJson, readAppJson } from "@/lib/app-api/respond";
 import { appStudyBuildSchema } from "@/lib/app-api/schemas";
-import { demolishStudyBuild, replaceStudyBuild, swapStudyBuilds } from "@/lib/app-api/studyPlots";
+import { demolishStudyBuild, swapStudyBuilds } from "@/lib/app-api/studyPlots";
 import { StudySittingError } from "@/lib/app-api/studySittings";
 
 export const runtime = "nodejs";
@@ -15,14 +15,13 @@ function failed(request: Request, error: unknown): Response {
   return appErrorResponse(request, error);
 }
 
-/** Een gebouw van plaats wisselen (`{ swapWith }`) of een ander laten worden (`{ building }`). */
+/** Een gebouw van plaats wisselen (`{ swapWith }`). */
 export async function PATCH(request: Request, context: Context) {
   try {
     const session = await requireStudyMember(request);
     const { id } = await context.params;
     const input = appStudyBuildSchema.parse(await readAppJson(request));
-    if ("swapWith" in input) return appJson(request, await swapStudyBuilds(session.user.id, id, input.swapWith));
-    return appJson(request, await replaceStudyBuild(session.user.id, id, input.building));
+    return appJson(request, await swapStudyBuilds(session.user.id, id, input.swapWith));
   } catch (error) {
     return failed(request, error);
   }

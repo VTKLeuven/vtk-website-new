@@ -650,9 +650,9 @@ hetzelfde tonen en rekenen.
 
 - `GET /studeren/stad?periode=dag|week|maand|jaar&terug=0`: de gebouwen, de tijd en de
   tijd per vak van een periode (`AppStudyCity`). Een jaar loopt van 1 september.
-- `PATCH /studeren/gebouwen/:id` met `{ swapWith }` wisselt twee gebouwen van plaats, met
-  `{ building }` wordt een gebouw dat af is een ander; `DELETE` breekt het af, gratis (26
-  december 2026, `lib/app-api/studyPlots.ts`). Tijd, bakstenen en cijfers blijven gelijk.
+- `PATCH /studeren/gebouwen/:id` met `{ swapWith }` wisselt twee gebouwen van plaats;
+  `DELETE` breekt een gebouw af dat af is, gratis (26 december 2026,
+  `lib/app-api/studyPlots.ts`). Een gebouw vervangen door een ander kan bewust niet. Tijd, bakstenen en cijfers blijven gelijk.
 - `GET /studeren/verzameling`: welke gebouwen je afwerkte en hoever je staat met de
   prestaties. Wat gehaald is, wordt hier meteen bewaard en nooit teruggenomen.
 - `GET /studeren/winkel`, en `POST` met één van:

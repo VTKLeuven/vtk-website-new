@@ -3,14 +3,12 @@ import "server-only";
 import { prisma } from "@vtk/db";
 
 import type { AppStudyBuildChanged } from "@/lib/app-api/contract";
-import { lockedBuildingsOf } from "@/lib/app-api/studyLocks";
-import { secretBuildingsOf } from "@/lib/app-api/studySecretBuildings";
-import { reachedMinutes, StudySittingError } from "@/lib/app-api/studySittings";
+import { StudySittingError } from "@/lib/app-api/studySittings";
 
 /**
- * Een gebouw op je eiland verplaatsen, vervangen of afbreken (26 december 2026, intake #40 en
- * #65: "ik heb per ongeluk twee keer de CBA gebouwd"). Alle drie veranderen ze enkel het
- * eiland: de tijd, de bakstenen en de cijfers blijven wat ze waren.
+ * Een gebouw op je eiland verplaatsen of afbreken (26 december 2026, intake #40 en #65: "ik heb
+ * per ongeluk twee keer de CBA gebouwd"). Allebei veranderen ze enkel het eiland: de tijd, de
+ * bakstenen en de cijfers blijven wat ze waren. Vervangen door een ander gebouw kan bewust niet.
  */
 
 type Placed = { startedAt: Date; placeAt?: Date | null };
@@ -43,21 +41,6 @@ export async function swapStudyBuilds(userId: string, id: string, other: string)
     await tx.studyBuild.update({ where: { id: a.id }, data: { placeAt: new Date(placeOf(b) + same) } });
     await tx.studyBuild.update({ where: { id: b.id }, data: { placeAt: new Date(placeOf(a)) } });
   });
-  return { id };
-}
-
-/**
- * Een gebouw dat af is, een ander laten worden: alles wat niet langer duurt dan de tijd die je
- * eraan zat, zoals na een stopwatch. Er komen geen bakstenen bij en er gaan er geen af.
- */
-export async function replaceStudyBuild(userId: string, id: string, building: string): Promise<AppStudyBuildChanged> {
-  const build = await prisma.studyBuild.findFirst({ where: { id, userId, ...STANDING, completed: true } });
-  if (!build) throw new StudySittingError("NOT_FOUND");
-  if (build.building === building) return { id };
-  const [secret, locked] = await Promise.all([secretBuildingsOf(userId), lockedBuildingsOf(userId)]);
-  const minutes = reachedMinutes(building, build.seconds ?? 0, secret);
-  if (minutes === null || locked.some((entry) => entry.key === building)) throw new StudySittingError("NOT_REACHED");
-  await prisma.studyBuild.update({ where: { id }, data: { building, minutes } });
   return { id };
 }
 

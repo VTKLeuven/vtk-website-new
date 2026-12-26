@@ -15,7 +15,7 @@ const { FRIENDS_GROUP_ID, PRAESIDIUM_GROUP_PREFIX, createStudyGroup, inPraesidiu
 const { findVisitor, visitorsOn } = await import('@/lib/app-api/studyVisitors');
 const { studyGroupBoard, studyMemberStats, studyStats } = await import('@/lib/app-api/studyStats');
 const { deleteStudySitting, editStudySitting, setSittingSubject, shortenStudySitting } = await import('@/lib/app-api/studySittings');
-const { demolishStudyBuild, replaceStudyBuild, swapStudyBuilds } = await import('@/lib/app-api/studyPlots');
+const { demolishStudyBuild, swapStudyBuilds } = await import('@/lib/app-api/studyPlots');
 const { notificationPreferences, setNotificationPreference } = await import('@/lib/app-api/notificationPrefs');
 const { currentWorkingYear } = await import('@/lib/workingYear');
 const { StudyPauseError, replyToPause, sendStudyNudge, studyPause } = await import('@/lib/app-api/studyNudges');
@@ -96,7 +96,7 @@ describe('samen blokken als pixelstad', () => {
     expect((await stopStudySession(lotte, after(50)))?.seconds).toBe(31 * 60);
   });
 
-  it('verplaatst, vervangt en breekt een gebouw af zonder je tijd of bakstenen te raken (intake #40 en #65)', async () => {
+  it('verplaatst een gebouw en breekt er een af zonder je tijd of bakstenen te raken (intake #40 en #65)', async () => {
     const [lotte, daan] = people;
     const ids: string[] = [];
     for (const [index, building] of ['cba', 'cba', 'cba'].entries()) {
@@ -116,9 +116,6 @@ describe('samen blokken als pixelstad', () => {
     expect((await studyCity(lotte, 'dag', 0, now)).builds.map((build) => build.id)).toEqual(ids);
     await expect(swapStudyBuilds(daan, ids[0], ids[1])).rejects.toMatchObject({ code: 'NOT_FOUND' });
 
-    await replaceStudyBuild(lotte, ids[1], 'waaiberg');
-    await expect(replaceStudyBuild(lotte, ids[1], 'universiteitshal')).rejects.toMatchObject({ code: 'NOT_REACHED' });
-    await expect(replaceStudyBuild(daan, ids[1], 'waaiberg')).rejects.toMatchObject({ code: 'NOT_FOUND' });
     await expect(demolishStudyBuild(daan, ids[2], now)).rejects.toMatchObject({ code: 'NOT_FOUND' });
     await demolishStudyBuild(lotte, ids[2], now);
     await demolishStudyBuild(lotte, ids[2], now);
@@ -126,7 +123,7 @@ describe('samen blokken als pixelstad', () => {
     const city = await studyCity(lotte, 'dag', 0, now);
     expect(city.builds.map((build) => [build.id, build.building, build.completed])).toEqual([
       [ids[0], 'cba', true],
-      [ids[1], 'waaiberg', true],
+      [ids[1], 'cba', true],
     ]);
     expect(city.seconds).toBe(before.seconds);
     expect((await studyShop(lotte)).coins).toBe(before.builds.reduce((total, build) => total + build.coins, 0));
