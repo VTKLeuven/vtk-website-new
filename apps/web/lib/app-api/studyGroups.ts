@@ -45,6 +45,7 @@ import { openPausesOf } from "@/lib/app-api/studyPauses";
 import { secretBuildingsOf, veilBuilding } from "@/lib/app-api/studySecretBuildings";
 import { readStudyLook, wornStudyDrawing } from "@/lib/app-api/studyCity";
 import { partnersAmong } from "@/lib/app-api/studyEasterEggs";
+import { isAppRequest } from "@/lib/app-api/usage";
 import { brusselsWallClockMinutes, brusselsYMD, shiftYMD, ymdKey, type YMD } from "@/lib/brussels";
 import { currentWorkingYear, formatWorkingYear, workingYearStart } from "@/lib/workingYear";
 
@@ -83,12 +84,6 @@ function isPraesidiumGroupId(groupId: string): boolean {
 
 /** Het id van de groep met al je vrienden: voor iedereen hetzelfde id, met andere mensen erin. */
 export const FRIENDS_GROUP_ID = "vrienden";
-/**
- * De dag waarop die groep er kwam (26 december 2026 in Brussel). De ranglijst en het eiland
- * gaan niet verder terug, zoals bij elke groep: wie voordien vrienden werd om elkaars lessen
- * te zien, koos er niet voor om zijn oude studietijd te tonen.
- */
-const FRIENDS_GROUP_START = new Date("2026-12-25T23:00:00.000Z");
 
 export type StudyGroupKind = NonNullable<AppStudyGroup["kind"]>;
 
@@ -365,7 +360,19 @@ async function praesidiumGroupFor(
 // De groep met al je vrienden
 // -----------------------------------------------------------------------------
 
-type FriendsGroup = { state: "member" | "left" | null; row: GroupRow | null };
+/**
+ * Kent wie dit vraagt de groep met al je vrienden? Een oudere app of burgieclan toont er
+ * "Vraag pauze" bij, een lege code om te delen en een doel, en dat kan daar allemaal niet. Zo'n
+ * versie krijgt de groep dus niet, tot ze bijgewerkt is. De app stuurt sinds die groep er is haar
+ * taal mee bij het overzicht; burgieclan deed dat altijd al, en zegt het met `vrienden=1`.
+ */
+function knowsFriendsGroup(request: Request): boolean {
+  const query = new URL(request.url).searchParams;
+  return query.get("vrienden") === "1" || (isAppRequest(request) && query.has("locale"));
+}
+
+/** `since`: je eerste vriendschap met wie erin zit, zoals een gewone groep bestaat sinds ze gemaakt werd. */
+type FriendsGroup = { state: "member"; row: GroupRow; since: Date } | { state: "left" | null; row: null };
 
 /**
  * Jij en al je vrienden, zoals dit lid ze ziet. Zonder vrienden (of als ze er allemaal uit
@@ -377,37 +384,39 @@ async function friendsGroupFor(userId: string, locale: AppLocale): Promise<Frien
     where: { OR: [{ userAId: userId }, { userBId: userId }] },
     orderBy: { createdAt: "asc" },
     select: {
+      createdAt: true,
       userA: { select: { id: true, deletedAt: true } },
       userB: { select: { id: true, deletedAt: true } },
     },
   });
+  // De oudste vriendschap eerst.
   const friends = friendships
-    .map(({ userA, userB }) => (userA.id === userId ? userB : userA))
-    .filter((friend) => friend.deletedAt === null)
-    .map((friend) => friend.id);
+    .map(({ createdAt, userA, userB }) => ({ createdAt, ...(userA.id === userId ? userB : userA) }))
+    .filter((friend) => friend.deletedAt === null);
   if (friends.length === 0) return { state: null, row: null };
 
   const left = new Set(
     (
       await prisma.studyProfile.findMany({
-        where: { userId: { in: [userId, ...friends] }, friendsGroupLeftAt: { not: null } },
+        where: { userId: { in: [userId, ...friends.map((friend) => friend.id)] }, friendsGroupLeftAt: { not: null } },
         select: { userId: true },
       })
     ).map((profile) => profile.userId),
   );
   if (left.has(userId)) return { state: "left", row: null };
-  const present = friends.filter((id) => !left.has(id));
+  const present = friends.filter((friend) => !left.has(friend.id));
   if (present.length === 0) return { state: null, row: null };
 
   return {
     state: "member",
+    since: present[0].createdAt,
     row: {
       id: FRIENDS_GROUP_ID,
       name: locale === "en" ? "Friends" : "Vrienden",
       code: "",
       ownerId: null,
       weeklyGoalMinutes: null,
-      members: [userId, ...present].map((memberId) => ({ userId: memberId })),
+      members: [userId, ...present.map((friend) => friend.id)].map((memberId) => ({ userId: memberId })),
     },
   };
 }
@@ -654,12 +663,15 @@ export async function studyOverview(
   }
 
   const locale = appLocaleFrom(new URL(request.url).searchParams.get("locale"));
-  const [friends, praesidium] = await Promise.all([friendsGroupFor(userId, locale), praesidiumGroupFor(userId, locale)]);
+  const [friends, praesidium] = await Promise.all([
+    knowsFriendsGroup(request) ? friendsGroupFor(userId, locale) : null,
+    praesidiumGroupFor(userId, locale),
+  ]);
   const { period, from: periodFrom } = studyPeriod(now);
   // Je eigen groepen blijven vooraan staan; daarna die met al je vrienden, en dan het praesidium.
   const rows = [
     ...memberships.map((row) => ({ ...row.group, kind: "friends" as const })),
-    ...(friends.row ? [{ ...friends.row, kind: "allFriends" as const }] : []),
+    ...(friends?.row ? [{ ...friends.row, kind: "allFriends" as const }] : []),
     ...(praesidium.row ? [{ ...praesidium.row, kind: "praesidium" as const }] : []),
   ];
   const groups = await groupStates(request, userId, rows, now, periodFrom, praesidium.postsOf, secretBuildings);
@@ -677,7 +689,7 @@ export async function studyOverview(
     groups,
     period,
     praesidiumGroup: praesidium.state,
-    friendsGroup: friends.state,
+    friendsGroup: friends?.state ?? null,
     lockRequiredFrom: studyLockRequiredFrom()?.toISOString() ?? null,
     coins: profile?.coins ?? 0,
     avatar: profile?.avatar ?? null,
@@ -945,8 +957,12 @@ export async function groupForHistory(
     const year = Number(groupId.slice(PRAESIDIUM_GROUP_PREFIX.length));
     return { since: workingYearStart(year), members: [...postsOf.keys()], postsOf };
   }
-  const { kind, members } = await groupMemberIds(userId, groupId, locale);
-  if (kind === "allFriends") return { since: FRIENDS_GROUP_START, members, postsOf: new Map() };
+  if (groupId === FRIENDS_GROUP_ID) {
+    const friends = await friendsGroupFor(userId, locale);
+    if (friends.state !== "member") throw new StudyGroupError("NOT_FOUND");
+    return { since: friends.since, members: friends.row.members.map((member) => member.userId), postsOf: new Map() };
+  }
+  const { members } = await groupMemberIds(userId, groupId, locale);
   const group = await prisma.studyGroup.findUniqueOrThrow({ where: { id: groupId }, select: { createdAt: true } });
   return { since: group.createdAt, members, postsOf: new Map() };
 }

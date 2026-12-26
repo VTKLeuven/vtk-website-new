@@ -708,13 +708,13 @@ describe('samen blokken als pixelstad', () => {
   it('zet je vrienden vanzelf in een groep, voor iedereen een andere, tot je eruit stapt', async () => {
     const [lotte, daan, noor] = people;
     await prisma.planningFriendship.deleteMany({ where: { OR: [{ userAId: { in: people } }, { userBId: { in: people } }] } });
-    const befriend = (one: string, other: string) => {
+    const befriend = (one: string, other: string, createdAt: Date) => {
       const [userAId, userBId] = [one, other].sort();
-      return prisma.planningFriendship.create({ data: { userAId, userBId } });
+      return prisma.planningFriendship.create({ data: { userAId, userBId, createdAt } });
     };
     const now = new Date('2026-12-28T11:00:00.000Z');
     const groupOf = async (userId: string) => {
-      const overview = await studyOverview(request, userId, now);
+      const overview = await studyOverview(new Request(`${request.url}?locale=nl`, { headers: { 'x-vtk-client': 'app/1.7.3 (ios)' } }), userId, now);
       const group = overview.groups.find((entry) => entry.kind === 'allFriends');
       return { state: overview.friendsGroup, members: group?.members.map((member) => member.userId).sort() ?? null, group };
     };
@@ -723,22 +723,32 @@ describe('samen blokken als pixelstad', () => {
     expect(await groupOf(lotte)).toMatchObject({ state: null, members: null });
 
     // Lotte kent allebei, Daan en Noor kennen elkaar niet.
-    await befriend(lotte, daan);
-    await befriend(lotte, noor);
+    await befriend(lotte, daan, new Date('2026-12-10T12:00:00.000Z'));
+    await befriend(lotte, noor, new Date('2026-12-20T12:00:00.000Z'));
     const mine = await groupOf(lotte);
     expect(mine).toMatchObject({ state: 'member', members: [lotte, daan, noor].sort() });
     expect(mine.group).toMatchObject({ id: FRIENDS_GROUP_ID, name: 'Vrienden', code: '', isOwner: false, weeklyGoalMinutes: null });
     expect((await groupOf(daan)).members).toEqual([lotte, daan].sort());
     expect((await memberGroupsOf(noor, 'en')).map((entry) => [entry.kind, entry.name])).toEqual([['allFriends', 'Friends']]);
 
+    // Een oudere app (zonder taal) of burgieclan (zonder kop) zou er "Vraag pauze" bij tonen: die krijgt ze niet.
+    const kindsFor = async (query: string, headers: Record<string, string> = {}) =>
+      (await studyOverview(new Request(`${request.url}${query}`, { headers }), lotte, now)).groups.map((entry) => entry.kind);
+    expect(await kindsFor('', { 'x-vtk-client': 'app/1.7.3 (ios)' })).not.toContain('allFriends');
+    expect(await kindsFor('?locale=nl')).not.toContain('allFriends');
+    expect(await kindsFor('?locale=nl&vrienden=1')).toContain('allFriends');
+
     // De cijfers van een vriend wel, die van een vriend van een vriend niet.
     expect((await studyMemberStats(lotte, FRIENDS_GROUP_ID, noor, 'dag', 0, 'nl', now)).userId).toBe(noor);
     await expect(studyMemberStats(daan, FRIENDS_GROUP_ID, noor, 'dag', 0, 'nl', now)).rejects.toThrow('NOT_FOUND');
     expect((await studyMemberIsland(request, noor, FRIENDS_GROUP_ID, lotte, 'nl', now)).userId).toBe(lotte);
 
-    // Geen verdere geschiedenis dan de dag waarop de groep er kwam.
-    expect((await studyGroupBoard(lotte, FRIENDS_GROUP_ID, 'dag', 2, 'nl', now)).hasOlder).toBe(false);
-    expect((await studyGroupBoard(lotte, FRIENDS_GROUP_ID, 'dag', 1, 'nl', now)).hasOlder).toBe(true);
+    // Terug tot de groep begon, zoals elke groep: je eerste vriendschap (10 december voor Lotte, 20 voor Noor).
+    const olderThan = async (userId: string, back: number) => (await studyGroupBoard(userId, FRIENDS_GROUP_ID, 'dag', back, 'nl', now)).hasOlder;
+    expect(await olderThan(lotte, 17)).toBe(true);
+    expect(await olderThan(lotte, 18)).toBe(false);
+    expect(await olderThan(noor, 7)).toBe(true);
+    expect(await olderThan(noor, 8)).toBe(false);
 
     // Pauze vragen, hernoemen en iemand eruit zetten kan niet; porren wel.
     await expect(sendStudyNudge(lotte, FRIENDS_GROUP_ID, { kind: 'pause' }, 'nl', now)).rejects.toThrow('NOT_FOUND');

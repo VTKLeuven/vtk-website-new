@@ -625,6 +625,9 @@ doel, en `{ kind: "pause" }` geeft er `NOT_FOUND`. De rest van `/studeren/groepe
 /studeren/groepen/vrienden` stapt eruit, in beide richtingen; deze `POST` brengt je terug.
 `friendsGroup` in het overzicht zegt `member`, `left` of `null` (nog geen vrienden).
 
+Een oudere app of burgieclan zou bij die groep "Vraag pauze" tonen. Het overzicht geeft ze dus
+enkel aan wie ze kent: de app met `?locale=` erbij, of elke andere aanvraag met `?vrienden=1`.
+
 ### `POST /api/app/v1/studeren/groepen/[id]/bericht`
 
 `{ kind: "pause" }` stelt de groep een pauze voor, `{ kind: "cheer" | "nudge", userId }`

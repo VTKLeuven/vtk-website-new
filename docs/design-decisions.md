@@ -9872,8 +9872,9 @@ tot persoon en werken wel. Ze staat niet in de databank maar volgt uit `Planning
 (`friendsGroupFor` in `studyGroups.ts`). Vrienden werden tot dan vrienden voor elkaars lessen
 en niet voor hun studietijd. Daarom kan je eruit stappen zonder de vriendschap te stoppen
 (`StudyProfile.friendsGroupLeftAt`), in beide richtingen: je ziet hun tijd niet meer en zij de
-jouwe niet. De ranglijst bladert niet verder terug dan de dag waarop de groep er kwam, en
-overal waar je vriend wordt, staat dat het ook over je studietijd gaat.
+jouwe niet. De ranglijst en het eiland gaan terug zoals bij elke groep: tot de groep begon, en
+dat is hier je eerste vriendschap met iemand die erin zit. Overal waar je vriend wordt, staat dat
+het ook over je studietijd gaat.
 
 **De teller loopt door buiten de app** (november 2026; tot dan was weg uit de
 app pauze). Wie gaat studeren, legt zijn telefoon weg, en een teller die dan
