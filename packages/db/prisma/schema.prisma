@@ -9865,6 +9865,11 @@ model StudyProfile {
   /// uitgestapt. Een nieuw werkingsjaar is een nieuw praesidium, en dan zit je er
   /// weer in.
   praesidiumLeftYear Int?
+  /// Wanneer dit lid uit de groep "Vrienden" van Blokken stapte (december 2026): daar zit
+  /// je vanzelf in met al je vrienden. Staat hier iets, dan ziet het lid de groep niet en
+  /// staat het niet in die van zijn vrienden. `null` (ook voor elk bestaand profiel) =
+  /// nooit uitgestapt, of teruggekomen.
+  friendsGroupLeftAt DateTime? @db.Timestamptz(3)
   /// Of je groepen in Samen blokken je examens zien (december 2026). Standaard wel; uit
   /// te zetten in de app onder Kalender › Planning › Blok. Enkel het vak, de dag en het uur.
   shareExams         Boolean   @default(true)

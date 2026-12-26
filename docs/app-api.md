@@ -616,6 +616,15 @@ Hernoemen of het groepsdoel zetten (enkel wie de groep maakte, anders
 `NOT_OWNER`), en vertrekken. `DELETE` zonder parameters laat jezelf vertrekken;
 `?lid=<userId>` zet iemand anders eruit en kan enkel de eigenaar.
 
+### De groep met al je vrienden, `POST /api/app/v1/studeren/groepen/vrienden`
+
+Wie vrienden heeft (`/vrienden`), krijgt in `groups` vanzelf een groep met `kind:
+"allFriends"` en id `vrienden`. Ze is voor iedereen een andere, dus zonder code, eigenaar of
+doel, en `{ kind: "pause" }` geeft er `NOT_FOUND`. De rest van `/studeren/groepen/vrienden/...`
+(stand, eiland, examens, leden, bericht) werkt zoals bij elke groep. `DELETE
+/studeren/groepen/vrienden` stapt eruit, in beide richtingen; deze `POST` brengt je terug.
+`friendsGroup` in het overzicht zegt `member`, `left` of `null` (nog geen vrienden).
+
 ### `POST /api/app/v1/studeren/groepen/[id]/bericht`
 
 `{ kind: "pause" }` stelt de groep een pauze voor, `{ kind: "cheer" | "nudge", userId }`

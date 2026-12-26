@@ -9844,8 +9844,8 @@ leeg naast. De cijfers staan eronder, niet erboven.
 
 **Er is geen ranglijst per opleiding en geen VTK-brede lijst.** Studietijd is
 persoonlijk, en een kringbrede lijst meet vooral wie geen leven heeft. Niemand
-gaf zich daarvoor op. Je totalen zijn zichtbaar voor wie in dezelfde groep zit en
-voor niemand anders; stap je eruit, dan ben je weg uit die lijst.
+gaf zich daarvoor op. Je totalen zijn zichtbaar voor wie in dezelfde groep zit (of
+je vriend is, zie hieronder) en voor niemand anders; stap je eruit, dan ben je weg uit die lijst.
 
 **De uitzondering is het praesidium** (eind november 2026). Wie op een post van
 het huidige werkingsjaar staat, zit vanzelf in de groep "Praesidium 26-27", met
@@ -9861,6 +9861,19 @@ de blok of daarbuiten van het semester (`studyPeriod` in
 `lib/app-api/studyGroups.ts`, een tabel met vaste startdata). Het vak waaraan
 je werkt mag je bovendien per sessie verbergen: dan telt de tijd wel mee maar
 staat er niet bij waarvoor.
+
+**En je vrienden** (26 december 2026). Wie vrienden heeft in de app,
+heeft vanzelf een groep "Vrienden" met hen allemaal: je hoeft geen code rond te sturen aan
+mensen die je al toevoegde. Die groep is **voor iedereen een andere** (jouw vrienden zijn
+niet elkaars vrienden), dus wat een gedeelde groep vraagt, zit er niet in: geen code, geen
+eigenaar, geen groepsdoel, en geen pauze vragen, want wie die vraag krijgt, vindt ze in zijn
+eigen groep niet terug. Porren, aanmoedigen, op bezoek gaan en succes wensen gaan van persoon
+tot persoon en werken wel. Ze staat niet in de databank maar volgt uit `PlanningFriendship`
+(`friendsGroupFor` in `studyGroups.ts`). Vrienden werden tot dan vrienden voor elkaars lessen
+en niet voor hun studietijd. Daarom kan je eruit stappen zonder de vriendschap te stoppen
+(`StudyProfile.friendsGroupLeftAt`), in beide richtingen: je ziet hun tijd niet meer en zij de
+jouwe niet. De ranglijst bladert niet verder terug dan de dag waarop de groep er kwam, en
+overal waar je vriend wordt, staat dat het ook over je studietijd gaat.
 
 **De teller loopt door buiten de app** (november 2026; tot dan was weg uit de
 app pauze). Wie gaat studeren, legt zijn telefoon weg, en een teller die dan
@@ -16452,8 +16465,10 @@ of een les van hem overnemen (samen oefenzitting doen in zijn reeks). Techniek:
   groepschat voor iedereen blijven werken.
 - **Altijd in beide richtingen.** De lijst van wie je ziet, is ook de lijst van
   wie jou ziet. Wie zijn code toont, krijgt meteen te zien wie ze scande.
-- **Enkel lessen, en enkel wat je niet verborg.** Afgevinkt, verplicht, deadlines,
-  examens, VTK-evenementen en privé items blijven van jou.
+- **In de planning enkel lessen, en enkel wat je niet verborg.** Afgevinkt, verplicht,
+  deadlines, VTK-evenementen en privé items blijven van jou. Sinds 26 december 2026 zien
+  vrienden wel elkaars studietijd en examens, in hun groep "Vrienden" van samen blokken
+  (zie "Samen blokken"); daar kan je uit stappen.
 - **Stopt de vriendschap, dan gaan de overgenomen lessen weg.** Ze bewaren zou
   betekenen dat iemands rooster blijft meekijken na het verwijderen.
 - **Het gekozen rooster wordt niet bewaard.** Wie morgen zijn planning opent, ziet

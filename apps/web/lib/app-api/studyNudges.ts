@@ -28,7 +28,7 @@ import { brusselsMinutesOfDay, brusselsYMD, ymdKey } from "@/lib/brussels";
  * - porren: hoogstens drie per dag bij wie het ontvangt, en niet 's avonds laat of
  *   's nachts;
  * - een pauze voorstellen: één per halfuur per groep, ook wie zelf niet bezig is (in de
- *   praesidiumgroep wel enkel wie bezig is);
+ *   praesidiumgroep wel enkel wie bezig is, en niet in de groep met al je vrienden);
  * - uit de praesidiumgroep komt het enkel bij wie `study.praesidium` aan laat: daar zit je
  *   vanzelf in en niet omdat je het vroeg, dus je moet het kunnen uitzetten. Standaard aan
  *   sinds 12 december 2026; toen het standaard uit stond, kwam er bijna geen por aan.
@@ -94,6 +94,9 @@ export async function sendStudyNudge(
   now: Date = new Date(),
 ): Promise<AppStudyNudgeResult> {
   const group = await groupMemberIds(userId, groupId, locale);
+  // De groep met al je vrienden is voor elk van hen een andere: wie jouw vraag om pauze
+  // krijgt, vindt ze in zijn eigen groep niet terug en kan er niet op antwoorden.
+  if (group.kind === "allFriends" && input.kind === "pause") throw new StudyNudgeError("NOT_FOUND");
   const others = group.members.filter((id) => id !== userId);
   const sender = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
   const name = sender?.name.trim().split(/\s+/)[0] || "Iemand uit je groep";

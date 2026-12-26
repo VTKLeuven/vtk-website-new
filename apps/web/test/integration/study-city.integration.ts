@@ -11,7 +11,7 @@ const { sendPushToUsers } = await import('@/lib/app-api/push');
 const { actionMoment, chooseLandmark, landmarkGain, landmarkStates, setStudyTasks, settleBuilds, startStudySession, stopStudySession, updateStudySession } = await import('@/lib/app-api/study');
 const { StudyShopError, buyFreeDay, buyStudyItem, clearStudyRuin, newAchievements, saveStudyLook, studyCity, studyShop, wearStudyAvatar } =
   await import('@/lib/app-api/studyCity');
-const { PRAESIDIUM_GROUP_PREFIX, createStudyGroup, inPraesidiumGroup, joinStudyGroup, studyOverview } = await import('@/lib/app-api/studyGroups');
+const { FRIENDS_GROUP_ID, PRAESIDIUM_GROUP_PREFIX, createStudyGroup, inPraesidiumGroup, joinStudyGroup, leaveStudyGroup, memberGroupsOf, rejoinFriendsGroup, studyOverview, updateStudyGroup } = await import('@/lib/app-api/studyGroups');
 const { findVisitor, visitorsOn } = await import('@/lib/app-api/studyVisitors');
 const { studyGroupBoard, studyMemberStats, studyStats } = await import('@/lib/app-api/studyStats');
 const { deleteStudySitting, editStudySitting, setSittingSubject, shortenStudySitting } = await import('@/lib/app-api/studySittings');
@@ -703,5 +703,58 @@ describe('samen blokken als pixelstad', () => {
     await expect(addFriend(noor, first)).rejects.toThrow('CODE_INVALID');
     await prisma.planningFriendLink.update({ where: { userId: lotte }, data: { expiresAt: new Date(0) } });
     await expect(addFriend(noor, second)).rejects.toThrow('CODE_EXPIRED');
+  });
+
+  it('zet je vrienden vanzelf in een groep, voor iedereen een andere, tot je eruit stapt', async () => {
+    const [lotte, daan, noor] = people;
+    await prisma.planningFriendship.deleteMany({ where: { OR: [{ userAId: { in: people } }, { userBId: { in: people } }] } });
+    const befriend = (one: string, other: string) => {
+      const [userAId, userBId] = [one, other].sort();
+      return prisma.planningFriendship.create({ data: { userAId, userBId } });
+    };
+    const now = new Date('2026-12-28T11:00:00.000Z');
+    const groupOf = async (userId: string) => {
+      const overview = await studyOverview(request, userId, now);
+      const group = overview.groups.find((entry) => entry.kind === 'allFriends');
+      return { state: overview.friendsGroup, members: group?.members.map((member) => member.userId).sort() ?? null, group };
+    };
+
+    // Zonder vrienden is er geen groep.
+    expect(await groupOf(lotte)).toMatchObject({ state: null, members: null });
+
+    // Lotte kent allebei, Daan en Noor kennen elkaar niet.
+    await befriend(lotte, daan);
+    await befriend(lotte, noor);
+    const mine = await groupOf(lotte);
+    expect(mine).toMatchObject({ state: 'member', members: [lotte, daan, noor].sort() });
+    expect(mine.group).toMatchObject({ id: FRIENDS_GROUP_ID, name: 'Vrienden', code: '', isOwner: false, weeklyGoalMinutes: null });
+    expect((await groupOf(daan)).members).toEqual([lotte, daan].sort());
+    expect((await memberGroupsOf(noor, 'en')).map((entry) => [entry.kind, entry.name])).toEqual([['allFriends', 'Friends']]);
+
+    // De cijfers van een vriend wel, die van een vriend van een vriend niet.
+    expect((await studyMemberStats(lotte, FRIENDS_GROUP_ID, noor, 'dag', 0, 'nl', now)).userId).toBe(noor);
+    await expect(studyMemberStats(daan, FRIENDS_GROUP_ID, noor, 'dag', 0, 'nl', now)).rejects.toThrow('NOT_FOUND');
+    expect((await studyMemberIsland(request, noor, FRIENDS_GROUP_ID, lotte, 'nl', now)).userId).toBe(lotte);
+
+    // Geen verdere geschiedenis dan de dag waarop de groep er kwam.
+    expect((await studyGroupBoard(lotte, FRIENDS_GROUP_ID, 'dag', 2, 'nl', now)).hasOlder).toBe(false);
+    expect((await studyGroupBoard(lotte, FRIENDS_GROUP_ID, 'dag', 1, 'nl', now)).hasOlder).toBe(true);
+
+    // Pauze vragen, hernoemen en iemand eruit zetten kan niet; porren wel.
+    await expect(sendStudyNudge(lotte, FRIENDS_GROUP_ID, { kind: 'pause' }, 'nl', now)).rejects.toThrow('NOT_FOUND');
+    expect(await sendStudyNudge(lotte, FRIENDS_GROUP_ID, { kind: 'nudge', userId: noor }, 'nl', now)).toEqual({ sent: 1 });
+    await expect(sendStudyNudge(daan, FRIENDS_GROUP_ID, { kind: 'nudge', userId: noor }, 'nl', now)).rejects.toThrow('NOT_FOUND');
+    await expect(updateStudyGroup(lotte, FRIENDS_GROUP_ID, { name: 'Bende' })).rejects.toThrow('NOT_OWNER');
+    await expect(leaveStudyGroup(lotte, FRIENDS_GROUP_ID, daan)).rejects.toThrow('NOT_OWNER');
+
+    // Eruit stappen geldt in beide richtingen, en jullie blijven vrienden.
+    await leaveStudyGroup(daan, FRIENDS_GROUP_ID);
+    expect(await groupOf(daan)).toMatchObject({ state: 'left', members: null });
+    expect((await groupOf(lotte)).members).toEqual([lotte, noor].sort());
+    await expect(studyMemberStats(lotte, FRIENDS_GROUP_ID, daan, 'dag', 0, 'nl', now)).rejects.toThrow('NOT_FOUND');
+    await leaveStudyGroup(noor, FRIENDS_GROUP_ID);
+    expect(await groupOf(lotte)).toMatchObject({ state: null, members: null });
+    await rejoinFriendsGroup(daan);
+    expect((await groupOf(daan)).members).toEqual([lotte, daan].sort());
   });
 });

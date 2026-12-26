@@ -26,7 +26,8 @@ import { siteUrl } from "@/lib/seo";
 
 /**
  * Vrienden in de planning van de app: wie wiens lessenrooster ziet, en de lessen
- * van een vriend die iemand in zijn eigen planning zette.
+ * van een vriend die iemand in zijn eigen planning zette. Dezelfde vriendschap zet
+ * jullie ook in elkaars groep "Vrienden" van Blokken (`lib/app-api/studyGroups.ts`).
  *
  * Het rooster zelf staat bij Burgieclan en wordt telkens namens de eigenaar
  * opgehaald. **Dit bestand is het slot ervoor**: elke aanvraag begint bij een
@@ -334,8 +335,8 @@ export async function sendFriendRequest(userId: string, ref: string, now = new D
   const wanting = await usersWantingTopic([targetId], "friend.request");
   await sendPushToUsers(wanting, (locale) =>
     locale === "en"
-      ? { title: `${me.name} wants to be your friend`, body: "Accept to see each other's classes.", path: "/vrienden" }
-      : { title: `${me.name} wil je vriend worden`, body: "Aanvaard om elkaars lessen te zien.", path: "/vrienden" },
+      ? { title: `${me.name} wants to be your friend`, body: "Accept to see each other's classes and study time.", path: "/vrienden" }
+      : { title: `${me.name} wil je vriend worden`, body: "Aanvaard om elkaars lessen en studietijd te zien.", path: "/vrienden" },
   );
   return null;
 }
@@ -344,8 +345,8 @@ async function notifyAccepted(userId: string, friendName: string): Promise<void>
   const wanting = await usersWantingTopic([userId], "friend.request");
   await sendPushToUsers(wanting, (locale) =>
     locale === "en"
-      ? { title: `${friendName} is now your friend`, body: "You now see each other's classes.", path: "/vrienden" }
-      : { title: `${friendName} is nu je vriend`, body: "Jullie zien nu elkaars lessen.", path: "/vrienden" },
+      ? { title: `${friendName} is now your friend`, body: "You now see each other's classes and study time.", path: "/vrienden" }
+      : { title: `${friendName} is nu je vriend`, body: "Jullie zien nu elkaars lessen en studietijd.", path: "/vrienden" },
   );
 }
 
