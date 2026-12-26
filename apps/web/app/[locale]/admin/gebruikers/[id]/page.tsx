@@ -210,6 +210,22 @@ export default async function EditUserPage({ params }: { params: Promise<{ local
         <h2 className="font-semibold">{nl ? 'Adressen en studie' : 'Addresses and studies'}</h2>
         <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm md:grid-cols-2">
           <div>
+            <dt className="text-xs font-medium uppercase tracking-wide text-[#5c667f]">{nl ? 'KU Leuven-studentenaccount' : 'KU Leuven student account'}</dt>
+            <dd className="mt-0.5 text-vtk-ink">
+              {user.kulStudentChangedAt
+                ? user.kulStudent
+                  ? nl ? 'Ja, bij de laatste KU Leuven-login' : 'Yes, at the last KU Leuven login'
+                  : nl ? 'Nee' : 'No'
+                : nl ? 'Nog niet gecontroleerd' : 'Not checked yet'}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs font-medium uppercase tracking-wide text-[#5c667f]">Discord</dt>
+            <dd className="mt-0.5 text-vtk-ink">
+              {user.discordId ? `${user.discordUsername ?? '?'} (${user.discordId})` : nl ? 'Niet gekoppeld' : 'Not linked'}
+            </dd>
+          </div>
+          <div>
             <dt className="text-xs font-medium uppercase tracking-wide text-[#5c667f]">{nl ? 'Kotadres' : 'Student address'}</dt>
             <dd className="mt-0.5 text-vtk-ink">
               {user.noKot ? (nl ? 'Geen kot' : 'No student room') : (kotAddress ?? <span className="text-[#5c667f]">{notFilled}</span>)}

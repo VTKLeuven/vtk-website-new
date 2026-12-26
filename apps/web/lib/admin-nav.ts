@@ -257,6 +257,8 @@ export function getAdminNav(): NavEntry[] {
       // Ook over het praesidium zelf: wie hoeveel shiften opnam op de lijsten
       // van de grote evenementen en op /shift. Werk van de vice.
       item('praesidiumShifts', '/shiftenoverzicht', { perm: 'shift.praesidium' }),
+      // Welk Discord-account bij wie hoort, en wie van de studentendiscord geband is.
+      item('discord', '/discord', { perm: 'discord.manage' }),
       item('roles', '/roles', { perm: 'roles.manage' }),
     ]),
     // Alles wat de kring naar buiten stuurt, en het beeld dat ze publiceert.

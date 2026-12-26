@@ -21,6 +21,9 @@ export async function exportUserData(userId: string) {
       discordId: true,
       discordUsername: true,
       discordRoleIds: true,
+      discordVerifiedAt: true,
+      discordChosenRoles: true,
+      discordChosenChannels: true,
       firwStudent: true,
       firwStudentChangedAt: true,
       emailVerified: true,
@@ -822,6 +825,12 @@ export async function eraseUserData(userId: string) {
         },
       });
 
+      // Een lopende ban van de studentendiscord blijft gelden na het wissen,
+      // anders is een account wissen de manier om ze te omzeilen. Wat overblijft
+      // is het Discord-id en een HMAC van het r-nummer, zonder link naar deze rij.
+      if (user.discordId) await tx.discordApproval.deleteMany({ where: { discordId: user.discordId } });
+      await tx.discordBan.updateMany({ where: { userId }, data: { userId: null, discordUsername: null } });
+
       await tx.user.update({
         where: { id: userId },
         data: {
@@ -834,6 +843,10 @@ export async function eraseUserData(userId: string) {
           discordId: null,
           discordUsername: null,
           discordRoleIds: { set: [] },
+          discordVerifiedAt: null,
+          discordApprovedById: null,
+          discordChosenRoles: { set: [] },
+          discordChosenChannels: { set: [] },
           firwStudent: false,
           firwStudentChangedAt: null,
           emailVerified: false,

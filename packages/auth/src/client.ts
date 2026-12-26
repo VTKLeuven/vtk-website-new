@@ -43,11 +43,16 @@ export async function linkKul(returnPath: string, loginsBefore: number): Promise
   });
 }
 
-export async function signInKul(next = '/'): Promise<void> {
+/**
+ * Met `fresh` vraagt KU Leuven opnieuw om de login, ook als er nog een sessie
+ * loopt. Nodig waar de studentenstatus van nu telt (de studentendiscord).
+ */
+export async function signInKul(next = '/', { fresh = false }: { fresh?: boolean } = {}): Promise<void> {
   const safeNext = sanitizeNextUrl(next);
   await authClient.signIn.social({
     provider: KUL_PROVIDER_ID,
     callbackURL: safeNext,
     errorCallbackURL: '/inloggen?source=kul',
+    ...(fresh ? { additionalParams: { prompt: 'login' } } : {}),
   });
 }

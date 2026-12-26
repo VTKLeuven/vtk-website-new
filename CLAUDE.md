@@ -124,6 +124,12 @@ kan afleiden. Lees dit voor context bij features met kringspecifiek gedrag (bv. 
 **Wanneer je een feature bouwt waarvan de gewenste werking een kringkeuze is (niet puur
 technisch, niet vanzelfsprekend), voeg een sectie toe aan `docs/design-decisions.md`.**
 
+# Toegang tot de studentendiscord
+
+`docs/discord-toegang.md` is de referentie: koppelen op `/discord`, de banlijst op
+`/admin/discord`, en de taken voor de VTK bot. Lees dit voor je iets aan
+`apps/web/lib/discord/{access,bans,link,botQueue,roleCatalog}.ts` wijzigt.
+
 # Rollen, posten & rechten
 
 `docs/permissions.md` is de referentie voor de toegangscontrole: het rollen + posten +

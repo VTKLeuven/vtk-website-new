@@ -55,6 +55,22 @@ async function purgeExpiredFormEntries(now: Date): Promise<number> {
 }
 
 /**
+ * Bans van de studentendiscord gaan een jaar na hun einde weg, zoals de
+ * privacyverklaring belooft; een lopende ban blijft. Afgewerkte taken van de bot
+ * dragen enkel een Discord-id en hebben na een maand geen nut meer.
+ */
+export async function purgeDiscordRecords(now: Date): Promise<{ bans: number; tasks: number }> {
+  const banCutoff = before(positiveDays("PRIVACY_DISCORD_BAN_DAYS", 365), now);
+  const [bans, tasks] = await prisma.$transaction([
+    prisma.discordBan.deleteMany({
+      where: { OR: [{ liftedAt: { lt: banCutoff } }, { endsAt: { lt: banCutoff } }] },
+    }),
+    prisma.discordBotTask.deleteMany({ where: { createdAt: { lt: before(30, now) } } }),
+  ]);
+  return { bans: bans.count, tasks: tasks.count };
+}
+
+/**
  * Enforces short operational retention periods. Financial transaction rows are
  * intentionally not deleted here; their statutory retention is an operator and
  * accounting-policy decision.
@@ -146,7 +162,11 @@ export async function runPrivacyRetention(now = new Date()) {
 
   const formEntries = await purgeExpiredFormEntries(now);
 
+  const discord = await purgeDiscordRecords(now);
+
   return {
+    discordBans: discord.bans,
+    discordBotTasks: discord.tasks,
     ranAt: now.toISOString(),
     policies: {
       accessLogDays: positiveDays("PRIVACY_ACCESS_LOG_DAYS", 365),

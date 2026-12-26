@@ -3,8 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { prisma } from "@vtk/db";
+import { enqueueBotTask } from "@/lib/discord/botQueue";
+import { cleanChannelChoice, courseChannels, MAX_EXTRA_CHANNELS, newlyChosenFull } from "@/lib/discord/courseChannels";
 import { readDiscordLinkToken } from "@/lib/discord/linkToken";
 import { removeDiscordRoles, syncDiscordRolesForUser } from "@/lib/discord/pocAccess";
+import { mergeRoleChoice, rolePayload } from "@/lib/discord/roleCatalog";
 import { saveError, saveOk, type SaveState } from "@/lib/saveState";
 import { requireSession } from "@/lib/session";
 
@@ -44,16 +47,45 @@ export async function unlinkDiscordAccountAction(): Promise<SaveState> {
   const session = await requireSession();
   const current = await prisma.user.findUnique({
     where: { id: session.user.id },
-    select: { discordId: true, discordRoleIds: true },
+    select: { discordId: true, discordRoleIds: true, discordVerifiedAt: true },
   });
   await prisma.user.update({
     where: { id: session.user.id },
-    data: { discordId: null, discordUsername: null, discordRoleIds: { set: [] } },
+    data: { discordId: null, discordUsername: null, discordRoleIds: { set: [] }, discordVerifiedAt: null },
   });
   if (current?.discordId) {
     const { discordId, discordRoleIds } = current;
+    // Wie nooit geverifieerd was (bestaande leden), houdt zijn toegang.
+    if (current.discordVerifiedAt) {
+      await enqueueBotTask({ kind: "SYNC_ROLES", discordId, payload: rolePayload(false, []) });
+    }
     after(() => removeDiscordRoles(discordId, discordRoleIds));
   }
   revalidatePath("/[locale]/account", "page");
+  revalidatePath("/[locale]/discord", "page");
+  return saveOk();
+}
+
+/** De rollen die een geverifieerd lid op /discord kiest. */
+export async function saveDiscordRolesAction(_previous: SaveState, formData: FormData): Promise<SaveState> {
+  const session = await requireSession();
+  const picked = (name: string) => formData.getAll(name).filter((v): v is string => typeof v === "string");
+  const available = await courseChannels();
+  const channels = cleanChannelChoice(picked("channel"), available);
+  if (channels.length > MAX_EXTRA_CHANNELS) return saveError("TOO_MANY_CHANNELS");
+  const refused = await prisma.$transaction(async (tx) => {
+    const user = await tx.user.findUnique({
+      where: { id: session.user.id },
+      select: { discordId: true, discordVerifiedAt: true, discordChosenRoles: true, discordChosenChannels: true },
+    });
+    if (!user?.discordId || !user.discordVerifiedAt) return "DISCORD_NOT_LINKED";
+    if (newlyChosenFull(channels, user.discordChosenChannels, available).length > 0) return "COURSE_FULL";
+    const chosen = mergeRoleChoice([...picked("role"), ...picked("colour")], user.discordChosenRoles, picked("shown"));
+    await tx.user.update({ where: { id: session.user.id }, data: { discordChosenRoles: { set: chosen }, discordChosenChannels: { set: channels } } });
+    await enqueueBotTask({ kind: "SYNC_ROLES", discordId: user.discordId, payload: rolePayload(true, chosen, channels) }, tx);
+    return null;
+  });
+  if (refused) return saveError(refused);
+  revalidatePath("/[locale]/discord", "page");
   return saveOk();
 }
