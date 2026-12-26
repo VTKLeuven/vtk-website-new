@@ -19,6 +19,8 @@ import {
   STUDY_LANDMARKS,
   STUDY_LOOK_DEFAULT,
   STUDY_LOOK_ITEMS,
+  STUDY_LOOK_SAME,
+  STUDY_LOOK_VARIANTS,
   STUDY_LOOK_MAX_EXTRAS,
   STUDY_LOOK_PARTS,
   currentLandmarkKey,
@@ -31,8 +33,10 @@ import {
   studyBuildingMinutes,
   studyLandmarkSeconds,
   studyLookKey,
+  studyLookBase,
   studyLookPaidKeys,
   studyLookPrice,
+  studyLookVariants,
 } from "@/lib/app-api/contract";
 import { appStudyLookSchema, appStudyShopSchema } from "@/lib/app-api/schemas";
 import { STUDY_MAX_SECONDS, netSeconds, pomodoroPosition, streakFrom, type StudySessionRow } from "@/lib/app-api/study";
@@ -500,6 +504,25 @@ describe("je figuur", () => {
     expect(studyItemPrice("theme:gewoon")).toBe(0);
     // Je figuur aandoen is geen aankoop.
     expect(studyItemPrice("avatar:figuur")).toBeNull();
+  });
+
+  it("verkoopt een stuk met meer versies één keer, en elke versie is dan van jou", () => {
+    for (const [base, names] of Object.entries(STUDY_LOOK_VARIANTS)) {
+      const parsed = parseStudyLookKey(base);
+      expect(parsed).not.toBeNull();
+      const { part, name } = parsed!;
+      expect(studyLookVariants(part, name)).toEqual([name, ...names]);
+      for (const variant of names) {
+        const key = studyLookKey(part, variant);
+        expect(studyLookPrice(key)).toBe(studyLookPrice(base));
+        expect(STUDY_LOOK_SAME[key]).toBe(base);
+        expect(studyLookBase(part, variant)).toBe(name);
+      }
+      expect(studyLookBase(part, name)).toBe(name);
+    }
+    expect(valid(look({ top: "prinses_tule" }))).toBe(true);
+    // De pet achterstevoren is geen versie: die heeft haar eigen tegel.
+    expect(studyLookBase("head", "petachter")).toBe("petachter");
   });
 
   it("aanvaardt elk lichaam en elk stuk in zijn eigen deel", () => {
