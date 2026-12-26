@@ -28,7 +28,8 @@ import { brusselsYMD, ymdKey } from "@/lib/brussels";
  *
  * Wat een ander op jouw scherm zet, moet begrensd zijn:
  *
- * - enkel wie een groep met je deelt, ook de praesidiumgroep (sinds december 2026);
+ * - enkel wie een groep met je deelt, ook de praesidiumgroep en die met al je vrienden (sinds
+ *   december 2026);
  * - de melding volgt enkel `study.visit`, ook uit de praesidiumgroep (sinds 11 december
  *   2026; daarvoor ook `study.praesidium`, en dan kwam bijna niets aan): één persoon die
  *   bewust bij jou langskwam, hoogstens één keer per dag, is iets anders dan zestig man
@@ -110,14 +111,10 @@ export function studyNotesFor(request: Request, userId: string, now: Date = new 
   return notesOn(request, userId, userId, now);
 }
 
-/** Beide zitten in deze gewone groep; anders bestaat de ander hier niet. */
-/** Een gewone groep of de praesidiumgroep (sinds december 2026), waar jullie allebei in zitten. */
-async function requireFriend(userId: string, groupId: string, memberId: string, locale: AppLocale): Promise<{ praesidium: boolean }> {
+/** Een groep waar jullie allebei in zitten, ook de praesidiumgroep of die met al je vrienden; anders bestaat de ander hier niet. */
+async function requireFriend(userId: string, groupId: string, memberId: string, locale: AppLocale): Promise<void> {
   const group = await groupMemberIds(userId, groupId, locale);
-  if ((group.kind !== "friends" && group.kind !== "praesidium") || !group.members.includes(memberId)) {
-    throw new StudyNoteError("NOT_FOUND");
-  }
-  return { praesidium: group.kind === "praesidium" };
+  if (!group.members.includes(memberId)) throw new StudyNoteError("NOT_FOUND");
 }
 
 export async function studyMemberIsland(

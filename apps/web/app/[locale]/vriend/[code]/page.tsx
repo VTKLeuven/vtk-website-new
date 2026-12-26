@@ -68,8 +68,8 @@ export default async function FriendLinkPage({ params }: { params: Promise<{ loc
             </h1>
             <p className="text-[color:var(--body)]">
               {nl
-                ? "Jullie zien elkaars lessenrooster in de VTK-app, onder Kalender."
-                : "You see each other's timetable in the VTK app, under Calendar."}
+                ? "Jullie zien elkaars lessenrooster in de VTK-app, onder Kalender, en elkaars studietijd onder Studies."
+                : "You see each other's timetable in the VTK app, under Calendar, and each other's study time under Studies."}
             </p>
           </div>
         ) : (
@@ -80,8 +80,8 @@ export default async function FriendLinkPage({ params }: { params: Promise<{ loc
               </h1>
               <p className="text-[color:var(--body)]">
                 {nl
-                  ? "Jullie zien dan elkaars lessenrooster in de VTK-app. Je kan dat daar altijd stoppen."
-                  : "You will see each other's timetable in the VTK app. You can stop this there at any time."}
+                  ? "Jullie zien dan elkaars lessenrooster, studietijd en examens in de VTK-app. Je kan dat daar altijd stoppen."
+                  : "You will see each other's timetable, study time and exams in the VTK app. You can stop this there at any time."}
               </p>
             </div>
             <div className="flex w-full flex-col gap-3 sm:flex-row sm:justify-center">
