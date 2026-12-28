@@ -106,7 +106,7 @@ export function countsOnBoard(session: Pick<StudySessionRow, "locked" | "started
  * eraf, en met de marge kon je telkens 59 seconden je telefoon gebruiken terwijl
  * de teller doorliep.
  */
-function pauseGrace(session: StudySessionRow): number {
+export function pauseGrace(session: StudySessionRow): number {
   return session.locked ? 0 : STUDY_PAUSE_GRACE_SECONDS;
 }
 
@@ -678,8 +678,23 @@ export function activeSpans(session: StudySessionRow, now: Date): StudyPause[] {
  */
 export function cycleOffsetAt(session: StudySessionRow, at: Date): number {
   if (!session.focusSeconds || !session.breakSeconds || !cycles(session) || session.cycleSkip > 0) return session.cycleOffset;
-  const ran = runSpans(session, at).reduce((total, [from, to]) => total + Math.max(0, Math.min(to, at.getTime()) - from), 0);
-  return Math.round(session.cycleOffset + ran / 1000) % (session.focusSeconds + session.breakSeconds);
+  return Math.round(session.cycleOffset + ranUntil(session, at)) % (session.focusSeconds + session.breakSeconds);
+}
+
+/** Hoeveel seconden deze rij tot `at` liep, zonder de pauzes die het lid zelf nam. */
+function ranUntil(session: StudySessionRow, at: Date): number {
+  return runSpans(session, at).reduce((total, [from, to]) => total + Math.max(0, Math.min(to, at.getTime()) - from), 0) / 1000;
+}
+
+/**
+ * De `cycleOffset` van een rij die begint op `at`, waar een vergeten pauze eindigde. Een
+ * pomodoro die zelf pauzeert, houdt zijn ritme: de rondes erna vielen toen ze vielen. Wie zelf
+ * pauze neemt, begint na elke pauze een nieuwe ronde, dus ook na deze; hervatte die later nog
+ * eens, dan blijft dat het begin van de ronde (negatief, zie `updateStudySession`).
+ */
+export function cycleOffsetAfterBreak(session: StudySessionRow, at: Date): number {
+  if (cycles(session)) return cycleOffsetAt(session, at);
+  return Math.min(0, Math.round(session.cycleOffset + ranUntil(session, at)));
 }
 
 /**

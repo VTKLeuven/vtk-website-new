@@ -3023,7 +3023,7 @@ export const STUDY_SITTING_BUCKETS = [30, 60, 90, 120] as const;
 export type AppStudySitting = {
   id: string;
   startedAt: string;
-  /** `null` zolang ze loopt; dan kan je ze ook niet aanpassen. */
+  /** `null` zolang ze loopt; dan kan je er enkel een vergeten pauze in zetten (`AppStudyForgottenBreak`). */
   endedAt: string | null;
   seconds: number;
   subject: string | null;
@@ -3091,6 +3091,7 @@ export const STUDY_SITTING_ERRORS = [
   "OVERLAP",
   "BAD_RANGE",
   "NO_OVERTIME",
+  "AWAY",
 ] as const;
 export type AppStudySittingErrorCode = (typeof STUDY_SITTING_ERRORS)[number];
 
@@ -3708,6 +3709,18 @@ export type AppStudyStopResult = {
  * `countAway` is "Nee, ik studeerde door" op een sessie met `awaySince`.
  */
 export type AppStudyAction = "pause" | "resume" | "heartbeat" | "skipBreak" | "countAway";
+
+/**
+ * `PATCH /studeren/sessie` met een pauze die je vergat (28 december 2026, intake #74): je
+ * teller liep door terwijl je pauze nam, en je bouwt nog. De tijd tussen `from` en `to` telt
+ * dan niet meer; al de rest blijft wat het was, ook de rondes van een pomodoro. Het kan enkel
+ * tijd weghalen. Antwoordt met het overzicht, zoals elke andere actie.
+ *
+ * `NOT_FOUND`: er loopt niets (meer). `BAD_RANGE`: het einde ligt voor het begin of in de
+ * toekomst, of alles valt buiten deze keer. `AWAY`: antwoord eerst op "Vergeten je timer af
+ * te zetten?" (`awaySince`).
+ */
+export type AppStudyForgottenBreak = { action: "forgotBreak"; from: string; to: string };
 
 export const STUDY_GROUP_ERRORS = [
   "NOT_FOUND",

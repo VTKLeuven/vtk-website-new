@@ -325,6 +325,13 @@ export const appStudyActionSchema = z.object({
   ...studyAllowedAppsSchema,
 });
 
+/** Een pauze die je vergat terwijl je teller nog loopt (`AppStudyForgottenBreak`). */
+export const appStudyForgottenBreakSchema = z.object({
+  action: z.literal("forgotBreak"),
+  from: z.string().datetime({ offset: true }),
+  to: z.string().datetime({ offset: true }),
+});
+
 export const appStudyGroupCreateSchema = z.object({ name: z.string().trim().min(2).max(40) });
 
 export const appStudyGroupJoinSchema = z.object({ code: z.string().trim().min(4).max(16) });

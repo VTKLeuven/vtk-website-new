@@ -13,13 +13,17 @@ import {
   type AppStudySittingErrorCode,
 } from "@/lib/app-api/contract";
 import {
+  awaitsAnswer,
   closeAbandonedSessions,
+  cycleOffsetAfterBreak,
   cycleOffsetAt,
   FINISH_MARGIN_SECONDS,
   netSeconds,
+  pauseGrace,
   pausesOf,
   STUDY_MAX_SECONDS,
   STUDY_MIN_BUILD_SECONDS,
+  STUDY_SESSION_BUILD_INCLUDE,
   type StudySessionRow,
 } from "@/lib/app-api/study";
 import { lockedBuildingsOf } from "@/lib/app-api/studyLocks";
@@ -473,4 +477,105 @@ export async function editStudySitting(
     if (buildWrite) await buildWrite(tx);
   });
   return { seconds: target, coinsLost: lost, coins };
+}
+
+/**
+ * Een vergeten pauze in de keer die nu loopt (28 december 2026, intake #74): een lid liet
+ * tijdens de pauze van zijn pomodoro de teller lopen, en kon dat pas na het stoppen aanpassen,
+ * en dan enkel aan het begin of het einde.
+ *
+ * De tijd tussen `from` en `to` wordt pauze, en al de rest blijft precies wat het was: dit kan
+ * enkel tijd weghalen. Daarom knipt het de rij op `to` in plaats van de pauze er gewoon bij te
+ * zetten; anders schoof bij een pomodoro elke ronde erna mee op. Bakstenen spelen nog niet: die
+ * rekent `settleBuilds` pas bij het stoppen uit de rijen.
+ */
+export async function addForgottenBreak(userId: string, range: { from: Date; to: Date }, now: Date = new Date()): Promise<void> {
+  await closeAbandonedSessions(userId, now);
+  const open = await prisma.studySession.findFirst({
+    where: { userId, endedAt: null },
+    orderBy: { startedAt: "desc" },
+    include: STUDY_SESSION_BUILD_INCLUDE,
+  });
+  if (!open) throw new StudySittingError("NOT_FOUND");
+  if (awaitsAnswer(open, now)) throw new StudySittingError("AWAY");
+  if (range.to.getTime() > now.getTime() + EDIT_CLOCK_MARGIN_MS) throw new StudySittingError("BAD_RANGE");
+
+  const rows: StudySessionRow[] = open.buildId
+    ? await prisma.studySession.findMany({
+        where: { userId, buildId: open.buildId },
+        orderBy: { startedAt: "asc" },
+        include: STUDY_SESSION_BUILD_INCLUDE,
+      })
+    : [open];
+  // Sta je nu op pauze, dan houdt de vergeten pauze op waar deze begon.
+  const from = Math.max(range.from.getTime(), rows[0].startedAt.getTime());
+  const to = Math.min(range.to.getTime(), now.getTime(), open.pausedAt?.getTime() ?? Infinity);
+  if (from >= to) throw new StudySittingError("BAD_RANGE");
+
+  const writes: Prisma.PrismaPromise<unknown>[] = [];
+  for (const row of rows) {
+    const start = row.startedAt.getTime();
+    const end = row.endedAt?.getTime() ?? Infinity;
+    if (start >= to) {
+      // Een ronde die je zelf eindigt en die voor de knip begon, begint nu na de pauze.
+      const round = Math.round((start - to) / 1000);
+      if (!row.endedAt && row.manualBreaks && row.cycleOffset > round) {
+        writes.push(prisma.studySession.update({ where: { id: row.id }, data: { cycleOffset: round } }));
+      }
+      continue;
+    }
+    if (end <= from) continue;
+
+    const breakFrom = Math.max(from, start);
+    const breakTo = Math.min(to, end);
+    const closed: StudySessionRow = { ...row, endedAt: row.endedAt ?? now, pausedAt: null };
+    // Wat ervoor kwam, met de pauze erachter. Zo sluiten de rijen nog altijd op elkaar aan.
+    const before = breakFrom > start ? clipRow(closed, row.startedAt, new Date(breakFrom)) : null;
+    const earlier = before ? (pausesOf(before, now) ?? []) : [];
+    const length = Math.round((breakTo - breakFrom) / 1000);
+    writes.push(
+      prisma.studySession.update({
+        where: { id: row.id },
+        data: {
+          endedAt: new Date(breakTo),
+          pausedAt: null,
+          seconds: before?.seconds ?? 0,
+          pausedSeconds: (before?.pausedSeconds ?? 0) + length,
+          pauses: [...earlier, [breakFrom, breakTo]],
+          ...(end > to ? { endedReason: "break" } : {}),
+        },
+      }),
+    );
+    if (end <= to) continue;
+
+    const after = clipRow(closed, new Date(to), closed.endedAt as Date);
+    // Begint de pauze van nu meteen na de vergeten pauze, dan is haar marge al op.
+    const pausedAt =
+      row.pausedAt && row.pausedAt.getTime() <= to ? new Date(to - pauseGrace(row) * 1000) : row.pausedAt;
+    writes.push(
+      prisma.studySession.create({
+        data: {
+          userId,
+          subject: row.subject,
+          subjectHidden: row.subjectHidden,
+          startedAt: new Date(to),
+          endedAt: row.endedAt,
+          pausedAt,
+          pausedSeconds: after.pausedSeconds,
+          pauses: (pausesOf(after, now) ?? []) as Prisma.InputJsonValue,
+          lastSeenAt: row.endedAt ? row.lastSeenAt : now,
+          seconds: row.endedAt ? after.seconds : null,
+          endedReason: row.endedReason,
+          locked: row.locked,
+          buildId: row.buildId,
+          landmark: row.landmark,
+          focusSeconds: row.focusSeconds,
+          breakSeconds: row.breakSeconds,
+          manualBreaks: row.manualBreaks ?? false,
+          cycleOffset: cycleOffsetAfterBreak(row, new Date(to)),
+        },
+      }),
+    );
+  }
+  await prisma.$transaction(writes);
 }

@@ -1,10 +1,13 @@
+import { z } from "zod";
+
 import { corsPreflight } from "@/lib/cors";
 import { requireStudyMember } from "@/lib/burgieclan/member";
 import type { AppStudyStopResult } from "@/lib/app-api/contract";
 import { appError, appErrorResponse, appJson, readAppJson } from "@/lib/app-api/respond";
-import { appStudyActionSchema, appStudyStartSchema } from "@/lib/app-api/schemas";
+import { appStudyActionSchema, appStudyForgottenBreakSchema, appStudyStartSchema } from "@/lib/app-api/schemas";
 import { actionApplies, actionMoment, landmarkGain, startStudySession, stopStudySession, updateStudySession } from "@/lib/app-api/study";
 import { StudyBuildingLockedError } from "@/lib/app-api/studyLocks";
+import { addForgottenBreak, StudySittingError } from "@/lib/app-api/studySittings";
 import { newAchievements, studyBuild } from "@/lib/app-api/studyCity";
 import { isAppRequest } from "@/lib/app-api/usage";
 import { studyOverview } from "@/lib/app-api/studyGroups";
@@ -23,6 +26,8 @@ export const dynamic = "force-dynamic";
  * Pauzeren, hervatten en stoppen kunnen een moment en een gebouw meekrijgen (`at` en
  * `build`, bij stoppen in de query): de app deed ze dan zonder netwerk en stuurt ze nu
  * door (`actionMoment`, `actionApplies`). Beginnen vraagt altijd netwerk.
+ *
+ * `forgotBreak` zet een vergeten pauze in wat nu loopt (28 december 2026, intake #74).
  */
 export async function POST(request: Request) {
   try {
@@ -42,12 +47,19 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   try {
     const session = await requireStudyMember(request);
-    const input = appStudyActionSchema.parse(await readAppJson(request));
+    const input = z.union([appStudyForgottenBreakSchema, appStudyActionSchema]).parse(await readAppJson(request));
+    if (input.action === "forgotBreak") {
+      await addForgottenBreak(session.user.id, { from: new Date(input.from), to: new Date(input.to) });
+      return appJson(request, await studyOverview(request, session.user.id));
+    }
     if (await actionApplies(session.user.id, input.build)) {
       await updateStudySession(session.user.id, input, await actionMoment(session.user.id, input.at, new Date()));
     }
     return appJson(request, await studyOverview(request, session.user.id));
   } catch (error) {
+    if (error instanceof StudySittingError) {
+      return appError(request, error.code, error.code === "NOT_FOUND" ? 404 : error.code === "AWAY" ? 409 : 400);
+    }
     return appErrorResponse(request, error);
   }
 }

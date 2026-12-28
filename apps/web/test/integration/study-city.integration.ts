@@ -14,7 +14,7 @@ const { StudyShopError, buyFreeDay, buyStudyItem, clearStudyRuin, newAchievement
 const { FRIENDS_GROUP_ID, PRAESIDIUM_GROUP_PREFIX, createStudyGroup, inPraesidiumGroup, joinStudyGroup, leaveStudyGroup, memberGroupsOf, rejoinFriendsGroup, studyOverview, updateStudyGroup } = await import('@/lib/app-api/studyGroups');
 const { findVisitor, visitorsOn } = await import('@/lib/app-api/studyVisitors');
 const { studyGroupBoard, studyMemberStats, studyStats } = await import('@/lib/app-api/studyStats');
-const { deleteStudySitting, editStudySitting, setSittingSubject, shortenStudySitting } = await import('@/lib/app-api/studySittings');
+const { addForgottenBreak, deleteStudySitting, editStudySitting, setSittingSubject, shortenStudySitting } = await import('@/lib/app-api/studySittings');
 const { demolishStudyBuild, swapStudyBuilds } = await import('@/lib/app-api/studyPlots');
 const { notificationPreferences, setNotificationPreference } = await import('@/lib/app-api/notificationPrefs');
 const { currentWorkingYear } = await import('@/lib/workingYear');
@@ -61,6 +61,79 @@ describe('samen blokken als pixelstad', () => {
   afterAll(async () => {
     await prisma.studyGroup.deleteMany({ where: { id: groupId } });
     await prisma.user.deleteMany({ where: { id: { in: people } } });
+  });
+
+  it('zet een vergeten pauze in een pomodoro die nog loopt, zonder de rondes te verschuiven (intake #74)', async () => {
+    const [lotte] = people;
+    await startStudySession(lotte, { mode: 'pomodoro', pomodoro: 0, building: 'cba' }, START);
+    await prisma.studySession.updateMany({ where: { userId: lotte }, data: { focusSeconds: 50 * 60, breakSeconds: 10 * 60 } });
+    await updateStudySession(lotte, { action: 'heartbeat' }, after(95));
+    // Pauze van minuut 45 tot 80, terwijl de pomodoro er zelf maar een nam van 50 tot 60.
+    await addForgottenBreak(lotte, { from: after(45), to: after(80) }, after(95));
+
+    const rows = await prisma.studySession.findMany({ where: { userId: lotte }, orderBy: { startedAt: 'asc' } });
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ seconds: 45 * 60, endedReason: 'break', endedAt: after(80), pausedSeconds: 35 * 60 });
+    // De tweede ronde begon op minuut 60 en blijft dat doen: haar pauze valt nog altijd op 110.
+    expect(rows[1]).toMatchObject({ endedAt: null, startedAt: after(80), cycleOffset: 20 * 60 });
+
+    // Nog eens hetzelfde sturen verandert niets.
+    await addForgottenBreak(lotte, { from: after(45), to: after(80) }, after(95));
+    expect(await prisma.studySession.count({ where: { userId: lotte } })).toBe(2);
+
+    const [sitting] = (await studyStats(lotte, 'dag', 0, after(95))).sittings ?? [];
+    expect(sitting).toMatchObject({ endedAt: null, seconds: 60 * 60, breaks: [] });
+    expect(sitting.pauses).toEqual([{ from: after(45).toISOString(), to: after(80).toISOString() }]);
+
+    await updateStudySession(lotte, { action: 'heartbeat' }, after(115));
+    const stopped = await stopStudySession(lotte, after(125));
+    // 45 minuten, dan van 80 tot 110, en na de pauze van 110 tot 120 nog vijf.
+    expect(stopped?.seconds).toBe((45 + 30 + 5) * 60);
+  });
+
+  it('begint na een vergeten pauze een nieuwe ronde voor wie zelf pauze neemt, ook over een wissel van vak heen', async () => {
+    const [lotte] = people;
+    await startStudySession(lotte, { mode: 'pomodoro', pomodoro: 0, manualBreaks: true, building: 'cba', subject: 'Analyse' }, START);
+    await updateStudySession(lotte, { action: 'heartbeat', subject: 'Mechanica' }, after(40));
+    await addForgottenBreak(lotte, { from: after(30), to: after(50) }, after(60));
+    const overview = await studyOverview(request, lotte, after(60));
+    expect(overview.session?.build).toMatchObject({ seconds: 40 * 60, pomodoro: { position: 10 * 60, manual: true } });
+    const rows = await prisma.studySession.findMany({ where: { userId: lotte }, orderBy: { startedAt: 'asc' } });
+    expect(rows.map((row) => [row.subject, row.seconds])).toEqual([['Analyse', 30 * 60], ['Mechanica', 0], ['Mechanica', null]]);
+
+    // Een pauze voor de wissel van vak: de ronde telt nog altijd vanaf het einde van die pauze.
+    await prisma.studySession.deleteMany({ where: { userId: lotte } });
+    await prisma.studyBuild.deleteMany({ where: { userId: lotte } });
+    await startStudySession(lotte, { mode: 'pomodoro', pomodoro: 0, manualBreaks: true, building: 'cba', subject: 'Analyse' }, START);
+    await updateStudySession(lotte, { action: 'heartbeat', subject: 'Mechanica' }, after(40));
+    await addForgottenBreak(lotte, { from: after(10), to: after(20) }, after(50));
+    expect((await studyOverview(request, lotte, after(50))).session?.build).toMatchObject({ seconds: 40 * 60, pomodoro: { position: 30 * 60 } });
+  });
+
+  it('laat een vergeten pauze aansluiten op de pauze van nu, en haalt er nooit tijd bij', async () => {
+    const [lotte] = people;
+    await startStudySession(lotte, { mode: 'timer', building: 'cba' }, START);
+    await updateStudySession(lotte, { action: 'pause' }, after(20));
+    await updateStudySession(lotte, { action: 'resume' }, after(26));
+    await updateStudySession(lotte, { action: 'pause' }, after(60));
+    // Je was al om 50 weg, en koos als einde nu.
+    await addForgottenBreak(lotte, { from: after(50), to: after(70) }, after(70));
+    const paused = await studyOverview(request, lotte, after(75));
+    // 20 minuten, de marge van een minuut, en van 26 tot 50.
+    expect(paused.session).toMatchObject({ paused: true, build: { seconds: 45 * 60 } });
+    await updateStudySession(lotte, { action: 'resume' }, after(80));
+    const stopped = await stopStudySession(lotte, after(90));
+    expect(stopped?.seconds).toBe(55 * 60);
+  });
+
+  it('weigert een vergeten pauze die niet kan', async () => {
+    const [lotte] = people;
+    await expect(addForgottenBreak(lotte, { from: START, to: after(5) }, after(10))).rejects.toThrow('NOT_FOUND');
+    await startStudySession(lotte, { mode: 'timer', building: 'cba' }, START);
+    await expect(addForgottenBreak(lotte, { from: after(5), to: after(5) }, after(30))).rejects.toThrow('BAD_RANGE');
+    await expect(addForgottenBreak(lotte, { from: after(20), to: after(40) }, after(30))).rejects.toThrow('BAD_RANGE');
+    await expect(addForgottenBreak(lotte, { from: after(-20), to: after(-5) }, after(30))).rejects.toThrow('BAD_RANGE');
+    await expect(addForgottenBreak(lotte, { from: after(5), to: after(10) }, after(5 * 60))).rejects.toThrow('AWAY');
   });
 
   it('knipt een pomodoro waarvan je een pauze overslaat, en toont elke pauze apart (intake #68)', async () => {
