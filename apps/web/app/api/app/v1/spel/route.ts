@@ -1,5 +1,5 @@
 import { corsPreflight } from "@/lib/cors";
-import { getCurrentSession } from "@/lib/session";
+import { getCurrentMember } from "@/lib/session";
 import { appLocaleFrom } from "@/lib/app-api/contract";
 import { appErrorResponse, appJson } from "@/lib/app-api/respond";
 import { spelOverview } from "@/lib/spel/overview";
@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   try {
     const locale = appLocaleFrom(new URL(request.url).searchParams.get("locale"));
-    const session = await getCurrentSession();
+    const session = await getCurrentMember();
     return appJson(request, await spelOverview(session?.user.id ?? null, locale));
   } catch (error) {
     return appErrorResponse(request, error);

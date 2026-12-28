@@ -1,5 +1,5 @@
 import { corsPreflight } from "@/lib/cors";
-import { getCurrentSession } from "@/lib/session";
+import { getCurrentMember } from "@/lib/session";
 import type { AppUsageResult } from "@/lib/app-api/contract";
 import { appErrorResponse, appJson, readAppJson } from "@/lib/app-api/respond";
 import { appUsageReportSchema } from "@/lib/app-api/schemas";
@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(request: Request) {
   try {
-    const [session, body] = await Promise.all([getCurrentSession(), readAppJson(request)]);
+    const [session, body] = await Promise.all([getCurrentMember(), readAppJson(request)]);
     const report = appUsageReportSchema.parse(body);
     await recordUsageReport(report, session?.user.id ?? null);
     return appJson<AppUsageResult>(request, { ok: true });

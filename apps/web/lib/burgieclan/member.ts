@@ -2,7 +2,7 @@ import "server-only";
 
 import { prisma } from "@vtk/db";
 
-import { requireSession } from "@/lib/session";
+import { requireMember } from "@/lib/session";
 import { burgieclanConfig } from "./client";
 import { HEADER_SIGNATURE, verifyBurgieclanRequest, type BurgieclanIdentity } from "./signature";
 
@@ -36,11 +36,11 @@ export async function findBurgieclanMember(identity: BurgieclanIdentity): Promis
  * de kop `X-Vtk-Signature` die niet klopt, valt niet terug op een cookie: wie de
  * kop zet, is Burgieclan of niemand.
  *
- * Geeft dezelfde vorm als `requireSession()` voor wat de routes lezen
+ * Geeft dezelfde vorm als `requireMember()` voor wat de routes lezen
  * (`session.user.id`), en gooit `UNAUTHENTICATED` zoals die.
  */
 export async function requireStudyMember(request: Request): Promise<{ user: { id: string } }> {
-  if (!request.headers.has(HEADER_SIGNATURE)) return requireSession();
+  if (!request.headers.has(HEADER_SIGNATURE)) return requireMember();
 
   const config = burgieclanConfig();
   if (!config) throw new Error("UNAUTHENTICATED");

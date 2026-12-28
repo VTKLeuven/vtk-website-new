@@ -1,5 +1,5 @@
 import { corsPreflight } from "@/lib/cors";
-import { requireSession } from "@/lib/session";
+import { requireMember } from "@/lib/session";
 import { appLocaleFrom } from "@/lib/app-api/contract";
 import { appErrorResponse, appJson } from "@/lib/app-api/respond";
 import { spelErrorResponse } from "@/lib/spel/overview";
@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 /** De quiz van vandaag: de stand bij je vrienden, en de vragen als je al begon. */
 export async function GET(request: Request) {
   try {
-    const session = await requireSession();
+    const session = await requireMember();
     const locale = appLocaleFrom(new URL(request.url).searchParams.get("locale"));
     return appJson(request, await getQuiz(session.user.id, locale));
   } catch (error) {
@@ -22,7 +22,7 @@ export async function GET(request: Request) {
 /** Beginnen. De klok loopt vanaf nu; nog eens beginnen geeft dezelfde quiz terug. */
 export async function POST(request: Request) {
   try {
-    const session = await requireSession();
+    const session = await requireMember();
     const locale = appLocaleFrom(new URL(request.url).searchParams.get("locale"));
     return appJson(request, await startQuiz(session.user.id, locale));
   } catch (error) {

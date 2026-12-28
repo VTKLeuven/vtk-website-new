@@ -589,7 +589,8 @@ overzicht terug, zodat de app na een tik niets extra hoeft op te halen.
   `build` (wat je bouwde, `null` onder de vijf minuten), `tasks`, `reward` (de muntjes,
   regel per regel) en `achievements` (wat je er net mee haalde).
 
-Het rekenwerk staat in `lib/app-api/study.ts`; de regels erachter (pauzemarge,
+Het rekenwerk staat in `lib/app-api/study.ts`, en wat de databank optelt in
+`lib/app-api/studyTallies.ts` (zie `docs/performance.md`); de regels erachter (pauzemarge,
 maximumduur, aan welke dag een sessie toebehoort) staan in
 `docs/design-decisions.md`.
 

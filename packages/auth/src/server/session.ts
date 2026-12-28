@@ -170,6 +170,24 @@ export async function getGateUser(headers: Headers): Promise<GateUser | null> {
 }
 
 /**
+ * Enkel wie dit is, voor een route die geen rechten nodig heeft.
+ *
+ * De telefoons met de app open vragen elke minuut het overzicht van Samen blokken. Dat wil
+ * weten wiens tijd het is en verder niets, dus de join van `getSession` (posten, rollen,
+ * permissies) was daar telkens voor niets. Dezelfde regels als daar: geen geldige sessie, of
+ * een gedeactiveerd lid, geeft `null`. Gebruik dit nooit waar een recht gecontroleerd wordt.
+ */
+export async function getMemberId(headers: Headers): Promise<string | null> {
+  const betterSession = await auth.api.getSession({ headers });
+  if (!betterSession) return null;
+  const user = await prisma.user.findUnique({
+    where: { id: betterSession.user.id },
+    select: { id: true, active: true },
+  });
+  return user?.active ? user.id : null;
+}
+
+/**
  * De sessie voor deze `Headers`, hoogstens één keer per object opgehaald.
  *
  * `getSession` doet een zware query (posten, rollen, permissies), dus elke

@@ -119,6 +119,36 @@ oplevert:
   bouwtekening. Die tekenen zich net zo; een andere techniek is een ander design.
 - **Afmetingen op partnerlogo's**: die kennen we niet, zie `PartnerLogo.tsx`.
 
+### Samen blokken: optellen in de databank (28 december 2026)
+
+Sinds de app populair werd, steeg de CPU van de server van 5% naar pieken boven 15%. Het
+overzicht van Samen blokken (`studyOverview`) was de duurste aanvraag, en elke telefoon met de
+app open doet ze elke minuut, want ook elk levensteken antwoordt ermee. Ze haalde telkens elke
+sessie van elk groepslid sinds het begin van de blok op, dus ze werd elke dag van de blok
+trager. En omdat al het JavaScript van de site op één thread draait, stond al de rest daarachter
+te wachten, ook de ranglijsten van Spelen.
+
+Gemeten op een wegwerpdatabank met 1200 leden, 279.000 sessies en een praesidium van 110, vier
+aanvragen tegelijk, op een laptop. De server zelf is hier niet gemeten.
+
+| Aanvraag | CPU in Node voor | na | Antwoord (p50) voor | na |
+|---|---|---|---|---|
+| Overzicht, gewoon lid | 408 ms | 35 ms | 747 ms | 54 ms |
+| Overzicht, praesidium | 1079 ms | 56 ms | 1955 ms | 107 ms |
+| Levensteken | 428 ms | 27 ms | 777 ms | 50 ms |
+| Ranglijst van een groep, maand | 466 ms | 6 ms | 686 ms | 22 ms |
+
+- **De databank telt op** (`lib/app-api/studyTallies.ts`): een afgesloten sessie die binnen de
+  grenzen valt, telt voor precies haar `seconds`. Als rij komt enkel nog wat loopt, wat over
+  een grens heen liep, en wat gisteren en vandaag gebeurde.
+- **De Brusselse klok onthoudt haar offset per uur** (`lib/brussels.ts`). `Intl` per rij was een
+  groot deel van de rekentijd.
+- **Een route die enkel wil weten wie je bent, haalt je rechten niet op** (`requireMember` in
+  `lib/session.ts`): Samen blokken, Spelen en het gebruiksrapport.
+- **De app vraagt minder**: schermen met hetzelfde overzicht delen één aanvraag, en Blokken
+  ververst niet meer terwijl niemand ernaar kijkt (`src/api/useResource.ts` en
+  `src/blokken/keepAlive.ts` in vtk-app).
+
 ---
 
 ## Wat nog op de server moet gebeuren
@@ -206,6 +236,11 @@ logconfig in compose ze bij de volgende deploy opnieuw zou maken:
 - **Een upload als kale `<img>` laadt het origineel.** Een foto van 2500 px voor
   een tegel van 300 px: gebruik next/image met `sizes` voor alles onder
   `/api/media/`.
+- **Haal voor een som geen rijen op.** `findMany` over de sessies van een hele groep werkt in
+  september en is in januari de duurste aanvraag van de site. Laat de databank optellen
+  (`settledSeconds`), en haal enkel de rijen op die rekenwerk vragen.
+- **Tel eerst de rijen die nog lopen, en dan pas de som.** Sluit een sessie tussen die twee
+  vragen in, dan valt haar tijd anders even weg. Zie de kop van `studyTallies.ts`.
 - **Meten doe je op een productiebuild**, niet op `next dev`: dev splitst de
   bundels anders. `npx next build && npx next start -p 3005`, en tel de scripts
   in de HTML.

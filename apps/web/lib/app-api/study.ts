@@ -97,7 +97,7 @@ export function studyLockRequiredFrom(raw = process.env.STUDY_LOCK_REQUIRED_FROM
 }
 
 /** Of deze sessie meetelt in de ranglijst van een groep. Je eigen cijfers tellen alles. */
-export function countsOnBoard(session: StudySessionRow, requiredFrom: Date | null): boolean {
+export function countsOnBoard(session: Pick<StudySessionRow, "locked" | "startedAt">, requiredFrom: Date | null): boolean {
   return requiredFrom === null || session.locked || session.startedAt < requiredFrom;
 }
 

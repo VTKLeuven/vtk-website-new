@@ -20,7 +20,6 @@ import {
 } from "@/lib/app-api/contract";
 import {
   STUDY_MAX_SECONDS,
-  STUDY_SESSION_BUILD_INCLUDE,
   activeBuild,
   awaitsAnswer,
   closeAbandonedSessions,
@@ -35,7 +34,6 @@ import {
   secondsWithin,
   streakFrom,
   studyLockRequiredFrom,
-  totalsPerDay,
   weekStart,
   type StudySessionRow,
 } from "@/lib/app-api/study";
@@ -46,6 +44,7 @@ import { secretBuildingsOf, veilBuilding } from "@/lib/app-api/studySecretBuildi
 import { readStudyLook, wornStudyDrawing } from "@/lib/app-api/studyCity";
 import { partnersAmong } from "@/lib/app-api/studyEasterEggs";
 import { isAppRequest } from "@/lib/app-api/usage";
+import { SETTLED, ownTallies, settledSeconds, straddling } from "@/lib/app-api/studyTallies";
 import { brusselsWallClockMinutes, brusselsYMD, shiftYMD, ymdKey, type YMD } from "@/lib/brussels";
 import { currentWorkingYear, formatWorkingYear, workingYearStart } from "@/lib/workingYear";
 
@@ -309,6 +308,11 @@ async function praesidiumGroupFor(
   year: number = currentWorkingYear(),
 ): Promise<PraesidiumGroup> {
   const none: PraesidiumGroup = { state: null, row: null, postsOf: new Map() };
+  // De meeste leden staan op geen post: vraag dat eerst, voor het hele praesidium opgehaald wordt.
+  const onPost = await prisma.groupMembership.count({
+    where: { userId, year, group: { type: "PRAESIDIUM" }, user: { deletedAt: null } },
+  });
+  if (onPost === 0) return none;
   const memberships = await prisma.groupMembership.findMany({
     where: { year, group: { type: "PRAESIDIUM" }, user: { deletedAt: null } },
     orderBy: [{ group: { orderInPraesidium: "asc" } }, { displayOrder: "asc" }],
@@ -317,7 +321,6 @@ async function praesidiumGroupFor(
       group: { select: { slug: true, nameNl: true, nameEn: true } },
     },
   });
-  if (!memberships.some((membership) => membership.userId === userId)) return none;
 
   const everyone = [...new Set(memberships.map((membership) => membership.userId))];
   const left = new Set(
@@ -484,13 +487,19 @@ export async function inPraesidiumGroup(userId: string): Promise<boolean> {
 }
 
 /**
- * Wie nu in de praesidiumgroep zit: op een post van dit werkingsjaar en niet
- * uitgestapt. Spelen telt hen als vrienden van elkaar (`lib/spel/friends.ts`),
- * dus wie uit de groep stapt, valt ook daar weg.
+ * Wie met dit lid in de praesidiumgroep zit, hijzelf erbij: op een post van dit werkingsjaar
+ * en niet uitgestapt. Leeg voor wie er zelf niet in zit. Spelen telt hen als vrienden van
+ * elkaar (`lib/spel/friends.ts`), dus wie uit de groep stapt, valt ook daar weg.
  */
 export async function praesidiumGroupMembers(
+  userId: string,
   year: number = currentWorkingYear(),
 ): Promise<{ id: string; name: string }[]> {
+  // De meeste spelers staan op geen post; voor hen hoeft het hele praesidium er niet bij.
+  const onPost = await prisma.groupMembership.count({
+    where: { userId, year, group: { type: "PRAESIDIUM" }, user: { deletedAt: null } },
+  });
+  if (onPost === 0) return [];
   const memberships = await prisma.groupMembership.findMany({
     where: { year, group: { type: "PRAESIDIUM" }, user: { deletedAt: null } },
     select: { user: { select: { id: true, name: true } } },
@@ -502,7 +511,7 @@ export async function praesidiumGroupMembers(
     select: { userId: true },
   });
   for (const profile of left) users.delete(profile.userId);
-  return [...users.values()];
+  return users.has(userId) ? [...users.values()] : [];
 }
 
 /**
@@ -593,49 +602,54 @@ export async function studyOverview(
   await closeAbandonedSessions(userId, now);
 
   const since = new Date(dayStart(now).getTime() - HISTORY_DAYS * 24 * 60 * 60 * 1000);
-  const [mine, memberships, profile, freeDays, landmarks, lockedBuildings, secretBuildings] = await Promise.all([
-    prisma.studySession.findMany({
-      where: { userId, OR: [{ startedAt: { gte: since } }, { endedAt: null }, { endedAt: { gt: since } }] },
-      orderBy: { startedAt: "desc" },
-      include: STUDY_SESSION_BUILD_INCLUDE,
-    }),
-    prisma.studyGroupMember.findMany({
-      where: { userId },
-      orderBy: { joinedAt: "asc" },
-      select: {
-        group: {
-          select: {
-            id: true,
-            name: true,
-            code: true,
-            ownerId: true,
-            weeklyGoalMinutes: true,
-            members: { select: { userId: true }, orderBy: { joinedAt: "asc" } },
+  const locale = appLocaleFrom(new URL(request.url).searchParams.get("locale"));
+  const [mine, memberships, profile, freeDays, exams, landmarks, lockedBuildings, secretBuildings, friends, praesidium] =
+    await Promise.all([
+      ownTallies(userId, since, now),
+      prisma.studyGroupMember.findMany({
+        where: { userId },
+        orderBy: { joinedAt: "asc" },
+        select: {
+          group: {
+            select: {
+              id: true,
+              name: true,
+              code: true,
+              ownerId: true,
+              weeklyGoalMinutes: true,
+              members: { select: { userId: true }, orderBy: { joinedAt: "asc" } },
+            },
           },
         },
-      },
-    }),
-    prisma.studyProfile.findUnique({ where: { userId } }),
-    freeDaysOf(userId),
-    landmarkStates(userId, now),
-    lockedBuildingsOf(userId),
-    secretBuildingsOf(userId),
-  ]);
+      }),
+      prisma.studyProfile.findUnique({ where: { userId } }),
+      freeDaysOf(userId),
+      prisma.studyExam.findMany({ where: { userId }, select: { date: true }, orderBy: { date: "asc" } }),
+      landmarkStates(userId, now),
+      lockedBuildingsOf(userId),
+      secretBuildingsOf(userId),
+      knowsFriendsGroup(request) ? friendsGroupFor(userId, locale) : null,
+      praesidiumGroupFor(userId, locale),
+    ]);
   // Je examendagen staan al in `freeDays` (`freeDaysOf`); hier apart, om ze "examen" te noemen.
-  const examDays = [
-    ...new Set(
-      (await prisma.studyExam.findMany({ where: { userId }, select: { date: true }, orderBy: { date: "asc" } })).map(
-        (exam) => exam.date,
-      ),
-    ),
-  ];
+  const examDays = [...new Set(exams.map((exam) => exam.date))];
 
   const dailyGoalMinutes = profile?.dailyGoalMinutes ?? 240;
-  const open = mine.find((session) => session.endedAt === null) ?? null;
+  const { open, totals } = mine;
 
-  const todayFrom = dayStart(now);
-  const weekFrom = weekStart(now);
-  const totals = totalsPerDay(mine, now);
+  const { period, from: periodFrom } = studyPeriod(now);
+  // Je eigen groepen blijven vooraan staan; daarna die met al je vrienden, en dan het praesidium.
+  const rows = [
+    ...memberships.map((row) => ({ ...row.group, kind: "friends" as const })),
+    ...(friends?.row ? [{ ...friends.row, kind: "allFriends" as const }] : []),
+    ...(praesidium.row ? [{ ...praesidium.row, kind: "praesidium" as const }] : []),
+  ];
+  const [build, groups, subjects] = await Promise.all([
+    open ? activeBuild(open, now) : null,
+    groupStates(request, userId, rows, now, periodFrom, praesidium.postsOf, secretBuildings),
+    // De lijst die het lid zelf beheert, en tot dan wat het laatst intikte.
+    profile?.subjectsSetAt ? profile.subjects : recentSubjects(userId, since),
+  ]);
 
   const session: AppStudySession | null = open
     ? {
@@ -650,7 +664,7 @@ export async function studyOverview(
         locked: open.locked,
         closesAt: closesAt(open, now).toISOString(),
         awaySince: awaitsAnswer(open, now) ? open.lastSeenAt.toISOString() : null,
-        build: await activeBuild(open, now),
+        build,
       }
     : null;
 
@@ -662,30 +676,15 @@ export async function studyOverview(
     week.push({ date: key, seconds, goalMet: seconds >= dailyGoalMinutes * 60 });
   }
 
-  const locale = appLocaleFrom(new URL(request.url).searchParams.get("locale"));
-  const [friends, praesidium] = await Promise.all([
-    knowsFriendsGroup(request) ? friendsGroupFor(userId, locale) : null,
-    praesidiumGroupFor(userId, locale),
-  ]);
-  const { period, from: periodFrom } = studyPeriod(now);
-  // Je eigen groepen blijven vooraan staan; daarna die met al je vrienden, en dan het praesidium.
-  const rows = [
-    ...memberships.map((row) => ({ ...row.group, kind: "friends" as const })),
-    ...(friends?.row ? [{ ...friends.row, kind: "allFriends" as const }] : []),
-    ...(praesidium.row ? [{ ...praesidium.row, kind: "praesidium" as const }] : []),
-  ];
-  const groups = await groupStates(request, userId, rows, now, periodFrom, praesidium.postsOf, secretBuildings);
-
   return {
     now: now.toISOString(),
     session,
-    todaySeconds: sumFrom(mine, todayFrom, now),
-    weekSeconds: sumFrom(mine, weekFrom, now),
+    todaySeconds: mine.since(dayStart(now)),
+    weekSeconds: mine.since(weekStart(now)),
     streak: streakFrom(totals, dailyGoalMinutes * 60, now, freeDays),
     dailyGoalMinutes,
     week,
-    // De lijst die het lid zelf beheert, en tot dan wat het laatst intikte.
-    subjects: profile?.subjectsSetAt ? profile.subjects : recentSubjects(mine),
+    subjects,
     groups,
     period,
     praesidiumGroup: praesidium.state,
@@ -705,21 +704,19 @@ export async function studyOverview(
   };
 }
 
-/**
- * Wat er sinds `from` gestudeerd werd. Een sessie die ervoor begon, telt met het stuk erna
- * (15 december 2026): wie om 23:50 begon, stond anders tot zijn volgende pauze op nul.
- */
-function sumFrom(sessions: StudySessionRow[], from: Date, now: Date): number {
-  return sessions.reduce((total, session) => total + secondsWithin(session, from, FAR_FUTURE, now), 0);
-}
-
 const FAR_FUTURE = new Date(8.64e15);
 
 /** De vakken die dit lid eerder intikte, meest recent eerst. */
-function recentSubjects(sessions: StudySessionRow[]): string[] {
+async function recentSubjects(userId: string, since: Date): Promise<string[]> {
+  const rows = await prisma.studySession.groupBy({
+    by: ["subject"],
+    where: { userId, subject: { not: null }, startedAt: { gte: since } },
+    _max: { startedAt: true },
+    orderBy: { _max: { startedAt: "desc" } },
+  });
   const seen: string[] = [];
-  for (const session of sessions) {
-    const subject = session.subject?.trim();
+  for (const row of rows) {
+    const subject = row.subject?.trim();
     if (!subject) continue;
     if (seen.some((other) => other.toLowerCase() === subject.toLowerCase())) continue;
     seen.push(subject);
@@ -750,89 +747,58 @@ async function groupStates(
   if (groups.length === 0) return [];
 
   const everyone = [...new Set(groups.flatMap((group) => group.members.map((m) => m.userId)))];
-  const weekFrom = weekStart(now);
-  const todayFrom = dayStart(now);
-  const lockFrom = studyLockRequiredFrom();
-  // De sessies van de week en van de periode in één keer; de periode loopt
-  // bijna altijd verder terug dan maandag.
-  // En de haan en de uil kijken terug tot gisteren, ook op een maandag.
-  const since = [periodFrom, weekFrom, birdsSince(now)].reduce((a, b) => (a < b ? a : b));
 
   // Eén vraag voor alle groepen samen. Per groep vragen zou betekenen dat wie in
   // vijf groepen zit vijf keer dezelfde rijen ophaalt.
-  const [people, sessions, profiles, goals, lockedOf, partnerOf] = await Promise.all([
+  const [people, times, profiles, drawn, lockedOf, partnerOf, pauses] = await Promise.all([
     prisma.user.findMany({
       where: { id: { in: everyone } },
       select: { id: true, name: true, avatarKey: true },
     }),
-    prisma.studySession.findMany({
-      where: {
-        userId: { in: everyone },
-        // Ook wat voor `since` begon en erna doorliep: dat stuk telt mee.
-        OR: [{ startedAt: { gte: since } }, { endedAt: null }, { endedAt: { gt: since } }],
-      },
-      orderBy: { startedAt: "desc" },
-      include: { build: { select: { id: true, building: true, mode: true } } },
-    }),
-    // De figuur in dezelfde vraag: wie er een heeft, staat op de groepsfoto, ook met zijn foto als avatar.
+    memberTimes(everyone, now, periodFrom),
+    // De figuur in dezelfde vraag: wie er een heeft, staat op de groepsfoto, ook met zijn foto als
+    // avatar. Het dagdoel is voor de zwaluw: wie het zijne als eerste haalde.
     prisma.studyProfile.findMany({
       where: { userId: { in: everyone } },
-      select: { userId: true, avatar: true, look: true, drawings: true, drawingSlot: true },
+      select: { userId: true, avatar: true, look: true, dailyGoalMinutes: true },
     }),
-    // Voor de zwaluw: wie zijn eigen dagdoel als eerste haalde. Zonder profiel geldt de standaard.
+    // De tekeningen zijn groot, en enkel wie er een als avatar draagt, heeft ze hier nodig.
     prisma.studyProfile.findMany({
-      where: { userId: { in: everyone } },
-      select: { userId: true, dailyGoalMinutes: true },
+      where: { userId: { in: everyone }, avatar: STUDY_AVATAR_DRAWN },
+      select: { userId: true, avatar: true, drawings: true, drawingSlot: true },
     }),
     lockedBuildingsFor(everyone),
     // Koppels uit de admin, voor de groepsfoto van het praesidium.
     groups.some((group) => group.kind === "praesidium") ? partnersAmong(everyone) : Promise.resolve(new Map<string, string>()),
+    // Een lopende vraag om pauze per groep, met wie eraan komt.
+    openPausesOf(groups, now),
   ]);
-  // Een lopende vraag om pauze per groep, met wie eraan komt.
-  const pauses = await openPausesOf(groups, now);
   const profileOf = new Map(profiles.map((profile) => [profile.userId, profile]));
-  const goalOf = dailyGoals(everyone, goals);
-
-  const byUser = new Map<string, typeof sessions>();
-  for (const session of sessions) {
-    const list = byUser.get(session.userId);
-    if (list) list.push(session);
-    else byUser.set(session.userId, [session]);
-  }
+  const drawingOf = new Map(drawn.map((profile) => [profile.userId, wornStudyDrawing(profile)]));
+  const goalOf = dailyGoals(everyone, profiles);
   const personById = new Map(people.map((person) => [person.id, person]));
 
-  return groups.map((group) => {
-    const inGroup = new Set(group.members.map((member) => member.userId));
-    // De haan en de uil: wie meetelt in de ranglijst, telt ook hier.
-    const birds =
-      group.members.length > 1
-        ? birdsOf(
-            group.members.flatMap(({ userId: memberId }) => toBirdSessions(byUser.get(memberId) ?? [], lockFrom, now)),
-            now,
-            goalOf,
-          )
-        : undefined;
-    const members: AppStudyMemberState[] = group.members.map(({ userId: memberId }) => {
+  // Wat over de persoon gaat en niet over de groep, één keer: wie met jou in drie groepen zit,
+  // stond hier drie keer uit te rekenen.
+  const stateOf = new Map(
+    everyone.map((memberId) => {
       const person = personById.get(memberId);
       const profile = profileOf.get(memberId);
-      const theirs = byUser.get(memberId) ?? [];
-      const open = theirs.find((session) => session.endedAt === null) ?? null;
+      const { open, buildSeconds, week, today, period } = times.get(memberId)!;
       const live = open ? isLive(open, now) : false;
       // De pauze van een pomodoro is ook pauze; die volgt uit de klok.
       const position = open ? pomodoroPosition(open, now) : null;
       const resting =
         Boolean(open?.pausedAt) || (position !== null && !open?.manualBreaks && position >= (open?.focusSeconds ?? 0));
-      // Wie nu zit, zie je altijd; in de totalen telt enkel wat mag meetellen.
-      const counted = theirs.filter((session) => countsOnBoard(session, lockFrom));
-      const building = live ? buildingOf(open, theirs, now, (lockedOf.get(memberId) ?? []).map((entry) => entry.key)) : null;
+      const building = live ? buildingOf(open, buildSeconds, (lockedOf.get(memberId) ?? []).map((entry) => entry.key)) : null;
 
-      return {
+      const state = {
         userId: memberId,
         name: person?.name ?? "Onbekend",
         avatarUrl: absoluteMediaUrl(request, person?.avatarKey ?? null),
         avatar: profile?.avatar ?? null,
         ...(profile?.look ? { look: readStudyLook(profile.look) } : {}),
-        ...(profile?.avatar === STUDY_AVATAR_DRAWN ? { drawing: wornStudyDrawing(profile) } : {}),
+        ...(profile?.avatar === STUDY_AVATAR_DRAWN ? { drawing: drawingOf.get(memberId) ?? null } : {}),
         building: memberId === userId ? building : veilBuilding(building, secretBuildings),
         studying: live && !resting,
         paused: live && resting,
@@ -842,20 +808,37 @@ async function groupStates(
         liveSeconds: live && open ? netSeconds(open, now) : null,
         locked: live && Boolean(open?.locked),
         startedAt: live && open ? open.startedAt.toISOString() : null,
-        weekSeconds: sumFrom(counted, weekFrom, now),
-        todaySeconds: sumFrom(counted, todayFrom, now),
-        periodSeconds: sumFrom(counted, periodFrom, now),
-        post:
-          group.kind === "praesidium"
-            ? (postsOf.get(memberId) ?? []).map((post) => post.name).join(" · ") || null
-            : undefined,
+        weekSeconds: week,
+        todaySeconds: today,
+        periodSeconds: period,
         isYou: memberId === userId,
-        // Een easter egg: op de groepsfoto van het praesidium hand in hand met deze persoon.
-        ...(group.kind === "praesidium" && inGroup.has(partnerOf.get(memberId) ?? "")
-          ? { holdsHandWith: partnerOf.get(memberId)! }
-          : {}),
-      };
-    });
+      } satisfies AppStudyMemberState;
+      return [memberId, state] as const;
+    }),
+  );
+
+  return groups.map((group) => {
+    const inGroup = new Set(group.members.map((member) => member.userId));
+    // De haan en de uil: wie meetelt in de ranglijst, telt ook hier.
+    const birds =
+      group.members.length > 1
+        ? birdsOf(
+            group.members.flatMap(({ userId: memberId }) => times.get(memberId)!.birds),
+            now,
+            goalOf,
+          )
+        : undefined;
+    const members: AppStudyMemberState[] = group.members.map(({ userId: memberId }) => ({
+      ...stateOf.get(memberId)!,
+      post:
+        group.kind === "praesidium"
+          ? (postsOf.get(memberId) ?? []).map((post) => post.name).join(" · ") || null
+          : undefined,
+      // Een easter egg: op de groepsfoto van het praesidium hand in hand met deze persoon.
+      ...(group.kind === "praesidium" && inGroup.has(partnerOf.get(memberId) ?? "")
+        ? { holdsHandWith: partnerOf.get(memberId)! }
+        : {}),
+    }));
 
     // Wie nu bezig is staat bovenaan (dat is waar de zaal over gaat), daarna op
     // de week. Bij gelijke tijd op naam, zodat de volgorde niet danst.
@@ -885,6 +868,122 @@ async function groupStates(
   });
 }
 
+/** De tijd van één lid in de zaal. */
+type MemberTimes = {
+  /** Zijn sessie die nu openstaat. */
+  open: SessionWithBuild | null;
+  /** Wat hij al aan het gebouw van die sessie werkte, eerdere rijen erbij. */
+  buildSeconds: number;
+  week: number;
+  today: number;
+  period: number;
+  birds: BirdSession[];
+};
+
+/**
+ * De tijden van iedereen in de zaal. De databank telt op wat al een dag of twee afgesloten is
+ * (`studyTallies.ts`); de rijen van gisteren en vandaag komen mee voor de haan en de uil, en
+ * voluit komt enkel wat nog loopt of over een grens heen liep.
+ */
+async function memberTimes(everyone: string[], now: Date, periodFrom: Date): Promise<Map<string, MemberTimes>> {
+  const weekFrom = weekStart(now);
+  const todayFrom = dayStart(now);
+  // De haan en de uil kijken terug tot gisteren, ook op een maandag.
+  const recentFrom = birdsSince(now);
+  const lockFrom = studyLockRequiredFrom();
+  const since = periodFrom < recentFrom ? periodFrom : recentFrom;
+
+  const full: SessionWithBuild[] = await prisma.studySession.findMany({
+    where: {
+      userId: { in: everyone },
+      OR: [
+        { endedAt: null },
+        { seconds: null, startedAt: { gte: since } },
+        straddling(periodFrom),
+        straddling(weekFrom),
+        straddling(todayFrom),
+      ],
+    },
+    orderBy: { startedAt: "desc" },
+    include: { build: { select: { id: true, building: true, mode: true, startedAt: true } } },
+  });
+  const known = new Set(full.map((session) => session.id));
+  const unsettled = full.filter((session) => session.endedAt === null || session.seconds === null);
+  const skip = unsettled.map((session) => session.id);
+  // Een stopwatch groeit met alles wat er al aan gewerkt werd, ook van voor `recentFrom`.
+  const oldBuilds = full.flatMap((session) =>
+    session.endedAt === null && session.build?.mode === "stopwatch" && session.build.startedAt < recentFrom ? [session.build.id] : [],
+  );
+  const [recent, period, week, older] = await Promise.all([
+    prisma.studySession.findMany({
+      where: { userId: { in: everyone }, startedAt: { gte: recentFrom }, ...SETTLED },
+      orderBy: { startedAt: "desc" },
+      select: { id: true, userId: true, buildId: true, startedAt: true, endedAt: true, seconds: true, locked: true },
+    }),
+    settledSeconds(everyone, { from: periodFrom, to: recentFrom }, lockFrom, skip),
+    settledSeconds(everyone, { from: weekFrom, to: recentFrom }, lockFrom, skip),
+    oldBuilds.length > 0
+      ? prisma.studySession.groupBy({
+          by: ["buildId"],
+          where: { buildId: { in: oldBuilds }, startedAt: { lt: recentFrom }, id: { notIn: [...known] }, ...SETTLED },
+          _sum: { seconds: true },
+        })
+      : [],
+  ]);
+  const olderOf = new Map(older.map((row) => [row.buildId, row._sum.seconds ?? 0]));
+
+  type Known = (typeof recent)[number] | SessionWithBuild;
+  const byUser = new Map<string, Known[]>(everyone.map((id) => [id, []]));
+  // Nieuwste eerst, over de twee vragen heen: bij een gelijke stand wint wie eerst staat.
+  const all: Known[] = [...full, ...recent.filter((session) => !known.has(session.id))];
+  all.sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime());
+  for (const session of all) byUser.get(session.userId)?.push(session);
+
+  /** De tijd sinds `from` die niet al in de som van de databank zit. */
+  const within = (session: Known, from: Date): number => {
+    const settled = session.endedAt !== null && session.seconds !== null;
+    if (settled && session.startedAt >= from) return session.startedAt < recentFrom ? 0 : (session.seconds ?? 0);
+    // Een korte rij die voor de grens begon, stopte er ook voor; anders stond ze in `full`.
+    return "build" in session ? secondsWithin(session, from, FAR_FUTURE, now) : 0;
+  };
+  const netOf = (session: Known) => ("build" in session ? netSeconds(session, now) : (session.seconds ?? 0));
+
+  return new Map(
+    everyone.map((memberId) => {
+      const theirs = byUser.get(memberId) ?? [];
+      // Wie nu zit, zie je altijd; in de totalen telt enkel wat mag meetellen.
+      const counted = theirs.filter((session) => countsOnBoard(session, lockFrom));
+      const open = theirs.find((session): session is SessionWithBuild => session.endedAt === null) ?? null;
+      const sum = (from: Date) => counted.reduce((total, session) => total + within(session, from), 0);
+      const buildSeconds = open?.buildId
+        ? theirs.reduce((total, session) => (session.buildId === open.buildId ? total + netOf(session) : total), 0) +
+          (olderOf.get(open.buildId) ?? 0)
+        : 0;
+      return [
+        memberId,
+        {
+          open,
+          buildSeconds,
+          week: sum(weekFrom) + (week.get(memberId) ?? 0),
+          today: sum(todayFrom),
+          period: sum(periodFrom) + (period.get(memberId) ?? 0),
+          birds: counted.map((session) =>
+            "build" in session
+              ? toBirdSessions([session], null, now)[0]
+              : {
+                  userId: session.userId,
+                  buildId: session.buildId,
+                  startedAt: session.startedAt,
+                  endedAt: session.endedAt,
+                  seconds: session.seconds ?? 0,
+                },
+          ),
+        },
+      ];
+    }),
+  );
+}
+
 /** De sessies waar de vogels naar kijken: enkel wat meetelt in de ranglijst. */
 export function toBirdSessions(sessions: StudySessionRow[], lockFrom: Date | null, now: Date): BirdSession[] {
   return sessions
@@ -909,16 +1008,12 @@ export function dailyGoals(
   return goals;
 }
 
-type SessionWithBuild = StudySessionRow & { build: { id: string; building: string; mode: string } | null };
+type SessionWithBuild = StudySessionRow & { build: { id: string; building: string; mode: string; startedAt: Date } | null };
 
 /** Waar iemand nu aan bouwt. Bij een stopwatch hangt dat af van hoelang hij al bezig is. */
-function buildingOf(open: SessionWithBuild | null, theirs: SessionWithBuild[], now: Date, locked: string[]): string | null {
+function buildingOf(open: SessionWithBuild | null, seconds: number, locked: string[]): string | null {
   if (!open?.build) return null;
-  if (open.build.mode !== "stopwatch") return open.build.building;
-  const seconds = theirs
-    .filter((session) => session.buildId === open.buildId)
-    .reduce((total, session) => total + netSeconds(session, now), 0);
-  return stopwatchBuilding(seconds, open.build.id, locked);
+  return open.build.mode === "stopwatch" ? stopwatchBuilding(seconds, open.build.id, locked) : open.build.building;
 }
 
 /** Wie er in een groep zit waar dit lid zelf in zit; anders bestaat ze niet voor hem. */

@@ -3,14 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   findUnique: vi.fn(),
   findFirst: vi.fn(),
-  requireSession: vi.fn(),
+  requireMember: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("@vtk/db", () => ({
   prisma: { user: { findUnique: mocks.findUnique, findFirst: mocks.findFirst } },
 }));
-vi.mock("@/lib/session", () => ({ requireSession: mocks.requireSession }));
+vi.mock("@/lib/session", () => ({ requireMember: mocks.requireMember }));
 
 import { requireStudyMember } from "@/lib/burgieclan/member";
 import { burgieclanAuthHeaders } from "@/lib/burgieclan/signature";
@@ -38,11 +38,11 @@ describe("requireStudyMember", () => {
     process.env.BURGIECLAN_SERVICE_SECRET = secret;
     mocks.findUnique.mockResolvedValue({ id: "u1", deletedAt: null });
     mocks.findFirst.mockResolvedValue(null);
-    mocks.requireSession.mockRejectedValue(new Error("UNAUTHENTICATED"));
+    mocks.requireMember.mockRejectedValue(new Error("UNAUTHENTICATED"));
   });
 
   it("zonder handtekening is het de sessie van de app", async () => {
-    mocks.requireSession.mockResolvedValue({ user: { id: "app-user" } });
+    mocks.requireMember.mockResolvedValue({ user: { id: "app-user" } });
     await expect(requireStudyMember(new Request("https://vtk.be/api/app/v1/studeren"))).resolves.toEqual({
       user: { id: "app-user" },
     });
@@ -53,7 +53,7 @@ describe("requireStudyMember", () => {
     const request = signed("POST", "/api/app/v1/studeren/sessie", body);
     await expect(requireStudyMember(request)).resolves.toEqual({ user: { id: "u1" } });
     expect(await request.text()).toBe(body);
-    expect(mocks.requireSession).not.toHaveBeenCalled();
+    expect(mocks.requireMember).not.toHaveBeenCalled();
   });
 
   it("de query zit in de handtekening", async () => {
@@ -65,10 +65,10 @@ describe("requireStudyMember", () => {
   });
 
   it("een foute handtekening valt niet terug op een cookie", async () => {
-    mocks.requireSession.mockResolvedValue({ user: { id: "app-user" } });
+    mocks.requireMember.mockResolvedValue({ user: { id: "app-user" } });
     const request = signed("GET", "/api/app/v1/studeren", "", "/api/app/v1/studeren/winkel");
     await expect(requireStudyMember(request)).rejects.toThrow("UNAUTHENTICATED");
-    expect(mocks.requireSession).not.toHaveBeenCalled();
+    expect(mocks.requireMember).not.toHaveBeenCalled();
   });
 
   it("een verwijderd of onbekend lid telt niet", async () => {

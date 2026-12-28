@@ -44,6 +44,7 @@ import { cityRange, longestStreak, secondsPerSubject } from "@/lib/app-api/study
 import { birdDayBounds, birdsOnDay } from "@/lib/app-api/studyBirds";
 import { dailyGoals, groupForHistory, StudyGroupError, studyPeriod, toBirdSessions } from "@/lib/app-api/studyGroups";
 import { lockedBuildingsFor } from "@/lib/app-api/studyLocks";
+import { settledSeconds, straddling } from "@/lib/app-api/studyTallies";
 import { placeOf } from "@/lib/app-api/studyPlots";
 import { secretBuildingsOf, veilBuilding } from "@/lib/app-api/studySecretBuildings";
 import { brusselsMinutesOfDay, brusselsWallClockMinutes, brusselsYMD, parseYMD, shiftYMD, ymdKey, type YMD } from "@/lib/brussels";
@@ -412,15 +413,22 @@ export async function studyGroupBoard(
   const range = cityRange(period, back, now);
   const { gte, lt } = bounds(range);
   const lockFrom = studyLockRequiredFrom();
-  const sessions =
-    lt > group.since
-      ? await prisma.studySession.findMany({
-          where: { userId: { in: group.members }, ...overlapping(gte, lt) },
-          include: STUDY_SESSION_BUILD_INCLUDE,
-        })
-      : [];
+  const active = lt > group.since;
+  // Wat nog loopt of over een grens heen liep; al de rest telt de databank op (`studyTallies.ts`).
+  const sessions = active
+    ? await prisma.studySession.findMany({
+        where: {
+          userId: { in: group.members },
+          OR: [{ endedAt: null, startedAt: { lt } }, { seconds: null, ...overlapping(gte, lt) }, straddling(gte), straddling(lt)],
+        },
+        include: STUDY_SESSION_BUILD_INCLUDE,
+      })
+    : [];
+  const settled = active
+    ? await settledSeconds(group.members, { from: gte, to: lt, endBy: lt }, lockFrom, sessions.map((session) => session.id))
+    : new Map<string, number>();
 
-  const seconds = new Map(group.members.map((member) => [member, 0]));
+  const seconds = new Map(group.members.map((member) => [member, settled.get(member) ?? 0]));
   for (const session of sessions) {
     if (!countsOnBoard(session, lockFrom)) continue;
     seconds.set(session.userId, (seconds.get(session.userId) ?? 0) + secondsWithin(session, gte, lt, now));

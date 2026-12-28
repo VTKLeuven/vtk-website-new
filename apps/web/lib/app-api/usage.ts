@@ -1,6 +1,9 @@
 import "server-only";
 
+import { Prisma } from "@prisma/client";
 import { prisma } from "@vtk/db";
+
+import { brusselsYMD, ymdKey } from "@/lib/brussels";
 
 import type { AppUsageReport } from "./contract";
 
@@ -65,16 +68,6 @@ export async function recordAppAction(
   }
 }
 
-/** Een datum als dag in Brussel, "yyyy-mm-dd". */
-function brusselsDay(at: Date): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Brussels",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(at);
-}
-
 /**
  * Een sessie die volgens de app al begon, maar die wij nog niet kenden (het
  * eerste rapport ging verloren), begint hoogstens zo lang geleden. Zo kan een
@@ -95,7 +88,17 @@ export async function recordUsageReport(report: AppUsageReport, userId: string |
       ? now
       : startedAt;
   const screenViews = report.screens.reduce((sum, screen) => sum + screen.views, 0);
-  const day = brusselsDay(now);
+  const day = ymdKey(brusselsYMD(now));
+
+  // Eén rij per scherm en tab: dezelfde rij twee keer in één INSERT weigert Postgres.
+  const perScreen = new Map<string, { screen: string; tab: string; views: number }>();
+  for (const { screen, tab, views } of report.screens) {
+    const key = JSON.stringify([screen, tab ?? ""]);
+    const known = perScreen.get(key);
+    if (known) known.views += views;
+    else perScreen.set(key, { screen, tab: tab ?? "", views });
+  }
+  const screens = [...perScreen.values()];
 
   const device = {
     platform: report.platform,
@@ -147,10 +150,12 @@ export async function recordUsageReport(report: AppUsageReport, userId: string |
     }
 
     // Per scherm één rij per dag; een tweede rapport telt erbij op.
-    for (const screen of report.screens) {
+    if (screens.length > 0) {
       await tx.$executeRaw`
         INSERT INTO "AppScreenDay" ("day", "installId", "screen", "tab", "views")
-        VALUES (${day}::date, ${report.installId}, ${screen.screen}, ${screen.tab ?? ""}, ${screen.views})
+        VALUES ${Prisma.join(
+          screens.map(({ screen, tab, views }) => Prisma.sql`(${day}::date, ${report.installId}, ${screen}, ${tab}, ${views})`),
+        )}
         ON CONFLICT ("day", "installId", "screen", "tab")
         DO UPDATE SET "views" = "AppScreenDay"."views" + EXCLUDED."views"
       `;
