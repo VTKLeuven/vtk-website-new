@@ -58,6 +58,17 @@ describe('het hoedje van oudejaarsnacht', () => {
     expect(shop).toMatchObject({ granted: [HAT], avatar: 'figuur', look: { ...STUDY_LOOK_DEFAULT, head: 'vuurwerkhoed' }, coins: shop.coins });
   });
 
+  it('ligt vast zodra je het in de kiezer van je figuur opzet, ook als je het cadeau nooit opende', async () => {
+    await start(-20);
+    await stopStudySession(user, at(20));
+    const look = { ...STUDY_LOOK_DEFAULT, head: 'vuurwerkhoed' as const };
+    await saveStudyLook(user, look, at(24 * 60));
+    // Wat je al draagt, komt niet nog eens als cadeau, en een jaar later is het nog van jou.
+    expect(await gift(24 * 60 + 1)).toBeNull();
+    expect((await studyShop(user, at(400 * 24 * 60))).granted).toEqual([HAT]);
+    await saveStudyLook(user, look, at(400 * 24 * 60));
+  });
+
   it('is voor niemand anders, en niet te koop', async () => {
     await start(-90);
     await stopStudySession(user, at(-5));

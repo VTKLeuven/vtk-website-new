@@ -452,14 +452,14 @@ export async function wearStudyAvatar(userId: string, avatar: string | null, slo
  * praesidiumkleren zijn van wie op een post stond, het lint van een andere kring van wie
  * het kreeg (`StudyKringSash`, Admin › Website › App › Easter eggs).
  */
-export async function saveStudyLook(userId: string, input: unknown): Promise<void> {
+export async function saveStudyLook(userId: string, input: unknown, now: Date = new Date()): Promise<void> {
   const parsed = appStudyLookSchema.safeParse(input);
   if (!parsed.success) throw new StudyShopError("BAD_LOOK");
   const look = parsed.data;
   const { bought, praesidium, granted } = requiredLookItems(look);
   if (praesidium && !(await wasPraesidium(userId))) throw new StudyShopError("NOT_OWNED");
   if (granted.length > 0) {
-    const mine = await grantedLookKeys(userId);
+    const mine = await grantedLookKeys(userId, now);
     if (!granted.every((key) => mine.includes(key))) throw new StudyShopError("NOT_OWNED");
   }
   if (bought.length > 0) {
@@ -470,6 +470,8 @@ export async function saveStudyLook(userId: string, input: unknown): Promise<voi
     const owned = new Set(rows.map((row) => row.item));
     if (!bought.every((options) => options.some((item) => owned.has(item)))) throw new StudyShopError("NOT_OWNED");
   }
+  // Het hoedje van oudejaarsnacht opgezet zonder het cadeau te openen: het ligt nu vast, ook na dit jaar.
+  if (granted.includes(NEW_YEAR_HAT_KEY)) await openNewYearGift(userId, now);
   await prisma.studyProfile.upsert({ where: { userId }, update: { look }, create: { userId, look } });
 }
 
