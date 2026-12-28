@@ -79,7 +79,7 @@ describe("mirrorExams", () => {
       // Een andere dag: het examen telt vanaf nu, en de vraag erna mag opnieuw komen.
       data: {
         subjectLabel: "Analyse I", date: "2027-01-15", time: "08:30", subject: "course:1", duration: null,
-        plannedAt: expect.any(Date), recallPushedAt: null,
+        plannedAt: expect.any(Date), recallPushedAt: null, recallSkippedAt: null,
       },
     });
     // Een vak dat iemand zelf intypte, heet naar zijn naam; een onleesbaar uur valt weg.

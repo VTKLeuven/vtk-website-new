@@ -10082,20 +10082,35 @@ Burgieclan, die al van iedereen zijn. De keuzes:
   examen dat je op Burgieclan invulde, weet of je al instuurde en of je ze uitzette. Een uur na
   het einde (begin plus duur, drie uur zonder duur); een examen zonder uur telt als gedaan om
   18:00. Later dan zes uur te laat vertrekt ze niet meer; op Home blijft de vraag een week staan.
-  Ze haalt de drempel van "Wanneer de app een pushbericht stuurt": wat je nu niet noteert,
+  Tussen 23:00 en 8:00 vertrekt ze niet, maar de ochtend erna. Ze haalt de drempel van "Wanneer de app een pushbericht stuurt": wat je nu niet noteert,
   weet je morgen niet meer.
 - **Twaalf bakstenen, een keer per examen**: wat een uur studeren met het slot oplevert. Genoeg
   om het even te doen, te weinig om er een avatar (zestig of meer) mee te kopen. Pas wanneer de
   vragen echt op Burgieclan staan.
-- **Tegen verzonnen examens** een simpele grens, want je vult ze zelf in: het examen moest al in
-  je planning staan voor het gedaan was, en er zijn hoogstens tien beloningen per
-  examenperiode. Een vraag insturen kan altijd, ook zonder beloning. "test" of een leeg veld telt
-  niet als vraag (`looksLikeExamQuestion`); of een vraag klopt, beoordeelt niemand.
+- **Tegen verzonnen examens** simpele grenzen, want je vult ze zelf in: het examen stond al in
+  je planning voor het begon (zonder uur: de dag voordien), het duurde minstens dertig minuten
+  (drie uur zonder ingevulde duur), en er zijn hoogstens twee beloningen per dag en tien per
+  examenperiode. Dat houdt niet elke verzinner tegen, maar maakt van twaalf examens van een minuut
+  nul bakstenen en van een hele periode verzinnen hoogstens honderdtwintig. Wat meetelt, ligt vast
+  bij het insturen, zodat de app geen "+12" toont die niet komt. Een vraag insturen kan altijd, ook
+  zonder beloning, en ook een vraag die er al stond telt: dat bevestigt ze.
+- **De controle van een vraag is mild** (`looksLikeExamQuestion`): "ODE 2" of "Taylorreeks" helpt
+  een ander al. Ze weigert enkel wat niets zegt ("ik weet niets meer", "no idea", "asdf"). Wie
+  niets meer weet, heeft een knop die dat zegt: de vraag komt dan niet terug, zonder bakstenen.
+  Of een vraag klopt, beoordeelt niemand.
+- **Een examen is een examen op een dag.** Verhuist het, ook nadat je al instuurde (een
+  herkansing op dezelfde regel), dan is de nieuwe dag een nieuw examen met een eigen melding en
+  beloning. Twee examens van een vak op een dag (theorie en oefeningen) zijn er twee. Wissen en
+  terugzetten levert niets op.
+- **Vroeger klaar** kan enkel als er geen duur bij het examen staat: dan mag je beginnen zodra het
+  anderhalf uur bezig is. De melding wacht altijd tot een uur na het einde.
 - **Namen en nazicht zijn die van Burgieclan**: geen naam bij een vraag, alles staat er meteen,
   en een moderator ziet in de geschiedenis wie wat toevoegde en zet het terug.
 - **Een vraag gaat niet verloren.** Ze staat eerst in `StudyExamRecall`, gaat dan naar Burgieclan,
   en de minuutworker probeert het opnieuw (tot veertien dagen). Zodra ze er staat, wist vtk.be de
-  tekst. Alles mag herhaald worden: dezelfde tekst komt daar maar een keer.
+  tekst. Alles mag herhaald worden: dezelfde tekst komt daar maar een keer. Kan het intussen niet
+  meer (afgesloten, of veertien dagen onbereikbaar), dan zegt Home dat in een zin en komen er geen
+  bakstenen; daarom belooft het bedankscherm ze enkel "als het lukt".
 
 **Wat er bewust niet in zit:** een VTK-brede ranglijst, betalen voor muntjes, en een
 straf voor wie stopt.

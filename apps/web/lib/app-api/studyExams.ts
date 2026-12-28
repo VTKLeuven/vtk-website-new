@@ -17,7 +17,8 @@ import { absoluteMediaUrl } from "@/lib/app-api/media";
 import { usersWantingTopic } from "@/lib/app-api/notificationPrefs";
 import { sendPushToUsers, type PushMessage } from "@/lib/app-api/push";
 import { readStudyLook, wornStudyDrawing } from "@/lib/app-api/studyCity";
-import { examRecallsFor } from "@/lib/app-api/studyExamRecall";
+import { askAt, examRecallsFor } from "@/lib/app-api/studyExamRecall";
+import { storableText } from "@/lib/app-api/storableText";
 import { groupMemberIds, memberGroupsOf } from "@/lib/app-api/studyGroups";
 import { brusselsMinutesOfDay, brusselsYMD, parseYMD, shiftYMD, ymdKey } from "@/lib/brussels";
 
@@ -57,10 +58,10 @@ export async function mirrorExams(userId: string, exams: AppPlanningExam[]): Pro
   for (const exam of exams) {
     if (!exam.id || !DATE.test(exam.date) || !parseYMD(exam.date)) continue;
     clean.set(exam.id.slice(0, 100), {
-      subjectLabel: (exam.subjectLabel || exam.subject.replace(/^(course|name):/, "")).trim().slice(0, 200) || "Examen",
+      subjectLabel: storableText((exam.subjectLabel || exam.subject.replace(/^(course|name):/, "")).trim().slice(0, 200)) || "Examen",
       date: exam.date,
       time: exam.time && TIME.test(exam.time) ? exam.time : null,
-      subject: exam.subject.slice(0, 300),
+      subject: storableText(exam.subject.slice(0, 300)),
       duration: exam.duration ?? null,
     });
   }
@@ -76,9 +77,14 @@ export async function mirrorExams(userId: string, exams: AppPlanningExam[]): Pro
     const row = byExternal.get(externalId);
     if (!row) writes.push(prisma.studyExam.create({ data: { userId, externalId, ...exam } }));
     else if ((Object.keys(exam) as (keyof typeof exam)[]).some((key) => row[key] !== exam[key])) {
-      // Een andere dag is een ander moment: dan telt het examen vanaf nu, en mag de vraag
-      // "Wat vroegen ze?" opnieuw komen (`studyExamRecall.ts`).
-      const moved = row.date === exam.date ? {} : { plannedAt: new Date(), recallPushedAt: null };
+      // Een andere dag is een ander examen: dan telt het vanaf nu, en komt "Wat vroegen ze?"
+      // opnieuw (`studyExamRecall.ts`). Een later uur op dezelfde dag: enkel de melding opnieuw.
+      const moved =
+        row.date !== exam.date
+          ? { plannedAt: new Date(), recallPushedAt: null, recallSkippedAt: null }
+          : askAt(exam) > new Date()
+            ? { recallPushedAt: null }
+            : {};
       writes.push(prisma.studyExam.update({ where: { id: row.id }, data: { ...exam, ...moved } }));
     }
   }

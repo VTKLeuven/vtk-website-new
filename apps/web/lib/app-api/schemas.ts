@@ -310,7 +310,7 @@ export const appStudyExamCopySchema = z.object({
 
 /** "Wat vroegen ze?"; of het echt vragen zijn, zegt `studyExamRecall.ts` met een eigen code. */
 export const appStudyExamRecallSchema = z.object({
-  questions: z.array(z.string().max(STUDY_EXAM_QUESTION_MAX + 200)).min(1).max(STUDY_EXAM_RECALL_QUESTIONS + 5),
+  questions: z.array(z.string().max(STUDY_EXAM_QUESTION_MAX * 10)).min(1).max(STUDY_EXAM_RECALL_QUESTIONS + 5),
   courseId: z.number().int().positive().max(999_999_999).optional(),
 });
 

@@ -10038,10 +10038,12 @@ model StudyExam {
   /// In minuten; null voor drie uur.
   duration     Int?
   /// Sinds wanneer het examen op deze dag staat. Bakstenen voor "Wat vroegen ze?" zijn er
-  /// enkel voor een examen dat er al stond voor het gedaan was (`studyExamRecall.ts`).
+  /// enkel voor een examen dat er al stond voor het begon (`studyExamRecall.ts`).
   plannedAt    DateTime  @default(now()) @db.Timestamptz(3)
   /// Wanneer de vraag "Wat vroegen ze?" vertrok; null: nog niet.
   recallPushedAt DateTime? @db.Timestamptz(3)
+  /// "Ik weet niets meer": dan vragen we het niet meer.
+  recallSkippedAt DateTime? @db.Timestamptz(3)
   createdAt    DateTime @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime @updatedAt @db.Timestamptz(3)
 
@@ -10070,7 +10072,7 @@ model StudyExamWish {
 }
 
 /// "Wat vroegen ze?": de vragen die een lid na een examen nog wist, op weg naar Burgieclan
-/// (`lib/app-api/studyExamRecall.ts`). Eén rij per examen per lid, los van `StudyExam`, want die
+/// (`lib/app-api/studyExamRecall.ts`). Eén rij per examen, vak en dag, los van `StudyExam`, want die
 /// verdwijnt met het examen uit je planning. De vragen zelf staan hier enkel tot ze bij
 /// Burgieclan staan.
 model StudyExamRecall {
@@ -10090,7 +10092,7 @@ model StudyExamRecall {
   revision      Int       @default(1)
   /// Hoeveel vragen er al bij Burgieclan staan.
   delivered     Int       @default(0)
-  /// Het examen stond al in de planning voor het gedaan was.
+  /// Dit is een van de examens waarvoor er bakstenen zijn; beslist bij het insturen.
   eligible      Boolean
   /// Wat het lid ervoor kreeg; hoogstens één keer.
   coins         Int       @default(0)
@@ -10104,9 +10106,9 @@ model StudyExamRecall {
 
   user User @relation("StudyExamRecallUser", fields: [userId], references: [id], onDelete: Cascade)
 
-  @@unique([userId, courseId, date])
+  @@unique([examId, courseId, date])
   @@index([nextAttemptAt])
-  @@index([userId, examId])
+  @@index([userId, period])
 }
 
 /// Een behaalde prestatie. Ze blijft behaald, ook wanneer je later je doel verlegt.

@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@vtk/db";
 
 import type {
@@ -15,6 +16,8 @@ import {
   STUDY_EXAM_QUESTION_MAX,
   STUDY_EXAM_RECALL_COINS,
   STUDY_EXAM_RECALL_DAYS,
+  STUDY_EXAM_RECALL_MIN_MINUTES,
+  STUDY_EXAM_RECALL_PER_DAY,
   STUDY_EXAM_RECALL_QUESTIONS,
   STUDY_EXAM_RECALL_REWARDS,
   STUDY_EXAM_RECALL_WAIT,
@@ -22,7 +25,8 @@ import {
 import { usersWantingTopic } from "@/lib/app-api/notificationPrefs";
 import type { NotificationRun } from "@/lib/app-api/notifications";
 import { sendPushToUsers, type PushMessage } from "@/lib/app-api/push";
-import { brusselsWallClockMinutes, brusselsYMD, parseYMD, shiftYMD, ymdKey } from "@/lib/brussels";
+import { storableText } from "@/lib/app-api/storableText";
+import { brusselsMinutesOfDay, brusselsWallClockMinutes, brusselsYMD, parseYMD, shiftYMD, ymdKey } from "@/lib/brussels";
 import { BurgieclanError, burgieclanConfig, burgieclanRequest, type BurgieclanConfig } from "@/lib/burgieclan/client";
 
 /**
@@ -35,9 +39,12 @@ import { BurgieclanError, burgieclanConfig, burgieclanRequest, type BurgieclanCo
  * - **Er komt daar enkel iets bij.** Burgieclan zet ze als een gewone wijziging in het lopende
  *   document, en dezelfde vraag nog eens sturen zet niets dubbel. Daarom mag alles hier herhaald
  *   worden: twee tikken, een antwoord dat verloren ging, de worker die tegelijk loopt.
- * - **Bakstenen pas wanneer ze er staan**, een keer per examen, en enkel voor een examen dat al
- *   in je planning stond voor het gedaan was. Examens vul je zelf in, dus er is ook een grens per
- *   examenperiode. Een vraag insturen kan altijd, ook zonder beloning.
+ * - **Bakstenen pas wanneer ze er staan**, een keer per examen. Examens vul je zelf in, dus er
+ *   zijn grenzen (`rewardable`, en het aantal per dag en per periode). Of een examen meetelt,
+ *   ligt vast bij het insturen (`eligible`), zodat de app nooit iets belooft dat niet komt. Een
+ *   vraag insturen kan altijd, ook zonder beloning.
+ * - **Een examen is een examen op een dag.** Verplaats je het, dan is de nieuwe dag een nieuw
+ *   examen; wis je het en zet je het terug, dan is het nog hetzelfde (`ledger`).
  */
 
 export class StudyExamRecallError extends Error {
@@ -51,6 +58,11 @@ export class StudyExamRecallError extends Error {
 const DEFAULT_MINUTES = 180;
 /** Een examen zonder uur is om 18:00 zeker gedaan. */
 const END_WITHOUT_TIME = 18 * 60;
+/** Zonder ingevulde duur kan je vanaf dan beginnen: misschien was je vroeger klaar. */
+const EARLY_MINUTES = 90;
+/** Tussen deze uren geen melding; ze komt dan 's morgens. */
+const QUIET_FROM = 23 * 60;
+const QUIET_UNTIL = 8 * 60;
 /** Een melding die later komt, komt niet meer: dan staat de vraag op Home. */
 const PUSH_WINDOW_MS = 6 * 60 * 60_000;
 /** Zo lang wacht wie op "Verstuur" tikte; daarna gaat het op de achtergrond voort. */
@@ -70,6 +82,7 @@ type ExamRow = {
   time: string | null;
   duration: number | null;
   plannedAt: Date;
+  recallSkippedAt: Date | null;
 };
 
 const examSelect = {
@@ -81,20 +94,46 @@ const examSelect = {
   time: true,
   duration: true,
   plannedAt: true,
+  recallSkippedAt: true,
 } as const;
 
-/** Wanneer dit examen gedaan is. */
-export function examEnd(exam: { date: string; time: string | null; duration: number | null }): Date {
+type Moment = { date: string; time: string | null; duration: number | null };
+
+/** Een aantal minuten na middernacht op de dag van het examen. */
+function onDay(exam: { date: string }, minutes: number): Date {
   const day = parseYMD(exam.date);
-  if (!day) return new Date(8.64e15);
-  if (!exam.time) return brusselsWallClockMinutes(day, END_WITHOUT_TIME);
-  const [hour, minute] = exam.time.split(":").map(Number);
-  return new Date(brusselsWallClockMinutes(day, hour * 60 + minute).getTime() + (exam.duration ?? DEFAULT_MINUTES) * 60_000);
+  return day ? brusselsWallClockMinutes(day, minutes) : new Date(8.64e15);
+}
+
+/** Wanneer dit examen begint; zonder uur kan dat van bij het begin van de dag. */
+function examStart(exam: Moment): Date {
+  const [hour, minute] = (exam.time ?? "00:00").split(":").map(Number);
+  return onDay(exam, hour * 60 + minute);
+}
+
+/** Wanneer dit examen gedaan is. */
+export function examEnd(exam: Moment): Date {
+  if (!exam.time) return onDay(exam, END_WITHOUT_TIME);
+  return new Date(examStart(exam).getTime() + (exam.duration ?? DEFAULT_MINUTES) * 60_000);
+}
+
+/** Vanaf wanneer je mag insturen. */
+function opensAt(exam: Moment): Date {
+  if (!exam.time || exam.duration !== null) return examEnd(exam);
+  return new Date(examStart(exam).getTime() + EARLY_MINUTES * 60_000);
 }
 
 /** Vanaf wanneer de app het vraagt. */
-export function askAt(exam: { date: string; time: string | null; duration: number | null }): Date {
+export function askAt(exam: Moment): Date {
   return new Date(examEnd(exam).getTime() + STUDY_EXAM_RECALL_WAIT * 60_000);
+}
+
+/** Wanneer de melding vertrekt: als de app het vraagt, maar niet 's nachts. */
+export function pushAt(exam: Moment): Date {
+  const ask = askAt(exam);
+  const minutes = brusselsMinutesOfDay(ask);
+  if (minutes >= QUIET_UNTIL && minutes < QUIET_FROM) return ask;
+  return brusselsWallClockMinutes(shiftYMD(brusselsYMD(ask), minutes >= QUIET_FROM ? 1 : 0), QUIET_UNTIL);
 }
 
 function closed(exam: { date: string }, now: Date): boolean {
@@ -114,37 +153,99 @@ function courseOf(exam: { subject: string | null }): number | null {
   return match ? Number(match[1]) : null;
 }
 
-function toAsk(exam: ExamRow, coins: number): AppStudyExamRecallAsk {
-  return { id: exam.id, subject: exam.subjectLabel, date: exam.date, time: exam.time, coins };
+/** Een echt examen, voor zover we dat kunnen weten: het stond er al voor het begon, en duurt even. */
+function rewardable(exam: ExamRow): boolean {
+  return exam.plannedAt < examStart(exam) && (exam.duration ?? DEFAULT_MINUTES) >= STUDY_EXAM_RECALL_MIN_MINUTES;
 }
 
-/** Of er nog een beloning is voor dit examen. */
-async function coinsFor(exam: ExamRow): Promise<number> {
-  if (exam.plannedAt >= examEnd(exam)) return 0;
-  const rewarded = await prisma.studyExamRecall.count({
-    where: { userId: exam.userId, period: examPeriod(exam.date), coins: { gt: 0 } },
-  });
-  return rewarded < STUDY_EXAM_RECALL_REWARDS ? STUDY_EXAM_RECALL_COINS : 0;
+/** Na het wachten geweigerd of opgegeven: niet meer onderweg, en de vragen staan nog hier. */
+const refused = (row: { nextAttemptAt: Date | null; questions: unknown }) => row.nextAttemptAt === null && texts(row.questions).length > 0;
+
+/**
+ * Welke inzending bij welk examen hoort, en wat een examen nog kan opleveren.
+ *
+ * Een inzending hoort bij het examen op die dag. Wiste iemand het examen en zette hij het terug,
+ * dan heeft het een nieuwe id; het krijgt dan de inzending die over is van dezelfde dag en
+ * hetzelfde vak, zodat het niet opnieuw betaald wordt.
+ */
+async function ledger(db: Prisma.TransactionClient, userId: string, dates: string[]) {
+  const [exams, rows] = await Promise.all([
+    db.studyExam.findMany({ where: { userId, date: { in: dates } }, select: examSelect, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
+    db.studyExamRecall.findMany({ where: { userId, period: { in: dates.map(examPeriod) } }, orderBy: { createdAt: "asc" } }),
+  ]);
+  const byExam = new Map(exams.map((exam) => [exam.id, rows.filter((row) => row.examId === exam.id && row.date === exam.date)]));
+  const orphans = rows.filter((row) => !exams.some((exam) => exam.id === row.examId && exam.date === row.date));
+  // Een inzending van een examen dat enkel verhuisde, blijft van dat examen en is geen wees.
+  const moved = new Set(
+    orphans.length === 0
+      ? []
+      : (await db.studyExam.findMany({ where: { id: { in: orphans.map((row) => row.examId) } }, select: { id: true } })).map((exam) => exam.id),
+  );
+  for (const exam of exams) {
+    if (byExam.get(exam.id)!.length > 0) continue;
+    const course = courseOf(exam);
+    const at = orphans.findIndex((row) => row.date === exam.date && !moved.has(row.examId) && (course === null || row.courseId === course));
+    if (at >= 0) byExam.set(exam.id, orphans.splice(at, 1));
+  }
+
+  const rowsOf = (exam: { id: string }) => byExam.get(exam.id) ?? [];
+  return {
+    exams,
+    rowsOf,
+    /** Wat dit examen nog oplevert; `promised` zijn examens waarvoor we het net ook al zeiden. */
+    coins(exam: ExamRow, promised: ExamRow[] = []): number {
+      const own = rowsOf(exam).find((row) => row.eligible);
+      if (own) return own.coins > 0 ? 0 : STUDY_EXAM_RECALL_COINS;
+      if (!rewardable(exam)) return 0;
+      const taken = [...rows.filter((row) => row.eligible), ...promised.map(({ date }) => ({ date, period: examPeriod(date) }))];
+      const free =
+        taken.filter((other) => other.date === exam.date).length < STUDY_EXAM_RECALL_PER_DAY &&
+        taken.filter((other) => other.period === examPeriod(exam.date)).length < STUDY_EXAM_RECALL_REWARDS;
+      return free ? STUDY_EXAM_RECALL_COINS : 0;
+    },
+  };
 }
 
-/** Voor Home: je examens van de voorbije week waarover je nog niets instuurde, het laatste eerst. */
+const toAsk = (exam: ExamRow, coins: number): AppStudyExamRecallAsk => ({
+  id: exam.id,
+  subject: exam.subjectLabel,
+  date: exam.date,
+  time: exam.time,
+  coins,
+});
+
+/**
+ * Voor Home: je examens van de voorbije week waarover je nog niets instuurde, het laatste eerst.
+ * Daarbij ook wat er na het wachten niet meer bij kon, want dat beloofden we te zeggen.
+ */
 export async function examRecallsFor(userId: string, now: Date = new Date()): Promise<AppStudyExamRecallAsk[]> {
   if (!burgieclanConfig()) return [];
   const today = brusselsYMD(now);
-  const exams = await prisma.studyExam.findMany({
-    where: { userId, date: { gte: ymdKey(shiftYMD(today, -STUDY_EXAM_RECALL_DAYS)), lte: ymdKey(today) } },
+  const recent = await prisma.studyExam.findMany({
+    where: { userId, recallSkippedAt: null, date: { gte: ymdKey(shiftYMD(today, -STUDY_EXAM_RECALL_DAYS - GIVE_UP_DAYS)), lte: ymdKey(today) } },
     select: examSelect,
   });
-  const due = exams.filter((exam) => askAt(exam) <= now);
-  if (due.length === 0) return [];
-  const sent = await prisma.studyExamRecall.findMany({
-    where: { userId, date: { in: due.map((exam) => exam.date) } },
-    select: { examId: true, courseId: true, date: true },
-  });
-  const open = due
-    .filter((exam) => !sent.some((row) => row.examId === exam.id || (row.date === exam.date && row.courseId === courseOf(exam))))
+  // Wie vroeger klaar kan zijn, mag er al aan beginnen; de melding wacht wel.
+  const due = recent
+    .filter((exam) => (exam.time && exam.duration === null ? opensAt(exam) : askAt(exam)) <= now)
     .sort((a, b) => examEnd(b).getTime() - examEnd(a).getTime());
-  return Promise.all(open.map(async (exam) => toAsk(exam, await coinsFor(exam))));
+  if (due.length === 0) return [];
+  const book = await ledger(prisma, userId, [...new Set(due.map((exam) => exam.date))]);
+  const promised: ExamRow[] = [];
+  return due.flatMap((exam) => {
+    const rows = book.rowsOf(exam);
+    if (rows.some(refused)) return [{ ...toAsk(exam, 0), refused: true as const }];
+    if (rows.length > 0 || closed(exam, now)) return [];
+    const coins = book.coins(exam, promised);
+    if (coins > 0) promised.push(exam);
+    return [toAsk(exam, coins)];
+  });
+}
+
+/** "Ik weet niets meer", of het bericht dat het niet lukte weggetikt: niets meer vragen. */
+export async function skipExamRecall(userId: string, examId: string, now: Date = new Date()): Promise<void> {
+  await ownExam(userId, examId);
+  await prisma.studyExam.update({ where: { id: examId }, data: { recallSkippedAt: now } });
 }
 
 async function ownExam(userId: string, examId: string): Promise<ExamRow> {
@@ -172,15 +273,14 @@ export async function examRecall(
 ): Promise<AppStudyExamRecall> {
   const exam = await ownExam(userId, examId);
   const config = burgieclanConfig()!;
-  const row = await prisma.studyExamRecall.findFirst({
-    where: { userId, OR: [{ examId }, { date: exam.date, courseId: courseOf(exam) ?? -1 }] },
-    orderBy: { createdAt: "desc" },
-  });
-  const courseId = chosenCourse ?? courseOf(exam) ?? row?.courseId ?? null;
+  const book = await ledger(prisma, userId, [exam.date]);
+  const rows = book.rowsOf(exam);
+  const courseId = chosenCourse ?? courseOf(exam) ?? rows.at(-1)?.courseId ?? null;
+  const early = opensAt(exam) > now;
 
   let others: AppStudyExamRecall["others"] = null;
   let found: number | null = null;
-  if (courseId !== null && !closed(exam, now) && examEnd(exam) <= now) {
+  if (courseId !== null && !closed(exam, now) && !early) {
     const raw = await within(
       LOOK_WITHIN_MS,
       burgieclanRequest<RawExisting>(config, userId, "GET", `${questionsPath(courseId)}?date=${exam.date}`),
@@ -191,23 +291,24 @@ export async function examRecall(
     }
   }
 
-  const state: AppStudyExamRecall["state"] =
-    examEnd(exam) > now
-      ? "early"
-      : row?.nextAttemptAt
-        ? "waiting"
-        : row && row.delivered > 0
+  const state: AppStudyExamRecall["state"] = early
+    ? "early"
+    : rows.some((row) => row.nextAttemptAt)
+      ? "waiting"
+      : rows.some(refused)
+        ? "refused"
+        : rows.some((row) => row.delivered > 0)
           ? "sent"
           : closed(exam, now)
             ? "closed"
             : "open";
   return {
-    exam: toAsk(exam, row && row.coins > 0 ? 0 : await coinsFor(exam)),
+    exam: toAsk(exam, state === "refused" || state === "closed" ? 0 : book.coins(exam)),
     state,
     courseId,
-    earned: row?.coins ?? 0,
+    earned: rows.reduce((sum, row) => sum + row.coins, 0),
     others,
-    url: courseId === null ? null : pageUrl(config, locale, courseId, found ?? (row?.courseId === courseId ? row.burgieclanId : null)),
+    url: courseId === null ? null : pageUrl(config, locale, courseId, found ?? rows.find((row) => row.courseId === courseId)?.burgieclanId ?? null),
   };
 }
 
@@ -216,9 +317,10 @@ function cleanQuestions(input: string[]): string[] {
   const seen = new Set<string>();
   const questions: string[] = [];
   for (const raw of input) {
-    const text = raw.trim();
+    const text = storableText(raw).trim();
     if (!text) continue;
-    if (text.length > STUDY_EXAM_QUESTION_MAX || !looksLikeExamQuestion(text)) throw new StudyExamRecallError("NO_QUESTION");
+    if (text.length > STUDY_EXAM_QUESTION_MAX) throw new StudyExamRecallError("TOO_LONG");
+    if (!looksLikeExamQuestion(text)) throw new StudyExamRecallError("NO_QUESTION");
     const key = text.toLowerCase().replace(/\s+/g, " ");
     if (seen.has(key)) continue;
     seen.add(key);
@@ -239,7 +341,7 @@ export async function sendExamRecall(
   now: Date = new Date(),
 ): Promise<AppStudyExamRecallResult> {
   const exam = await ownExam(userId, examId);
-  if (examEnd(exam) > now) throw new StudyExamRecallError("EARLY");
+  if (opensAt(exam) > now) throw new StudyExamRecallError("EARLY");
   if (closed(exam, now)) throw new StudyExamRecallError("CLOSED");
   const courseId = courseOf(exam) ?? input.courseId ?? null;
   if (courseId === null) throw new StudyExamRecallError("NO_COURSE");
@@ -254,41 +356,58 @@ export async function sendExamRecall(
   if (outcome !== "sent" && outcome !== "later") {
     // Dat zal nooit lukken: zeg het nu, en vergeet het (de tekst staat nog in de app).
     await prisma.studyExamRecall.deleteMany({ where: { id, delivered: 0 } });
+    await prisma.studyExamRecall.updateMany({ where: { id }, data: { questions: [], nextAttemptAt: null } });
     throw new StudyExamRecallError(outcome);
   }
 
   const [row, profile] = await Promise.all([
-    prisma.studyExamRecall.findUnique({ where: { id }, select: { coins: true, burgieclanId: true } }),
+    prisma.studyExamRecall.findUnique({ where: { id }, select: { coins: true, eligible: true, burgieclanId: true } }),
     prisma.studyProfile.findUnique({ where: { userId }, select: { coins: true } }),
   ]);
   return {
     state: outcome === "sent" ? "sent" : "waiting",
     count: questions.length,
     coins: row?.coins ?? 0,
+    coming: outcome === "later" && row?.eligible && row.coins === 0 ? STUDY_EXAM_RECALL_COINS : 0,
     balance: profile?.coins ?? 0,
     url: pageUrl(burgieclanConfig()!, locale, courseId, row?.burgieclanId ?? null),
   };
 }
 
-/** Zet de vragen in de rij van dit examen, bij wat er nog onderweg was. */
+/** De rij van dit lid: wie ze vasthoudt, beslist als enige over zijn bakstenen. */
+const lockProfile = (tx: Prisma.TransactionClient, userId: string) =>
+  tx.studyProfile.upsert({ where: { userId }, update: { coins: { increment: 0 } }, create: { userId } });
+
+/** Zet de vragen in de rij van dit examen, bij wat er nog onderweg was, en beslist of ze meetelt. */
 async function keep(exam: ExamRow, courseId: number, questions: string[], now: Date): Promise<string> {
-  const key = { userId: exam.userId, courseId, date: exam.date };
   const nextAttemptAt = new Date(now.getTime() + BACKOFF[0] * 60_000);
   return prisma.$transaction(async (tx) => {
-    const { count } = await tx.studyExamRecall.createMany({
-      data: [{ ...key, examId: exam.id, period: examPeriod(exam.date), questions, eligible: exam.plannedAt < examEnd(exam), nextAttemptAt }],
-      skipDuplicates: true,
-    });
-    if (count === 1) return (await tx.studyExamRecall.findUniqueOrThrow({ where: { userId_courseId_date: key }, select: { id: true } })).id;
-    // De `update` sluit de rij af, dus wie tegelijk stuurt, wacht hier en voegt daarna toe.
-    const row = await tx.studyExamRecall.update({
-      where: { userId_courseId_date: key },
-      data: { revision: { increment: 1 }, nextAttemptAt, attempts: 0 },
-      select: { id: true, questions: true },
-    });
+    // Ook voor twee tikken tegelijk: de tweede wacht hier en voegt daarna toe.
+    await lockProfile(tx, exam.userId);
+    const book = await ledger(tx, exam.userId, [exam.date]);
+    const rows = book.rowsOf(exam);
+    const strays = rows.filter((row) => row.examId !== exam.id).map((row) => row.id);
+    if (strays.length > 0) await tx.studyExamRecall.updateMany({ where: { id: { in: strays } }, data: { examId: exam.id } });
+    await tx.studyExam.updateMany({ where: { id: exam.id }, data: { recallSkippedAt: null } });
+
+    const row = rows.find((entry) => entry.courseId === courseId);
+    const eligible = rows.some((entry) => entry.eligible) ? (row?.eligible ?? false) : book.coins(exam) > 0;
+    if (!row) {
+      const created = await tx.studyExamRecall.create({
+        data: { userId: exam.userId, examId: exam.id, courseId, date: exam.date, period: examPeriod(exam.date), questions, eligible, nextAttemptAt },
+        select: { id: true },
+      });
+      return created.id;
+    }
     await tx.studyExamRecall.update({
       where: { id: row.id },
-      data: { questions: [...new Set([...texts(row.questions), ...questions])] },
+      data: {
+        questions: [...new Set([...texts(row.questions), ...questions])],
+        revision: { increment: 1 },
+        nextAttemptAt,
+        attempts: 0,
+        eligible,
+      },
     });
     return row.id;
   });
@@ -325,33 +444,29 @@ async function deliver(id: string): Promise<Outcome> {
     console.warn("[studyExamRecall] Burgieclan nam de vragen nu niet aan", error instanceof Error ? error.message : error);
     return "later";
   }
-  await settle(row.id, row.revision, questions.length, answer!.exam.id);
+  await settle(row.id, row.userId, row.revision, questions.length, answer!.exam.id);
   return "sent";
 }
 
 /** Ze staan bij Burgieclan: hier weg, en een keer de bakstenen. */
-async function settle(id: string, revision: number, count: number, burgieclanId: number): Promise<void> {
+async function settle(id: string, userId: string, revision: number, count: number, burgieclanId: number): Promise<void> {
   await prisma.$transaction(async (tx) => {
+    await lockProfile(tx, userId);
     // Kwam er intussen iets bij, dan blijft de rij klaarstaan voor de volgende bezorging.
     await tx.studyExamRecall.updateMany({
       where: { id, revision, nextAttemptAt: { not: null } },
       data: { questions: [], nextAttemptAt: null, attempts: 0, delivered: { increment: count }, burgieclanId },
     });
     await tx.studyExamRecall.updateMany({ where: { id, delivered: 0 }, data: { delivered: count, burgieclanId } });
-
-    const { userId } = await tx.studyExamRecall.findUniqueOrThrow({ where: { id }, select: { userId: true } });
-    // Het profiel eerst: die rij sluit af voor elke andere beloning van dit lid.
-    await tx.studyProfile.upsert({ where: { userId }, update: { coins: { increment: 0 } }, create: { userId } });
-    const row = await tx.studyExamRecall.findUniqueOrThrow({ where: { id } });
-    if (!row.eligible || row.coins > 0) return;
-    const [samePeriod, sameExam] = await Promise.all([
-      tx.studyExamRecall.count({ where: { userId, period: row.period, coins: { gt: 0 } } }),
-      tx.studyExamRecall.count({ where: { userId, examId: row.examId, coins: { gt: 0 } } }),
-    ]);
-    if (samePeriod >= STUDY_EXAM_RECALL_REWARDS || sameExam > 0) return;
-    await tx.studyExamRecall.update({ where: { id }, data: { coins: STUDY_EXAM_RECALL_COINS } });
-    await tx.studyProfile.update({ where: { userId }, data: { coins: { increment: STUDY_EXAM_RECALL_COINS } } });
+    const { count: paid } = await tx.studyExamRecall.updateMany({ where: { id, eligible: true, coins: 0 }, data: { coins: STUDY_EXAM_RECALL_COINS } });
+    if (paid === 1) await tx.studyProfile.update({ where: { userId }, data: { coins: { increment: STUDY_EXAM_RECALL_COINS } } });
   });
+}
+
+/** Het lukt niet meer. De vragen blijven hier, Home zegt het (`refused`), en het examen telt niet mee. */
+async function giveUp(id: string): Promise<void> {
+  await prisma.studyExamRecall.updateMany({ where: { id }, data: { nextAttemptAt: null } });
+  await prisma.studyExamRecall.updateMany({ where: { id, coins: 0 }, data: { eligible: false } });
 }
 
 /** De worker, elke minuut: wat nog onderweg is, opnieuw proberen. */
@@ -376,6 +491,7 @@ export async function retryExamRecalls(now: Date = new Date()): Promise<{ sent: 
     if (count === 0) continue;
     if (tooOld) {
       console.error(`[studyExamRecall] ${row.id} raakt al ${GIVE_UP_DAYS} dagen niet op Burgieclan; gestopt`);
+      await giveUp(row.id);
       continue;
     }
     const outcome = await deliver(row.id);
@@ -386,7 +502,7 @@ export async function retryExamRecalls(now: Date = new Date()): Promise<{ sent: 
       break;
     } else {
       console.error(`[studyExamRecall] Burgieclan weigert ${row.id}: ${outcome}; de vragen blijven bewaard`);
-      await prisma.studyExamRecall.updateMany({ where: { id: row.id }, data: { nextAttemptAt: null } });
+      await giveUp(row.id);
     }
   }
   return run;
@@ -403,27 +519,24 @@ export function recallMessage(exam: { id: string; subjectLabel: string }, locale
   };
 }
 
-/** De melding, een uur na het einde. Wie toen al instuurde, krijgt ze niet. */
+/** De melding, een uur na het einde (`pushAt`). Wie toen al instuurde of niets meer wist, krijgt ze niet. */
 export async function sendExamRecallPush(now: Date = new Date()): Promise<NotificationRun> {
   const run = { users: 0, devices: 0 };
   if (!burgieclanConfig()) return run;
   const today = brusselsYMD(now);
   const exams = await prisma.studyExam.findMany({
-    where: { recallPushedAt: null, date: { in: [ymdKey(shiftYMD(today, -1)), ymdKey(today)] } },
+    where: { recallPushedAt: null, recallSkippedAt: null, date: { in: [-2, -1, 0].map((days) => ymdKey(shiftYMD(today, days))) } },
     select: examSelect,
   });
   for (const exam of exams) {
-    const ask = askAt(exam).getTime();
-    if (ask > now.getTime() || ask < now.getTime() - PUSH_WINDOW_MS) continue;
+    const at = pushAt(exam).getTime();
+    if (at > now.getTime() || at < now.getTime() - PUSH_WINDOW_MS) continue;
     const { count } = await prisma.studyExam.updateMany({
       where: { id: exam.id, recallPushedAt: null },
       data: { recallPushedAt: now },
     });
     if (count === 0) continue;
-    const already = await prisma.studyExamRecall.count({
-      where: { userId: exam.userId, OR: [{ examId: exam.id }, { date: exam.date, courseId: courseOf(exam) ?? -1 }] },
-    });
-    if (already > 0) continue;
+    if ((await ledger(prisma, exam.userId, [exam.date])).rowsOf(exam).length > 0) continue;
     const wanting = await usersWantingTopic([exam.userId], "study.recall");
     if (wanting.length === 0) continue;
     const outcome = await sendPushToUsers(wanting, (locale) => recallMessage(exam, locale));

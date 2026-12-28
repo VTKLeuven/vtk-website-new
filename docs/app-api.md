@@ -695,15 +695,16 @@ hetzelfde tonen en rekenen.
 ### `GET`/`POST /api/app/v1/studeren/examens/vragen/[id]`: "Wat vroegen ze?"
 
 `[id]` is die van je eigen examen (`AppStudyExam.id`). `GET` zegt hoe het ermee staat
-(`state`: `early`, `open`, `waiting`, `sent`, `closed`), wat er al bij het vak staat (`others`,
+(`state`: `early`, `open`, `waiting`, `sent`, `refused`, `closed`), wat er al bij het vak staat (`others`,
 `null` als Burgieclan niet antwoordt) en wat je ervoor krijgt; `?vak=<id>` kijkt bij een ander vak,
 voor een examen met een zelf ingetypte naam. `POST { questions, courseId? }` stuurt ze door
-en antwoordt `sent` of `waiting`: in het tweede geval houdt vtk.be ze bij en volgen de bakstenen
-later. Opnieuw sturen is altijd veilig. Codes: `NOT_FOUND`, `EARLY`, `CLOSED`, `NO_COURSE`,
-`NO_QUESTION`, `LOCKED`.
+en antwoordt `sent` of `waiting`: in het tweede geval houdt vtk.be ze bij en volgen er `coming`
+bakstenen als het lukt. Opnieuw sturen is altijd veilig. `DELETE` is "ik weet niets meer": de vraag
+komt nergens nog terug. Codes: `NOT_FOUND`, `EARLY`, `CLOSED`, `NO_COURSE`, `NO_QUESTION`,
+`TOO_LONG`, `LOCKED`.
 
 `GET /studeren/examens` geeft in `recall` de examens van de voorbije week waarover je nog niets
-instuurde, voor de regel op Home. De melding (`study.recall`) opent `/examenvragen/<id>`. Beide
+instuurde, voor de regel op Home, en met `refused` wat er na het wachten niet meer bij kon. De melding (`study.recall`) opent `/examenvragen/<id>`. Beide
 en het opnieuw proberen lopen mee met `/api/app/v1/push/maintenance`.
 
 ### `PUT /api/app/v1/studeren/vakken`

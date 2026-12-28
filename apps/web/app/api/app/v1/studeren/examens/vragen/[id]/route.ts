@@ -3,7 +3,7 @@ import { requireStudyMember } from "@/lib/burgieclan/member";
 import { appLocaleFrom, type AppStudyExamRecallErrorCode } from "@/lib/app-api/contract";
 import { appError, appErrorResponse, appJson, readAppJson } from "@/lib/app-api/respond";
 import { appStudyExamRecallSchema } from "@/lib/app-api/schemas";
-import { examRecall, sendExamRecall, StudyExamRecallError } from "@/lib/app-api/studyExamRecall";
+import { examRecall, sendExamRecall, skipExamRecall, StudyExamRecallError } from "@/lib/app-api/studyExamRecall";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,6 +14,7 @@ const STATUS: Record<AppStudyExamRecallErrorCode, number> = {
   CLOSED: 409,
   NO_COURSE: 409,
   NO_QUESTION: 400,
+  TOO_LONG: 400,
   LOCKED: 409,
 };
 
@@ -48,6 +49,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   }
 }
 
+/** "Ik weet niets meer": de vraag komt niet terug, ook niet als melding. */
+export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const session = await requireStudyMember(request);
+    await skipExamRecall(session.user.id, (await params).id);
+    return appJson(request, { ok: true });
+  } catch (error) {
+    return failed(request, error);
+  }
+}
+
 export function OPTIONS(request: Request) {
-  return corsPreflight(request, "GET, POST, OPTIONS");
+  return corsPreflight(request, "GET, POST, DELETE, OPTIONS");
 }

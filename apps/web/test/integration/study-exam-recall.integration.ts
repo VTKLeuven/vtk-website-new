@@ -3,10 +3,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { prisma } from "@vtk/db";
 import {
   STUDY_EXAM_RECALL_COINS as COINS,
+  STUDY_EXAM_RECALL_PER_DAY,
   STUDY_EXAM_RECALL_REWARDS,
   type AppPlanningExam,
 } from "@/lib/app-api/contract";
 
+const session = vi.hoisted(() => ({ userId: "" }));
+vi.mock("@/lib/session", () => ({ requireMember: async () => ({ user: { id: session.userId } }) }));
 vi.mock("@/lib/app-api/push", () => ({
   sendPushToUsers: vi.fn(async (ids: string[]) => ({ sent: ids.length, removed: 0, failed: 0 })),
 }));
@@ -45,7 +48,7 @@ const { sendPushToUsers } = await import("@/lib/app-api/push");
 const { BurgieclanError, BurgieclanUnreachableError } = await import("@/lib/burgieclan/client");
 const { mirrorExams, examsSoon } = await import("@/lib/app-api/studyExams");
 const { setNotificationPreference } = await import("@/lib/app-api/notificationPrefs");
-const { examRecall, examRecallsFor, retryExamRecalls, sendExamRecall, sendExamRecallPush } = await import(
+const { examRecall, examRecallsFor, retryExamRecalls, sendExamRecall, sendExamRecallPush, skipExamRecall } = await import(
   "@/lib/app-api/studyExamRecall"
 );
 
@@ -125,9 +128,13 @@ describe("wat vroegen ze", () => {
     expect((await examRecallsFor(ann, at("11:00"))).length).toBe(1);
     expect((await examRecallsFor(ann, at("18:59"))).length).toBe(1);
     expect((await examRecallsFor(ann, at("19:00"))).length).toBe(2);
-    // Een laat examen: de vraag komt na middernacht nog.
+    // Een laat examen: de vraag komt na middernacht op Home, de melding de ochtend erna.
     await plan(bob, [exam("laat", { time: "19:30", duration: 240 })]);
     await sendExamRecallPush(at("00:30", "2027-01-12"));
+    await sendExamRecallPush(at("07:59", "2027-01-12"));
+    expect(vi.mocked(sendPushToUsers).mock.calls.map(([ids]) => ids)).not.toContainEqual([bob]);
+    expect((await examRecallsFor(bob, at("00:30", "2027-01-12"))).length).toBe(1);
+    await sendExamRecallPush(at("08:00", "2027-01-12"));
     expect(vi.mocked(sendPushToUsers).mock.calls.map(([ids]) => ids)).toContainEqual([bob]);
   });
 
@@ -136,7 +143,7 @@ describe("wat vroegen ze", () => {
     const input = { questions: [Q1, "", Q2, `  ${Q1.toUpperCase()} `] };
     const results = await Promise.all([1, 2, 3].map(() => sendExamRecall(ann, id, input, "nl", at("13:00"))));
     for (const result of results) {
-      expect(result).toEqual({ state: "sent", count: 2, coins: COINS, balance: COINS, url: "http://bc.test/nl/course/12/exams/7" });
+      expect(result).toEqual({ state: "sent", count: 2, coins: COINS, coming: 0, balance: COINS, url: "http://bc.test/nl/course/12/exams/7" });
     }
     expect(burgieclan.stored).toEqual([Q1, Q2]);
     expect(await balance(ann)).toBe(COINS);
@@ -174,7 +181,7 @@ describe("wat vroegen ze", () => {
       throw new BurgieclanUnreachableError(new Error("ECONNREFUSED"));
     };
     expect(await sendExamRecall(ann, id, { questions: [Q1] }, "nl", at("13:00"))).toEqual({
-      state: "waiting", count: 1, coins: 0, balance: 0, url: null,
+      state: "waiting", count: 1, coins: 0, coming: COINS, balance: 0, url: null,
     });
     // Intussen nog een vraag erbij: ze gaan samen.
     await sendExamRecall(ann, id, { questions: [Q2] }, "nl", at("13:00"));
@@ -227,9 +234,12 @@ describe("wat vroegen ze", () => {
 
   it("aanvaardt geen onzin, geen lopend en geen oud examen", async () => {
     const [id] = await plan(ann, [exam("a")]);
-    for (const questions of [[""], ["test"], ["aaaa aaaa aaaa"], ["weet niet"], [Q1, "??"], [`${Q1} ${"x".repeat(2000)}`]]) {
+    for (const questions of [[""], ["test"], ["aaaa aaaa aaaa"], ["weet niet"], ["ik weet niets meer"], [Q1, "??"]]) {
       await expect(sendExamRecall(ann, id, { questions }, "nl", at("13:00"))).rejects.toMatchObject({ code: "NO_QUESTION" });
     }
+    // Te lang wordt gezegd en niet stil afgekapt.
+    await expect(sendExamRecall(ann, id, { questions: [`${Q1} ${"x".repeat(2000)}`] }, "nl", at("13:00"))).rejects.toMatchObject({ code: "TOO_LONG" });
+    expect(burgieclan.stored).toEqual([]);
     await expect(sendExamRecall(ann, id, { questions: [Q1] }, "nl", at("11:59"))).rejects.toMatchObject({ code: "EARLY" });
     expect(await sendExamRecall(ann, id, { questions: [Q1] }, "nl", at("12:00"))).toMatchObject({ state: "sent" });
     const [old] = await plan(bob, [exam("b")]);
@@ -254,11 +264,155 @@ describe("wat vroegen ze", () => {
     expect(moved.plannedAt.getTime()).toBeGreaterThan(at("08:00", "2026-12-01").getTime());
   });
 
-  it("stopt met belonen na tien examens in een periode, ook als ze tegelijk komen", async () => {
-    const ids = await plan(ann, Array.from({ length: STUDY_EXAM_RECALL_REWARDS + 2 }, (_, i) => exam(`x${i}`, { subject: `course:${i + 1}` })));
-    await Promise.all(ids.map((id) => sendExamRecall(ann, id, { questions: [Q1] }, "nl", at("13:00"))));
+  it("beloont hoogstens twee examens per dag en tien per periode, ook als ze tegelijk komen, en belooft niet meer", async () => {
+    // Zes dagen na elkaar, drie examens per dag.
+    const days = Array.from({ length: 6 }, (_, i) => `2027-01-${11 + i}`);
+    const ids = await plan(ann, days.flatMap((date) => [1, 2, 3].map((n) => exam(`${date}-${n}`, { date, subject: `course:${n}` }))));
+    const now = at("13:00", "2027-01-16");
+    const asks = await examRecallsFor(ann, now);
+    expect(asks).toHaveLength(18);
+    expect(asks.filter((ask) => ask.coins > 0)).toHaveLength(STUDY_EXAM_RECALL_REWARDS);
+    for (const date of days) expect(asks.filter((ask) => ask.date === date && ask.coins > 0).length).toBeLessThanOrEqual(STUDY_EXAM_RECALL_PER_DAY);
+    for (const day of days) {
+      const today = ids.slice(days.indexOf(day) * 3, days.indexOf(day) * 3 + 3);
+      await Promise.all(today.map((id) => sendExamRecall(ann, id, { questions: [Q1] }, "nl", now)));
+    }
     expect(await balance(ann)).toBe(STUDY_EXAM_RECALL_REWARDS * COINS);
     expect(await prisma.studyExamRecall.count({ where: { userId: ann, delivered: { gt: 0 } } })).toBe(ids.length);
+    expect(await prisma.studyExamRecall.count({ where: { userId: ann, date: days[0], coins: { gt: 0 } } })).toBe(STUDY_EXAM_RECALL_PER_DAY);
+  });
+
+  it("beloont geen examen dat na het begin in de planning kwam of te kort duurde", async () => {
+    const minute = Array.from({ length: 12 }, (_, i) => exam(`m${i}`, { duration: 1, time: "09:00", subject: `course:${i + 1}` }));
+    const ids = await plan(ann, minute);
+    expect((await examRecallsFor(ann, at("13:00"))).map((ask) => ask.coins)).toEqual(Array(12).fill(0));
+    for (const id of ids) expect(await sendExamRecall(ann, id, { questions: [Q1] }, "nl", at("13:00"))).toMatchObject({ state: "sent", coins: 0, coming: 0 });
+    expect(await balance(ann)).toBe(0);
+
+    for (const [extra, planned, coins] of [
+      [{ duration: 29 }, at("08:00"), 0],
+      [{ duration: 30 }, at("08:59"), COINS],
+      [{ duration: 30 }, at("09:00"), 0],
+      [{ duration: null }, at("08:59"), COINS],
+      // Zonder uur weten we niet wanneer het begon: dan moet het er de dag voordien al staan.
+      [{ time: null, duration: null }, at("00:01"), 0],
+      [{ time: null, duration: null }, at("23:59", "2027-01-10"), COINS],
+    ] as const) {
+      await prisma.studyExamRecall.deleteMany({ where: { userId: bob } });
+      const [id] = await plan(bob, [exam("b", extra)], planned);
+      expect((await examRecall(bob, id, "nl", null, at("20:00"))).exam.coins, JSON.stringify(extra)).toBe(coins);
+      expect((await sendExamRecall(bob, id, { questions: [Q1] }, "nl", at("20:00"))).coins, JSON.stringify(extra)).toBe(coins);
+    }
+  });
+
+  it("geeft twee examens van hetzelfde vak op een dag elk hun regel, melding en beloning", async () => {
+    const [theory, exercises] = await plan(ann, [exam("theorie", { duration: 60 }), exam("oefeningen", { time: "10:30", duration: 60 })]);
+    await sendExamRecallPush(at("11:00"));
+    await sendExamRecall(ann, theory, { questions: [Q1] }, "nl", at("11:05"));
+    await sendExamRecallPush(at("12:30"));
+    expect(vi.mocked(sendPushToUsers)).toHaveBeenCalledTimes(2);
+    expect((await examRecallsFor(ann, at("12:30"))).map((ask) => [ask.id, ask.coins])).toEqual([[exercises, COINS]]);
+    expect(await examRecall(ann, exercises, "nl", null, at("12:30"))).toMatchObject({ state: "open", earned: 0 });
+    expect(await sendExamRecall(ann, exercises, { questions: [Q2] }, "nl", at("12:30"))).toMatchObject({ coins: COINS, balance: 2 * COINS });
+    expect(await examRecallsFor(ann, at("12:30"))).toEqual([]);
+    // Allebei wissen en terugzetten: geen nieuwe vraag en geen nieuwe bakstenen.
+    await mirrorExams(ann, []);
+    const again = await plan(ann, [exam("t2", { duration: 60 }), exam("o2", { time: "10:30", duration: 60 })]);
+    expect(await examRecallsFor(ann, at("13:00"))).toEqual([]);
+    for (const id of again) await sendExamRecall(ann, id, { questions: [Q1] }, "nl", at("13:00"));
+    expect(await balance(ann)).toBe(2 * COINS);
+  });
+
+  it("behandelt een examen dat na het insturen verhuist als een nieuw examen", async () => {
+    const [id] = await plan(ann, [exam("a")]);
+    await sendExamRecallPush(at("13:00"));
+    await sendExamRecall(ann, id, { questions: [Q1] }, "nl", at("13:05"));
+    await skipExamRecall(ann, id);
+    // De herkansing op dezelfde regel: tot dan "nog bezig", daarna melding, regel, scherm en beloning.
+    const later = "2027-02-01";
+    await mirrorExams(ann, [exam("a", { date: later })]);
+    expect(await examRecall(ann, id, "nl", null, at("13:10"))).toMatchObject({ state: "early", earned: 0, exam: { coins: COINS } });
+    await sendExamRecallPush(at("13:00", later));
+    expect(sendPushToUsers).toHaveBeenCalledTimes(2);
+    expect((await examRecallsFor(ann, at("13:00", later))).map((ask) => [ask.id, ask.coins])).toEqual([[id, COINS]]);
+    expect(await examRecall(ann, id, "nl", null, at("13:00", later))).toMatchObject({ state: "open", earned: 0, exam: { coins: COINS } });
+    expect(await sendExamRecall(ann, id, { questions: [Q2] }, "nl", at("13:00", later))).toMatchObject({ state: "sent", coins: COINS, balance: 2 * COINS });
+    expect(await examRecallsFor(ann, at("13:30", later))).toEqual([]);
+  });
+
+  it("vraagt niets meer aan wie niets meer weet, zonder bakstenen", async () => {
+    const [id] = await plan(ann, [exam("a")]);
+    await expect(skipExamRecall(bob, id)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    // Langs de route, zoals de app en Burgieclan het doen.
+    const { DELETE } = await import("@/app/api/app/v1/studeren/examens/vragen/[id]/route");
+    const skip = async (userId: string) => {
+      session.userId = userId;
+      return (await DELETE(new Request(`https://vtk.test/api/app/v1/studeren/examens/vragen/${id}`, { method: "DELETE" }), { params: Promise.resolve({ id }) })).status;
+    };
+    expect([await skip(bob), await skip(ann)]).toEqual([404, 200]);
+    await sendExamRecallPush(at("13:00"));
+    expect(sendPushToUsers).not.toHaveBeenCalled();
+    expect(await examRecallsFor(ann, at("13:00"))).toEqual([]);
+    expect(await balance(ann)).toBe(0);
+    // Toch nog iets gevonden: dat mag.
+    expect(await sendExamRecall(ann, id, { questions: [Q1] }, "nl", at("13:00"))).toMatchObject({ state: "sent", coins: COINS });
+  });
+
+  it("laat wie vroeger klaar is beginnen als er geen duur bij staat, en stuurt de melding pas na het einde", async () => {
+    const [open, timed] = await plan(ann, [exam("a", { duration: null }), exam("b", { duration: 180, subject: "course:13" })]);
+    await expect(sendExamRecall(ann, open, { questions: [Q1] }, "nl", at("10:29"))).rejects.toMatchObject({ code: "EARLY" });
+    expect(await examRecallsFor(ann, at("10:29"))).toEqual([]);
+    expect((await examRecallsFor(ann, at("10:30"))).map((ask) => ask.id)).toEqual([open]);
+    await sendExamRecallPush(at("12:59"));
+    expect(sendPushToUsers).not.toHaveBeenCalled();
+    expect(await sendExamRecall(ann, open, { questions: [Q1] }, "nl", at("10:30"))).toMatchObject({ state: "sent", coins: COINS });
+    await expect(sendExamRecall(ann, timed, { questions: [Q1] }, "nl", at("10:30"))).rejects.toMatchObject({ code: "EARLY" });
+  });
+
+  it("bewaart geen NUL-teken en geen halve emoji, ook niet als Burgieclan weg is", async () => {
+    const [id] = await plan(ann, [exam("a", { subjectLabel: "Mecha\u0000nica \ud83c" })]);
+    expect((await examRecallsFor(ann, at("13:00")))[0].subject).toBe("Mechanica ");
+    burgieclan.fail = () => {
+      throw new BurgieclanUnreachableError(new Error("ECONNREFUSED"));
+    };
+    await sendExamRecall(ann, id, { questions: ["Wat is\u0000 entropie \ud83c?", "Leg uit \u{1F389}"] }, "nl", at("13:00"));
+    expect((await prisma.studyExamRecall.findFirstOrThrow({ where: { userId: ann } })).questions).toEqual(["Wat is entropie ?", "Leg uit \u{1F389}"]);
+  });
+
+  it("zegt het op Home als het na het wachten niet meer kan, en geeft de plaats vrij voor een ander examen", async () => {
+    const [a, b, c] = await plan(ann, ["a", "b", "c"].map((name, i) => exam(name, { subject: `course:${i + 1}` })));
+    burgieclan.fail = () => {
+      throw new BurgieclanUnreachableError(new Error("ECONNREFUSED"));
+    };
+    for (const id of [a, b]) expect((await sendExamRecall(ann, id, { questions: [Q1] }, "nl", at("13:00"))).coming).toBe(COINS);
+    // Twee examens van die dag kregen de belofte; het derde krijgt ze niet.
+    expect((await examRecallsFor(ann, at("13:00"))).map((ask) => [ask.id, ask.coins])).toEqual([[c, 0]]);
+    burgieclan.fail = () => {
+      throw new BurgieclanError(409, null);
+    };
+    await retryExamRecalls(at("13:10"));
+    burgieclan.fail = null;
+    const asks = await examRecallsFor(ann, at("13:10"));
+    expect(asks.filter((ask) => ask.refused).map((ask) => [ask.id, ask.coins]).sort()).toEqual([[a, 0], [b, 0]].sort());
+    expect(asks.find((ask) => ask.id === c)).toMatchObject({ coins: COINS });
+    expect(await examRecall(ann, a, "nl", null, at("13:10"))).toMatchObject({ state: "refused", earned: 0, exam: { coins: 0 } });
+    expect(await balance(ann)).toBe(0);
+    // Een week later staat het er nog, tot je het wegtikt.
+    expect((await examRecallsFor(ann, at("13:10", "2027-01-20"))).map((ask) => ask.refused)).toEqual([true, true]);
+    for (const id of [a, b]) await skipExamRecall(ann, id);
+    expect((await examRecallsFor(ann, at("13:10"))).map((ask) => ask.id)).toEqual([c]);
+  });
+
+  it("zegt het ook als Burgieclan veertien dagen onbereikbaar blijft", async () => {
+    const [id] = await plan(ann, [exam("a")]);
+    burgieclan.fail = () => {
+      throw new BurgieclanUnreachableError(new Error("ECONNREFUSED"));
+    };
+    await sendExamRecall(ann, id, { questions: [Q1] }, "nl", at("13:00"));
+    await prisma.studyExamRecall.updateMany({ where: { userId: ann }, data: { createdAt: at("13:00") } });
+    await retryExamRecalls(at("13:01", "2027-01-25"));
+    expect(await examRecallsFor(ann, at("13:02", "2027-01-25"))).toMatchObject([{ id, refused: true, coins: 0 }]);
+    expect(await retryExamRecalls(at("13:00", "2027-01-26"))).toEqual({ sent: 0, waiting: 0 });
   });
 
   it("laat je een vak kiezen bij een zelf ingetypte naam, en betaalt dat examen een keer", async () => {
