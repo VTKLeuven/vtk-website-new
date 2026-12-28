@@ -106,7 +106,7 @@ export function countsOnBoard(session: Pick<StudySessionRow, "locked" | "started
  * eraf, en met de marge kon je telkens 59 seconden je telefoon gebruiken terwijl
  * de teller doorliep.
  */
-export function pauseGrace(session: StudySessionRow): number {
+function pauseGrace(session: StudySessionRow): number {
   return session.locked ? 0 : STUDY_PAUSE_GRACE_SECONDS;
 }
 
@@ -536,18 +536,29 @@ export async function setStudyTasks(userId: string, buildId: string, tasks: AppS
  * Deze functie geeft de stand van alle vier; met `before` zoals ze op dat moment was.
  */
 export async function landmarkStates(userId: string, now: Date, before?: Date): Promise<AppStudyLandmark[]> {
+  const totals = await landmarkTotals(userId, now, before);
+  return STUDY_LANDMARKS.map(({ key }) => {
+    const total = totals.get(key) ?? 0;
+    const target = studyLandmarkSeconds(key) ?? 0;
+    return { key, seconds: Math.min(total, target), completed: total >= target };
+  });
+}
+
+/** Alles wat voor elk bouwwerk telde, ook wat er boven zijn doel uit komt. */
+async function landmarkTotals(userId: string, now: Date, before?: Date): Promise<Map<string, number>> {
   const where = { userId, landmark: { not: null }, ...(before ? { startedAt: { lt: before } } : {}) };
   const [ended, open] = await Promise.all([
     prisma.studySession.groupBy({ by: ["landmark"], where: { ...where, seconds: { not: null } }, _sum: { seconds: true } }),
     prisma.studySession.findMany({ where: { ...where, seconds: null }, include: STUDY_SESSION_BUILD_INCLUDE }),
   ]);
-  return STUDY_LANDMARKS.map(({ key }) => {
-    const total =
-      ended.filter((row) => currentLandmarkKey(row.landmark) === key).reduce((sum, row) => sum + (row._sum.seconds ?? 0), 0) +
-      open.filter((session) => currentLandmarkKey(session.landmark) === key).reduce((sum, session) => sum + netSeconds(session, now), 0);
-    const target = studyLandmarkSeconds(key) ?? 0;
-    return { key, seconds: Math.min(total, target), completed: total >= target };
-  });
+  const totals = new Map<string, number>();
+  const add = (landmark: string | null, seconds: number) => {
+    const key = currentLandmarkKey(landmark);
+    if (key) totals.set(key, (totals.get(key) ?? 0) + seconds);
+  };
+  for (const row of ended) add(row.landmark, row._sum.seconds ?? 0);
+  for (const session of open) add(session.landmark, netSeconds(session, now));
+  return totals;
 }
 
 /**
@@ -557,6 +568,9 @@ export async function landmarkStates(userId: string, now: Date, before?: Date): 
  * hetzelfde gebouw: een ander vak of het slot knipt een sessie in stukken, en wie even
  * op een ander bouwwerk tikte om te kijken, liet er zo een paar minuten achter, met een
  * werf die nooit meer wegging (28 december 2026, intake #73).
+ *
+ * Raakte het vorige bouwwerk net af met deze sessie, dan telt enkel wat erboven kwam voor je
+ * nieuwe keuze, en alles vanaf nu (`surplusTo`, intake #75).
  */
 export async function chooseLandmark(userId: string, landmark: string | null, now: Date = new Date()): Promise<void> {
   await closeAbandonedSessions(userId, now);
@@ -575,7 +589,71 @@ export async function chooseLandmark(userId: string, landmark: string | null, no
       },
       data: { landmark },
     }),
+    ...(landmark === null ? [] : await surplusTo(userId, landmark, done, now)),
   ]);
+}
+
+/**
+ * Je grote bouwwerk raakte af terwijl je teller loopt, en je kiest het volgende (28 december
+ * 2026, intake #75). Tot dan bleef de hele sessie bij wat al af was, en telde de rest ervan
+ * nergens voor. Nu gaat wat boven het doel uitkwam mee naar `landmark`: hele rijen van achteraan,
+ * en de rij waarin het af raakte geknipt op dat moment. Leeg als er niets te verhuizen valt.
+ */
+async function surplusTo(userId: string, landmark: string, done: string[], now: Date): Promise<Prisma.PrismaPromise<unknown>[]> {
+  const open = await openSessionOf(userId);
+  const finished = currentLandmarkKey(open?.landmark);
+  // Wacht de sessie nog op "Vergeten je timer af te zetten?", dan weten we niet hoeveel er telt.
+  if (!open || !finished || !done.includes(finished) || awaitsAnswer(open, now)) return [];
+  const rows: StudySessionRow[] = open.buildId
+    ? await prisma.studySession.findMany({
+        where: { userId, buildId: open.buildId },
+        orderBy: { startedAt: "desc" },
+        include: STUDY_SESSION_BUILD_INCLUDE,
+      })
+    : [open];
+  // Een seconde marge, zodat afronden het vorige bouwwerk nooit weer onaf maakt.
+  const total = (await landmarkTotals(userId, now)).get(finished) ?? 0;
+  let surplus = Math.max(0, total - (studyLandmarkSeconds(finished) ?? 0) - 1);
+
+  const writes: Prisma.PrismaPromise<unknown>[] = [];
+  for (const row of rows) {
+    if (currentLandmarkKey(row.landmark) !== finished) continue;
+    // De open rij gaat altijd mee, al is het maar vanaf nu.
+    if (row.endedAt && surplus <= 0) break;
+    const net = netSeconds(row, now);
+    if (net <= surplus) {
+      writes.push(prisma.studySession.update({ where: { id: row.id }, data: { landmark } }));
+      surplus -= net;
+      continue;
+    }
+    // Waar er vanaf daar nog precies `surplus` gewerkt is, van achteraan geteld.
+    let left = surplus * 1000;
+    let at = row.endedAt ? row.endedAt.getTime() : Math.min(now.getTime(), row.pausedAt?.getTime() ?? Infinity);
+    for (const [from, to] of activeSpans(row, now).reverse()) {
+      if (left <= 0) break;
+      at = Math.max(from, to - left);
+      left -= to - from;
+    }
+    const cut = new Date(Math.round(at));
+    if (cut <= row.startedAt) break;
+    const before = clipRow({ ...row, endedAt: row.endedAt ?? now, pausedAt: null }, row.startedAt, cut);
+    writes.push(
+      prisma.studySession.update({
+        where: { id: row.id },
+        data: {
+          endedAt: cut,
+          pausedAt: null,
+          seconds: before.seconds ?? net,
+          pausedSeconds: before.pausedSeconds,
+          pauses: (pausesOf(before, now) ?? []) as Prisma.InputJsonValue,
+          endedReason: "landmark",
+        },
+      }),
+      prisma.studySession.create({ data: { ...rowFrom(row, cut, now), landmark } }),
+    );
+    break;
+  }
+  return writes;
 }
 
 /** Waar een nieuwe sessie voor telt: je keuze, zolang die niet af is. */
@@ -587,12 +665,20 @@ export async function activeLandmark(userId: string, now: Date): Promise<string 
   return state && !state.completed ? state.key : null;
 }
 
-/** Waar een afgesloten gebouw voor telde, en hoeveel het eraan toevoegde. */
+/**
+ * Waar een afgesloten gebouw voor telde, en hoeveel het eraan toevoegde. Raakte er een bouwwerk
+ * mee af en koos je tijdens de sessie al een volgende, dan is het wat af raakte: dat vier je.
+ */
 export async function landmarkGain(userId: string, buildId: string, now: Date): Promise<AppStudyStopResult["landmark"]> {
-  const sessions = await prisma.studySession.findMany({ where: { userId, buildId, landmark: { not: null } } });
-  const key = currentLandmarkKey(sessions.at(-1)?.landmark);
-  const state = key && (await landmarkStates(userId, now)).find((entry) => entry.key === key);
+  const sessions = await prisma.studySession.findMany({
+    where: { userId, buildId, landmark: { not: null } },
+    orderBy: { startedAt: "asc" },
+  });
+  const keys = sessions.map((session) => currentLandmarkKey(session.landmark));
+  const states = (await landmarkStates(userId, now)).filter((entry) => keys.includes(entry.key));
+  const state = states.find((entry) => entry.completed) ?? states.find((entry) => entry.key === keys.at(-1));
   if (!state) return null;
+  const key = state.key;
   const added = sessions
     .filter((session) => currentLandmarkKey(session.landmark) === key)
     .reduce((total, session) => total + netSeconds(session, now), 0);
@@ -684,6 +770,64 @@ export function cycleOffsetAt(session: StudySessionRow, at: Date): number {
 /** Hoeveel seconden deze rij tot `at` liep, zonder de pauzes die het lid zelf nam. */
 function ranUntil(session: StudySessionRow, at: Date): number {
   return runSpans(session, at).reduce((total, [from, to]) => total + Math.max(0, Math.min(to, at.getTime()) - from), 0) / 1000;
+}
+
+/**
+ * Wat er van een rij overblijft binnen `[from, to]`: de pauzes daarbinnen tellen niet. Weten
+ * we niet waar haar pauzes vielen (een rij van voor december 2026), dan valt er naar
+ * verhouding pauze af.
+ */
+export function clipRow(row: StudySessionRow, from: Date, to: Date): StudySessionRow {
+  const start = row.startedAt.getTime();
+  const end = (row.endedAt as Date).getTime();
+  if (from.getTime() <= start && to.getTime() >= end) return row;
+  const inside = pausesOf(row, to)
+    ?.map(([a, b]): [number, number] => [Math.max(a, from.getTime()), Math.min(b, to.getTime())])
+    .filter(([a, b]) => b > a);
+  const paused = Math.round(
+    inside
+      ? inside.reduce((total, [a, b]) => total + (b - a) / 1000, 0)
+      : end > start
+        ? (row.pausedSeconds * (to.getTime() - from.getTime())) / (end - start)
+        : 0,
+  );
+  // Begint de rij later, dan zit een pomodoro op dat moment al verder in zijn cyclus.
+  const cycleOffset = from.getTime() > start ? cycleOffsetAt(row, from) : row.cycleOffset;
+  // Zoals een open rij die nu op `to` stopt: dan rekent `netSeconds` ook een pomodoro juist.
+  const seconds = netSeconds(
+    { ...row, cycleOffset, startedAt: from, endedAt: null, seconds: null, pausedAt: null, pausedSeconds: paused, lastSeenAt: to },
+    to,
+  );
+  return { ...row, cycleOffset, startedAt: from, endedAt: to, seconds, pausedSeconds: paused, pauses: inside ?? row.pauses ?? null };
+}
+
+/**
+ * Het stuk van een rij vanaf `at`, als nieuwe rij aan hetzelfde gebouw; loopt de rij nog, dan
+ * loopt deze verder. Ze houdt de ronde van een pomodoro. Het stuk ervoor is `clipRow`.
+ */
+export function rowFrom(row: StudySessionRow, at: Date, now: Date): Prisma.StudySessionUncheckedCreateInput {
+  const after = clipRow({ ...row, endedAt: row.endedAt ?? now, pausedAt: null }, at, row.endedAt ?? now);
+  return {
+    userId: row.userId,
+    subject: row.subject,
+    subjectHidden: row.subjectHidden,
+    startedAt: at,
+    endedAt: row.endedAt,
+    // Begint de pauze van nu waar we knippen, dan is haar marge al op.
+    pausedAt: row.pausedAt && row.pausedAt <= at ? new Date(at.getTime() - pauseGrace(row) * 1000) : row.pausedAt,
+    pausedSeconds: after.pausedSeconds,
+    pauses: (pausesOf(after, now) ?? []) as Prisma.InputJsonValue,
+    lastSeenAt: row.lastSeenAt > at ? row.lastSeenAt : at,
+    seconds: row.endedAt ? after.seconds : null,
+    endedReason: row.endedReason,
+    locked: row.locked,
+    buildId: row.buildId,
+    landmark: row.landmark,
+    focusSeconds: row.focusSeconds,
+    breakSeconds: row.breakSeconds,
+    manualBreaks: row.manualBreaks ?? false,
+    cycleOffset: cycles(row) ? cycleOffsetAt(row, at) : Math.round(row.cycleOffset + ranUntil(row, at)),
+  };
 }
 
 /**

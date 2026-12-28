@@ -14,13 +14,12 @@ import {
 } from "@/lib/app-api/contract";
 import {
   awaitsAnswer,
+  clipRow,
   closeAbandonedSessions,
   cycleOffsetAfterBreak,
-  cycleOffsetAt,
   FINISH_MARGIN_SECONDS,
-  netSeconds,
-  pauseGrace,
   pausesOf,
+  rowFrom,
   STUDY_MAX_SECONDS,
   STUDY_MIN_BUILD_SECONDS,
   STUDY_SESSION_BUILD_INCLUDE,
@@ -307,35 +306,6 @@ export async function chooseOvertimeBuilding(userId: string, id: string, buildin
 const EDIT_CLOCK_MARGIN_MS = 60_000;
 
 /**
- * Wat er van een rij overblijft binnen `[from, to]`: de pauzes daarbinnen tellen niet. Weten
- * we niet waar haar pauzes vielen (een rij van voor december 2026), dan valt er naar
- * verhouding pauze af.
- */
-function clipRow(row: StudySessionRow, from: Date, to: Date): StudySessionRow {
-  const start = row.startedAt.getTime();
-  const end = (row.endedAt as Date).getTime();
-  if (from.getTime() <= start && to.getTime() >= end) return row;
-  const inside = pausesOf(row, to)
-    ?.map(([a, b]): [number, number] => [Math.max(a, from.getTime()), Math.min(b, to.getTime())])
-    .filter(([a, b]) => b > a);
-  const paused = Math.round(
-    inside
-      ? inside.reduce((total, [a, b]) => total + (b - a) / 1000, 0)
-      : end > start
-        ? (row.pausedSeconds * (to.getTime() - from.getTime())) / (end - start)
-        : 0,
-  );
-  // Begint de rij later, dan zit een pomodoro op dat moment al verder in zijn cyclus.
-  const cycleOffset = from.getTime() > start ? cycleOffsetAt(row, from) : row.cycleOffset;
-  // Zoals een open rij die nu op `to` stopt: dan rekent `netSeconds` ook een pomodoro juist.
-  const seconds = netSeconds(
-    { ...row, cycleOffset, startedAt: from, endedAt: null, seconds: null, pausedAt: null, pausedSeconds: paused, lastSeenAt: to },
-    to,
-  );
-  return { ...row, cycleOffset, startedAt: from, endedAt: to, seconds, pausedSeconds: paused, pauses: inside ?? row.pauses ?? null };
-}
-
-/**
  * Een vorige keer een ander begin en einde geven. Korter haalt tijd weg en de bakstenen die
  * ze opleverde; langer zet er tijd bij zonder slot en zonder bakstenen. Een keer mag niet
  * over een andere lopen, niet in de toekomst eindigen en niet langer dan `STUDY_MAX_SECONDS`
@@ -548,34 +518,8 @@ export async function addForgottenBreak(userId: string, range: { from: Date; to:
     );
     if (end <= to) continue;
 
-    const after = clipRow(closed, new Date(to), closed.endedAt as Date);
-    // Begint de pauze van nu meteen na de vergeten pauze, dan is haar marge al op.
-    const pausedAt =
-      row.pausedAt && row.pausedAt.getTime() <= to ? new Date(to - pauseGrace(row) * 1000) : row.pausedAt;
-    writes.push(
-      prisma.studySession.create({
-        data: {
-          userId,
-          subject: row.subject,
-          subjectHidden: row.subjectHidden,
-          startedAt: new Date(to),
-          endedAt: row.endedAt,
-          pausedAt,
-          pausedSeconds: after.pausedSeconds,
-          pauses: (pausesOf(after, now) ?? []) as Prisma.InputJsonValue,
-          lastSeenAt: row.endedAt ? row.lastSeenAt : now,
-          seconds: row.endedAt ? after.seconds : null,
-          endedReason: row.endedReason,
-          locked: row.locked,
-          buildId: row.buildId,
-          landmark: row.landmark,
-          focusSeconds: row.focusSeconds,
-          breakSeconds: row.breakSeconds,
-          manualBreaks: row.manualBreaks ?? false,
-          cycleOffset: cycleOffsetAfterBreak(row, new Date(to)),
-        },
-      }),
-    );
+    const cycleOffset = cycleOffsetAfterBreak(row, new Date(to));
+    writes.push(prisma.studySession.create({ data: { ...rowFrom(row, new Date(to), now), lastSeenAt: row.endedAt ? row.lastSeenAt : now, cycleOffset } }));
   }
   await prisma.$transaction(writes);
 }

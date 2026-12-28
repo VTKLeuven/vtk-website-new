@@ -63,6 +63,59 @@ describe('samen blokken als pixelstad', () => {
     await prisma.user.deleteMany({ where: { id: { in: people } } });
   });
 
+  it('telt de rest van je sessie voor je volgende bouwwerk zodra het vorige af is (intake #75)', async () => {
+    const [lotte] = people;
+    const seconds = async (at: Date) =>
+      Object.fromEntries((await landmarkStates(lotte, at)).filter((state) => state.seconds > 0).map((state) => [state.key, state]));
+    // De bib vraagt 50 uur, en er ontbreekt nog een half uur.
+    await prisma.studySession.create({
+      data: { userId: lotte, landmark: 'bib', startedAt: after(-9000), endedAt: after(-6000), lastSeenAt: after(-6000), seconds: (50 * 60 - 30) * 60 },
+    });
+    await chooseLandmark(lotte, 'bib', after(-1));
+    await startStudySession(lotte, { mode: 'pomodoro', pomodoro: 0, manualBreaks: true, building: 'cba', subject: 'Analyse' }, START);
+    await updateStudySession(lotte, { action: 'heartbeat', subject: 'Mechanica' }, after(40));
+    expect((await studyOverview(request, lotte, after(45))).landmark).toBeNull();
+
+    // Op minuut 30 was de bib af; wat erna kwam, gaat mee, ook over de wissel van vak heen.
+    await chooseLandmark(lotte, 'imec', after(45));
+    const chosen = await studyOverview(request, lotte, after(45));
+    expect(chosen).toMatchObject({ landmark: 'imec', session: { subject: 'Mechanica', build: { seconds: 45 * 60, pomodoro: { position: 45 * 60 } } } });
+    let states = await seconds(after(45));
+    expect(states.bib.completed).toBe(true);
+    expect(Math.abs(states.imec.seconds - 15 * 60)).toBeLessThanOrEqual(2);
+    states = await seconds(after(60));
+    expect(Math.abs(states.imec.seconds - 30 * 60)).toBeLessThanOrEqual(2);
+
+    // Van gedacht veranderen verhuist enkel wat niet van de bib is.
+    await chooseLandmark(lotte, 'kasteel', after(60));
+    states = await seconds(after(60));
+    expect(Object.keys(states).sort()).toEqual(['bib', 'kasteel']);
+
+    const stopped = await stopStudySession(lotte, after(70));
+    expect(Math.abs(stopped!.seconds - 70 * 60)).toBeLessThanOrEqual(2);
+    // Bij het stoppen vier je wat af raakte.
+    expect(await landmarkGain(lotte, stopped!.settled!.id, after(70))).toMatchObject({ key: 'bib', completed: true });
+    expect((await studyStats(lotte, 'dag', 0, after(75))).sittings).toHaveLength(1);
+  });
+
+  it('knipt een gepauzeerde sessie voor het volgende bouwwerk zonder dat er tijd bijkomt', async () => {
+    const [lotte] = people;
+    await prisma.studySession.create({
+      data: { userId: lotte, landmark: 'bib', startedAt: after(-9000), endedAt: after(-6000), lastSeenAt: after(-6000), seconds: (50 * 60 - 30) * 60 },
+    });
+    await chooseLandmark(lotte, 'bib', after(-1));
+    await startStudySession(lotte, { mode: 'timer', building: 'cba' }, START);
+    await updateStudySession(lotte, { action: 'pause' }, after(50));
+    const before = (await studyOverview(request, lotte, after(60))).session;
+    await chooseLandmark(lotte, 'imec', after(60));
+    const session = (await studyOverview(request, lotte, after(60))).session;
+    expect(session).toMatchObject({ paused: true });
+    expect(Math.abs(session!.build!.seconds - before!.build!.seconds)).toBeLessThanOrEqual(1);
+    const states = await landmarkStates(lotte, after(60));
+    expect(states.find((state) => state.key === 'bib')?.completed).toBe(true);
+    expect(Math.abs((states.find((state) => state.key === 'imec')?.seconds ?? 0) - 21 * 60)).toBeLessThanOrEqual(2);
+  });
+
   it('zet een vergeten pauze in een pomodoro die nog loopt, zonder de rondes te verschuiven (intake #74)', async () => {
     const [lotte] = people;
     await startStudySession(lotte, { mode: 'pomodoro', pomodoro: 0, building: 'cba' }, START);

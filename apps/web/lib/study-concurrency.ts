@@ -191,14 +191,15 @@ export function quarterLabel(index: number): string {
 }
 
 /** Waarom de server een sessie knipt die gewoon doorloopt (`splitSession`). */
-const CUT_REASONS: ReadonlySet<string> = new Set(["lock", "subject", "skip", "break"]);
+const CUT_REASONS: ReadonlySet<string> = new Set(["lock", "subject", "skip", "break", "landmark"]);
 
 type ChainRow = { userId: string; startedAt: Date; endedReason: string | null; buildId: string | null };
 
 /**
  * De rijen van `StudySession` als studeerbeurten. Gaat het slot op de apps aan of uit,
  * wissel je van vak, sla je een pauze van een pomodoro over of zet je er een vergeten pauze
- * in, dan knipt de server de sessie (`endedReason` = `lock`, `subject`, `skip` of `break`) en
+ * in, of kies je een volgend groot bouwwerk nadat het vorige af raakte, dan knipt de server de
+ * sessie (`endedReason` = `lock`, `subject`, `skip`, `break` of `landmark`) en
  * loopt ze verder in een nieuwe rij met hetzelfde gebouw. Voor het lid is
  * dat één keer studeren, en zo telt het hier ook: anders lijkt wie zijn slot of zijn vak
  * wisselt twee korte sessies te hebben.
