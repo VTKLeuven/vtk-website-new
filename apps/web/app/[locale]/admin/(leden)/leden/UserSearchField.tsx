@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Input, Label } from "@vtk/ui";
 
 export type SearchUser = { id: string; name: string; email: string; rNumber: string | null };
@@ -22,6 +22,7 @@ export function UserSearchField({
   selected: SearchUser | null;
   onSelect: (user: SearchUser | null) => void;
 }) {
+  const id = useId();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchUser[]>([]);
   const [open, setOpen] = useState(false);
@@ -47,8 +48,9 @@ export function UserSearchField({
 
   return (
     <div className="relative w-64">
-      <Label>{label}</Label>
+      <Label htmlFor={id}>{label}</Label>
       <Input
+        id={id}
         value={query}
         autoComplete="off"
         onChange={(event) => {

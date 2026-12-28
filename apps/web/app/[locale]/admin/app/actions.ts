@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@vtk/db";
+import { resolveMemberLines, type ResolvedEntry } from "@/lib/google/kiesploegMembers";
 import { requirePermission, requireSession } from "@/lib/session";
 import { logAudit } from "@/lib/audit";
 import { type SaveState, saveError, saveOk } from "@/lib/saveState";
@@ -17,7 +18,8 @@ import {
   addStudyCouple,
   removeStudyCouple,
   removeStudyKringSash,
-  setStudyKringSash,
+  onePerLine,
+  setStudyKringSashes,
 } from "@/lib/app-api/studyEasterEggs";
 import { grantStudySecretBuilding, revokeStudySecretBuilding } from "@/lib/app-api/studySecretBuildings";
 import { encryptSecret } from "@/lib/secrets";
@@ -291,16 +293,25 @@ export async function removeStudyCoupleAction(_prev: SaveState, formData: FormDa
   return saveOk();
 }
 
-export async function setStudyKringSashAction(_prev: SaveState, formData: FormData): Promise<SaveState> {
+/** Leest een geplakte lijst namen en zegt per regel wie het werd. Bewaart niets. */
+export async function resolveSashPeopleAction(text: string): Promise<ResolvedEntry[] | null> {
   await requireEasterEggAdmin();
-  const userId = String(formData.get("userId") ?? "");
+  if (typeof text !== "string" || text.length > 50_000) return null;
+  return resolveMemberLines({ text: onePerLine(text), domain: "vtk.be" });
+}
+
+/** Iedereen uit de lijst (`userId` per persoon) het lint van één kring (`key`). */
+export async function setStudyKringSashesAction(_prev: SaveState, formData: FormData): Promise<SaveState> {
+  await requireEasterEggAdmin();
+  const userIds = formData.getAll("userId").map(String);
   const key = String(formData.get("key") ?? "");
   try {
-    await setStudyKringSash(userId, key);
+    await setStudyKringSashes(userIds, key);
   } catch (err) {
     return easterEggError(err);
   }
-  await logAudit({ action: "create", entity: "studyEasterEggs", target: await nameOf(userId), summary: key });
+  const people = await prisma.user.findMany({ where: { id: { in: userIds } }, select: { name: true }, orderBy: { name: "asc" } });
+  await logAudit({ action: "create", entity: "studyEasterEggs", target: people.map((user) => user.name).join(", "), summary: key });
   revalidatePath("/[locale]/admin/app/easter-eggs", "page");
   return saveOk();
 }

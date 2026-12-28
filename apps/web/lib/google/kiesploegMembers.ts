@@ -20,6 +20,9 @@ import { parseMemberLines, pickPrivateAddress, sameName } from "./kiesploeg";
  *    treffers wint een exacte naam, en anders kiest de beheerder;
  * 3. een adres dat van niemand is en niet op het eigen domein staat, is het
  *    privéadres (`KiesploegMember.forwardTo`).
+ *
+ * Zonder `kiesploegId` is het gewoon een lijst mensen: zo plakt het bestuur ook de leden van
+ * een kring bij de kringlinten (Admin › Website › App › Easter eggs).
  */
 
 export type ResolvedUser = {
@@ -47,7 +50,7 @@ const USER_SELECT = { id: true, name: true, email: true, rNumber: true, googleEm
 
 export async function resolveMemberLines(input: {
   text: string;
-  kiesploegId: string;
+  kiesploegId?: string;
   domain: string;
 }): Promise<ResolvedEntry[]> {
   const parsed = parseMemberLines(input.text).slice(0, 300);
@@ -79,10 +82,9 @@ export async function resolveMemberLines(input: {
           select: USER_SELECT,
         })
       : [],
-    prisma.kiesploegMember.findMany({
-      where: { kiesploegId: input.kiesploegId },
-      select: { userId: true },
-    }),
+    input.kiesploegId
+      ? prisma.kiesploegMember.findMany({ where: { kiesploegId: input.kiesploegId }, select: { userId: true } })
+      : [],
   ]);
   const members = new Set(existing.map((m) => m.userId));
 

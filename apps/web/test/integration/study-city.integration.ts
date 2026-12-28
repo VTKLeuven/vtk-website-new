@@ -21,6 +21,7 @@ const { currentWorkingYear } = await import('@/lib/workingYear');
 const { StudyPauseError, replyToPause, sendStudyNudge, studyPause } = await import('@/lib/app-api/studyNudges');
 const { leaveStudyNote, studyMemberIsland } = await import('@/lib/app-api/studyNotes');
 const { grantStudySecretBuilding, listStudySecretBuildings, revokeStudySecretBuilding } = await import('@/lib/app-api/studySecretBuildings');
+const { listStudyKringSashes, removeStudyKringSash, setStudyKringSashes } = await import('@/lib/app-api/studyEasterEggs');
 const { addFriend, createFriendLink, friendInvite, friendLink } = await import('@/lib/burgieclan/friends');
 
 /**
@@ -114,6 +115,22 @@ describe('samen blokken als pixelstad', () => {
     const states = await landmarkStates(lotte, after(60));
     expect(states.find((state) => state.key === 'bib')?.completed).toBe(true);
     expect(Math.abs((states.find((state) => state.key === 'imec')?.seconds ?? 0) - 21 * 60)).toBeLessThanOrEqual(2);
+  });
+
+  it('geeft een hele lijst mensen in één keer het lint van een kring, en vervangt een ander lint', async () => {
+    const [lotte, daan, noor] = people;
+    const mine = async () =>
+      Object.fromEntries((await listStudyKringSashes()).filter((row) => people.includes(row.user.id)).map((row) => [row.user.id, row.key]));
+    await setStudyKringSashes([lotte], 'extras.lint_lbk');
+    await setStudyKringSashes([lotte, daan, noor, daan], 'extras.lint_apolloon');
+    expect(await mine()).toEqual({ [lotte]: 'extras.lint_apolloon', [daan]: 'extras.lint_apolloon', [noor]: 'extras.lint_apolloon' });
+    // Eén onbekende in de lijst: dan verandert er niets.
+    await expect(setStudyKringSashes([lotte, 'bestaat-niet'], 'extras.lint_lbk')).rejects.toMatchObject({ code: 'INVALID_USER' });
+    await expect(setStudyKringSashes([], 'extras.lint_lbk')).rejects.toMatchObject({ code: 'NOTHING_SELECTED' });
+    await expect(setStudyKringSashes([lotte], 'extras.koffie')).rejects.toMatchObject({ code: 'INVALID_SASH' });
+    await removeStudyKringSash(daan);
+    expect(Object.keys(await mine()).sort()).toEqual([lotte, noor].sort());
+    for (const id of people) await removeStudyKringSash(id);
   });
 
   it('zet een vergeten pauze in een pomodoro die nog loopt, zonder de rondes te verschuiven (intake #74)', async () => {

@@ -9,14 +9,12 @@ import {
   removeStudyCoupleAction,
   removeStudyKringSashAction,
   revokeStudySecretBuildingAction,
-  setStudyKringSashAction,
 } from "../actions";
 
 const errors = (nl: boolean) => ({
   INVALID_USER: nl ? "Kies eerst iemand uit de lijst." : "Pick someone from the list first.",
   SAME_USER: nl ? "Kies twee verschillende mensen." : "Pick two different people.",
   ALREADY_COUPLED: nl ? "Een van beiden staat al in een koppel." : "One of them is already in a couple.",
-  INVALID_SASH: nl ? "Dat lint bestaat niet." : "That sash does not exist.",
   INVALID_BUILDING: nl ? "Dat gebouw bestaat niet." : "That building does not exist.",
 });
 
@@ -45,42 +43,6 @@ export function CoupleForm({ nl }: { nl: boolean }) {
       {b ? <input type="hidden" name="b" value={b.id} /> : null}
       <UserSearchField key={`a${resetKey}`} label={nl ? "Eén" : "One"} selected={a} onSelect={setA} />
       <UserSearchField key={`b${resetKey}`} label={nl ? "En de ander" : "And the other"} selected={b} onSelect={setB} />
-    </SaveForm>
-  );
-}
-
-/** Iemand een kringlint geven. */
-export function KringSashForm({ nl, options }: { nl: boolean; options: { key: string; name: string }[] }) {
-  const [user, setUser] = useState<SearchUser | null>(null);
-  const [resetKey, setResetKey] = useState(0);
-  return (
-    <SaveForm
-      action={setStudyKringSashAction}
-      submitLabel={nl ? "Toevoegen" : "Add"}
-      savingLabel={nl ? "Bezig..." : "Saving..."}
-      savedMessage={nl ? "Het lint is gegeven." : "The sash is granted."}
-      submitDisabled={!user}
-      errorMessages={errors(nl)}
-      fallbackErrorMessage={nl ? "Toevoegen lukte niet." : "Adding failed."}
-      onSuccess={() => {
-        setUser(null);
-        setResetKey((key) => key + 1);
-      }}
-      resetOnSuccess={false}
-      className="flex flex-wrap items-end gap-3"
-    >
-      {user ? <input type="hidden" name="userId" value={user.id} /> : null}
-      <UserSearchField key={resetKey} label={nl ? "Wie" : "Who"} selected={user} onSelect={setUser} />
-      <label className="grid gap-1 text-sm">
-        <span className="font-medium">{nl ? "Lint" : "Sash"}</span>
-        <select name="key" className="h-10 rounded-xl border border-zinc-300 bg-white px-3">
-          {options.map((option) => (
-            <option key={option.key} value={option.key}>
-              {option.name}
-            </option>
-          ))}
-        </select>
-      </label>
     </SaveForm>
   );
 }

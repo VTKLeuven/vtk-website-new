@@ -54,7 +54,7 @@ import {
   secondsPerSubject,
   studyItemPrice,
 } from "@/lib/app-api/studyCity";
-import { STUDY_KRING_SASH_KEYS } from "@/lib/app-api/studyEasterEggs";
+import { STUDY_KRING_SASH_KEYS, onePerLine } from "@/lib/app-api/studyEasterEggs";
 import { parseBuildingLocks } from "@/lib/app-api/studyLockRules";
 import { buildReward, earnableSeconds, nightSeconds } from "@/lib/app-api/studyRewards";
 import { lengthsOf, longestFocus, longestStretch, rhythmOf, secondsPerHour, sittingBreaks, sittingPauses, sittingsOf } from "@/lib/app-api/studyStats";
@@ -534,6 +534,19 @@ describe("je figuur", () => {
       .map(([name]) => `extras.${name}`);
     expect([...STUDY_KRING_SASH_KEYS].sort()).toEqual(kring.sort());
     expect(kring.length).toBeGreaterThan(0);
+  });
+
+  it("zet een lijst namen van een kring om naar één persoon per regel", () => {
+    expect(onePerLine("1. Jan Peeters\n- An Janssens\nLotte De Smet, Tom Maes; Wout Claes").split("\n")).toEqual([
+      "Jan Peeters",
+      "An Janssens",
+      "Lotte De Smet",
+      "Tom Maes",
+      "Wout Claes",
+    ]);
+    // Achternaam eerst, een r-nummer of een adres: dat is één persoon.
+    expect(onePerLine("Van Campenhout, Stan")).toBe("Van Campenhout, Stan");
+    expect(onePerLine("Jan Peeters, r0123456")).toBe("Jan Peeters, r0123456");
   });
 
   it("begint met een figuur die kan en niets kost", () => {
