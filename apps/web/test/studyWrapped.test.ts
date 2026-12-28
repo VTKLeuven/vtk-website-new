@@ -9,7 +9,8 @@ const db = vi.hoisted(() => ({
   sessions: [] as Record<string, unknown>[],
   builds: [] as Record<string, unknown>[],
   landmarks: { before: [] as unknown[], after: [] as unknown[] },
-  studied: true,
+  studied: 3600,
+  kept: null as unknown,
 }));
 
 vi.mock("@vtk/db", () => ({
@@ -17,13 +18,16 @@ vi.mock("@vtk/db", () => ({
     studyExam: { findMany: async () => db.exams },
     studySession: {
       findMany: async () => db.sessions,
-      findFirst: async () => (db.studied ? { id: "s" } : null),
+      aggregate: async () => ({ _sum: { seconds: db.studied } }),
     },
     studyBuild: {
       findMany: async () => [...db.builds].reverse(),
       count: async () => db.builds.filter((build) => build.completed).length,
     },
-    studyProfile: { findUnique: async () => ({ theme: "winter", look: null }) },
+    studyProfile: {
+      findUnique: async () => ({ theme: "winter", look: null, wrapped: db.kept }),
+      upsert: async ({ update }: { update: { wrapped: unknown } }) => (db.kept = update.wrapped),
+    },
   },
 }));
 vi.mock("@/lib/app-api/study", async (original) => ({
@@ -37,7 +41,7 @@ import { STUDY_SECRET_STAND_IN, STUDY_WRAPPED_DAYS } from "@/lib/app-api/contrac
 import type { StudySessionRow } from "@/lib/app-api/study";
 import { startedBloks } from "@/lib/app-api/studyPeriods";
 import { longestFocus, sittingsOf } from "@/lib/app-api/studyStats";
-import { studyWrapped, wrappedDays, wrappedRhythm } from "@/lib/app-api/studyWrapped";
+import { studyWrapped, wrappedRhythm, wrappedSubjects } from "@/lib/app-api/studyWrapped";
 import { wrappedReady, wrappedWindow } from "@/lib/app-api/studyWrappedReady";
 import { ymdKey } from "@/lib/brussels";
 
@@ -72,7 +76,8 @@ beforeEach(() => {
   db.sessions = [];
   db.builds = [];
   db.landmarks = { before: [], after: [] };
-  db.studied = true;
+  db.studied = 3600;
+  db.kept = null;
 });
 
 describe("wanneer je Wrapped er is", () => {
@@ -91,14 +96,45 @@ describe("wanneer je Wrapped er is", () => {
   });
 
   it("wacht bij een examen zonder uur tot de avond", () => {
-    const day = [{ date: "2027-01-28", time: null }];
+    const day = [exams[0], { date: "2027-01-28", time: null }];
     expect(wrappedWindow(day, new Date("2027-01-28T16:30:00Z"))).toBeNull();
     expect(wrappedWindow(day, new Date("2027-01-28T17:00:00Z"))?.to).toBe("2027-01-28");
   });
 
-  it("wacht opnieuw wanneer je er nog een examen bij invult", () => {
+  it("wacht met een examen tot het einde van de examenperiode: dat is wellicht niet het laatste", () => {
+    const one = [exams[0]];
+    expect(wrappedWindow(one, new Date("2027-01-12T20:00:00Z"))).toBeNull();
+    expect(wrappedWindow(one, new Date("2027-02-07T12:00:00Z"))).toBeNull();
+    expect(wrappedWindow(one, new Date("2027-02-08T12:00:00Z"))).toMatchObject({ from: "2026-12-14", to: "2027-02-07" });
+    // In juni ligt een examen soms na het gewone einde: dan telt dat.
+    const late = [{ date: "2027-07-06", time: "09:00" }];
+    expect(wrappedWindow(late, new Date("2027-07-05T12:00:00Z"))).toBeNull();
+    expect(wrappedWindow(late, new Date("2027-07-06T12:00:00Z"))?.to).toBe("2027-07-06");
+  });
+
+  it("wacht zolang ze er nog niet is op een examen dat je er nog bij invult", () => {
     const now = new Date("2027-01-28T18:00:00Z");
     expect(wrappedWindow([...exams, { date: "2027-02-02", time: "09:00" }], now)).toBeNull();
+  });
+
+  it("blijft eens ze er is, wat je ook nog aan je examens wijzigt", async () => {
+    const evening = new Date("2027-01-28T18:00:00Z");
+    const ready = await wrappedReady("u1", evening, exams);
+    expect(ready?.to).toBe("2027-01-28");
+    const more = [...exams, { date: "2027-02-02", time: "09:00" }];
+    expect(await wrappedReady("u1", evening, more)).toEqual(ready);
+    expect(await wrappedReady("u1", new Date("2027-02-03T12:00:00Z"), more)).toEqual(ready);
+    expect(await wrappedReady("u1", evening, [exams[0]])).toEqual(ready);
+    expect(await wrappedReady("u1", evening, [])).toEqual(ready);
+    // Na haar dagen is ze weg, en de volgende blok krijgt een nieuwe.
+    expect(await wrappedReady("u1", new Date("2027-03-20T12:00:00Z"), exams)).toBeNull();
+    expect(await wrappedReady("u1", new Date("2027-07-05T12:00:00Z"), exams)).toMatchObject({ from: "2027-05-18" });
+  });
+
+  it("onthoudt niets zolang ze er niet is", async () => {
+    db.studied = 3599;
+    expect(await wrappedReady("u1", new Date("2027-01-29T12:00:00Z"), exams)).toBeNull();
+    expect(db.kept).toBeNull();
   });
 
   it("blijft een tijd terug te vinden, ook als er een nieuwe periode begon, en verdwijnt dan", () => {
@@ -117,7 +153,7 @@ describe("wanneer je Wrapped er is", () => {
   });
 
   it("houdt die van juni terwijl de blok voor de tweede zit loopt, tot haar dagen om zijn", () => {
-    const june = [{ date: "2027-06-28", time: "09:00" }, { date: "2027-08-25", time: "09:00" }];
+    const june = ["2027-06-14", "2027-06-28", "2027-08-23", "2027-08-25"].map((date) => ({ date, time: "09:00" }));
     expect(wrappedWindow(june, new Date("2027-08-04T12:00:00Z"))?.to).toBe("2027-06-28");
     expect(wrappedWindow(june, new Date("2027-08-20T12:00:00Z"))).toBeNull();
     expect(wrappedWindow(june, new Date("2027-08-25T12:00:00Z"))).toMatchObject({ from: "2027-08-03", to: "2027-08-25" });
@@ -128,9 +164,14 @@ describe("wanneer je Wrapped er is", () => {
     expect(bloks).toEqual(["2026-12-14", "2026-08-03", "2026-05-18"]);
   });
 
-  it("is er niet voor wie niet studeerde", async () => {
-    db.studied = false;
-    expect(await wrappedReady("u1", new Date("2027-01-29T12:00:00Z"), exams)).toBeNull();
+  it("is er niet voor wie geen uur studeerde", async () => {
+    const now = new Date("2027-01-29T12:00:00Z");
+    for (const seconds of [null, 0, 3599]) {
+      db.studied = seconds as number;
+      expect(await wrappedReady("u1", now, exams)).toBeNull();
+    }
+    db.studied = 3600;
+    expect(await wrappedReady("u1", now, exams)).not.toBeNull();
   });
 });
 
@@ -149,15 +190,21 @@ describe("nachtuil of vroege vogel", () => {
 });
 
 describe("de cijfers", () => {
-  it("tellen een nacht tot 1:00 als één studiedag, en na 4:00 als een nieuwe", () => {
-    const now = new Date("2027-01-29T12:00:00Z");
-    expect(wrappedDays([row("a", "2027-01-10T21:00:00Z", 180)], now)).toBe(1);
-    expect(wrappedDays([row("a", "2027-01-10T21:00:00Z", 180), row("b", "2027-01-11T04:00:00Z", 60)], now)).toBe(2);
+  const now = new Date("2027-01-29T12:00:00Z");
+
+  it("noemen enkel een vak als je meeste tijd daar echt naartoe ging", () => {
+    const [named, more, nameless] = [
+      row("a", "2027-01-10T09:00:00Z", 60),
+      row("b", "2027-01-11T09:00:00Z", 30, { subject: "Mechanica" }),
+      row("c", "2027-01-12T09:00:00Z", 45, { subject: null }),
+    ];
+    expect(wrappedSubjects([named, more, nameless], now)).toEqual([{ name: "Analyse", seconds: 3600 }, { name: "Mechanica", seconds: 1800 }]);
+    expect(wrappedSubjects([named, more, nameless, row("d", "2027-01-13T09:00:00Z", 30, { subject: " " })], now)).toEqual([]);
+    expect(wrappedSubjects([nameless], now)).toEqual([]);
   });
 
   it("zijn die van je statistieken, geknipt op de blok", async () => {
-    db.exams = [{ date: "2027-01-28", time: "14:00" }];
-    const now = new Date("2027-01-29T12:00:00Z");
+    db.exams = [{ date: "2027-01-12", time: "09:00" }, { date: "2027-01-28", time: "14:00" }];
     // De eerste keer begon de dag voor de blok: enkel wat na middernacht liep, telt.
     db.sessions = [
       row("0", "2026-12-13T22:00:00Z", 120),
@@ -174,6 +221,8 @@ describe("de cijfers", () => {
 
     const wrapped = (await studyWrapped("u1", now))!;
     expect(wrapped.seconds).toBe((60 + 90 + 60 + 30) * 60);
+    // 14 en 20 december en 5 januari, per dag in Brussel zoals in je statistieken.
+    expect(wrapped.days).toBe(3);
     expect(wrapped.hours.reduce((total, value) => total + value, 0)).toBe(wrapped.seconds);
     // Binnen vier minuten verder: het stuk loopt door, zoals in `longestFocus`.
     expect(wrapped.longestSeconds).toBe(150 * 60);

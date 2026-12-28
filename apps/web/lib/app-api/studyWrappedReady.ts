@@ -17,8 +17,8 @@ import { brusselsWallClock, brusselsWallClockMinutes, parseYMD, shiftYMD, ymdKey
 const EXAM_HOURS = 3;
 /** Een examen zonder uur is tegen dan gedaan. */
 const EXAM_DONE_BY = "18:00";
-/** Korter dan dit in een hele blok: dan is er niets te vertellen. */
-const MIN_SECONDS = 5 * 60;
+/** Minder dan dit in een hele blok: dan is er niets te vertellen. */
+const MIN_SECONDS = 60 * 60;
 
 export type ExamMoment = { date: string; time: string | null };
 
@@ -30,24 +30,34 @@ function examEnd({ date, time }: ExamMoment): Date {
 }
 
 /**
- * De nieuwste blok die voor dit lid voorbij is en nog terug te vinden. Met examens: na het
- * einde van het laatste, dus wie er nog een bij invult, wacht opnieuw. Zonder: na de
- * examenperiode. Wie nu aan een nieuwe blok bezig is, houdt de vorige tot haar dagen om zijn.
+ * De nieuwste blok die voor dit lid voorbij is en nog terug te vinden: na het einde van je
+ * laatste examen. Wie er geen of maar een invulde, vulde er wellicht niet alle in: dan wacht ze tot
+ * het einde van de examenperiode. Wie nu aan een nieuwe blok bezig is, houdt de vorige tot haar
+ * dagen om zijn.
  */
 export function wrappedWindow(exams: readonly ExamMoment[], now: Date): AppStudyWrappedReady | null {
   for (const blok of startedBloks(now)) {
     const from = ymdKey(blok.from);
     const last = ymdKey(blok.to);
-    const mine = exams.filter((exam) => parseYMD(exam.date) && exam.date >= from && exam.date <= last);
-    const ends = mine.map((exam) => ({ exam, end: examEnd(exam) }));
-    const final = ends.reduce<(typeof ends)[number] | null>((best, entry) => (!best || entry.end > best.end ? entry : best), null);
-    const to = final?.exam.date ?? ymdKey(blok.examsUntil);
-    const since = final?.end ?? brusselsWallClockMinutes(shiftYMD(blok.examsUntil, 1), 0);
-    if (since > now) continue;
-    if (now.getTime() - since.getTime() > STUDY_WRAPPED_DAYS * 24 * 60 * 60 * 1000) return null;
-    return { from, to, since: since.toISOString() };
+    const ends = exams
+      .filter((exam) => parseYMD(exam.date) && exam.date >= from && exam.date <= last)
+      .map((exam) => ({ date: exam.date, end: examEnd(exam) }));
+    if (ends.length < 2) ends.push({ date: ymdKey(blok.examsUntil), end: brusselsWallClockMinutes(shiftYMD(blok.examsUntil, 1), 0) });
+    const final = ends.reduce((best, entry) => (entry.end > best.end ? entry : best));
+    if (final.end > now) continue;
+    return isOver(final.end, now) ? null : { from, to: final.date, since: final.end.toISOString() };
   }
   return null;
+}
+
+const isOver = (since: Date, now: Date) => now.getTime() - since.getTime() > STUDY_WRAPPED_DAYS * 24 * 60 * 60 * 1000;
+
+/** Wat er in `StudyProfile.wrapped` staat, zolang het nog te bekijken is. */
+function keptWindow(value: unknown, now: Date): AppStudyWrappedReady | null {
+  const { from, to, since } = (value ?? {}) as Partial<AppStudyWrappedReady>;
+  if (!from || !to || !since) return null;
+  const at = new Date(since);
+  return at > now || isOver(at, now) ? null : { from, to, since };
 }
 
 /** De dagen van een Wrapped als momenten: `[gte, lt)`, zoals in de statistieken. */
@@ -58,15 +68,25 @@ export function wrappedBounds({ from, to }: Pick<AppStudyWrappedReady, "from" | 
   };
 }
 
-/** `exams`: als je ze al had. `null`: nog niet, niet meer, of er is niet gestudeerd. */
+/**
+ * `exams`: als je ze al had. `null`: nog niet, niet meer, of er is amper gestudeerd.
+ *
+ * Een Wrapped die er eenmaal is, blijft zoals ze is: vul je daarna nog een examen in, verschuif je er
+ * een of schrap je er een, dan zou ze anders verdwijnen en later met andere cijfers terugkomen.
+ */
 export async function wrappedReady(userId: string, now: Date, exams?: readonly ExamMoment[]): Promise<AppStudyWrappedReady | null> {
-  const mine = exams ?? (await prisma.studyExam.findMany({ where: { userId }, select: { date: true, time: true } }));
-  const window = wrappedWindow(mine, now);
+  const [mine, profile] = await Promise.all([
+    exams ?? prisma.studyExam.findMany({ where: { userId }, select: { date: true, time: true } }),
+    prisma.studyProfile.findUnique({ where: { userId }, select: { wrapped: true } }),
+  ]);
+  const kept = keptWindow(profile?.wrapped, now);
+  const next = wrappedWindow(mine, now);
+  const isNew = next !== null && (!kept || next.from > kept.from);
+  const window = isNew ? next : kept;
   if (!window) return null;
   const { gte, lt } = wrappedBounds(window);
-  const studied = await prisma.studySession.findFirst({
-    where: { userId, startedAt: { gte, lt }, seconds: { gte: MIN_SECONDS } },
-    select: { id: true },
-  });
-  return studied ? window : null;
+  const studied = await prisma.studySession.aggregate({ where: { userId, startedAt: { gte, lt } }, _sum: { seconds: true } });
+  if ((studied._sum.seconds ?? 0) < MIN_SECONDS) return null;
+  if (isNew) await prisma.studyProfile.upsert({ where: { userId }, update: { wrapped: window }, create: { userId, wrapped: window } });
+  return window;
 }

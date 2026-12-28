@@ -11,21 +11,19 @@ import {
 } from "@/lib/app-api/contract";
 import {
   STUDY_SESSION_BUILD_INCLUDE,
-  activeSpans,
   clipSession,
   closeAbandonedSessions,
   landmarkStates,
   netSeconds,
   overlapping,
+  totalsPerDay,
   type StudySessionRow,
 } from "@/lib/app-api/study";
-import { studyDayOf } from "@/lib/app-api/studyBirds";
 import { readStudyLook, secondsPerSubject, studyBuildInclude, toAppBuild } from "@/lib/app-api/studyCity";
 import { inPlace } from "@/lib/app-api/studyPlots";
 import { veilBuilding } from "@/lib/app-api/studySecretBuildings";
 import { longestFocus, secondsPerHour, sittingsOf } from "@/lib/app-api/studyStats";
 import { wrappedBounds, wrappedReady } from "@/lib/app-api/studyWrappedReady";
-import { ymdKey } from "@/lib/brussels";
 
 /**
  * Blok Wrapped (28 december 2026): je blok als verhaal, na je laatste examen. Elk cijfer komt
@@ -47,18 +45,15 @@ export function wrappedRhythm(hours: readonly number[]): { rhythm: AppStudyWrapp
   return { rhythm, lateSeconds, earlySeconds };
 }
 
-/** Op hoeveel studiedagen (4:00 tot 4:00) je studeerde. Wie tot 1:00 doorging, begon geen nieuwe dag. */
-export function wrappedDays(sessions: StudySessionRow[], now: Date): number {
-  const days = new Set<string>();
-  for (const session of sessions) {
-    if (netSeconds(session, now) <= 0) continue;
-    for (const [from, to] of activeSpans(session, now)) {
-      days.add(ymdKey(studyDayOf(new Date(from))));
-      // Een stuk is hoogstens een halve dag, dus het raakt er hoogstens twee.
-      if (to > from) days.add(ymdKey(studyDayOf(new Date(to - 1))));
-    }
-  }
-  return days.size;
+/**
+ * De vakken waar je het langst aan zat. Leeg als je meeste tijd naar geen vak ging: dan is "je
+ * meeste tijd ging naar" niet waar.
+ */
+export function wrappedSubjects(sessions: StudySessionRow[], now: Date): AppStudyWrapped["subjects"] {
+  const all = secondsPerSubject(sessions, now);
+  const nameless = all.find(({ name }) => name === null)?.seconds ?? 0;
+  const named = all.flatMap(({ name, seconds }) => (name ? [{ name, seconds }] : []));
+  return named.length > 0 && named[0].seconds > nameless ? named.slice(0, MAX_SUBJECTS) : [];
 }
 
 export async function studyWrapped(userId: string, now: Date = new Date()): Promise<AppStudyWrapped | null> {
@@ -93,13 +88,11 @@ async function wrappedOver(userId: string, ready: AppStudyWrappedReady, now: Dat
   return {
     ...ready,
     seconds: sessions.reduce((total, session) => total + netSeconds(session, now), 0),
-    days: wrappedDays(sessions, now),
+    days: [...totalsPerDay(sessions, now).values()].filter((seconds) => seconds > 0).length,
     longestSeconds: longestFocus(sittingsOf(sessions), now),
     hours,
     ...wrappedRhythm(hours),
-    subjects: secondsPerSubject(sessions, now)
-      .flatMap(({ name, seconds }) => (name ? [{ name, seconds }] : []))
-      .slice(0, MAX_SUBJECTS),
+    subjects: wrappedSubjects(sessions, now),
     built,
     // Bedoeld om te delen, dus een verborgen gebouw staat er als een gewoon op.
     builds: inPlace(builds.reverse())

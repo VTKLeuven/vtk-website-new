@@ -17117,9 +17117,14 @@ een beeld en een filmpje om te delen (28 december 2026). In de app en op Burgiec
   als de statistieken, zodat ze overal gelijk zijn. Beeld en filmpje worden op het toestel gemaakt:
   er gaat niets naar een server en er wordt niets bewaard.
 - **Van het begin van de blok tot het einde van je laatste examen** (`studyWrappedReady.ts`), zes
-  weken lang te bekijken. Een examen zonder uur eindigt om 18:00. Wie geen examens invulde, krijgt ze
-  op het einde van de examenperiode. Wie minder dan vijf minuten studeerde, krijgt niets.
-- **Geen melding.** Ze staat op Home tot je ze bekeek, en daarna op Mijn Leuven. Op Blokken staat
+  weken lang te bekijken. Een examen zonder uur eindigt om 18:00. Wie geen of maar een examen
+  invulde, krijgt ze op het einde van de examenperiode: met een examen weten we niet of het het
+  laatste is. Wie geen uur studeerde, krijgt niets.
+- **Eens ze er is, blijft ze** (`StudyProfile.wrapped`), ook wie daarna nog een examen invult,
+  verschuift of schrapt: anders verdween ze en kwam ze later met andere cijfers terug.
+- **Het vak met de meeste tijd staat er enkel als dat waar is.** Ging er meer tijd naar geen enkel
+  vak, dan vervalt die kaart.
+- **Geen melding.** Ze staat op Home tot je de laatste kaart zag, en altijd op Mijn Leuven. Op Blokken staat
   niets.
 - **Nachtuil vanaf 15 procent tussen 22:00 en 4:00, vroege vogel vanaf 15 procent tussen 4:00 en
   9:00**, en anders overdag. Geen oordeel over hoeveel je deed.
