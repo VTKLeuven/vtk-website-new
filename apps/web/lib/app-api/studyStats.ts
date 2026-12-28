@@ -32,7 +32,6 @@ import {
   isLive,
   netSeconds,
   overlapping,
-  pausesOf,
   secondsWithin,
   streakFrom,
   studyLockRequiredFrom,
@@ -44,6 +43,13 @@ import { cityRange, longestStreak, secondsPerSubject } from "@/lib/app-api/study
 import { birdDayBounds, birdsOnDay } from "@/lib/app-api/studyBirds";
 import { dailyGoals, groupForHistory, StudyGroupError, studyPeriod, toBirdSessions } from "@/lib/app-api/studyGroups";
 import { lockedBuildingsFor } from "@/lib/app-api/studyLocks";
+import {
+  longestFocus,
+  sittingPauses,
+  sittingSeconds,
+  sittingSpans,
+  sittingsOf,
+} from "@/lib/app-api/studyStretch";
 import { settledSeconds, straddling } from "@/lib/app-api/studyTallies";
 import { placeOf } from "@/lib/app-api/studyPlots";
 import { secretBuildingsOf, veilBuilding } from "@/lib/app-api/studySecretBuildings";
@@ -87,40 +93,8 @@ export function secondsPerHour(sessions: StudySessionRow[], now: Date): number[]
 
 type BuildInfo = { id: string; mode: string; building: string; completed: boolean; coins: number; endedAt: Date | null };
 
-/**
- * De rijen per keer zitten: een wissel van het slot of van vak knipt een sessie in rijen met
- * hetzelfde gebouw, en voor het lid is dat één keer. Oudste eerst.
- */
-export function sittingsOf(sessions: StudySessionRow[]): StudySessionRow[][] {
-  const groups = new Map<string, StudySessionRow[]>();
-  for (const session of [...sessions].sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime())) {
-    const key = session.buildId ?? session.id;
-    groups.set(key, [...(groups.get(key) ?? []), session]);
-  }
-  return [...groups.values()];
-}
-
-const sittingSeconds = (rows: StudySessionRow[], now: Date) => rows.reduce((total, row) => total + netSeconds(row, now), 0);
 const sittingEnd = (rows: StudySessionRow[], now: Date) => Math.max(...rows.map((row) => cutoffFor(row, now).getTime()));
 const isOpen = (rows: StudySessionRow[], now: Date) => rows.some((row) => !row.endedAt && isLive(row, now));
-
-/**
- * De pauzes van een keer, oudste eerst, elk binnen haar rij. `null` als we van een rij
- * niet weten waar haar pauzes vielen.
- */
-export function sittingPauses(rows: StudySessionRow[], now: Date): StudyPause[] | null {
-  const all: StudyPause[] = [];
-  for (const row of rows) {
-    const own = pausesOf(row, now);
-    if (own === null) return null;
-    const start = row.startedAt.getTime();
-    const end = cutoffFor(row, now).getTime();
-    for (const [from, to] of own) {
-      if (Math.min(to, end) > Math.max(from, start)) all.push([Math.max(from, start), Math.min(to, end)]);
-    }
-  }
-  return all.sort((a, b) => a[0] - b[0]);
-}
 
 /**
  * De pauzes die een pomodoro in deze keer zelf nam, oudste eerst. `null` als we het van een
@@ -138,9 +112,6 @@ export function sittingBreaks(rows: StudySessionRow[], now: Date): StudyPause[] 
   return merged;
 }
 
-/** Of je in deze rij een pauze van de pomodoro oversloeg. */
-const skippedBreak = (row: StudySessionRow) => row.cycleSkip > 0 || row.endedReason === "skip";
-
 const pauseList = (pauses: StudyPause[] | null): AppStudyPause[] | null =>
   pauses?.map(([from, to]) => ({ from: new Date(from).toISOString(), to: new Date(to).toISOString() })) ?? null;
 
@@ -149,77 +120,6 @@ function sittingPaused(rows: StudySessionRow[], now: Date): number {
   const known = sittingPauses(rows, now);
   if (known) return Math.round(known.reduce((total, [from, to]) => total + (to - from), 0) / 1000);
   return rows.reduce((total, row) => total + row.pausedSeconds, 0);
-}
-
-/** De stukken van een keer zonder pauze, aaneengesloten over haar rijen heen. */
-function sittingSpans(rows: StudySessionRow[], now: Date): StudyPause[] {
-  const merged: StudyPause[] = [];
-  for (const [from, to] of rows.flatMap((row) => activeSpans(row, now)).sort((a, b) => a[0] - b[0])) {
-    const last = merged.at(-1);
-    if (last && from <= last[1] + 1000) last[1] = Math.max(last[1], to);
-    else merged.push([from, to]);
-  }
-  return merged;
-}
-
-/**
- * Het langste stuk zonder pauze in een keer (december 2026). Nooit meer dan haar netto
- * tijd, en bij een pomodoro zonder overgeslagen pauze nooit meer dan een werkblok. Van
- * een keer waarvan we niet weten waar de pauzes vielen, telt de hele keer.
- */
-export function longestStretch(rows: StudySessionRow[], now: Date): number {
-  const net = sittingSeconds(rows, now);
-  if (sittingPauses(rows, now) === null) return net;
-  const longest = Math.max(0, ...sittingSpans(rows, now).map(([from, to]) => Math.round((to - from) / 1000)));
-  const focus = rows[0].focusSeconds;
-  const cap = focus && rows.every((row) => !skippedBreak(row) && !row.manualBreaks) ? focus : Infinity;
-  return Math.min(net, longest, cap);
-}
-
-/**
- * Zo lang mag er tussen twee keren liggen zonder dat het als pauze telt (13 december 2026):
- * je gebouw is af, je drukt op stop en kiest een nieuw. Daarvoor begon het langste stuk
- * zonder pauze bij elk nieuw gebouw opnieuw.
- */
-export const STUDY_SWITCH_GRACE_MS = 4 * 60 * 1000;
-
-/** Een pomodoro die zijn pauzes nam: die heeft er zelf, en sluit dus nooit aan. */
-const takesBreaks = (rows: StudySessionRow[]) =>
-  Boolean(rows[0].focusSeconds) && rows.every((row) => !skippedBreak(row) && !row.manualBreaks);
-
-/**
- * Het langste stuk zonder pauze over al deze keren (december 2026). Begin je binnen
- * `STUDY_SWITCH_GRACE_MS` na het einde van een keer aan de volgende, dan loopt het stuk door;
- * de minuten ertussen tellen zelf niet mee. Een pomodoro met pauzes en een keer waarvan we
- * niet weten waar de pauzes vielen, sluiten niet aan: die tellen zoals `longestStretch`.
- */
-export function longestFocus(sittings: StudySessionRow[][], now: Date): number {
-  let best = 0;
-  let run = 0;
-  let runEnd = -Infinity;
-  const ordered = [...sittings].sort((a, b) => a[0].startedAt.getTime() - b[0].startedAt.getTime());
-  for (const rows of ordered) {
-    best = Math.max(best, longestStretch(rows, now));
-    const spans = sittingSpans(rows, now);
-    if (spans.length === 0) continue;
-    if (takesBreaks(rows) || sittingPauses(rows, now) === null) {
-      run = 0;
-      runEnd = -Infinity;
-      continue;
-    }
-    const length = ([from, to]: StudyPause) => (to - from) / 1000;
-    const first = length(spans[0]);
-    const joins = spans[0][0] - runEnd <= STUDY_SWITCH_GRACE_MS;
-    if (spans.length === 1) {
-      run = joins ? run + first : first;
-    } else {
-      if (joins) best = Math.max(best, Math.round(run + first));
-      run = length(spans[spans.length - 1]);
-    }
-    best = Math.max(best, Math.round(run));
-    runEnd = spans[spans.length - 1][1];
-  }
-  return best;
 }
 
 /** Wanneer je in deze keer echt stopte: een pauze op het einde telt niet mee. */

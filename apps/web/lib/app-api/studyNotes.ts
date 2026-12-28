@@ -17,6 +17,7 @@ import {
   type AppStudyNoteErrorCode,
   type AppStudyNoteKind,
 } from "@/lib/app-api/contract";
+import { senderName } from "@/lib/app-api/memberNames";
 import { usersWantingTopic } from "@/lib/app-api/notificationPrefs";
 import { sendPushToUsers, type PushMessage } from "@/lib/app-api/push";
 import { closeAbandonedSessions, landmarkStates } from "@/lib/app-api/study";
@@ -91,7 +92,7 @@ async function notesOn(request: Request, toId: string, viewerId: string, now: Da
       flower: row.kind === "bloem" ? (row.flower ?? 0) : null,
       from: {
         userId: row.fromId,
-        name: firstName(row.from.name),
+        name: senderName(row.from.name, "Iemand"),
         avatar: avatarOf.get(row.fromId) ?? null,
         avatarUrl: absoluteMediaUrl(request, row.from.avatarKey),
       },
@@ -236,7 +237,7 @@ export async function leaveStudyNote(
 
   // Ook uit de praesidiumgroep enkel `study.visit`, en niet `study.praesidium` (zie boven).
   const wanting = await usersWantingTopic([memberId], "study.visit");
-  const name = firstName(sender?.name ?? "");
+  const name = senderName(sender?.name, "Iemand");
   await sendPushToUsers(wanting, (receiverLocale) => visitMessage(input.kind, name, text, receiverLocale));
   return { id };
 }

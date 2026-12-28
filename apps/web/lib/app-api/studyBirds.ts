@@ -5,13 +5,17 @@ import {
   type AppStudyBird,
   type AppStudyBirds,
 } from "@/lib/app-api/contract";
+import type { StudySessionRow } from "@/lib/app-api/study";
+import { longestRun } from "@/lib/app-api/studyStretch";
 import { brusselsMinutesOfDay, brusselsWallClockMinutes, brusselsYMD, shiftYMD, ymdKey, type YMD } from "@/lib/brussels";
 
 /**
  * De haan en de uil van een blokgroep (december 2026): wie vandaag als eerste begon,
  * en wie gisteren als laatste stopte. Ze staan een dag op het dak van die persoon.
  * Daarbij de specht, voor wie vandaag het langst aan één stuk zat, en de zwaluw, voor
- * wie vandaag als eerste zijn eigen dagdoel haalde.
+ * wie vandaag als eerste zijn eigen dagdoel haalde. Aan één stuk is tussen twee pauzes,
+ * zoals "Langste stuk zonder pauze" in de statistieken (`longestRun`): een gebouw van acht
+ * uur met drie uur pauze ertussen is geen acht uur aan één stuk (28 december 2026).
  *
  * **Een studiedag loopt van 4:00 tot 4:00.** Wie om 2:00 nog begint, zit nog op de
  * avond ervoor, en het einde van die keer telt daar, ook als dat 4:50 is. Wie om 4:10
@@ -31,6 +35,8 @@ export type BirdSession = {
   endedAt: Date | null;
   /** Netto, pauzes eraf. */
   seconds: number;
+  /** De rij zelf, met haar pauzes: voor het langste stuk zonder pauze van de specht. */
+  row: StudySessionRow;
 };
 
 /** Zoveel ruimer dan een studiedag halen we op: iets meer dan de langste sessie. */
@@ -42,7 +48,7 @@ export function studyDayOf(at: Date): YMD {
   return brusselsMinutesOfDay(at) < STUDY_BIRD_DAY_START ? shiftYMD(day, -1) : day;
 }
 
-type Sitting = { userId: string; start: Date; end: Date; seconds: number };
+type Sitting = { userId: string; start: Date; end: Date; seconds: number; rows: StudySessionRow[] };
 
 function sittings(sessions: BirdSession[], now: Date, minimum = STUDY_BIRD_MIN_SECONDS): Sitting[] {
   const byKey = new Map<string, Sitting>();
@@ -51,12 +57,13 @@ function sittings(sessions: BirdSession[], now: Date, minimum = STUDY_BIRD_MIN_S
     const end = session.endedAt ?? now;
     const known = byKey.get(key);
     if (!known) {
-      byKey.set(key, { userId: session.userId, start: session.startedAt, end, seconds: session.seconds });
+      byKey.set(key, { userId: session.userId, start: session.startedAt, end, seconds: session.seconds, rows: [session.row] });
       continue;
     }
     if (session.startedAt < known.start) known.start = session.startedAt;
     if (end > known.end) known.end = end;
     known.seconds += session.seconds;
+    known.rows.push(session.row);
   }
   return [...byKey.values()].filter((sitting) => sitting.seconds >= minimum);
 }
@@ -75,11 +82,20 @@ function best(candidates: Sitting[], pickTime: (sitting: Sitting) => Date, later
   return winner ? { userId: winner.userId, at: pickTime(winner).toISOString() } : null;
 }
 
-/** De langste keer zitten vandaag; bij gelijke duur wie het eerst in de lijst staat. */
-function longest(candidates: Sitting[]): AppStudyBirds["long"] {
-  let winner: Sitting | null = null;
-  for (const sitting of candidates) if (!winner || sitting.seconds > winner.seconds) winner = sitting;
-  return winner ? { userId: winner.userId, at: winner.end.toISOString(), seconds: winner.seconds } : null;
+/** Het langste stuk zonder pauze vandaag; bij gelijke duur wie het eerst in de lijst staat. */
+function longest(todays: Sitting[], now: Date): AppStudyBirds["long"] {
+  const byUser = new Map<string, StudySessionRow[][]>();
+  for (const { userId, rows } of todays) {
+    const ordered = [...rows].sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime());
+    byUser.set(userId, [...(byUser.get(userId) ?? []), ordered]);
+  }
+  let winner: AppStudyBirds["long"] = null;
+  for (const [userId, sittings] of byUser) {
+    const run = longestRun(sittings, now);
+    if (!run || run.seconds < STUDY_BIRD_MIN_SECONDS) continue;
+    if (!winner || run.seconds > winner.seconds) winner = { userId, at: new Date(run.end).toISOString(), seconds: run.seconds };
+  }
+  return winner;
 }
 
 /**
@@ -119,13 +135,15 @@ function birdsFor(
   const earliest = brusselsWallClockMinutes(day, STUDY_BIRD_EARLY_FROM);
   const on = (wanted: YMD) => (sitting: Sitting) => ymdKey(studyDayOf(sitting.start)) === ymdKey(wanted);
 
+  // Voor het dagdoel telt elke minuut, ook een korte keer. Voor de specht kunnen korte keren
+  // die op elkaar aansluiten samen een lang stuk zijn.
+  const todays = sittings(sessions, now, 1).filter(on(day));
   const early = all.filter((sitting) => on(day)(sitting) && sitting.start >= earliest);
   return {
     early: best(early, (sitting) => sitting.start, false),
     late: lateDay ? best(all.filter(on(lateDay)), (sitting) => sitting.end, true) : null,
-    long: longest(all.filter(on(day))),
-    // Voor het dagdoel telt elke minuut, ook een korte keer.
-    ...(goals ? { goal: firstToGoal(sittings(sessions, now, 1).filter(on(day)), goals) } : {}),
+    long: longest(todays, now),
+    ...(goals ? { goal: firstToGoal(todays, goals) } : {}),
   };
 }
 

@@ -57,7 +57,8 @@ import {
 import { STUDY_KRING_SASH_KEYS, onePerLine } from "@/lib/app-api/studyEasterEggs";
 import { parseBuildingLocks } from "@/lib/app-api/studyLockRules";
 import { buildReward, earnableSeconds, nightSeconds } from "@/lib/app-api/studyRewards";
-import { lengthsOf, longestFocus, longestStretch, rhythmOf, secondsPerHour, sittingBreaks, sittingPauses, sittingsOf } from "@/lib/app-api/studyStats";
+import { lengthsOf, rhythmOf, secondsPerHour, sittingBreaks } from "@/lib/app-api/studyStats";
+import { longestFocus, longestStretch, sittingPauses, sittingsOf } from "@/lib/app-api/studyStretch";
 import { ymdKey } from "@/lib/brussels";
 
 const START = new Date("2026-12-03T10:00:00.000Z");

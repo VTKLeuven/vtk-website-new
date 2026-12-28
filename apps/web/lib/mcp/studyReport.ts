@@ -3,7 +3,7 @@ import "server-only";
 import { prisma } from "@vtk/db";
 import { z } from "zod";
 import { cityRange, secondsPerSubject } from "@/lib/app-api/studyCity";
-import { sittingPauses, sittingsOf } from "@/lib/app-api/studyStats";
+import { sittingPauses, sittingsOf } from "@/lib/app-api/studyStretch";
 import {
   clipSession,
   cutoffFor,
