@@ -4,7 +4,7 @@ import { prisma } from "@vtk/db";
 
 import { STUDY_NEW_YEAR_HAT, studyLookKey, type AppStudyOverview } from "@/lib/app-api/contract";
 import { overlapping, runSpans, STUDY_SESSION_BUILD_INCLUDE, type StudySessionRow } from "@/lib/app-api/study";
-import { STUDY_SWITCH_GRACE_MS } from "@/lib/app-api/studyStats";
+import { STUDY_SWITCH_GRACE_MS } from "@/lib/app-api/studyStretch";
 import { brusselsWallClockMinutes, brusselsYMD } from "@/lib/brussels";
 
 /**
