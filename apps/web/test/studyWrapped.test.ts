@@ -40,7 +40,7 @@ vi.mock("@/lib/app-api/study", async (original) => ({
 import { STUDY_SECRET_STAND_IN, STUDY_WRAPPED_DAYS } from "@/lib/app-api/contract";
 import type { StudySessionRow } from "@/lib/app-api/study";
 import { startedBloks } from "@/lib/app-api/studyPeriods";
-import { longestFocus, sittingsOf } from "@/lib/app-api/studyStats";
+import { longestFocus, sittingsOf } from "@/lib/app-api/studyStretch";
 import { studyWrapped, wrappedRhythm, wrappedSubjects } from "@/lib/app-api/studyWrapped";
 import { wrappedReady, wrappedWindow } from "@/lib/app-api/studyWrappedReady";
 import { ymdKey } from "@/lib/brussels";

@@ -22,7 +22,8 @@ import {
 import { readStudyLook, secondsPerSubject, studyBuildInclude, toAppBuild } from "@/lib/app-api/studyCity";
 import { inPlace } from "@/lib/app-api/studyPlots";
 import { veilBuilding } from "@/lib/app-api/studySecretBuildings";
-import { longestFocus, secondsPerHour, sittingsOf } from "@/lib/app-api/studyStats";
+import { secondsPerHour } from "@/lib/app-api/studyStats";
+import { longestFocus, sittingsOf } from "@/lib/app-api/studyStretch";
 import { wrappedBounds, wrappedReady } from "@/lib/app-api/studyWrappedReady";
 
 /**
