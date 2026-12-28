@@ -679,6 +679,8 @@ hetzelfde tonen en rekenen.
     je spaart; dragen kan pas na `{ buy: "avatar:tekening" }` (`STUDY_DRAWING_PRICE`,
     500). De winkel geeft ze terug als `drawings` (altijd drie, `null` voor een lege) met
     `drawingSlot`, en een groepslid dat er een draagt heeft die als `drawing`.
+  - `{ gift, wear }`: het hoedje van oudejaarsnacht openen (`gift` in het overzicht), en met
+    `wear` meteen opzetten. Wie het niet kreeg, krijgt `NOT_OWNED`.
 
   `owned` bevat de gekochte stukken van je figuur, maar niet de gratis: prijs 0 heeft
   iedereen. Een bewaarde figuur met een stuk dat intussen niet meer bestaat, komt

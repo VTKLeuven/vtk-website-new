@@ -688,7 +688,7 @@ export async function landmarkGain(userId: string, buildId: string, now: Date): 
 export type DayTotal = { key: string; seconds: number };
 
 /** De tijd van een rij zonder de pauzes die het lid zelf nam; de pauzes van een pomodoro zitten er nog in. */
-function runSpans(session: StudySessionRow, now: Date): StudyPause[] {
+export function runSpans(session: StudySessionRow, now: Date): StudyPause[] {
   const start = session.startedAt.getTime();
   const end = cutoffFor(session, now).getTime();
   const spans: StudyPause[] = [];

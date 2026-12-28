@@ -17106,3 +17106,22 @@ quiz en Almadle een klassement van iedereen (26 december 2026, op vraag van twee
   staat er met de naam die je al ziet.
 - **Een score is niet na te rekenen.** De spelletjes draaien op de telefoon; de server houdt
   enkel tegen wat buiten de grenzen van het contract valt.
+
+## Het hoedje van oudejaarsnacht
+
+Wie op 1 januari om 0:00 in Brussel zat te blokken, krijgt een hoedje voor zijn figuur
+(`STUDY_NEW_YEAR_HAT`, prijs `"nieuwjaar"`, 28 december 2026). Niet te koop, en elk jaar vanzelf.
+
+- **Om middernacht draait er niets.** Of je het verdiende, volgt uit je rijen in `StudySession`
+  op het moment dat de app het vraagt (`lib/app-api/studyNewYear.ts`). Er is dus geen taak die
+  net dan kan mislukken, en dagen later klopt het nog.
+- **Blokken is een teller die om middernacht liep**, de pauze van een pomodoro inbegrepen. Wie in
+  het halfuur ervoor pauzeerde en erna in hetzelfde gebouw verderging, telt mee: die ging naar het
+  vuurwerk kijken. Wie niet verderging, niet.
+- **Een open teller telt tot het laatste levensteken.** Wie zonder netwerk zat of nog moet zeggen of
+  hij vergat te stoppen, weet het zodra de app weer van zich laat horen. Wat de site zelf afsloot,
+  telt tot waar ze het als studietijd telt, zoals op de ranglijst.
+- **Tijd die je er achteraf bij zet, verdient het niet** (rijen met `endedReason: "edit"`). Omgekeerd
+  neemt inkorten of weggooien het niet af: het ligt vast voor de aanpassing gebeurt.
+- **Het cadeau staat als `gift` in het overzicht** tot je het op één toestel opent, hoogstens zestig
+  dagen. Daarna is het hoedje nog altijd van jou, in de kiezer van je figuur.

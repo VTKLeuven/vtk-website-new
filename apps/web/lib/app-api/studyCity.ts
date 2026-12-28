@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@vtk/db";
 
 import { kringSashesOf } from "@/lib/app-api/studyEasterEggs";
+import { NEW_YEAR_HAT_KEY, NEW_YEAR_WRAPPED, newYearHatOf, openNewYearGift } from "@/lib/app-api/studyNewYear";
 import { secretBuildingsOf } from "@/lib/app-api/studySecretBuildings";
 
 import {
@@ -21,6 +22,7 @@ import {
   STUDY_EARNED_AVATARS,
   STUDY_FREE_DAY_PRICE,
   STUDY_HEDGEHOG_BEFORE,
+  STUDY_NEW_YEAR_HAT,
   STUDY_LOOK_DEFAULT,
   STUDY_LOOK_SAME,
   STUDY_PARADE_HOURS,
@@ -287,8 +289,12 @@ async function wasPraesidium(userId: string): Promise<boolean> {
  * Een easter egg (december 2026): de praeses van een andere kring krijgt het lint van zijn
  * kring (de stukken met `"kring"` in `STUDY_LOOK_ITEMS`). Wie, duidt het bestuur aan onder
  * Admin › Website › App › Easter eggs (`StudyKringSash`), per gebruiker en niet op naam.
+ *
+ * Wie op 1 januari om middernacht blokte, krijgt zo ook een hoedje (`studyNewYear.ts`).
  */
-const grantedLookKeys = kringSashesOf;
+async function grantedLookKeys(userId: string, now: Date = new Date()): Promise<string[]> {
+  return (await Promise.all([kringSashesOf(userId), newYearHatOf(userId, now)])).flat();
+}
 
 const LOOK_FIELDS = Object.keys(appStudyLookSchema.shape) as (keyof AppStudyLook)[];
 
@@ -327,7 +333,7 @@ function requiredLookItems(look: AppStudyLook): { bought: string[][]; praesidium
     const same = STUDY_LOOK_SAME[key];
     const price = studyLookPrice(key);
     if (price === "praesidium") praesidium = true;
-    else if (price === "kring") granted.push(key);
+    else if (price === "kring" || price === "nieuwjaar") granted.push(key);
     else bought.push([`${LOOK_PREFIX}${key}`, ...(same ? [`${LOOK_PREFIX}${same}`] : [])]);
   }
   return { bought, praesidium, granted };
@@ -352,11 +358,11 @@ export async function studyShop(userId: string, now: Date = new Date()): Promise
     prisma.studyItem.findMany({ where: { userId }, select: { item: true } }),
     getBuildingLocks(),
     wasPraesidium(userId),
-    grantedLookKeys(userId),
+    grantedLookKeys(userId, now),
   ]);
   return {
     coins: profile?.coins ?? 0,
-    owned: [...FREE_ITEMS, ...items.map((row) => row.item)],
+    owned: [...FREE_ITEMS, ...items.map((row) => row.item).filter((item) => item !== NEW_YEAR_WRAPPED)],
     buildings: Object.entries(locks).map(([key, price]) => ({ key, price })),
     avatar: profile?.avatar ?? null,
     theme: profile?.theme ?? DEFAULT_THEME,
@@ -465,6 +471,21 @@ export async function saveStudyLook(userId: string, input: unknown): Promise<voi
     if (!bought.every((options) => options.some((item) => owned.has(item)))) throw new StudyShopError("NOT_OWNED");
   }
   await prisma.studyProfile.upsert({ where: { userId }, update: { look }, create: { userId, look } });
+}
+
+/**
+ * Het hoedje van oudejaarsnacht openen, en met `wear` meteen opzetten. Wie nog geen figuur had,
+ * krijgt de gewone figuur met het hoedje, en draagt die ook als avatar zolang hij er geen andere
+ * koos, zoals bij de eerste keer bewaren in de app. Een gekozen avatar of foto blijft staan.
+ */
+export async function openStudyGift(userId: string, gift: string, wear: boolean, now: Date = new Date()): Promise<void> {
+  if (gift !== NEW_YEAR_HAT_KEY || !(await openNewYearGift(userId, now))) throw new StudyShopError("NOT_OWNED");
+  if (!wear) return;
+  const profile = await prisma.studyProfile.findUnique({ where: { userId }, select: { avatar: true, look: true } });
+  const own = readStudyLook(profile?.look);
+  const look: AppStudyLook = { ...(own ?? STUDY_LOOK_DEFAULT), head: STUDY_NEW_YEAR_HAT };
+  const avatar = !own && !profile?.avatar ? { avatar: STUDY_AVATAR_FIGURE } : {};
+  await prisma.studyProfile.upsert({ where: { userId }, update: { look, ...avatar }, create: { userId, look, ...avatar } });
 }
 
 /** Je tekeningen, altijd `STUDY_DRAWING_SLOTS` plaatsen; `null` voor een lege of een die niet (meer) kan. */

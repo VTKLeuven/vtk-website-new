@@ -186,6 +186,7 @@ export const appStudyShopSchema = z.union([
     drawing: z.string().max(1000).nullable(),
     slot: z.number().int().min(0).max(STUDY_DRAWING_SLOTS - 1),
   }),
+  z.object({ gift: z.string().max(60), wear: z.boolean() }),
   z.object({ look: z.unknown() }),
 ]);
 
