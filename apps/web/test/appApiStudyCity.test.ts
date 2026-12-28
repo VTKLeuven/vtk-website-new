@@ -516,15 +516,16 @@ describe("je figuur", () => {
     expect(studyLookPrice("top.labojas")).toBe(120);
     expect(studyLookPrice("extras.lint")).toBe("praesidium");
     expect(studyLookPrice("extras.lint_lbk")).toBe("kring");
+    expect(studyLookPrice("head.vuurwerkhoed")).toBe("nieuwjaar");
     expect(studyLookPrice("top.bestaat")).toBeNull();
   });
 
-  it("heeft in elk deel iets gratis, en enkel gehele prijzen, het praesidium of een kring", () => {
+  it("heeft in elk deel iets gratis, en enkel gehele prijzen, het praesidium, een kring of nieuwjaar", () => {
     for (const part of STUDY_LOOK_PARTS) {
-      const prices = Object.values(STUDY_LOOK_ITEMS[part] as Record<string, number | "praesidium" | "kring">);
+      const prices = Object.values(STUDY_LOOK_ITEMS[part] as Record<string, number | "praesidium" | "kring" | "nieuwjaar">);
       if (part !== "head" && part !== "extras") expect(prices).toContain(0);
       for (const price of prices)
-        expect(price === "praesidium" || price === "kring" || (Number.isInteger(price) && price >= 0)).toBe(true);
+        expect(typeof price === "string" ? ["praesidium", "kring", "nieuwjaar"].includes(price) : Number.isInteger(price) && price >= 0).toBe(true);
     }
   });
 

@@ -6,6 +6,7 @@ import {
   StudyShopError,
   buyStudyItem,
   chooseStudyTheme,
+  openStudyGift,
   saveStudyDrawing,
   saveStudyLook,
   studyShop,
@@ -29,7 +30,8 @@ export async function GET(request: Request) {
  * `{ buy: "avatar:raket" }` of `{ buy: ["look:top.labojas", "look:shoes.geel"] }` kopen (een
  * lijst: alles of niets), `{ avatar }` aandoen (`null` = je foto, `figuur` = je figuur),
  * `{ theme }` kiezen, `{ look }` je figuur bewaren, `{ drawing, slot }` een tekening
- * bewaren (`{ avatar: "tekening", slot }` draagt ze).
+ * bewaren (`{ avatar: "tekening", slot }` draagt ze), `{ gift, wear }` het hoedje van
+ * oudejaarsnacht openen.
  */
 export async function POST(request: Request) {
   try {
@@ -39,6 +41,7 @@ export async function POST(request: Request) {
     else if ("avatar" in input) await wearStudyAvatar(session.user.id, input.avatar, input.slot);
     else if ("theme" in input) await chooseStudyTheme(session.user.id, input.theme);
     else if ("drawing" in input) await saveStudyDrawing(session.user.id, input.drawing, input.slot);
+    else if ("gift" in input) await openStudyGift(session.user.id, input.gift, input.wear);
     else await saveStudyLook(session.user.id, input.look);
     return appJson(request, await studyShop(session.user.id));
   } catch (error) {

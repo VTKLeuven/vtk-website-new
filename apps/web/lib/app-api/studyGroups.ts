@@ -42,6 +42,7 @@ import {
 import { birdsOf, birdsSince, type BirdSession } from "@/lib/app-api/studyBirds";
 import { lockedBuildingsFor, lockedBuildingsOf } from "@/lib/app-api/studyLocks";
 import { openPausesOf } from "@/lib/app-api/studyPauses";
+import { newYearGift } from "@/lib/app-api/studyNewYear";
 import { secretBuildingsOf, veilBuilding } from "@/lib/app-api/studySecretBuildings";
 import { readStudyLook, wornStudyDrawing } from "@/lib/app-api/studyCity";
 import { partnersAmong } from "@/lib/app-api/studyEasterEggs";
@@ -646,8 +647,9 @@ export async function studyOverview(
     ...(friends?.row ? [{ ...friends.row, kind: "allFriends" as const }] : []),
     ...(praesidium.row ? [{ ...praesidium.row, kind: "praesidium" as const }] : []),
   ];
-  const [build, groups, subjects] = await Promise.all([
+  const [build, gift, groups, subjects] = await Promise.all([
     open ? activeBuild(open, now) : null,
+    newYearGift(userId, now),
     groupStates(request, userId, rows, now, periodFrom, praesidium.postsOf, secretBuildings),
     // De lijst die het lid zelf beheert, en tot dan wat het laatst intikte.
     profile?.subjectsSetAt ? profile.subjects : recentSubjects(userId, since),
@@ -703,6 +705,7 @@ export async function studyOverview(
     landmarks,
     lockedBuildings,
     ...(secretBuildings.length > 0 ? { secretBuildings } : {}),
+    ...(gift ? { gift } : {}),
   };
 }
 

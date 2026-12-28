@@ -26,6 +26,7 @@ import {
   type StudySessionRow,
 } from "@/lib/app-api/study";
 import { lockedBuildingsOf } from "@/lib/app-api/studyLocks";
+import { keepNewYearHat } from "@/lib/app-api/studyNewYear";
 import { secretBuildingsOf } from "@/lib/app-api/studySecretBuildings";
 import { buildReward, earnableSeconds } from "@/lib/app-api/studyRewards";
 import { brusselsWallClockMinutes, brusselsYMD } from "@/lib/brussels";
@@ -116,6 +117,7 @@ export async function shortenStudySitting(
   now: Date = new Date(),
 ): Promise<AppStudySittingChange> {
   await closeAbandonedSessions(userId, now);
+  await keepNewYearHat(userId, now);
   const { build, sessions } = await sittingOf(userId, id);
   const current = sessions.reduce((total, session) => total + (session.seconds ?? 0), 0);
   if (target > current) throw new StudySittingError("TOO_LONG");
@@ -185,6 +187,7 @@ export async function shortenStudySitting(
 
 export async function deleteStudySitting(userId: string, id: string, now: Date = new Date()): Promise<AppStudySittingChange> {
   await closeAbandonedSessions(userId, now);
+  await keepNewYearHat(userId, now);
   const { build, sessions } = await sittingOf(userId, id);
   const lost = build?.coins ?? 0;
   const coins = await takeCoins(userId, lost, async (tx) => {
@@ -318,6 +321,7 @@ export async function editStudySitting(
   now: Date = new Date(),
 ): Promise<AppStudySittingChange> {
   await closeAbandonedSessions(userId, now);
+  await keepNewYearHat(userId, now);
   const { build, sessions } = await sittingOf(userId, id);
   const start = range.startedAt;
   const end = range.endedAt;
@@ -366,7 +370,9 @@ export async function editStudySitting(
   if (!build) {
     const row = kept[0] ?? { ...first, seconds: 0, pausedSeconds: 0, pauses: [] };
     const added = extras.reduce((total, extra) => total + extra.seconds, 0);
-    kept.splice(0, kept.length, { ...row, startedAt: start, endedAt: end, seconds: (row.seconds ?? 0) + added });
+    // Uitgerekt is niet gezeten: zo verdient ze het hoedje van oudejaarsnacht niet (`studyNewYear.ts`).
+    const endedReason = added > 0 ? "edit" : row.endedReason;
+    kept.splice(0, kept.length, { ...row, startedAt: start, endedAt: end, seconds: (row.seconds ?? 0) + added, endedReason });
     removed.length = 0;
     extras = [];
   }
@@ -421,6 +427,7 @@ export async function editStudySitting(
           seconds: session.seconds,
           cycleOffset: session.cycleOffset,
           pausedSeconds: session.pausedSeconds,
+          ...(session.endedReason === "edit" ? { endedReason: "edit" } : {}),
           ...(Array.isArray(session.pauses) ? { pauses: session.pauses as Prisma.InputJsonValue } : {}),
         },
       });
@@ -461,6 +468,7 @@ export async function editStudySitting(
  */
 export async function addForgottenBreak(userId: string, range: { from: Date; to: Date }, now: Date = new Date()): Promise<void> {
   await closeAbandonedSessions(userId, now);
+  await keepNewYearHat(userId, now);
   const open = await prisma.studySession.findFirst({
     where: { userId, endedAt: null },
     orderBy: { startedAt: "desc" },
