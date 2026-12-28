@@ -34,7 +34,8 @@ import {
   weekStart,
   type StudySessionRow,
 } from "@/lib/app-api/study";
-import { normaliseCode, studyPeriod } from "@/lib/app-api/studyGroups";
+import { normaliseCode } from "@/lib/app-api/studyGroups";
+import { studyPeriod } from "@/lib/app-api/studyPeriods";
 
 const NOW = new Date("2026-08-25T12:00:00.000Z");
 

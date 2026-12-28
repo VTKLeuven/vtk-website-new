@@ -9,7 +9,8 @@ import { prisma } from "@vtk/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { dayStart, secondsWithin, STUDY_SESSION_BUILD_INCLUDE, totalsPerDay, weekStart } from "@/lib/app-api/study";
-import { studyOverview, studyPeriod } from "@/lib/app-api/studyGroups";
+import { studyOverview } from "@/lib/app-api/studyGroups";
+import { studyPeriod } from "@/lib/app-api/studyPeriods";
 import { ownTallies } from "@/lib/app-api/studyTallies";
 
 const NOW = new Date("2026-12-28T14:23:11.000Z");

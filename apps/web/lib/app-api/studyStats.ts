@@ -41,7 +41,7 @@ import {
 } from "@/lib/app-api/study";
 import { cityRange, longestStreak, secondsPerSubject } from "@/lib/app-api/studyCity";
 import { birdDayBounds, birdsOnDay } from "@/lib/app-api/studyBirds";
-import { dailyGoals, groupForHistory, StudyGroupError, studyPeriod, toBirdSessions } from "@/lib/app-api/studyGroups";
+import { dailyGoals, groupForHistory, StudyGroupError, toBirdSessions } from "@/lib/app-api/studyGroups";
 import { lockedBuildingsFor } from "@/lib/app-api/studyLocks";
 import {
   longestFocus,
@@ -51,6 +51,7 @@ import {
   sittingsOf,
 } from "@/lib/app-api/studyStretch";
 import { settledSeconds, straddling } from "@/lib/app-api/studyTallies";
+import { studyPeriod } from "@/lib/app-api/studyPeriods";
 import { placeOf } from "@/lib/app-api/studyPlots";
 import { secretBuildingsOf, veilBuilding } from "@/lib/app-api/studySecretBuildings";
 import { brusselsMinutesOfDay, brusselsWallClockMinutes, brusselsYMD, parseYMD, shiftYMD, ymdKey, type YMD } from "@/lib/brussels";

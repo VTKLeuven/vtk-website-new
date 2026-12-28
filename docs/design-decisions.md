@@ -17166,3 +17166,27 @@ Wie op 1 januari om 0:00 in Brussel zat te blokken, krijgt een hoedje voor zijn 
   neemt inkorten of weggooien het niet af: het ligt vast voor de aanpassing gebeurt.
 - **Het cadeau staat als `gift` in het overzicht** tot je het op één toestel opent, hoogstens zestig
   dagen. Daarna is het hoedje nog altijd van jou, in de kiezer van je figuur.
+
+## Blok Wrapped
+
+Na je laatste examen krijg je je blok als verhaal over het hele scherm: je uren, je langste stuk,
+nachtuil of vroege vogel, het vak met de meeste tijd, je stad die in tien seconden gebouwd wordt, en
+een beeld en een filmpje om te delen (28 december 2026). In de app en op Burgieclan.
+
+- **De server geeft enkel cijfers** (`GET /studeren/wrapped`, `studyWrapped.ts`), uit dezelfde functies
+  als de statistieken, zodat ze overal gelijk zijn. Beeld en filmpje worden op het toestel gemaakt:
+  er gaat niets naar een server en er wordt niets bewaard.
+- **Van het begin van de blok tot het einde van je laatste examen** (`studyWrappedReady.ts`), zes
+  weken lang te bekijken. Een examen zonder uur eindigt om 18:00. Wie geen of maar een examen
+  invulde, krijgt ze op het einde van de examenperiode: met een examen weten we niet of het het
+  laatste is. Wie geen uur studeerde, krijgt niets.
+- **Eens ze er is, blijft ze** (`StudyProfile.wrapped`), ook wie daarna nog een examen invult,
+  verschuift of schrapt: anders verdween ze en kwam ze later met andere cijfers terug.
+- **Het vak met de meeste tijd staat er enkel als dat waar is.** Ging er meer tijd naar geen enkel
+  vak, dan vervalt die kaart.
+- **Geen melding.** Ze staat op Home tot je de laatste kaart zag, en altijd op Mijn Leuven. Op Blokken staat
+  niets.
+- **Nachtuil vanaf 15 procent tussen 22:00 en 4:00, vroege vogel vanaf 15 procent tussen 4:00 en
+  9:00**, en anders overdag. Geen oordeel over hoeveel je deed.
+- **Op wat je deelt, staat geen naam, geen vak en niemand anders.** Een verborgen gebouw staat er
+  als een gewoon gebouw, want het beeld gaat naar mensen die het niet horen te zien.

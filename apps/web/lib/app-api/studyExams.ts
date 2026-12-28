@@ -21,6 +21,7 @@ import { readStudyLook, wornStudyDrawing } from "@/lib/app-api/studyCity";
 import { askAt, examRecallsFor } from "@/lib/app-api/studyExamRecall";
 import { storableText } from "@/lib/app-api/storableText";
 import { groupMemberIds, memberGroupsOf } from "@/lib/app-api/studyGroups";
+import { wrappedReady } from "@/lib/app-api/studyWrappedReady";
 import { brusselsMinutesOfDay, brusselsYMD, parseYMD, shiftYMD, ymdKey } from "@/lib/brussels";
 
 /**
@@ -200,7 +201,7 @@ export async function examsSoon(
   const hidden = await hiddenAmong([...groupOf.keys(), userId]);
   const others = [...groupOf.keys()].filter((id) => !hidden.has(id));
 
-  const [theirs, mine, recall] = await Promise.all([
+  const [theirs, mine, recall, wrapped] = await Promise.all([
     prisma.studyExam.findMany({ where: { userId: { in: others }, date: { in: days } }, select: examSelect }),
     prisma.studyExam.findMany({
       where: { userId, date: { in: days } },
@@ -213,6 +214,7 @@ export async function examsSoon(
       },
     }),
     examRecallsFor(userId, now),
+    wrappedReady(userId, now),
   ]);
   const open = theirs.filter((row) => !examStarted(row, now)).sort(byMoment);
   const people = await personsOf(request, [...new Set(open.map((row) => row.userId))]);
@@ -234,6 +236,7 @@ export async function examsSoon(
     })),
     shareExams: !hidden.has(userId),
     recall,
+    wrapped,
   };
 }
 
