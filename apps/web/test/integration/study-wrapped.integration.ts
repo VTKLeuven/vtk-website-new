@@ -7,6 +7,9 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "@vtk/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { STUDY_SECRET_STAND_IN } from "@/lib/app-api/contract";
+import { editStudySitting } from "@/lib/app-api/studySittings";
+import { studyStats } from "@/lib/app-api/studyStats";
 import { studyWrapped } from "@/lib/app-api/studyWrapped";
 import { wrappedReady } from "@/lib/app-api/studyWrappedReady";
 
@@ -71,5 +74,78 @@ describe("Blok Wrapped in de databank", () => {
 
   it("is er niet voor wie niet studeerde", async () => {
     expect(await studyWrapped(idle, new Date("2027-02-01T12:00:00Z"))).toBeNull();
+  });
+});
+
+/**
+ * Vanuit wat een student ziet: Wrapped en zijn statistieken naast elkaar, met alles wat een teller
+ * echt meemaakt (een pauze, een nacht over 4:00, een keer die hij achteraf aanpaste), en examens die
+ * nog verschuiven.
+ */
+describe("Blok Wrapped naast je statistieken", () => {
+  const student = `wrapped-c-${tag}`;
+  const evening = new Date("2027-01-28T20:00:00Z");
+
+  const sit = async (from: string, until: string, options: { building?: string; pause?: [string, string]; subject?: string; completed?: boolean; clearedAt?: Date } = {}) => {
+    const [startedAt, endedAt] = [new Date(from), new Date(until)];
+    const pauses = options.pause ? [options.pause.map((moment) => new Date(moment).getTime())] : [];
+    const pausedSeconds = pauses.reduce((total, [start, end]) => total + (end - start) / 1000, 0);
+    const seconds = (endedAt.getTime() - startedAt.getTime()) / 1000 - pausedSeconds;
+    const { building = "cba", subject = "Analyse", completed = true, clearedAt = null } = options;
+    const build = await prisma.studyBuild.create({ data: { userId: student, building, mode: "timer", startedAt, endedAt, seconds, completed, clearedAt } });
+    await prisma.studySession.create({ data: { userId: student, buildId: build.id, startedAt, endedAt, lastSeenAt: endedAt, seconds, pausedSeconds, pauses, subject } });
+    return build.id;
+  };
+
+  beforeAll(async () => {
+    await prisma.user.create({ data: { id: student, name: student, email: `${student}@example.test` } });
+    await prisma.studyExam.create({ data: { userId: student, externalId: `${student}-1`, subjectLabel: "Analyse", date: "2027-01-28", time: "09:00" } });
+    // Een voormiddag met een halfuur pauze: 2,5 uur, en het langste stuk is anderhalf uur.
+    await sit("2027-01-04T08:00:00Z", "2027-01-04T11:00:00Z", { pause: ["2027-01-04T09:00:00Z", "2027-01-04T09:30:00Z"] });
+    // Een nacht van 23:30 tot 5:00 in Brussel, over middernacht en over 4:00.
+    await sit("2027-01-06T22:30:00Z", "2027-01-07T04:00:00Z", { subject: "Mechanica", building: "triflexkot" });
+    const shorter = await sit("2027-01-10T09:00:00Z", "2027-01-10T11:00:00Z");
+    const longer = await sit("2027-01-12T13:00:00Z", "2027-01-12T14:00:00Z");
+    await sit("2027-01-14T13:00:00Z", "2027-01-14T13:20:00Z", { completed: false, clearedAt: evening });
+    await editStudySitting(student, shorter, { startedAt: new Date("2027-01-10T09:00:00Z"), endedAt: new Date("2027-01-10T10:00:00Z") }, evening);
+    await editStudySitting(student, longer, { startedAt: new Date("2027-01-12T13:00:00Z"), endedAt: new Date("2027-01-12T15:30:00Z") }, evening);
+  });
+
+  afterAll(async () => {
+    await prisma.user.deleteMany({ where: { id: student } });
+  });
+
+  it("geeft dezelfde uren, hetzelfde langste stuk en dezelfde verdeling", async () => {
+    const [wrapped, stats] = [await studyWrapped(student, evening), await studyStats(student, "maand", 0, evening)];
+    // 2u30 + 5u30 + 1u + 2u30 + 20 min, met de hand geteld.
+    expect(wrapped?.seconds).toBe((150 + 330 + 60 + 150 + 20) * 60);
+    expect(wrapped?.longestSeconds).toBe(330 * 60);
+    expect(wrapped?.seconds).toBe(stats.seconds);
+    expect(wrapped?.longestSeconds).toBe(stats.longestSeconds);
+    expect(wrapped?.hours).toEqual(stats.hours);
+    expect(wrapped?.subjects).toEqual(stats.subjects);
+  });
+
+  it("legt de nacht tot 4:00 bij de nachtuil, en het uur erna bij een nieuwe studiedag", async () => {
+    const wrapped = await studyWrapped(student, evening);
+    expect(wrapped).toMatchObject({ rhythm: "uil", lateSeconds: 270 * 60, earlySeconds: 60 * 60 });
+    // 4, 6, 7, 10, 12 en 14 januari.
+    expect(wrapped?.days).toBe(6);
+  });
+
+  it("toont geen verborgen gebouw en geen geruimde ruïne", async () => {
+    const wrapped = await studyWrapped(student, evening);
+    expect(wrapped?.built).toBe(4);
+    expect(wrapped?.builds.map((build) => build.building).sort()).toEqual(["cba", "cba", "cba", STUDY_SECRET_STAND_IN].sort());
+  });
+
+  it("wacht weer als je examen verschuift, en komt terug als het geschrapt wordt", async () => {
+    const second = { userId: student, externalId: `${student}-2`, subjectLabel: "Mechanica", date: "2027-02-01", time: null };
+    await prisma.studyExam.create({ data: second });
+    expect(await studyWrapped(student, evening)).toBeNull();
+    await prisma.studyExam.updateMany({ where: { externalId: second.externalId }, data: { date: "2027-01-28", time: "18:00" } });
+    expect(await studyWrapped(student, evening)).toMatchObject({ to: "2027-01-28", since: "2027-01-28T20:00:00.000Z" });
+    await prisma.studyExam.deleteMany({ where: { externalId: second.externalId } });
+    expect(await studyWrapped(student, evening)).toMatchObject({ to: "2027-01-28", since: "2027-01-28T11:00:00.000Z" });
   });
 });
