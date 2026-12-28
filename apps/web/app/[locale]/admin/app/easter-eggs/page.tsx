@@ -10,6 +10,7 @@ const KRING_NAMES: Record<string, string> = {
   "extras.lint_farmaceutica": "Farmaceutica",
   "extras.lint_lbk": "LBK",
   "extras.lint_industria": "Industria",
+  "extras.lint_apolloon": "Apolloon",
 };
 const kringName = (key: string) => KRING_NAMES[key] ?? key.replace(/^extras\.lint_/, "");
 
