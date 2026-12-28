@@ -328,6 +328,30 @@ describe('samen blokken als pixelstad', () => {
     expect((await studyCity(lotte, 'dag', 2, after(831))).landmarks).toEqual([]);
   });
 
+  it('laat geen werf staan van een bouwwerk waar je enkel naar keek', async () => {
+    const [lotte] = people;
+    await chooseLandmark(lotte, 'bib', START);
+    await startStudySession(lotte, { locked: true, mode: 'timer', building: 'cba' }, after(1));
+    await chooseLandmark(lotte, 'imec', after(20));
+    // Het slot gaat open: de sessie wordt geknipt terwijl imec gekozen is.
+    await updateStudySession(lotte, { action: 'heartbeat', locked: false }, after(25));
+    await chooseLandmark(lotte, 'bib', after(30));
+    await stopStudySession(lotte, after(61));
+    expect((await landmarkStates(lotte, after(62))).filter((state) => state.seconds > 0)).toEqual([
+      { key: 'bib', seconds: 3600, completed: false },
+    ]);
+
+    // Een kwartier voor imec van vroeger: enkel een werf zolang imec je keuze is.
+    await prisma.studySession.create({
+      data: { userId: lotte, landmark: 'imec', startedAt: after(70), endedAt: after(85), lastSeenAt: after(85), seconds: 900 },
+    });
+    expect((await studyCity(lotte, 'dag', 0, after(90))).landmarks).toMatchObject([{ key: 'bib' }]);
+    await chooseLandmark(lotte, 'imec', after(91));
+    expect((await studyCity(lotte, 'dag', 0, after(92))).landmarks).toMatchObject([{ key: 'bib' }, { key: 'imec' }]);
+    await chooseLandmark(lotte, null, after(93));
+    expect((await studyCity(lotte, 'dag', 0, after(94))).landmarks).toMatchObject([{ key: 'bib' }]);
+  });
+
   it('toont een pomodoro in zijn pauze als pauze, en slaat ze over als je dat vraagt', async () => {
     const [lotte, daan] = people;
     await startStudySession(lotte, { locked: true, mode: 'pomodoro', building: 'cba', pomodoro: 0 }, START);

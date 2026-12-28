@@ -7,6 +7,7 @@ import { kringSashesOf } from "@/lib/app-api/studyEasterEggs";
 import { secretBuildingsOf } from "@/lib/app-api/studySecretBuildings";
 
 import {
+  currentLandmarkKey,
   STUDY_AVATARS,
   studyAvatarBase,
   STUDY_AVATAR_DRAWN,
@@ -32,6 +33,7 @@ import {
   type AppStudyAchievementKey,
   type AppStudyEarnedAvatarKey,
   type AppStudyLandmark,
+  type AppStudyLandmarkKey,
   type AppStudyTier,
   type AppStudyBuild,
   type AppStudyCity,
@@ -131,6 +133,20 @@ export async function studyBuild(userId: string, id: string): Promise<AppStudyBu
   return build && toAppBuild(build);
 }
 
+/** Zoveel uur moet er in een bouwwerk zitten voor zijn werf blijft staan als je aan een ander werkt. */
+const LANDMARK_STAYS_SECONDS = 60 * 60;
+
+/**
+ * De grote bouwwerken op een eiland: wat af is, waar je nu aan werkt, en waar je echt aan
+ * gewerkt hebt. Een werf van enkele minuten van iemand die van gedacht veranderde, staat er
+ * niet (28 december 2026, intake #73); haar tijd blijft wel tellen als je ze opnieuw kiest.
+ */
+export function landmarksOnIsland(landmarks: AppStudyLandmark[], current: AppStudyLandmarkKey | null): AppStudyLandmark[] {
+  return landmarks.filter(
+    ({ key, seconds, completed }) => seconds > 0 && (completed || key === current || seconds >= LANDMARK_STAYS_SECONDS),
+  );
+}
+
 /** Tijd per vak, los van hoofdletters; de schrijfwijze van de laatste keer blijft staan. */
 export function secondsPerSubject(sessions: StudySessionRow[], now: Date): AppStudyCity["subjects"] {
   const totals = new Map<string, { name: string | null; seconds: number }>();
@@ -155,7 +171,7 @@ export async function studyCity(
   const start = brusselsWallClockMinutes(from, 0);
   const end = brusselsWallClockMinutes(shiftYMD(to, 1), 0);
 
-  const [builds, sessions, older, landmarks, visitors, notes] = await Promise.all([
+  const [builds, sessions, older, landmarks, profile, visitors, notes] = await Promise.all([
     prisma.studyBuild.findMany({
       where: { userId, endedAt: { not: null }, clearedAt: null, startedAt: { gte: start, lt: end } },
       orderBy: { startedAt: "desc" },
@@ -168,6 +184,7 @@ export async function studyCity(
     }),
     prisma.studySession.findFirst({ where: { userId, startedAt: { lt: start } }, select: { id: true } }),
     landmarkStates(userId, now, end),
+    prisma.studyProfile.findUnique({ where: { userId }, select: { landmark: true } }),
     back === 0 ? visitorsToday(userId, now) : undefined,
     back === 0 && request ? studyNotesFor(request, userId, now) : undefined,
   ]);
@@ -185,7 +202,7 @@ export async function studyCity(
       now,
     ),
     hasOlder: older !== null,
-    landmarks: landmarks.filter((landmark) => landmark.seconds > 0),
+    landmarks: landmarksOnIsland(landmarks, currentLandmarkKey(profile?.landmark)),
     visitors,
     notes,
     parade: back === 0 ? await paradeOf(userId, now) : null,

@@ -553,16 +553,26 @@ export async function landmarkStates(userId: string, now: Date, before?: Date): 
 /**
  * Kiezen waar je naartoe studeert. Een bouwwerk dat af is, kan niet opnieuw. Loopt er
  * een sessie, dan telt die in haar geheel voor je nieuwe keuze, tenzij het vorige
- * bouwwerk er net mee af raakte.
+ * bouwwerk er net mee af raakte. In haar geheel is ook wat er al afgesloten is van
+ * hetzelfde gebouw: een ander vak of het slot knipt een sessie in stukken, en wie even
+ * op een ander bouwwerk tikte om te kijken, liet er zo een paar minuten achter, met een
+ * werf die nooit meer wegging (28 december 2026, intake #73).
  */
 export async function chooseLandmark(userId: string, landmark: string | null, now: Date = new Date()): Promise<void> {
   await closeAbandonedSessions(userId, now);
   const done = (await landmarkStates(userId, now)).filter((state) => state.completed).map((state) => state.key as string);
   if (landmark !== null && done.includes(landmark)) return;
+  const running = await prisma.studySession.findFirst({ where: { userId, endedAt: null }, select: { buildId: true } });
   await prisma.$transaction([
     prisma.studyProfile.upsert({ where: { userId }, update: { landmark }, create: { userId, landmark } }),
     prisma.studySession.updateMany({
-      where: { userId, endedAt: null, OR: [{ landmark: null }, { landmark: { notIn: done } }] },
+      where: {
+        userId,
+        AND: [
+          { OR: [{ endedAt: null }, ...(running?.buildId ? [{ buildId: running.buildId }] : [])] },
+          { OR: [{ landmark: null }, { landmark: { notIn: done } }] },
+        ],
+      },
       data: { landmark },
     }),
   ]);
