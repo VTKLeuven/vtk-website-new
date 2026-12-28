@@ -28,6 +28,7 @@ vi.mock("@vtk/db", () => ({
       update: db.examUpdate,
       deleteMany: db.examDeleteMany,
     },
+    studyExamRecall: { findMany: vi.fn(async () => []) },
     studyExamWish: { create: (...args: unknown[]) => db.wishCreate(...args) },
     studyProfile: {
       findMany: (...args: unknown[]) => db.profileFindMany(...args),
@@ -64,28 +65,32 @@ describe("mirrorExams", () => {
 
   it("maakt nieuwe examens, past verschoven aan en ruimt verwijderde op", async () => {
     db.examFindMany.mockResolvedValue([
-      { id: "r1", externalId: "a", subjectLabel: "Analyse I", date: "2027-01-14", time: "08:30" },
-      { id: "r2", externalId: "b", subjectLabel: "Chemie", date: "2027-01-20", time: null },
+      { id: "r1", externalId: "a", subjectLabel: "Analyse I", date: "2027-01-14", time: "08:30", subject: "course:1", duration: null },
+      { id: "r2", externalId: "b", subjectLabel: "Chemie", date: "2027-01-20", time: null, subject: "course:3", duration: null },
     ]);
     await mirrorExams("u1", [
       { id: "a", subject: "course:1", subjectLabel: "Analyse I", date: "2027-01-15", time: "08:30" },
-      { id: "c", subject: "name:Fysica", subjectLabel: "", date: "2027-01-22", time: "9:00" },
+      { id: "c", subject: "name:Fysica", subjectLabel: "", date: "2027-01-22", time: "9:00", duration: 90 },
       { id: "d", subject: "course:2", subjectLabel: "Kapot", date: "geen datum", time: null },
     ]);
     expect(db.examDeleteMany).toHaveBeenCalledWith({ where: { id: { in: ["r2"] } } });
     expect(db.examUpdate).toHaveBeenCalledWith({
       where: { id: "r1" },
-      data: { subjectLabel: "Analyse I", date: "2027-01-15", time: "08:30" },
+      // Een andere dag: het examen telt vanaf nu, en de vraag erna mag opnieuw komen.
+      data: {
+        subjectLabel: "Analyse I", date: "2027-01-15", time: "08:30", subject: "course:1", duration: null,
+        plannedAt: expect.any(Date), recallPushedAt: null, recallSkippedAt: null,
+      },
     });
     // Een vak dat iemand zelf intypte, heet naar zijn naam; een onleesbaar uur valt weg.
     expect(db.examCreate).toHaveBeenCalledWith({
-      data: { userId: "u1", externalId: "c", subjectLabel: "Fysica", date: "2027-01-22", time: null },
+      data: { userId: "u1", externalId: "c", subjectLabel: "Fysica", date: "2027-01-22", time: null, subject: "name:Fysica", duration: 90 },
     });
     expect(db.examCreate).toHaveBeenCalledTimes(1);
   });
 
   it("schrijft niets wanneer alles al gelijk is", async () => {
-    db.examFindMany.mockResolvedValue([{ id: "r1", externalId: "a", subjectLabel: "Analyse I", date: "2027-01-14", time: null }]);
+    db.examFindMany.mockResolvedValue([{ id: "r1", externalId: "a", subjectLabel: "Analyse I", date: "2027-01-14", time: null, subject: "course:1", duration: null }]);
     await mirrorExams("u1", [{ id: "a", subject: "course:1", subjectLabel: "Analyse I", date: "2027-01-14", time: null }]);
     expect(db.transaction).not.toHaveBeenCalled();
   });

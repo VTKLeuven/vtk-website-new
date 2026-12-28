@@ -337,6 +337,7 @@ async function exportAppData(userId: string) {
     studyNudges,
     studyExams,
     studyExamWishes,
+    studyExamRecalls,
     quizAttempts,
     gameScores,
     gameDuels,
@@ -426,6 +427,12 @@ async function exportAppData(userId: string) {
       select: { message: true, createdAt: true, exam: { select: { subjectLabel: true, date: true } } },
       orderBy: { createdAt: "asc" },
     }),
+    // Vragen die je na een examen instuurde; de tekst staat hier enkel tot Burgieclan ze heeft.
+    prisma.studyExamRecall.findMany({
+      ...own,
+      select: { courseId: true, date: true, questions: true, delivered: true, coins: true, createdAt: true },
+      orderBy: { createdAt: "asc" },
+    }),
     prisma.spelQuizAttempt.findMany({
       ...own,
       select: { date: true, correct: true, startedAt: true, finishedAt: true },
@@ -511,6 +518,7 @@ async function exportAppData(userId: string) {
       })),
       exams: studyExams,
       luckWishesSent: studyExamWishes,
+      examQuestions: studyExamRecalls,
     },
     games: {
       quizzes: quizAttempts,
@@ -707,6 +715,7 @@ export async function eraseUserData(userId: string) {
       await tx.studyFreeDay.deleteMany({ where: { userId } });
       await tx.studyExamWish.deleteMany({ where: { fromId: userId } });
       await tx.studyExam.deleteMany({ where: { userId } });
+      await tx.studyExamRecall.deleteMany({ where: { userId } });
       await tx.studyAchievement.deleteMany({ where: { userId } });
       await tx.studyVisitorFind.deleteMany({ where: { userId } });
       await tx.studyProfile.deleteMany({ where: { userId } });

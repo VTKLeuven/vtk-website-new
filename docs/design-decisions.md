@@ -9153,6 +9153,9 @@ Wat er vandaag vanzelf vertrekt:
   verkoop soms binnen het uur op, en dan is dit wél iets wat je moet doen. Eén
   bericht per event, niet bij de voorverkoop, en niets meer wanneer de start al
   meer dan twee uur voorbij is.
+- **"Wat vroegen ze?"**, een uur na je examen (december 2026): welke vragen weet je nog. Een
+  keer per examen, enkel als je het in je blokkalender zette, en niet meer als je al
+  instuurde. Morgen ben je ze vergeten; daarom een bericht en niet enkel de regel op Home.
 - **"Nieuw in een categorie die je volgt."** Dit is de bewuste uitzondering op de
   regel hierboven, want dit ís nieuws. Het mag omdat een lid er zelf om vraagt,
   **per categorie**, en het met één tik weer uit kan. Iemand die "Cantus" volgt,
@@ -10028,8 +10031,8 @@ ziet niemand anders.
 **Wie er over je eiland wandelt, levert een paar muntjes op** (`STUDY_VISITORS`). Elke dag
 lopen er twee van de twaalf rond; de server kiest ze uit het lid en de datum. De eerste
 keer dat je iemand aantikt, krijg je vijf muntjes, daarna één, en hoogstens één keer per
-dag. Dat is de enige manier om muntjes te krijgen zonder te studeren, dus het blijft klein:
-een avatar kost er zestig of meer. Bij een bestaande persoon staat enkel een controleerbaar
+dag. Naast de examenvragen ("Wat vroegen ze?", hieronder) is dat de enige manier om muntjes
+te krijgen zonder te studeren, dus het blijft klein: een avatar kost er zestig of meer. Bij een bestaande persoon staat enkel een controleerbaar
 feit. Wil iemand er niet in, haal dan de sleutel uit de lijst.
 
 **Ook het beheer ziet enkel totalen** (december 2026, Admin › Website › App › Blokken).
@@ -10070,6 +10073,44 @@ bij je volgende planning. Je groepen zien standaard het vak, de dag en het uur
 persoon tot het begint, met het standaardbericht of een eigen berichtje (140 tekens), en
 de melding volgt `study.luck`. Een examendag telt als vrije dag voor je reeks
 (`freeDaysOf`), zonder te kopen: wie die dag niet studeert, faalt niet.
+
+**"Wat vroegen ze?"** (28 december 2026, `lib/app-api/studyExamRecall.ts`). Een uur na je
+examen vraagt de app welke vragen je nog weet; ze komen bij de examenvragen van dat vak op
+Burgieclan, die al van iedereen zijn. De keuzes:
+
+- **De server stuurt de melding** (`study.recall`), niet de telefoon: enkel de server kent een
+  examen dat je op Burgieclan invulde, weet of je al instuurde en of je ze uitzette. Een uur na
+  het einde (begin plus duur, drie uur zonder duur); een examen zonder uur telt als gedaan om
+  18:00. Later dan zes uur te laat vertrekt ze niet meer; op Home blijft de vraag een week staan.
+  Tussen 23:00 en 8:00 vertrekt ze niet, maar de ochtend erna. Ze haalt de drempel van "Wanneer de app een pushbericht stuurt": wat je nu niet noteert,
+  weet je morgen niet meer.
+- **Twaalf bakstenen, een keer per examen**: wat een uur studeren met het slot oplevert. Genoeg
+  om het even te doen, te weinig om er een avatar (zestig of meer) mee te kopen. Pas wanneer de
+  vragen echt op Burgieclan staan.
+- **Tegen verzonnen examens** simpele grenzen, want je vult ze zelf in: het examen stond al in
+  je planning voor het begon (zonder uur: de dag voordien), het duurde minstens dertig minuten
+  (drie uur zonder ingevulde duur), en er zijn hoogstens twee beloningen per dag en tien per
+  examenperiode. Dat houdt niet elke verzinner tegen, maar maakt van twaalf examens van een minuut
+  nul bakstenen en van een hele periode verzinnen hoogstens honderdtwintig. Wat meetelt, ligt vast
+  bij het insturen, zodat de app geen "+12" toont die niet komt. Een vraag insturen kan altijd, ook
+  zonder beloning, en ook een vraag die er al stond telt: dat bevestigt ze.
+- **De controle van een vraag is mild** (`looksLikeExamQuestion`): "ODE 2" of "Taylorreeks" helpt
+  een ander al. Ze weigert enkel wat niets zegt ("ik weet niets meer", "no idea", "asdf"). Wie
+  niets meer weet, heeft een knop die dat zegt: de vraag komt dan niet terug, zonder bakstenen.
+  Of een vraag klopt, beoordeelt niemand.
+- **Een examen is een examen op een dag.** Verhuist het, ook nadat je al instuurde (een
+  herkansing op dezelfde regel), dan is de nieuwe dag een nieuw examen met een eigen melding en
+  beloning. Twee examens van een vak op een dag (theorie en oefeningen) zijn er twee. Wissen en
+  terugzetten levert niets op.
+- **Vroeger klaar** kan enkel als er geen duur bij het examen staat: dan mag je beginnen zodra het
+  anderhalf uur bezig is. De melding wacht altijd tot een uur na het einde.
+- **Namen en nazicht zijn die van Burgieclan**: geen naam bij een vraag, alles staat er meteen,
+  en een moderator ziet in de geschiedenis wie wat toevoegde en zet het terug.
+- **Een vraag gaat niet verloren.** Ze staat eerst in `StudyExamRecall`, gaat dan naar Burgieclan,
+  en de minuutworker probeert het opnieuw (tot veertien dagen). Zodra ze er staat, wist vtk.be de
+  tekst. Alles mag herhaald worden: dezelfde tekst komt daar maar een keer. Kan het intussen niet
+  meer (afgesloten, of veertien dagen onbereikbaar), dan zegt Home dat in een zin en komen er geen
+  bakstenen; daarom belooft het bedankscherm ze enkel "als het lukt".
 
 **Wat er bewust niet in zit:** een VTK-brede ranglijst, betalen voor muntjes, en een
 straf voor wie stopt.

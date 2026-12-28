@@ -18,6 +18,8 @@ import { senderName } from "@/lib/app-api/memberNames";
 import { usersWantingTopic } from "@/lib/app-api/notificationPrefs";
 import { sendPushToUsers, type PushMessage } from "@/lib/app-api/push";
 import { readStudyLook, wornStudyDrawing } from "@/lib/app-api/studyCity";
+import { askAt, examRecallsFor } from "@/lib/app-api/studyExamRecall";
+import { storableText } from "@/lib/app-api/storableText";
 import { groupMemberIds, memberGroupsOf } from "@/lib/app-api/studyGroups";
 import { brusselsMinutesOfDay, brusselsYMD, parseYMD, shiftYMD, ymdKey } from "@/lib/brussels";
 
@@ -53,18 +55,20 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** Zet de kopie van iemands examens gelijk met wat Burgieclan net gaf. */
 export async function mirrorExams(userId: string, exams: AppPlanningExam[]): Promise<void> {
-  const clean = new Map<string, { subjectLabel: string; date: string; time: string | null }>();
+  const clean = new Map<string, { subjectLabel: string; date: string; time: string | null; subject: string; duration: number | null }>();
   for (const exam of exams) {
     if (!exam.id || !DATE.test(exam.date) || !parseYMD(exam.date)) continue;
     clean.set(exam.id.slice(0, 100), {
-      subjectLabel: (exam.subjectLabel || exam.subject.replace(/^(course|name):/, "")).trim().slice(0, 200) || "Examen",
+      subjectLabel: storableText((exam.subjectLabel || exam.subject.replace(/^(course|name):/, "")).trim().slice(0, 200)) || "Examen",
       date: exam.date,
       time: exam.time && TIME.test(exam.time) ? exam.time : null,
+      subject: storableText(exam.subject.slice(0, 300)),
+      duration: exam.duration ?? null,
     });
   }
   const stored = await prisma.studyExam.findMany({
     where: { userId },
-    select: { id: true, externalId: true, subjectLabel: true, date: true, time: true },
+    select: { id: true, externalId: true, subjectLabel: true, date: true, time: true, subject: true, duration: true },
   });
   const byExternal = new Map(stored.map((row) => [row.externalId, row]));
   const gone = stored.filter((row) => !clean.has(row.externalId)).map((row) => row.id);
@@ -73,8 +77,16 @@ export async function mirrorExams(userId: string, exams: AppPlanningExam[]): Pro
   for (const [externalId, exam] of clean) {
     const row = byExternal.get(externalId);
     if (!row) writes.push(prisma.studyExam.create({ data: { userId, externalId, ...exam } }));
-    else if (row.subjectLabel !== exam.subjectLabel || row.date !== exam.date || row.time !== exam.time) {
-      writes.push(prisma.studyExam.update({ where: { id: row.id }, data: exam }));
+    else if ((Object.keys(exam) as (keyof typeof exam)[]).some((key) => row[key] !== exam[key])) {
+      // Een andere dag is een ander examen: dan telt het vanaf nu, en komt "Wat vroegen ze?"
+      // opnieuw (`studyExamRecall.ts`). Een later uur op dezelfde dag: enkel de melding opnieuw.
+      const moved =
+        row.date !== exam.date
+          ? { plannedAt: new Date(), recallPushedAt: null, recallSkippedAt: null }
+          : askAt(exam) > new Date()
+            ? { recallPushedAt: null }
+            : {};
+      writes.push(prisma.studyExam.update({ where: { id: row.id }, data: { ...exam, ...moved } }));
     }
   }
   if (writes.length === 0) return;
@@ -188,7 +200,7 @@ export async function examsSoon(
   const hidden = await hiddenAmong([...groupOf.keys(), userId]);
   const others = [...groupOf.keys()].filter((id) => !hidden.has(id));
 
-  const [theirs, mine] = await Promise.all([
+  const [theirs, mine, recall] = await Promise.all([
     prisma.studyExam.findMany({ where: { userId: { in: others }, date: { in: days } }, select: examSelect }),
     prisma.studyExam.findMany({
       where: { userId, date: { in: days } },
@@ -200,6 +212,7 @@ export async function examsSoon(
         },
       },
     }),
+    examRecallsFor(userId, now),
   ]);
   const open = theirs.filter((row) => !examStarted(row, now)).sort(byMoment);
   const people = await personsOf(request, [...new Set(open.map((row) => row.userId))]);
@@ -220,6 +233,7 @@ export async function examsSoon(
       })),
     })),
     shareExams: !hidden.has(userId),
+    recall,
   };
 }
 
