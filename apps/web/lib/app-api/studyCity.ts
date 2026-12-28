@@ -109,11 +109,11 @@ export function cityRange(period: AppStudyCityPeriod, back: number, now: Date): 
   return { from: { year, month: 9, day: 1 }, to: { year: year + 1, month: 8, day: 31 } };
 }
 
-const buildInclude = {
+export const studyBuildInclude = {
   sessions: { orderBy: { startedAt: "asc" }, select: { subject: true } },
 } satisfies Prisma.StudyBuildInclude;
 
-function toAppBuild(build: Prisma.StudyBuildGetPayload<{ include: typeof buildInclude }>): AppStudyBuild {
+export function toAppBuild(build: Prisma.StudyBuildGetPayload<{ include: typeof studyBuildInclude }>): AppStudyBuild {
   return {
     id: build.id,
     building: build.building,
@@ -128,7 +128,7 @@ function toAppBuild(build: Prisma.StudyBuildGetPayload<{ include: typeof buildIn
 export async function studyBuild(userId: string, id: string): Promise<AppStudyBuild | null> {
   const build = await prisma.studyBuild.findFirst({
     where: { id, userId, endedAt: { not: null } },
-    include: buildInclude,
+    include: studyBuildInclude,
   });
   return build && toAppBuild(build);
 }
@@ -176,7 +176,7 @@ export async function studyCity(
       where: { userId, endedAt: { not: null }, clearedAt: null, startedAt: { gte: start, lt: end } },
       orderBy: { startedAt: "desc" },
       take: MAX_BUILDS,
-      include: buildInclude,
+      include: studyBuildInclude,
     }),
     prisma.studySession.findMany({
       where: { userId, ...overlapping(start, end) },

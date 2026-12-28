@@ -14,7 +14,6 @@ import {
   type AppStudyGroup,
   type AppStudyMemberState,
   type AppStudyOverview,
-  type AppStudyPeriod,
   type AppStudyPost,
   type AppStudySession,
 } from "@/lib/app-api/contract";
@@ -42,10 +41,12 @@ import { lockedBuildingsFor, lockedBuildingsOf } from "@/lib/app-api/studyLocks"
 import { openPausesOf } from "@/lib/app-api/studyPauses";
 import { secretBuildingsOf, veilBuilding } from "@/lib/app-api/studySecretBuildings";
 import { readStudyLook, wornStudyDrawing } from "@/lib/app-api/studyCity";
+import { studyPeriod } from "@/lib/app-api/studyPeriods";
+import { wrappedReady } from "@/lib/app-api/studyWrappedReady";
 import { partnersAmong } from "@/lib/app-api/studyEasterEggs";
 import { isAppRequest } from "@/lib/app-api/usage";
 import { SETTLED, ownTallies, settledSeconds, straddling } from "@/lib/app-api/studyTallies";
-import { brusselsWallClockMinutes, brusselsYMD, shiftYMD, ymdKey, type YMD } from "@/lib/brussels";
+import { brusselsYMD, shiftYMD, ymdKey } from "@/lib/brussels";
 import { currentWorkingYear, formatWorkingYear, workingYearStart } from "@/lib/workingYear";
 
 /**
@@ -547,42 +548,6 @@ export async function rejoinPraesidiumGroup(userId: string): Promise<void> {
   });
 }
 
-/**
- * De periode naast "deze week": sinds het begin van de blok, of daarbuiten sinds
- * het begin van het semester. De grenzen volgen ruwweg de academische kalender
- * van KU Leuven (de lessen van het eerste semester starten half september, de
- * blok voor januari half december, het tweede semester begin februari, de blok
- * voor juni half mei, de tweede zit begin augustus). Ze hoeven niet op de dag
- * juist te zijn: het is een competitie, geen rapport. Verschuift de kalender, pas
- * dan deze tabel aan.
- */
-const STUDY_PERIOD_STARTS: { month: number; day: number; kind: AppStudyPeriod["kind"] }[] = [
-  { month: 2, day: 8, kind: "semester" },
-  { month: 5, day: 18, kind: "blok" },
-  { month: 8, day: 3, kind: "blok" },
-  { month: 9, day: 14, kind: "semester" },
-  { month: 12, day: 14, kind: "blok" },
-];
-
-export function studyPeriod(now: Date): { period: AppStudyPeriod; from: Date } {
-  const today = brusselsYMD(now);
-  const todayKey = ymdKey(today);
-  let best: { ymd: YMD; kind: AppStudyPeriod["kind"] } | null = null;
-  for (const year of [today.year - 1, today.year]) {
-    for (const start of STUDY_PERIOD_STARTS) {
-      const ymd: YMD = { year, month: start.month, day: start.day };
-      if (ymdKey(ymd) > todayKey) continue;
-      if (!best || ymdKey(ymd) > ymdKey(best.ymd)) best = { ymd, kind: start.kind };
-    }
-  }
-  // Er is altijd een start in het jaar ervoor; dit is enkel voor de typecheck.
-  const chosen = best ?? { ymd: today, kind: "semester" as const };
-  return {
-    period: { kind: chosen.kind, from: ymdKey(chosen.ymd) },
-    from: brusselsWallClockMinutes(chosen.ymd, 0),
-  };
-}
-
 // -----------------------------------------------------------------------------
 // Het overzicht dat de app in één keer ophaalt
 // -----------------------------------------------------------------------------
@@ -624,7 +589,7 @@ export async function studyOverview(
       }),
       prisma.studyProfile.findUnique({ where: { userId } }),
       freeDaysOf(userId),
-      prisma.studyExam.findMany({ where: { userId }, select: { date: true }, orderBy: { date: "asc" } }),
+      prisma.studyExam.findMany({ where: { userId }, select: { date: true, time: true }, orderBy: { date: "asc" } }),
       landmarkStates(userId, now),
       lockedBuildingsOf(userId),
       secretBuildingsOf(userId),
@@ -644,11 +609,12 @@ export async function studyOverview(
     ...(friends?.row ? [{ ...friends.row, kind: "allFriends" as const }] : []),
     ...(praesidium.row ? [{ ...praesidium.row, kind: "praesidium" as const }] : []),
   ];
-  const [build, groups, subjects] = await Promise.all([
+  const [build, groups, subjects, wrapped] = await Promise.all([
     open ? activeBuild(open, now) : null,
     groupStates(request, userId, rows, now, periodFrom, praesidium.postsOf, secretBuildings),
     // De lijst die het lid zelf beheert, en tot dan wat het laatst intikte.
     profile?.subjectsSetAt ? profile.subjects : recentSubjects(userId, since),
+    wrappedReady(userId, now, exams),
   ]);
 
   const session: AppStudySession | null = open
@@ -701,6 +667,7 @@ export async function studyOverview(
     landmarks,
     lockedBuildings,
     ...(secretBuildings.length > 0 ? { secretBuildings } : {}),
+    wrapped,
   };
 }
 
