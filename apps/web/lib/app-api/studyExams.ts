@@ -14,6 +14,7 @@ import type {
 } from "@/lib/app-api/contract";
 import { STUDY_AVATAR_DRAWN, STUDY_EXAMS_AHEAD_DAYS, STUDY_EXAMS_BACK_DAYS, STUDY_EXAM_MESSAGE_MAX } from "@/lib/app-api/contract";
 import { absoluteMediaUrl } from "@/lib/app-api/media";
+import { senderName } from "@/lib/app-api/memberNames";
 import { usersWantingTopic } from "@/lib/app-api/notificationPrefs";
 import { sendPushToUsers, type PushMessage } from "@/lib/app-api/push";
 import { readStudyLook, wornStudyDrawing } from "@/lib/app-api/studyCity";
@@ -213,7 +214,7 @@ export async function examsSoon(
       ...toExam(row, userId),
       from: row.wishes.map((wish) => ({
         userId: wish.fromId,
-        name: firstName(wish.from.name),
+        name: senderName(wish.from.name, "Iemand uit je groep"),
         message: wish.message,
         at: wish.createdAt.toISOString(),
       })),
@@ -249,10 +250,6 @@ async function personsOf(request: Request, userIds: string[]): Promise<Map<strin
       ];
     }),
   );
-}
-
-function firstName(name: string): string {
-  return name.trim().split(/\s+/)[0] || name;
 }
 
 /** "8:30" in plaats van "08:30", zoals de rest van de app. */
@@ -319,7 +316,7 @@ export async function wishLuck(
   }
 
   const sender = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
-  const name = sender ? firstName(sender.name) : "Iemand uit je groep";
+  const name = senderName(sender?.name, "Iemand uit je groep");
   const wanting = await usersWantingTopic([exam.userId], "study.luck");
   const outcome = await sendPushToUsers(wanting, (receiverLocale) => luckMessage(name, exam, message, receiverLocale, now));
   return { sent: outcome.sent > 0 };

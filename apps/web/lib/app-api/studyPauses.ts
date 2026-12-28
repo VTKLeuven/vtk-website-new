@@ -2,6 +2,7 @@ import "server-only";
 
 import { prisma } from "@vtk/db";
 
+import { senderName } from "@/lib/app-api/memberNames";
 import { STUDY_BREAK_OPEN_MINUTES, type AppStudyBreakRequest } from "@/lib/app-api/contract";
 
 /**
@@ -29,16 +30,13 @@ const PAUSE_SELECT = {
   replies: { select: { userId: true, createdAt: true }, orderBy: { createdAt: "asc" as const } },
 };
 
-/** Een naam zoals in een melding: de voornaam. Wie zijn account wiste, is "Iemand". */
-function firstNames(people: { id: string; name: string }[]): Map<string, string> {
-  return new Map(people.map((person) => [person.id, person.name.trim().split(/\s+/)[0] || person.name]));
-}
-
 async function toStates(rows: PauseRow[], groupNameOf: (groupId: string) => string): Promise<AppStudyBreakRequest[]> {
   if (rows.length === 0) return [];
   const ids = [...new Set(rows.flatMap((row) => [row.fromId, ...row.replies.map((reply) => reply.userId)]))];
-  const names = firstNames(await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }));
-  const nameOf = (id: string) => names.get(id) ?? "Iemand";
+  const people = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } });
+  const names = new Map(people.map((person) => [person.id, person.name]));
+  // Wie zijn account wiste, is "Iemand".
+  const nameOf = (id: string) => senderName(names.get(id), "Iemand");
   return rows.map((row) => ({
     id: row.id,
     groupId: row.groupId,

@@ -709,8 +709,8 @@ describe('samen blokken als pixelstad', () => {
     await send(daan, { kind: 'cheer', userId: lotte }, after(1));
     const { pauseId } = await send(lotte, { kind: 'pause' }, after(1));
     expect(vi.mocked(sendPushToUsers).mock.lastCall?.[0]).toEqual([daan]);
-    expect(lastPush()).toMatchObject({ title: 'Lotte vraagt om pauze te nemen', path: `/studies/pauze/${pauseId}` });
-    expect(lastPush('en')).toMatchObject({ title: 'Lotte asks for a break' });
+    expect(lastPush()).toMatchObject({ title: 'Lotte P vraagt om pauze te nemen', path: `/studies/pauze/${pauseId}` });
+    expect(lastPush('en')).toMatchObject({ title: 'Lotte P asks for a break' });
     await expect(send(lotte, { kind: 'pause' }, after(2))).rejects.toThrow('TOO_SOON');
   });
 
@@ -727,9 +727,9 @@ describe('samen blokken als pixelstad', () => {
 
     vi.mocked(sendPushToUsers).mockClear();
     const pause = await replyToPause(daan, id, true, 'nl', after(32));
-    expect(pause).toMatchObject({ fromId: lotte, fromName: 'Lotte', groupName: `Kot ${tag}`, coming: [{ userId: daan, name: 'Daan' }] });
+    expect(pause).toMatchObject({ fromId: lotte, fromName: 'Lotte P', groupName: `Kot ${tag}`, coming: [{ userId: daan, name: 'Daan M' }] });
     expect(vi.mocked(sendPushToUsers).mock.lastCall?.[0]).toEqual([lotte]);
-    expect(lastPush()).toMatchObject({ title: 'Daan komt eraan', path: `/studies/pauze/${id}` });
+    expect(lastPush()).toMatchObject({ title: 'Daan M komt eraan', path: `/studies/pauze/${id}` });
 
     // Een tweede tik zegt het niet nog eens.
     await replyToPause(daan, id, true, 'nl', after(33));
@@ -910,8 +910,8 @@ describe('samen blokken als pixelstad', () => {
       await leaveStudyNote(lotte, `${PRAESIDIUM_GROUP_PREFIX}${year}`, noor, { kind: 'bloem', flower: 3 }, 'nl', START);
       expect(sendPushToUsers).toHaveBeenCalledWith([noor], expect.any(Function));
       const message = vi.mocked(sendPushToUsers).mock.calls[0][1] as (locale: 'nl' | 'en') => { title: string };
-      expect(message('en').title).toBe('Lotte came by');
-      expect(message('nl').title).toBe('Lotte was op bezoek');
+      expect(message('en').title).toBe('Lotte P came by');
+      expect(message('nl').title).toBe('Lotte P was op bezoek');
       vi.mocked(sendPushToUsers).mockClear();
 
       // Het telde ook niet mee voor de grens van één per dag.

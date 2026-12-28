@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 /**
  * De haan en de uil van een blokgroep. Wat hier vastligt: een studiedag loopt van
@@ -6,13 +6,52 @@ import { describe, expect, it } from "vitest";
  * geknipte sessie is één keer zitten.
  */
 
+vi.mock("@vtk/db", () => ({ prisma: {} }));
+
+import type { StudySessionRow } from "@/lib/app-api/study";
 import { birdDayBounds, birdsOf, birdsOnDay, studyDayOf, type BirdSession } from "@/lib/app-api/studyBirds";
 
 // December: Brussel is UTC+1.
 const at = (day: number, hhmm: string) => new Date(`2026-12-${String(day).padStart(2, "0")}T${hhmm}:00+01:00`);
 
 function sit(userId: string, from: Date, to: Date, buildId: string | null = null): BirdSession {
-  return { userId, buildId, startedAt: from, endedAt: to, seconds: Math.round((to.getTime() - from.getTime()) / 1000) };
+  const seconds = Math.round((to.getTime() - from.getTime()) / 1000);
+  return { userId, buildId, startedAt: from, endedAt: to, seconds, row: rowOf(userId, from, to, buildId, seconds) };
+}
+
+function rowOf(userId: string, from: Date, to: Date, buildId: string | null, seconds: number): StudySessionRow {
+  return {
+    id: `${userId}:${from.toISOString()}`,
+    userId,
+    buildId,
+    subject: null,
+    subjectHidden: false,
+    startedAt: from,
+    endedAt: to,
+    pausedAt: null,
+    pausedSeconds: 0,
+    pauses: [],
+    lastSeenAt: to,
+    seconds,
+    locked: false,
+    focusSeconds: null,
+    breakSeconds: null,
+    cycleOffset: 0,
+    cycleSkip: 0,
+    landmark: null,
+  };
+}
+
+/** Een keer met een pauze erin. */
+function sitWithPause(userId: string, from: Date, to: Date, pause: [Date, Date], buildId: string | null = null): BirdSession {
+  const paused = (pause[1].getTime() - pause[0].getTime()) / 1000;
+  const whole = sit(userId, from, to, buildId);
+  const seconds = whole.seconds - paused;
+  return {
+    ...whole,
+    seconds,
+    row: { ...whole.row, seconds, pausedSeconds: paused, pauses: [[pause[0].getTime(), pause[1].getTime()]] },
+  };
 }
 
 describe("studyDayOf", () => {
@@ -79,6 +118,31 @@ describe("de specht en de zwaluw", () => {
       now,
     );
     expect(birds.long).toEqual({ userId: "arne", at: at(9, "16:30").toISOString(), seconds: 3.5 * 3600 });
+  });
+
+  it("telt enkel het langste stuk tussen twee pauzes, niet het hele gebouw", () => {
+    // Acht uur gebouwd met drie uur pauze: vijf uur voor de pauze, drie erna.
+    const late = at(9, "20:00");
+    const paused = sitWithPause("arne", at(9, "07:00"), at(9, "18:00"), [at(9, "12:00"), at(9, "15:00")], "b1");
+    expect(paused.seconds).toBe(8 * 3600);
+    expect(birdsOf([paused], late).long).toEqual({ userId: "arne", at: at(9, "12:00").toISOString(), seconds: 5 * 3600 });
+    // Wie zes uur zonder pauze zat, wint dus van acht uur met een pauze.
+    const straight = sit("sien", at(9, "08:00"), at(9, "14:00"));
+    expect(birdsOf([paused, straight], late).long).toEqual({ userId: "sien", at: at(9, "14:00").toISOString(), seconds: 6 * 3600 });
+  });
+
+  it("laat het stuk doorlopen over een wissel van het slot en een nieuw gebouw heen", () => {
+    const sessions = [
+      sit("noor", at(9, "10:32"), at(9, "11:00"), "b2"),
+      sit("noor", at(9, "09:30"), at(9, "10:30"), "b1"),
+      sit("noor", at(9, "09:00"), at(9, "09:30"), "b1"),
+    ];
+    expect(birdsOf(sessions, now).long).toEqual({ userId: "noor", at: at(9, "11:00").toISOString(), seconds: 118 * 60 });
+  });
+
+  it("geeft geen specht voor een stuk korter dan een kwartier", () => {
+    const short = sitWithPause("noor", at(9, "09:00"), at(9, "09:30"), [at(9, "09:10"), at(9, "09:20")]);
+    expect(birdsOf([short], now).long).toBeNull();
   });
 
   it("geeft de zwaluw aan wie als eerste zijn eigen dagdoel haalde", () => {

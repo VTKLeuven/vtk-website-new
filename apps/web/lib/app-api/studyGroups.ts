@@ -1,5 +1,7 @@
 import "server-only";
 
+import { Prisma } from "@prisma/client";
+
 import { prisma } from "@vtk/db";
 import { pick } from "@vtk/i18n";
 
@@ -883,6 +885,30 @@ type MemberTimes = {
   birds: BirdSession[];
 };
 
+/** Wat we van een afgesloten rij nodig hebben; met de pauzes erbij, voor de specht (`longestRun`). */
+const SETTLED_ROW = {
+  id: true,
+  userId: true,
+  subject: true,
+  subjectHidden: true,
+  startedAt: true,
+  endedAt: true,
+  pausedAt: true,
+  pausedSeconds: true,
+  pauses: true,
+  lastSeenAt: true,
+  seconds: true,
+  locked: true,
+  buildId: true,
+  focusSeconds: true,
+  breakSeconds: true,
+  cycleOffset: true,
+  cycleSkip: true,
+  manualBreaks: true,
+  landmark: true,
+  endedReason: true,
+} satisfies Prisma.StudySessionSelect;
+
 /**
  * De tijden van iedereen in de zaal. De databank telt op wat al een dag of twee afgesloten is
  * (`studyTallies.ts`); de rijen van gisteren en vandaag komen mee voor de haan en de uil, en
@@ -921,7 +947,7 @@ async function memberTimes(everyone: string[], now: Date, periodFrom: Date): Pro
     prisma.studySession.findMany({
       where: { userId: { in: everyone }, startedAt: { gte: recentFrom }, ...SETTLED },
       orderBy: { startedAt: "desc" },
-      select: { id: true, userId: true, buildId: true, startedAt: true, endedAt: true, seconds: true, locked: true },
+      select: SETTLED_ROW,
     }),
     settledSeconds(everyone, { from: periodFrom, to: recentFrom }, lockFrom, skip),
     settledSeconds(everyone, { from: weekFrom, to: recentFrom }, lockFrom, skip),
@@ -970,17 +996,7 @@ async function memberTimes(everyone: string[], now: Date, periodFrom: Date): Pro
           week: sum(weekFrom) + (week.get(memberId) ?? 0),
           today: sum(todayFrom),
           period: sum(periodFrom) + (period.get(memberId) ?? 0),
-          birds: counted.map((session) =>
-            "build" in session
-              ? toBirdSessions([session], null, now)[0]
-              : {
-                  userId: session.userId,
-                  buildId: session.buildId,
-                  startedAt: session.startedAt,
-                  endedAt: session.endedAt,
-                  seconds: session.seconds ?? 0,
-                },
-          ),
+          birds: toBirdSessions(counted, null, now),
         },
       ];
     }),
@@ -998,6 +1014,7 @@ export function toBirdSessions(sessions: StudySessionRow[], lockFrom: Date | nul
       // Een vergeten teller die nog niet gesloten is, stopte bij zijn laatste teken.
       endedAt: session.endedAt ?? (isLive(session, now) ? null : session.lastSeenAt),
       seconds: netSeconds(session, now),
+      row: session,
     }));
 }
 
