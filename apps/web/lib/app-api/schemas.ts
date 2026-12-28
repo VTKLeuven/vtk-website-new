@@ -4,6 +4,8 @@ import {
   APP_PUSH_TOKEN_PATTERN,
   STUDY_DRAWING_SLOTS,
   STUDY_EXAM_MESSAGE_MAX,
+  STUDY_EXAM_QUESTION_MAX,
+  STUDY_EXAM_RECALL_QUESTIONS,
   STUDY_LOOK_BODIES,
   STUDY_LOOK_ITEMS,
   STUDY_LOOK_MAX_EXTRAS,
@@ -300,9 +302,16 @@ export const appStudyExamCopySchema = z.object({
         subjectLabel: z.string().max(200),
         date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
         time: z.string().max(5).nullable(),
+        duration: z.number().int().min(0).max(1440).nullable().optional(),
       }),
     )
     .max(80),
+});
+
+/** "Wat vroegen ze?"; of het echt vragen zijn, zegt `studyExamRecall.ts` met een eigen code. */
+export const appStudyExamRecallSchema = z.object({
+  questions: z.array(z.string().max(STUDY_EXAM_QUESTION_MAX + 200)).min(1).max(STUDY_EXAM_RECALL_QUESTIONS + 5),
+  courseId: z.number().int().positive().max(999_999_999).optional(),
 });
 
 /** Iets achterlaten op het eiland van een groepsgenoot; de tekst enkel bij een briefje. */

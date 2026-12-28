@@ -9,6 +9,7 @@ import {
   sendTheokotPickupPush,
 } from "@/lib/app-api/notifications";
 import { pruneStalePushDevices } from "@/lib/app-api/push";
+import { retryExamRecalls, sendExamRecallPush } from "@/lib/app-api/studyExamRecall";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,7 +29,7 @@ export const dynamic = "force-dynamic";
  * daar is geen aparte worker voor nodig en het is goedkoop genoeg om er niet
  * over na te denken.
  *
- * Elk van de vijf verzendingen claimt eerst en verstuurt dan, elk met zijn eigen
+ * Elk van de zes verzendingen claimt eerst en verstuurt dan, elk met zijn eigen
  * markering. Draait deze route twee keer tegelijk, dan wint er per bericht één en
  * doet de andere niets; dat is precies de bedoeling.
  */
@@ -45,10 +46,10 @@ function authorized(request: Request): boolean {
 const PRUNE_HOUR = 4;
 
 /** Voert één verzending uit; een fout stopt de andere niet. */
-async function guarded(
+async function guarded<T = NotificationRun>(
   label: string,
-  run: () => Promise<NotificationRun>,
-): Promise<NotificationRun | { error: string }> {
+  run: () => Promise<T>,
+): Promise<T | { error: string }> {
   try {
     return await run();
   } catch (error) {
@@ -64,7 +65,7 @@ export async function POST(request: Request) {
 
   const now = new Date();
 
-  // Eén voor één en niet in een `Promise.all`: ze claimen alle vijf in dezelfde
+  // Eén voor één en niet in een `Promise.all`: ze claimen allemaal in dezelfde
   // databank. Elk met zijn eigen vangnet, want ze staan los van elkaar: dat de
   // kalender een slechte beurt heeft, is geen reden om broodjes niet aan te
   // kondigen. Wat faalt, gaat naar de logs en probeert het een minuut later
@@ -75,6 +76,8 @@ export async function POST(request: Request) {
   const calendarInterest = await guarded("calendar.interest", () => sendInterestReminderPush(now));
   const ticketSales = await guarded("calendar.ticketSales", () => sendTicketSalesStartPush(now));
 
+  const studyRecall = await guarded("study.recall", () => sendExamRecallPush(now));
+
   const hour = Number(
     new Intl.DateTimeFormat("en-GB", {
       timeZone: "Europe/Brussels",
@@ -84,8 +87,12 @@ export async function POST(request: Request) {
   );
   const pruned = hour === PRUNE_HOUR ? await pruneStalePushDevices() : 0;
 
+  // Geen melding, wel elke minuut: examenvragen die nog naar Burgieclan moeten. Als laatste,
+  // want een Burgieclan dat hangt, mag geen bericht ophouden.
+  const examQuestions = await guarded("study.recall bezorgen", () => retryExamRecalls(now));
+
   return Response.json(
-    { theokotPickup, theokotOpen, calendarFollow, calendarInterest, ticketSales, pruned },
+    { theokotPickup, theokotOpen, calendarFollow, calendarInterest, ticketSales, studyRecall, examQuestions, pruned },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

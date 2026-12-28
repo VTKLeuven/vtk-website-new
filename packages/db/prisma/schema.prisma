@@ -880,6 +880,7 @@ model User {
   studyNotesReceived             StudyNote[]                 @relation("StudyNoteTo")
   studyExams                     StudyExam[]                 @relation("StudyExamUser")
   studyExamWishesSent            StudyExamWish[]             @relation("StudyExamWishFrom")
+  studyExamRecalls               StudyExamRecall[]           @relation("StudyExamRecallUser")
   planningFriendLink             PlanningFriendLink?         @relation("PlanningFriendLinkUser")
   planningFriendRequestsSent     PlanningFriendRequest[]     @relation("PlanningFriendRequestFrom")
   planningFriendRequestsReceived PlanningFriendRequest[]     @relation("PlanningFriendRequestTo")
@@ -9899,10 +9900,10 @@ model StudyProfile {
   /// Het weekdoel in minuten; null = geen.
   weeklyGoalMinutes  Int?
   /// Het saldo aan muntjes. Geen VTK-bonnetjes: je verdient ze met studeren (en een
-  /// paar met wie er over je eiland wandelt) en je koopt er enkel avatars, thema's,
-  /// stukken voor je figuur en vrije dagen mee. Het saldo is altijd de som van
-  /// `StudyBuild.coins` en `StudyVisitorFind.coins` min wat er in `StudyItem` en
-  /// `StudyFreeDay` staat.
+  /// paar met wie er over je eiland wandelt, en met de vragen die je na een examen nog
+  /// weet) en je koopt er enkel avatars, thema's, stukken voor je figuur en vrije dagen
+  /// mee. Het saldo is altijd de som van `StudyBuild.coins`, `StudyVisitorFind.coins` en
+  /// `StudyExamRecall.coins` min wat er in `StudyItem` en `StudyFreeDay` staat.
   coins              Int       @default(0)
   /// De avatar in plaats van de profielfoto in een groep; null = de profielfoto,
   /// `figuur` = de figuur hieronder, `tekening` = een tekening hieronder.
@@ -10032,6 +10033,15 @@ model StudyExam {
   date         String
   /// "HH:MM", of null zonder uur.
   time         String?
+  /// "course:<id>" (een vak op Burgieclan) of "name:<naam>"; null tot de planning opnieuw langskomt.
+  subject      String?
+  /// In minuten; null voor drie uur.
+  duration     Int?
+  /// Sinds wanneer het examen op deze dag staat. Bakstenen voor "Wat vroegen ze?" zijn er
+  /// enkel voor een examen dat er al stond voor het gedaan was (`studyExamRecall.ts`).
+  plannedAt    DateTime  @default(now()) @db.Timestamptz(3)
+  /// Wanneer de vraag "Wat vroegen ze?" vertrok; null: nog niet.
+  recallPushedAt DateTime? @db.Timestamptz(3)
   createdAt    DateTime @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime @updatedAt @db.Timestamptz(3)
 
@@ -10057,6 +10067,46 @@ model StudyExamWish {
 
   @@unique([examId, fromId])
   @@index([fromId])
+}
+
+/// "Wat vroegen ze?": de vragen die een lid na een examen nog wist, op weg naar Burgieclan
+/// (`lib/app-api/studyExamRecall.ts`). Eén rij per examen per lid, los van `StudyExam`, want die
+/// verdwijnt met het examen uit je planning. De vragen zelf staan hier enkel tot ze bij
+/// Burgieclan staan.
+model StudyExamRecall {
+  id            String    @id @default(cuid())
+  userId        String
+  /// De id van het `StudyExam` waarbij ze ingestuurd werden (geen sleutel, zie hierboven).
+  examId        String
+  /// Het vak op Burgieclan.
+  courseId      Int
+  /// `yyyy-mm-dd`, de dag van het examen.
+  date          String
+  /// De examenperiode ("2027-1"), voor de grens op het aantal beloningen.
+  period        String
+  /// Een lijst teksten; leeg zodra ze bij Burgieclan staan.
+  questions     Json
+  /// Gaat omhoog bij elke keer insturen: wie een oudere lading bezorgde, wist geen nieuwere.
+  revision      Int       @default(1)
+  /// Hoeveel vragen er al bij Burgieclan staan.
+  delivered     Int       @default(0)
+  /// Het examen stond al in de planning voor het gedaan was.
+  eligible      Boolean
+  /// Wat het lid ervoor kreeg; hoogstens één keer.
+  coins         Int       @default(0)
+  /// De id van de examenvragen op Burgieclan.
+  burgieclanId  Int?
+  attempts      Int       @default(0)
+  /// Wanneer de worker het opnieuw probeert; null: niets te doen.
+  nextAttemptAt DateTime? @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(3)
+
+  user User @relation("StudyExamRecallUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, courseId, date])
+  @@index([nextAttemptAt])
+  @@index([userId, examId])
 }
 
 /// Een behaalde prestatie. Ze blijft behaald, ook wanneer je later je doel verlegt.
