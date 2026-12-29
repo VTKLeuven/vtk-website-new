@@ -8,6 +8,7 @@ import { addReservationNoteAction } from '@/app/actions/opmerkingen';
 import type { NoteItemOption } from '@/lib/reservation-notes';
 import { useToast } from '@vtk/ui/toast';
 import { Block, Field, fieldClass, Section } from '@/components/kit';
+import type { Owner } from '@/lib/owner';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
 
 type FlesserkeLine = { id: string; itemName: string; quantity: number };
@@ -25,8 +26,10 @@ export function ReturnForm({
   reservationId,
   flesserkeLines,
   noteItems = [],
+  owner = 'LOGISTIEK',
 }: {
   reservationId: string;
+  owner?: Owner;
   flesserkeLines: FlesserkeLine[];
   noteItems?: NoteItemOption[];
 }) {
@@ -101,7 +104,7 @@ export function ReturnForm({
           <Field
             label="Schade of opmerking"
             optional="optioneel"
-            hint={damage.trim() ? 'Komt bij de opmerkingen, enkel voor Logistiek.' : undefined}
+            hint={damage.trim() ? `Komt bij de opmerkingen, enkel voor ${owner === 'THEOKOT' ? 'het Theokot' : 'Logistiek'}.` : undefined}
           >
             <textarea
               rows={2}

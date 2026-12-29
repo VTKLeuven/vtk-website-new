@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { requireLineManage, requireReservationManage } from '@/lib/owner-access';
 import { requireManage } from '@/lib/session';
 import { isLogikotCheck, isLogikotKind, type LogikotCheck, type LogikotKind } from '@/lib/logikot';
 import { applyAllChecks, applyLineCheck } from '@/lib/uitleen-server/logikot';
@@ -26,10 +27,12 @@ export async function setLogikotLineAction(
   check: LogikotCheck,
   on: boolean
 ): Promise<ActionResult> {
-  const session = await requireManage();
   if (!isLogikotKind(kind) || !isLogikotCheck(check) || typeof lineId !== 'string' || typeof on !== 'boolean') {
+    await requireManage();
     return BAD_INPUT;
   }
+  // Een lijn "uit de loods" kan ook een lijn van het Theokot zijn: zelfde tabel.
+  const session = kind === 'loods' ? await requireLineManage(lineId) : await requireManage();
   const outcome = await applyLineCheck(session.user.id, kind, lineId, check, on);
   // Ook na een weigering: de lijst toont dan meteen hoe het echt staat (een
   // lijn die intussen weg is, een aanvraag die net afgehaald werd).
@@ -43,8 +46,11 @@ export async function setLogikotAllAction(
   check: LogikotCheck,
   on: boolean
 ): Promise<ActionResult> {
-  const session = await requireManage();
-  if (!isLogikotCheck(check) || typeof reservationId !== 'string' || typeof on !== 'boolean') return BAD_INPUT;
+  if (!isLogikotCheck(check) || typeof reservationId !== 'string' || typeof on !== 'boolean') {
+    await requireManage();
+    return BAD_INPUT;
+  }
+  const session = await requireReservationManage(reservationId);
   const outcome = await applyAllChecks(session.user.id, reservationId, check, on);
   if (outcome.reservationId) revalidateLogikot(outcome.reservationId);
   return outcome.ok ? { ok: true, message: outcome.message } : { ok: false, error: outcome.error, code: outcome.code };

@@ -61,7 +61,10 @@ export default async function LogikotPrintPage({
   }
 
   const reservations = (
-    await prisma.uitleenReservation.findMany({ where, select: printSheetSelect })
+    await prisma.uitleenReservation.findMany({
+      where: { ...where, owner: 'LOGISTIEK' },
+      select: printSheetSelect,
+    })
   ).sort(compareByPickup);
 
   return (

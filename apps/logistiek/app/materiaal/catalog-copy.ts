@@ -12,24 +12,28 @@ const WEEKS = DEPOT_LEAD_DAYS / 7;
 export const catalogCopy = {
   nl: {
     sourcesLabel: 'Waar komt het vandaan?',
-    sources: { loods: 'Loods', depot: 'Depot' } satisfies Record<CatalogSourceKey, string>,
+    sources: { loods: 'Loods', depot: 'Depot', theokot: 'Theokot' } satisfies Record<CatalogSourceKey, string>,
     sourceLead: {
       loods: 'Materiaal van VTK, uit onze loods.',
       depot: `Van de provincie. Vraag het minstens ${WEEKS} weken op voorhand aan.`,
+      theokot: 'Materiaal van het Theokot. Zij beslissen erover, los van Logistiek.',
     } satisfies Record<CatalogSourceKey, string>,
     sourceInfoLabel: 'Hoe werkt het depot?',
     sourceInfo: {
       loods: null,
       depot:
         'Dit is de uitleendienst van de provincie Vlaams-Brabant. Logistiek bestelt het daar en haalt het op; jij haalt het af in de loods op je afhaaldag, zoals ander materiaal.',
+      theokot: null,
     } satisfies Record<CatalogSourceKey, string | null>,
     searchPlaceholder: {
       loods: 'Zoek materiaal...',
       depot: 'Zoek op naam, merk of nummer...',
+      theokot: 'Zoek bij het Theokot...',
     } satisfies Record<CatalogSourceKey, string>,
     emptySource: {
       loods: 'De catalogus is nog leeg.',
       depot: 'De catalogus van de provincie is nog niet ingelezen. Vraag het na bij logistiek@vtk.be.',
+      theokot: 'Het Theokot leent nu niets uit. Vraag het na bij theokot@vtk.be.',
     } satisfies Record<CatalogSourceKey, string>,
     depotMarker: 'Depot',
     depotMarkerLong: 'Uit het depot van de provincie',
@@ -43,6 +47,11 @@ export const catalogCopy = {
     opensElsewhere: '(opent de site van de provincie in een nieuw tabblad)',
     cartLoods: 'Uit de loods',
     cartDepot: 'Uit het depot (provincie)',
+    cartTheokot: 'Van het Theokot',
+    theokotSeparate: 'Dit wordt een aparte aanvraag: het Theokot beslist erover.',
+    theokotOnly: 'Het Theokot beslist over deze aanvraag.',
+    theokotNoDelivery: 'Een levering door Logistiek geldt niet voor wat je bij het Theokot vraagt.',
+    theokotAndMore: 'Je dient twee aanvragen in: een bij Logistiek en een bij het Theokot.',
     leadTime: `Vraag depotmateriaal minstens ${WEEKS} weken op voorhand aan: Logistiek moet het nog bij de provincie bestellen.`,
     shortNotice: (days: number) =>
       `Dit is kort dag voor het depot: je haalt af over ${days} ${days === 1 ? 'dag' : 'dagen'}, minder dan ${WEEKS} weken. Je kan het toch aanvragen; Logistiek kijkt of de provincie het nog heeft.`,
@@ -55,6 +64,8 @@ export const catalogCopy = {
     notInCatalogue: 'Staat niet meer in de catalogus van de provincie',
     externDepot:
       'Het depot van de provincie vraag je via VTK aan voor een post, werkgroep of jaarwerking. Je ziet hieronder het materiaal uit onze loods.',
+    externTheokot:
+      'Materiaal van het Theokot is enkel voor posten, werkgroepen en jaarwerkingen. Je ziet hieronder het materiaal uit onze loods.',
     // Het detailvenster van een artikel uit het depot.
     backToDepot: 'Terug naar het depot',
     detailIntro:
@@ -81,24 +92,28 @@ export const catalogCopy = {
   },
   en: {
     sourcesLabel: 'Where does it come from?',
-    sources: { loods: 'Warehouse', depot: 'Depot' } satisfies Record<CatalogSourceKey, string>,
+    sources: { loods: 'Warehouse', depot: 'Depot', theokot: 'Theokot' } satisfies Record<CatalogSourceKey, string>,
     sourceLead: {
       loods: 'VTK equipment, from our warehouse.',
       depot: `From the province. Request it at least ${WEEKS} weeks ahead.`,
+      theokot: 'Equipment from Theokot. They decide on it, separately from Logistics.',
     } satisfies Record<CatalogSourceKey, string>,
     sourceInfoLabel: 'How does the depot work?',
     sourceInfo: {
       loods: null,
       depot:
         'This is the lending service of the province of Flemish Brabant. Logistics orders it there and fetches it; you collect it at the warehouse on your pickup day, like other equipment.',
+      theokot: null,
     } satisfies Record<CatalogSourceKey, string | null>,
     searchPlaceholder: {
       loods: 'Search equipment...',
       depot: 'Search by name, brand or number...',
+      theokot: 'Search at Theokot...',
     } satisfies Record<CatalogSourceKey, string>,
     emptySource: {
       loods: 'The catalogue is still empty.',
       depot: 'The province catalogue has not been read yet. Ask logistiek@vtk.be.',
+      theokot: 'Theokot has nothing to lend right now. Ask theokot@vtk.be.',
     } satisfies Record<CatalogSourceKey, string>,
     depotMarker: 'Depot',
     depotMarkerLong: 'From the province depot',
@@ -112,6 +127,11 @@ export const catalogCopy = {
     opensElsewhere: '(opens the province website in a new tab)',
     cartLoods: 'From the warehouse',
     cartDepot: 'From the depot (province)',
+    cartTheokot: 'From Theokot',
+    theokotSeparate: 'This becomes a separate request: Theokot decides on it.',
+    theokotOnly: 'Theokot decides on this request.',
+    theokotNoDelivery: 'A delivery by Logistics does not apply to what you request from Theokot.',
+    theokotAndMore: 'You are submitting two requests: one to Logistics and one to Theokot.',
     leadTime: `Request depot equipment at least ${WEEKS} weeks ahead: Logistics still has to order it from the province.`,
     shortNotice: (days: number) =>
       `This is short notice for the depot: you collect in ${days} ${days === 1 ? 'day' : 'days'}, less than ${WEEKS} weeks. You can still request it; Logistics checks whether the province still has it.`,
@@ -124,6 +144,8 @@ export const catalogCopy = {
     notInCatalogue: 'No longer in the province catalogue',
     externDepot:
       'You request the province depot through VTK for a post, work group or year committee. Below is the equipment from our warehouse.',
+    externTheokot:
+      'Equipment from Theokot is only for posts, work groups and year committees. Below is the equipment from our warehouse.',
     backToDepot: 'Back to the depot',
     detailIntro:
       'This is the lending service of the province of Flemish Brabant, not VTK’s. You request it like other equipment: Logistics orders it there and fetches it.',

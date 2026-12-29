@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@vtk/db';
-import { requireManage } from '@/lib/session';
+import { requireReservationManage } from '@/lib/owner-access';
 import { writeAudit } from '@/lib/audit';
 import { saveError, saveOk, type SaveState } from '@vtk/ui/save-state';
 import { describeReservationChanges, parseDateOnly } from '@/lib/uitleen';
@@ -42,7 +42,7 @@ import { BLOCKING_PAYMENT_STATUSES, revalidateBeheer } from './shared';
 // ---------------------------------------------------------------------------
 
 export async function reopenReservationAction(reservationId: string): Promise<ActionResult> {
-  const session = await requireManage();
+  const session = await requireReservationManage(reservationId);
 
   const reservation = await prisma.uitleenReservation.findUnique({
     where: { id: reservationId },
@@ -116,7 +116,7 @@ export async function reopenReservationAction(reservationId: string): Promise<Ac
 }
 
 export async function undoPickedUpAction(reservationId: string): Promise<ActionResult> {
-  const session = await requireManage();
+  const session = await requireReservationManage(reservationId);
 
   const reservation = await prisma.uitleenReservation.findUnique({
     where: { id: reservationId },
@@ -152,7 +152,7 @@ export async function undoPickedUpAction(reservationId: string): Promise<ActionR
  * gaat er niets door.
  */
 export async function undoReturnedAction(reservationId: string): Promise<ActionResult> {
-  const session = await requireManage();
+  const session = await requireReservationManage(reservationId);
 
   const outcome = await runSerializable(async (tx) => {
     const reservation = await tx.uitleenReservation.findUnique({
@@ -238,7 +238,7 @@ export async function undoReturnedAction(reservationId: string): Promise<ActionR
 }
 
 export async function undoPaidOfflineAction(reservationId: string): Promise<ActionResult> {
-  const session = await requireManage();
+  const session = await requireReservationManage(reservationId);
 
   const reservation = await prisma.uitleenReservation.findUnique({
     where: { id: reservationId },
@@ -268,7 +268,7 @@ export async function undoPaidOfflineAction(reservationId: string): Promise<Acti
 }
 
 export async function undoDepositReturnedAction(reservationId: string): Promise<ActionResult> {
-  const session = await requireManage();
+  const session = await requireReservationManage(reservationId);
 
   const reservation = await prisma.uitleenReservation.findUnique({
     where: { id: reservationId },
@@ -304,7 +304,7 @@ export async function adminEditFlesserkeReservationAction(
   reservationId: string,
   input: ReservationFormInput
 ): Promise<ActionResult> {
-  const session = await requireManage();
+  const session = await requireReservationManage(reservationId);
 
   const built = await buildReservationData({ ...input, lines: [], depotLines: [] }, null);
   if (!built.ok) return built;
@@ -313,7 +313,7 @@ export async function adminEditFlesserkeReservationAction(
     async (tx): Promise<{ error: string | null; changes?: string[] }> => {
       // Een depotaanvraag (D14) heeft haar eigen bediening per lijn.
       const existing = await tx.uitleenReservation.findUnique({
-        where: { id: reservationId, depotLines: { none: {} } },
+        where: { id: reservationId, owner: 'LOGISTIEK', depotLines: { none: {} } },
         select: {
           status: true,
           paidOfflineAt: true,
@@ -446,7 +446,7 @@ export async function previewShiftAction(
   pickup: string,
   ret: string
 ): Promise<{ ok: true; fits: boolean; detail: string } | { ok: false; error: string }> {
-  await requireManage();
+  await requireReservationManage(reservationId);
   const pickupDate = parseDateOnly(pickup);
   const returnDate = parseDateOnly(ret);
   if (!pickupDate || !returnDate) return { ok: false, error: 'Kies twee geldige datums.' };
@@ -480,7 +480,7 @@ export async function shiftReservationDatesAction(
   _prev: SaveState,
   formData: FormData
 ): Promise<SaveState> {
-  const session = await requireManage();
+  const session = await requireReservationManage(String(formData.get('reservationId') ?? ''));
 
   const reservationId = String(formData.get('reservationId') ?? '');
   const pickupDate = parseDateOnly(String(formData.get('pickupDate') ?? ''));
@@ -571,18 +571,22 @@ export async function adminEditReservationAction(
   reservationId: string,
   input: ReservationFormInput
 ): Promise<ActionResult> {
-  const session = await requireManage();
+  const session = await requireReservationManage(reservationId);
 
   // Team-editor beheert de materiaallijnen; flesserke loopt via een eigen flow.
   // De depotlijnen (D14, D15) laat dit formulier staan zoals ze zijn: die
   // stuurt het team per lijn bij in het blok "Uit het depot (provincie)", met
   // de balie en het vinkje "Besteld". Met depotlijnen mag de loods leeg zijn.
-  const depotLineCount = await prisma.uitleenDepotLine.count({ where: { reservationId } });
+  const [depotLineCount, owned] = await Promise.all([
+    prisma.uitleenDepotLine.count({ where: { reservationId } }),
+    prisma.uitleenReservation.findUnique({ where: { id: reservationId }, select: { owner: true } }),
+  ]);
+  if (!owned) return { ok: false, error: 'Reservatie niet gevonden.' };
   const built = await buildReservationData(
     { ...input, flesserkeLines: [], depotLines: [] },
     null,
     'nl',
-    { keptLineCount: depotLineCount }
+    { keptLineCount: depotLineCount, owner: owned.owner }
   );
   if (!built.ok) return built;
 

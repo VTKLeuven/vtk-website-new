@@ -29,8 +29,8 @@ export const FORM_MESSAGES = {
     chooseDates: 'Kies een afhaal- en terugbrengdatum.',
     pickupInPast: 'De afhaaldatum ligt in het verleden.',
     returnBeforePickup: 'De terugbrengdatum ligt voor de afhaaldatum.',
-    reservationTooLong: (days: number) =>
-      `Een reservatie kan maximaal ${days} dagen duren; mail logistiek@vtk.be voor langere periodes.`,
+    reservationTooLong: (days: number, mail: string) =>
+      `Een reservatie kan maximaal ${days} dagen duren; mail ${mail} voor langere periodes.`,
     attendancePositive: 'De verwachte opkomst moet een positief getal zijn.',
     eventStartInvalid: 'Het startmoment van het evenement is ongeldig.',
     /** B4: afhalen na de start van het evenement is bijna altijd een tikfout. */
@@ -49,6 +49,7 @@ export const FORM_MESSAGES = {
         ? `Van "${name}" is niets meer vrij: alles is al gereserveerd door andere aanvragen.`
         : `Van "${name}" zijn er nog maar ${available} vrij; de rest is al gereserveerd door andere aanvragen.`,
     chooseOneItem: 'Kies minstens één item.',
+    theokotInternal: 'Materiaal van het Theokot is enkel voor posten, werkgroepen en jaarwerkingen.',
     depotInternal: 'Het depot van de provincie is enkel voor posten, werkgroepen en jaarwerkingen.',
     depotTwice: 'Elk artikel van het depot mag maar één keer in de aanvraag staan.',
     depotGone: 'Een van de artikels staat niet meer in de catalogus van de provincie; herlaad de lijst.',
@@ -72,8 +73,8 @@ export const FORM_MESSAGES = {
     chooseDates: 'Choose a pickup and return date.',
     pickupInPast: 'The pickup date is in the past.',
     returnBeforePickup: 'The return date is before the pickup date.',
-    reservationTooLong: (days: number) =>
-      `A reservation can last at most ${days} days; mail logistiek@vtk.be for longer periods.`,
+    reservationTooLong: (days: number, mail: string) =>
+      `A reservation can last at most ${days} days; mail ${mail} for longer periods.`,
     attendancePositive: 'The expected attendance must be a positive number.',
     eventStartInvalid: 'The start time of the event is not valid.',
     pickupAfterEvent: (pickup: string, start: string) =>
@@ -90,6 +91,7 @@ export const FORM_MESSAGES = {
         ? `Nothing of "${name}" is left: everything is reserved by other requests.`
         : `Only ${available} of "${name}" are still free; the rest is reserved by other requests.`,
     chooseOneItem: 'Choose at least one item.',
+    theokotInternal: 'Equipment from the Theokot is only for posts, work groups and year committees.',
     depotInternal: 'The province depot is only for posts, work groups and year committees.',
     depotTwice: 'Each depot item can only appear once in the request.',
     depotGone: 'One of the items is no longer in the province catalogue; reload the list.',

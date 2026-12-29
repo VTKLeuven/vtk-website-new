@@ -156,7 +156,7 @@ export type ProvincieCatalogueRow = Awaited<ReturnType<typeof provincieCatalogue
 /** Onze items om aan te koppelen: de actieve, per categorie. */
 export async function matchableItems() {
   const items = await prisma.uitleenItem.findMany({
-    where: { active: true },
+    where: { active: true, owner: 'LOGISTIEK' },
     orderBy: [{ category: { sortIndex: 'asc' } }, { name: 'asc' }],
     select: { id: true, name: true, category: { select: { name: true } } },
   });

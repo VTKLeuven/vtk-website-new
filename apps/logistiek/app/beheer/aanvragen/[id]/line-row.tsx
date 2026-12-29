@@ -28,6 +28,7 @@ export function LineList({ label, children }: { label?: string; children: ReactN
 
 export function LineRow({
   photo,
+  drawing,
   categoryName,
   icon = 'material',
   title,
@@ -42,6 +43,8 @@ export function LineRow({
 }: {
   /** De miniatuur uit de catalogus; zonder foto het icoon van de categorie. */
   photo?: string | null;
+  /** Een eigen tekening in de plaats van dat icoon (het Theokot). */
+  drawing?: ReactNode;
   categoryName?: string | null;
   /** Zonder foto en zonder categorie. */
   icon?: IconName;
@@ -74,6 +77,8 @@ export function LineRow({
             {photo ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={photo} alt="" loading="lazy" decoding="async" />
+            ) : drawing ? (
+              drawing
             ) : categoryName ? (
               <CategoryIcon categoryName={categoryName} />
             ) : (

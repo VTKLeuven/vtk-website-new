@@ -14,11 +14,12 @@ import {
 import { LoginGate } from '@/components/login-gate';
 import { PageShell } from '@/components/page-shell';
 import { ExternClosed } from '@/components/extern-closed';
-import { canManage, externalRequestsBlocked, getSession, requestsAsExternal } from '@/lib/session';
+import { canManageOwner, externalRequestsBlocked, getSession, requestsAsExternal } from '@/lib/session';
 import { getLocale, copy } from '@/lib/i18n';
 import { formatEuro, ITEM_CONDITION_LABELS } from '@/lib/uitleen';
 import { frequentlyRequestedWith, getLogistiekSettings, itemDetail, itemTeamDetails } from '@/lib/uitleen-server';
-import { loodsItemToCatalogEntry } from '@/lib/catalog-entry';
+import { catalogSourceHref, loodsItemToCatalogEntry } from '@/lib/catalog-entry';
+import { OWNER_COPY } from '@/lib/owner';
 import { CatalogEntryBody } from '../catalog-entry-detail';
 import { RequestColumns } from '../form-parts';
 import { PROVINCIE_TAB, ProvincieTab } from './provincie-tab';
@@ -55,17 +56,25 @@ export default async function ItemDetailPage({
 
   const item = await itemDetail(id);
   if (!item) notFound();
+  const theokot = item.owner === 'THEOKOT';
+  // Materiaal van het Theokot is enkel voor posten, werkgroepen en jaarwerkingen:
+  // een externe krijgt het niet in de catalogus, en dus ook niet via een link.
+  if (theokot && requestsAsExternal(session)) notFound();
+  const catalogue = catalogSourceHref(theokot ? 'theokot' : 'loods');
 
-  // Enkel voor Logistiek: waar het ligt en wat er over de staat genoteerd staat.
+  // Enkel voor het team dat het item beheert: waar het ligt en wat er over de staat genoteerd staat.
   // Voor een gewoon lid wordt dit niet eens opgehaald.
   const [related, team, provincie] = await Promise.all([
     frequentlyRequestedWith(item.id),
-    canManage(session) ? itemTeamDetails(item.id) : Promise.resolve(null),
+    canManageOwner(session, item.owner) ? itemTeamDetails(item.id) : Promise.resolve(null),
     provincieAlternativesFor(item.id, locale),
   ]);
   // Dezelfde vorm als een artikel uit het depot (D15), zodat beide
   // detailvensters dezelfde blokken tonen.
-  const entry = loodsItemToCatalogEntry({ ...item, photoKeys: item.photos.map((photo) => photo.key), alternativeIds: [] });
+  const entry = loodsItemToCatalogEntry(
+    { ...item, photoKeys: item.photos.map((photo) => photo.key), alternativeIds: [] },
+    theokot ? 'theokot' : 'loods'
+  );
   // Wie namens een post of werkgroep aanvraagt, betaalt geen waarborg. Dit
   // scherm kent de aanvraag nog niet, dus het volgt dezelfde regel als het
   // formulier: bij geen enkele groep hoort een externe aanvraag.
@@ -119,7 +128,7 @@ export default async function ItemDetailPage({
 
   return (
     <PageShell
-      kicker={<BackLink href="/materiaal">{en ? 'Back to catalogue' : 'Terug naar de catalogus'}</BackLink>}
+      kicker={<BackLink href={catalogue}>{en ? 'Back to catalogue' : 'Terug naar de catalogus'}</BackLink>}
       title={item.name}
       tabs={tabs}
     >
@@ -136,7 +145,12 @@ export default async function ItemDetailPage({
             entry={entry}
             categoryName={item.category?.name ?? null}
             locale={locale}
-            markers={item.isSet ? <Tag icon="box">Set</Tag> : null}
+            markers={
+              <>
+                {theokot ? <Tag icon="cup">Theokot</Tag> : null}
+                {item.isSet ? <Tag icon="box">Set</Tag> : null}
+              </>
+            }
           >
             {item.isSet && item.setContents.length > 0 ? (
               <Section title={en ? 'What is in the set' : 'Wat zit er in de set'}>
@@ -183,7 +197,7 @@ export default async function ItemDetailPage({
                   ]}
                 />
                 <div className="grid">
-                  <ButtonLink href="/materiaal">{en ? 'To the catalogue' : 'Naar de catalogus'}</ButtonLink>
+                  <ButtonLink href={catalogue}>{en ? 'To the catalogue' : 'Naar de catalogus'}</ButtonLink>
                 </div>
                 <p className="kit-quiet">
                   {en
@@ -193,7 +207,7 @@ export default async function ItemDetailPage({
               </div>
             </Section>
             {team ? (
-              <Section title="Enkel voor Logistiek">
+              <Section title={`Enkel voor ${theokot ? 'het ' : ''}${OWNER_COPY[item.owner].name.nl}`}>
                 <Facts layout="stack" items={teamFacts} />
               </Section>
             ) : null}

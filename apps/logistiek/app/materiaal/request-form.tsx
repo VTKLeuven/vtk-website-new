@@ -9,6 +9,7 @@ import type { SelectableEvent } from '@/components/event-picker';
 import { emptyEventValues, type RequesterOption } from './event-fields';
 import { ReservationForm } from './reservation-form';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
+import { submittedParam } from '@/lib/owner';
 
 export function MaterialRequestForm({
   sources,
@@ -24,7 +25,7 @@ export function MaterialRequestForm({
   preselected,
   initialCategory,
 }: {
-  /** De loods, en voor wie bij een post hoort ook het depot van de provincie (D15). */
+  /** De loods, en voor wie bij een post hoort ook het depot van de provincie (D15) en het Theokot. */
   sources: CatalogSource[];
   groups: RequesterOption[];
   locale: 'nl' | 'en';
@@ -77,7 +78,9 @@ export function MaterialRequestForm({
         const result = await unsentGuard.run(() => createReservationAction(payload));
         if (result === UNSENT) return UNSENT;
         if (result.ok) {
-          router.push(result.eventCreated ? '/reservaties?aangevraagd=1&evenement=1' : '/reservaties?aangevraagd=1');
+          const params = new URLSearchParams({ aangevraagd: submittedParam(result.owners) });
+          if (result.eventCreated) params.set('evenement', '1');
+          router.push(`/reservaties?${params}`);
         }
         return result;
       }}

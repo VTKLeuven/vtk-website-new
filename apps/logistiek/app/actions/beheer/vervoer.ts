@@ -70,7 +70,8 @@ export async function createTransportForReservationAction(
   const session = await requireManage();
 
   const reservation = await prisma.uitleenReservation.findUnique({
-    where: { id: reservationId },
+    // Een aanvraag bij het Theokot kent geen levering.
+    where: { id: reservationId, owner: 'LOGISTIEK' },
     select: {
       id: true,
       userId: true,

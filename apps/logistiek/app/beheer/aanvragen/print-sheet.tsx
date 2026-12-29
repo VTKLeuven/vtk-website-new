@@ -11,6 +11,7 @@ import {
   sheetReference,
   sheetSections,
 } from '@/lib/material-list-layout';
+import { OWNER_COPY } from '@/lib/owner';
 import {
   SheetFacts,
   SheetFooter,
@@ -52,7 +53,12 @@ export function PrintSheet({
   const reference = sheetReference(sheet);
   return (
     <article className="print-sheet" aria-label={`${SHEET_KIND}: ${sheet.title}`}>
-      <SheetMasthead kind={SHEET_KIND} title={sheet.title} reference={reference} />
+      <SheetMasthead
+        brand={OWNER_COPY[reservation.owner ?? 'LOGISTIEK'].name.nl}
+        kind={SHEET_KIND}
+        title={sheet.title}
+        reference={reference}
+      />
       <SheetFacts rows={sheetFactRows(sheet)} />
 
       {/* Wat niet toegekend is, hoort niet op het blad aan het rek: het gaat

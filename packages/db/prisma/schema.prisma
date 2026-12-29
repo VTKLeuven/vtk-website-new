@@ -5824,8 +5824,6 @@ enum UitleenNotifyKind {
   materiaal
   flesserke
   transport
-  /// Materiaal van het Theokot; gaat naar wie `logistiek.theokot` heeft.
-  theokot
 }
 
 /// Wat er met een aanvraag gebeurde: de aanvrager diende ze in, paste ze aan of

@@ -44,6 +44,7 @@ describe('bron in de URL', () => {
   it('kent enkel de bronnen uit de lijst; de rest is de loods', () => {
     expect(parseCatalogSource('depot')).toBe('depot');
     expect(parseCatalogSource('loods')).toBe('loods');
+    expect(parseCatalogSource('theokot')).toBe('theokot');
     expect(parseCatalogSource('kelder')).toBe('loods');
     expect(parseCatalogSource(['depot'])).toBe('loods');
     expect(parseCatalogSource(undefined)).toBe('loods');

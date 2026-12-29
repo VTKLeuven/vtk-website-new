@@ -25,6 +25,8 @@ export type IconName =
   | 'planning'
   | 'basket'
   | 'bottle'
+  // Het Theokot (beheer en de bron in de catalogus).
+  | 'cup'
   | 'trash'
   | 'chart'
   | 'clock'
@@ -69,6 +71,12 @@ export function LogisticsIcon({ name, className, ...props }: SVGProps<SVGSVGElem
       <>
         <path d="M4 8.5 12 4l8 4.5v8L12 21l-8-4.5v-8Z" />
         <path d="m4.5 8.75 7.5 4.25 7.5-4.25M12 13v8" />
+      </>
+    ),
+    cup: (
+      <>
+        <path d="M5 9h11.5v7a3.5 3.5 0 0 1-3.5 3.5H8.5A3.5 3.5 0 0 1 5 16V9Z" />
+        <path d="M16.5 10.5h1.3a2.7 2.7 0 0 1 0 5.4h-1.3M8.5 3.5v2.3M12.7 3.5v2.3" />
       </>
     ),
     van: (

@@ -99,7 +99,7 @@ export async function linkToEventAction(
 
   if (target.kind === 'reservation') {
     const updated = await prisma.uitleenReservation.updateMany({
-      where: { id: target.id },
+      where: { id: target.id, owner: 'LOGISTIEK' },
       data: { eventId },
     });
     if (updated.count === 0) return { ok: false, error: 'Aanvraag niet gevonden.' };

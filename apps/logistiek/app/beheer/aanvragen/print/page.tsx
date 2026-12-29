@@ -25,7 +25,7 @@ export default async function DagPrintPage({
   const day = (datum && parseDateOnly(datum)) || todayDateOnly();
 
   const reservations = await prisma.uitleenReservation.findMany({
-    where: { pickupDate: day, status: { in: ['APPROVED', 'PICKED_UP'] } },
+    where: { owner: 'LOGISTIEK', pickupDate: day, status: { in: ['APPROVED', 'PICKED_UP'] } },
     orderBy: { eventName: 'asc' },
     select: printSheetSelect,
   });

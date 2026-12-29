@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation';
 import Link from '@vtk/ui/link';
 import {
   AdminHead,
@@ -18,10 +19,10 @@ import { driverColorVar } from '@/lib/driver-colors';
 import { shortDay } from '@/lib/kit-dates';
 import { dayPartLabel, todayDateOnly, tripHoursLabel } from '@/lib/uitleen';
 import { vehicleIconName } from '@/lib/vehicle-icon';
-import { requireManage } from '@/lib/session';
+import { canManage, canManageOwner, requireManage, requireSession } from '@/lib/session';
 import { copy, getLocale } from '@/lib/i18n';
 import { adminAgenda, adminWorkCounts, driverColorOverrides, flesserkeExpiringCount } from '@/lib/uitleen-server';
-import { beheerRequestHref } from '@/lib/request-href';
+import { beheerRequestHref, THEOKOT_REQUESTS_PATH } from '@/lib/request-href';
 
 // Absoluut: de pagina deelt haar segment met de layout van het beheer, en een
 // sjabloon geldt enkel voor de pagina's eronder.
@@ -40,6 +41,10 @@ export async function generateMetadata() {
  * aantal, en elke regel van vandaag opent zijn aanvraag of rit.
  */
 export default async function BeheerDashboardPage() {
+  // Dit overzicht is dat van Logistiek; wie enkel het Theokot beheert, begint bij
+  // zijn eigen aanvragen.
+  const viewer = await requireSession();
+  if (!canManage(viewer) && canManageOwner(viewer, 'THEOKOT')) redirect(THEOKOT_REQUESTS_PATH);
   await requireManage();
 
   const today = todayDateOnly();

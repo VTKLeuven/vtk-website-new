@@ -3,6 +3,8 @@
 import { useState, useTransition } from 'react';
 import { saveLineDecisionAction, saveLineQuantityAction } from '@/app/actions/beheer';
 import { useToast } from '@vtk/ui/toast';
+import { TheokotDrawing } from '@/components/theokot-drawing';
+import type { Owner } from '@/lib/owner';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
 import { ActionButton, IconButton, Meta, QuantityStepper, Tag } from '@/components/kit';
 import { LineGrantBadge } from '@/components/grant-badge';
@@ -45,11 +47,14 @@ export type DecisionLine = {
 };
 
 export function LineDecisions({
+  owner = 'LOGISTIEK',
   lines,
   label,
   quantityEditable = false,
   settled = false,
 }: {
+  /** Van wie het materiaal is: een item van het Theokot heeft een eigen tekening. */
+  owner?: Owner;
   lines: DecisionLine[];
   label: string;
   /** Afgehandeld: de server neemt geen beslissing of nota meer aan. */
@@ -60,7 +65,7 @@ export function LineDecisions({
   return (
     <LineList label={label}>
       {lines.map((line) => (
-        <DecisionRow key={line.id} line={line} quantityEditable={quantityEditable} settled={settled} />
+        <DecisionRow key={line.id} owner={owner} line={line} quantityEditable={quantityEditable} settled={settled} />
       ))}
     </LineList>
   );
@@ -70,10 +75,12 @@ export function LineDecisions({
 const STEPPER_MAX = 9999;
 
 function DecisionRow({
+  owner,
   line,
   quantityEditable,
   settled,
 }: {
+  owner: Owner;
   line: DecisionLine;
   quantityEditable: boolean;
   settled: boolean;
@@ -137,6 +144,9 @@ function DecisionRow({
   return (
     <LineRow
       photo={line.photo}
+      drawing={
+        owner === 'THEOKOT' ? <TheokotDrawing name={line.itemName} categoryName={line.categoryName} /> : undefined
+      }
       categoryName={line.categoryName}
       title={canStep ? line.itemName : `${line.quantity}× ${line.itemName}`}
       struck={rejected}
@@ -195,7 +205,7 @@ function DecisionRow({
       note={
         settled ? (
           line.adminNote ? (
-            <Meta icon="note" label="Nota van Logistiek">
+            <Meta icon="note" label={`Nota van ${owner === 'THEOKOT' ? 'het Theokot' : 'Logistiek'}`}>
               {line.adminNote}
             </Meta>
           ) : null
@@ -220,7 +230,7 @@ function DecisionRow({
                 welke lijn het notaveld hoort. */}
             <input
               type="text"
-              aria-label={`Logi-nota: ${line.itemName}`}
+              aria-label={`${owner === 'THEOKOT' ? 'Nota van het Theokot' : 'Logi-nota'}: ${line.itemName}`}
               value={note}
               onChange={(event) => setNote(event.target.value)}
               placeholder={rejected ? 'Waarom niet toegekend?' : 'Nota bij deze lijn'}

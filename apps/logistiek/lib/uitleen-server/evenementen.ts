@@ -30,7 +30,7 @@ export async function eventsInRange(from: Date, to: Date) {
       endAt: true,
       note: true,
       group: { select: { nameNl: true } },
-      _count: { select: { reservations: true, transport: true } },
+      _count: { select: { reservations: { where: { owner: 'LOGISTIEK' } }, transport: true } },
     },
     orderBy: { startAt: 'asc' },
   });
@@ -55,6 +55,7 @@ const eventInclude = {
     orderBy: { pickupDate: 'asc' as const },
     select: {
       id: true,
+      owner: true,
       status: true,
       eventName: true,
       pickupDate: true,
@@ -144,6 +145,16 @@ const eventInclude = {
 export type AdminEvent = Prisma.UitleenEventGetPayload<{ include: typeof eventInclude }>;
 
 /**
+ * Voor het beheer van Logistiek: zonder de aanvragen bij het Theokot, want daar
+ * beslist en laadt Logistiek niets van. Het lid ziet op zijn eigen evenement wel
+ * alles samen.
+ */
+const adminEventInclude = {
+  ...eventInclude,
+  reservations: { ...eventInclude.reservations, where: { owner: 'LOGISTIEK' as const } },
+} satisfies Prisma.UitleenEventInclude;
+
+/**
  * De evenementen, recentste startdatum eerst; evenementen zonder startdatum
  * sorteren op aanmaakmoment. Bewust alles in één query: het scherm toont per
  * evenement drie soorten aanvragen naast elkaar, en dat per rij ophalen zou
@@ -155,7 +166,7 @@ export async function adminEventsUpcoming(): Promise<AdminEvent[]> {
   return prisma.uitleenEvent.findMany({
     where: { OR: [{ startAt: null }, { startAt: { gte: since } }] },
     orderBy: [{ startAt: 'asc' }, { createdAt: 'desc' }],
-    include: eventInclude,
+    include: adminEventInclude,
   });
 }
 
@@ -172,7 +183,7 @@ export async function adminEventsArchive(year: number, page: number) {
   const rows = await prisma.uitleenEvent.findMany({
     where,
     orderBy: [{ startAt: 'desc' }],
-    include: eventInclude,
+    include: adminEventInclude,
     skip: (current - 1) * EVENT_ARCHIVE_PAGE_SIZE,
     take: EVENT_ARCHIVE_PAGE_SIZE,
   });
@@ -237,7 +248,7 @@ export async function memberEvent(
 }
 
 export async function adminEvent(id: string): Promise<AdminEvent | null> {
-  return prisma.uitleenEvent.findUnique({ where: { id }, include: eventInclude });
+  return prisma.uitleenEvent.findUnique({ where: { id }, include: adminEventInclude });
 }
 
 /**

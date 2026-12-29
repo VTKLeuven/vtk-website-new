@@ -1,6 +1,7 @@
 import 'server-only';
 import { prisma } from '@vtk/db';
 import type { Prisma, UitleenRequesterType } from '@prisma/client';
+import type { Owner } from '@/lib/owner';
 import { STOCK_CONSUMING_STATUSES } from '@/lib/uitleen';
 import { holdingLines, takenInWindow } from '@/lib/stock-window';
 import { auditLogInclude, yearsBetween } from './shared';
@@ -322,10 +323,10 @@ export async function reservationConflicts(
  * lijst. Eén query in plaats van `reservationConflicts` per rij: de lijst toont
  * er tweehonderd.
  */
-export async function conflictingReservationIds(): Promise<Set<string>> {
+export async function conflictingReservationIds(owner: Owner = 'LOGISTIEK'): Promise<Set<string>> {
   const [open, blocking, items] = await Promise.all([
     prisma.uitleenReservation.findMany({
-      where: { status: 'REQUESTED', lines: { some: {} } },
+      where: { owner, status: 'REQUESTED', lines: { some: {} } },
       select: {
         id: true,
         pickupDate: true,
@@ -334,14 +335,14 @@ export async function conflictingReservationIds(): Promise<Set<string>> {
       },
     }),
     prisma.uitleenReservation.findMany({
-      where: { status: { in: STOCK_CONSUMING_STATUSES } },
+      where: { owner, status: { in: STOCK_CONSUMING_STATUSES } },
       select: {
         pickupDate: true,
         returnDate: true,
         lines: { select: { itemId: true, quantity: true, lineStatus: true } },
       },
     }),
-    prisma.uitleenItem.findMany({ select: { id: true, quantity: true } }),
+    prisma.uitleenItem.findMany({ where: { owner }, select: { id: true, quantity: true } }),
   ]);
   const stockById = new Map(items.map((item) => [item.id, item.quantity]));
 
@@ -393,19 +394,27 @@ export const OPEN_RESERVATION_WHERE: Prisma.UitleenReservationWhereInput = {
  * aanvraag staat in beide, en een aanvraag zonder enige lijn (kan niet meer
  * ingediend worden, maar oude rijen bestaan) bij materiaal, zodat ze nergens
  * uit beeld valt.
+ *
+ * `theokot` is geen soort lijn maar een andere eigenaar: aanvragen waar het
+ * Theokot over beslist. Die staan in geen van de twee lijsten van Logistiek.
  */
-export type ReservationKind = 'material' | 'flesserke';
+export type ReservationKind = 'material' | 'flesserke' | 'theokot';
 
-export function reservationKindWhere(kind: ReservationKind): Prisma.UitleenReservationWhereInput {
-  return kind === 'flesserke'
-    ? { flesserkeLines: { some: {} } }
-    : { OR: [{ lines: { some: {} } }, { flesserkeLines: { none: {} } }] };
+export function ownerOfKind(kind: ReservationKind): Owner {
+  return kind === 'theokot' ? 'THEOKOT' : 'LOGISTIEK';
 }
 
-export async function adminReservationsOpen(requesterType?: UitleenRequesterType, kind?: ReservationKind) {
+export function reservationKindWhere(kind: ReservationKind): Prisma.UitleenReservationWhereInput {
+  if (kind === 'theokot') return { owner: 'THEOKOT' };
+  return kind === 'flesserke'
+    ? { owner: 'LOGISTIEK', flesserkeLines: { some: {} } }
+    : { owner: 'LOGISTIEK', OR: [{ lines: { some: {} } }, { flesserkeLines: { none: {} } }] };
+}
+
+export async function adminReservationsOpen(requesterType: UitleenRequesterType | undefined, kind: ReservationKind) {
   return prisma.uitleenReservation.findMany({
     where: {
-      AND: [OPEN_RESERVATION_WHERE, requesterType ? { requesterType } : {}, kind ? reservationKindWhere(kind) : {}],
+      AND: [OPEN_RESERVATION_WHERE, requesterType ? { requesterType } : {}, reservationKindWhere(kind)],
     },
     orderBy: [{ createdAt: 'desc' }],
     include: adminReservationInclude,
@@ -418,15 +427,15 @@ export const RESERVATION_ARCHIVE_PAGE_SIZE = 50;
 export async function adminReservationsArchive(
   year: number,
   page: number,
-  requesterType?: UitleenRequesterType,
-  kind?: ReservationKind
+  requesterType: UitleenRequesterType | undefined,
+  kind: ReservationKind
 ) {
   // `pickupDate` is een datum zonder uur, als middernacht UTC bewaard.
   const where: Prisma.UitleenReservationWhereInput = {
     pickupDate: { gte: new Date(Date.UTC(year, 6, 15)), lt: new Date(Date.UTC(year + 1, 6, 15)) },
     NOT: OPEN_RESERVATION_WHERE,
     ...(requesterType ? { requesterType } : {}),
-    ...(kind ? { AND: [reservationKindWhere(kind)] } : {}),
+    AND: [reservationKindWhere(kind)],
   };
   const total = await prisma.uitleenReservation.count({ where });
   const pageCount = Math.max(1, Math.ceil(total / RESERVATION_ARCHIVE_PAGE_SIZE));
@@ -442,10 +451,10 @@ export async function adminReservationsArchive(
 }
 
 /** De werkingsjaren met aanvragen, nieuwste eerst, voor de keuze van het archief. */
-export async function adminReservationYears(): Promise<number[]> {
+export async function adminReservationYears(owner: Owner = 'LOGISTIEK'): Promise<number[]> {
   const [first, last] = await Promise.all([
-    prisma.uitleenReservation.findFirst({ orderBy: { pickupDate: 'asc' }, select: { pickupDate: true } }),
-    prisma.uitleenReservation.findFirst({ orderBy: { pickupDate: 'desc' }, select: { pickupDate: true } }),
+    prisma.uitleenReservation.findFirst({ where: { owner }, orderBy: { pickupDate: 'asc' }, select: { pickupDate: true } }),
+    prisma.uitleenReservation.findFirst({ where: { owner }, orderBy: { pickupDate: 'desc' }, select: { pickupDate: true } }),
   ]);
   return yearsBetween(first?.pickupDate, last?.pickupDate);
 }
@@ -535,7 +544,7 @@ export async function requestTemplates(): Promise<RequestTemplate[]> {
       description: true,
       group: { select: { nameNl: true } },
       lines: {
-        where: { item: { active: true } },
+        where: { item: { active: true, owner: 'LOGISTIEK' } },
         orderBy: { item: { name: 'asc' } },
         select: { itemId: true, quantity: true, item: { select: { name: true } } },
       },

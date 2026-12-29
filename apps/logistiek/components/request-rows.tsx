@@ -5,6 +5,7 @@ import type { IconName } from '@/components/logistics-icon';
 import { ReservationStatusBadge, VanStatusBadge } from '@/components/status-badge';
 import { memberFlesserkeLines, type GrantedLine } from '@/lib/flesserke-decision';
 import type { LogistiekLocale } from '@/lib/i18n-shared';
+import type { Owner } from '@/lib/owner';
 import { shortDay, shortPeriod, tileDay } from '@/lib/kit-dates';
 import { dayPartLabel, toBrusselsDateValue, todayDateOnly, tripHoursLabel, tripTitle } from '@/lib/uitleen';
 import { vehicleIconName } from '@/lib/vehicle-icon';
@@ -116,6 +117,8 @@ export type ReservationRowData = {
   returnDate: Date;
   pickupPart?: string | null;
   returnPart?: string | null;
+  /** Van wie het materiaal is; weggelaten is dat Logistiek. */
+  owner?: Owner;
 };
 
 type SharedRow = {
@@ -159,7 +162,10 @@ export function ReservationRow({
   const today = todayDateOnly();
   const late = isOverdue(reservation, today);
   const drinksOnly = kinds.length === 1 && kinds[0] === 'flesserke';
-  const kind = drinksOnly
+  const theokot = reservation.owner === 'THEOKOT';
+  const kind = theokot
+    ? en ? 'Equipment from Theokot' : 'Materiaal van het Theokot'
+    : drinksOnly
     ? 'Flesserke'
     : kinds.includes('flesserke')
       ? en ? 'Equipment and Flesserke' : 'Materiaal en flesserke'
@@ -192,7 +198,7 @@ export function ReservationRow({
               {en ? 'Overdue' : 'Te laat terug'}
             </Meta>
           ) : null}
-          {named ? <Meta icon={drinksOnly ? 'bottle' : 'material'}>{kind}</Meta> : null}
+          {named ? <Meta icon={theokot ? 'cup' : drinksOnly ? 'bottle' : 'material'}>{kind}</Meta> : null}
           {meta}
         </>
       }

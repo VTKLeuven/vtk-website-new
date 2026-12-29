@@ -120,7 +120,7 @@ export function sheetSections(sheet: MaterialListSheet): SheetSection[] {
   if (loods.length > 0) {
     sections.push({
       key: 'loods',
-      title: 'Materiaal uit de loods',
+      title: sheet.owner === 'THEOKOT' ? 'Materiaal van het Theokot' : 'Materiaal uit de loods',
       caption: null,
       itemLabel: 'Materiaal',
       detailLabel: 'Plaats',

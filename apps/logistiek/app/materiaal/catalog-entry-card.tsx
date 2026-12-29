@@ -4,6 +4,8 @@ import Link from '@vtk/ui/link';
 import { formatEuro } from '@/lib/uitleen';
 import { entryMax, type CatalogEntry, type CatalogPhoto } from '@/lib/catalog-entry';
 import { CategoryIcon, CategoryThumb } from '@/components/category-thumb';
+import { TheokotDrawing, TheokotThumb } from '@/components/theokot-drawing';
+import { OWNER_COPY } from '@/lib/owner';
 import { Meta, MetaLine, QuantityStepper, Row, Tag, Tile } from '@/components/kit';
 import { SetContents } from '@/components/set-contents';
 import { catalogCopy } from './catalog-copy';
@@ -110,6 +112,7 @@ export function CatalogEntryCard({
   // dat Logistiek kan oplossen door te schuiven. Meer dan er bestaat, kan nooit.
   const max = entryMax(entry);
   const short = available !== undefined && quantity > available;
+  const team = OWNER_COPY[entry.source === 'theokot' ? 'THEOKOT' : 'LOGISTIEK'].name;
   // De namen in het depot komen Nederlandstalig uit de catalogus van de provincie.
   const lang = entry.depot && en ? 'nl-BE' : undefined;
   const photo = entry.photos[0];
@@ -183,8 +186,8 @@ export function CatalogEntryCard({
         {short ? (
           <p className="rounded-lg bg-vtk-warn-soft px-2.5 py-1.5 text-vtk-warn">
             {en
-              ? `You are asking for ${quantity}, but only ${available} are free then. Logistics will look at it.`
-              : `Je vraagt er ${quantity}, maar in die periode zijn er maar ${available} vrij. Logistiek bekijkt het.`}
+              ? `You are asking for ${quantity}, but only ${available} are free then. ${team.en} will look at it.`
+              : `Je vraagt er ${quantity}, maar in die periode zijn er maar ${available} vrij. ${entry.source === 'theokot' ? 'Het ' : ''}${team.nl} bekijkt het.`}
           </p>
         ) : null}
         {offersOther ? (
@@ -213,7 +216,13 @@ export function CatalogEntryCard({
       <Row
         lead={
           <Tile>
-            {photo ? <CatalogPhotoImg photo={photo} size="thumb" /> : <CategoryIcon categoryName={categoryName} />}
+            {photo ? (
+              <CatalogPhotoImg photo={photo} size="thumb" />
+            ) : entry.source === 'theokot' ? (
+              <TheokotDrawing name={entry.name} categoryName={categoryName} />
+            ) : (
+              <CategoryIcon categoryName={categoryName} />
+            )}
           </Tile>
         }
         title={title}
@@ -259,6 +268,8 @@ export function CatalogEntryCard({
             size="thumb"
             className={entry.depot ? `h-full ${CUTOUT_PHOTO} p-2.5` : 'h-full w-full object-cover'}
           />
+        ) : entry.source === 'theokot' ? (
+          <TheokotThumb name={entry.name} categoryName={categoryName} />
         ) : (
           <CategoryThumb categoryName={categoryName} />
         )}

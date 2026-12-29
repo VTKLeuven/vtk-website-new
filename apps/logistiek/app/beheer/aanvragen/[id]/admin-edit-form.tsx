@@ -7,6 +7,7 @@ import type { RequesterOption } from '@/app/materiaal/event-fields';
 import { ReservationForm, type LockedDepotLine, type ReservationFormInitial } from '@/app/materiaal/reservation-form';
 import { catalogCopy } from '@/app/materiaal/catalog-copy';
 import { loodsCatalogToEntries } from '@/lib/catalog-entry';
+import type { Owner } from '@/lib/owner';
 import type { CatalogCategory } from '@/lib/uitleen-server';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
 import { Group, GroupTitle } from '@/components/kit';
@@ -19,6 +20,7 @@ import { useEditing } from './editing-context';
  */
 export function AdminReservationEditor({
   reservationId,
+  owner,
   catalog,
   depotLines,
   groups,
@@ -26,6 +28,8 @@ export function AdminReservationEditor({
   showRentPrices,
 }: {
   reservationId: string;
+  /** Van wie de aanvraag is; de catalogus bevat enkel items van die eigenaar. */
+  owner: Owner;
   catalog: CatalogCategory[];
   depotLines: LockedDepotLine[];
   groups: RequesterOption[];
@@ -38,6 +42,8 @@ export function AdminReservationEditor({
   // aantal enkel hier te wijzigen (U7, `editing-context.tsx`).
   const { editing: open, setEditing: setOpen } = useEditing();
 
+  const source = owner === 'THEOKOT' ? 'theokot' : 'loods';
+
   // De knop staat in de kop (`EditRequestButton`).
   if (!open) return null;
 
@@ -45,7 +51,7 @@ export function AdminReservationEditor({
     <Group labelledBy="aanvraag-bewerken">
       <GroupTitle id="aanvraag-bewerken" title="Aanvraag bewerken" />
       <ReservationForm
-        sources={[{ key: 'loods', categories: loodsCatalogToEntries(catalog) }]}
+        sources={[{ key: source, categories: loodsCatalogToEntries(catalog, source) }]}
         lockedDepotLines={depotLines}
         lockedDepotNote={catalogCopy.nl.lockedTeam}
         groups={groups}

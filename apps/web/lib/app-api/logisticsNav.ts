@@ -6,12 +6,16 @@
  * en faalt zodra een onderdeel, adres of naam niet meer gelijkloopt. Het
  * overzicht (`/beheer`) staat er niet in: dat is het scherm in de app zelf.
  */
+import type { Permission } from "@vtk/auth";
+
 export type LogisticsNavLink = { key: string; href: string; nl: string; en: string };
 
 export type LogisticsNavGroup = {
   key: string;
   /** `null`: losse onderdelen, zonder kop. */
   label: { nl: string; en: string } | null;
+  /** Extra recht bovenop `logistiek.manage`; leeg = elk teamlid. */
+  permission?: Permission;
   links: LogisticsNavLink[];
 };
 
@@ -43,6 +47,17 @@ export const LOGISTICS_NAV: LogisticsNavGroup[] = [
     links: [
       { key: "drinksStock", href: "/beheer/flesserke", nl: "Voorraad", en: "Stock" },
       { key: "drinksRequests", href: "/beheer/flesserke/aanvragen", nl: "Aanvragen", en: "Requests" },
+    ],
+  },
+  {
+    // Het Theokot beheert zijn eigen materiaal, met een eigen recht: deze groep
+    // staat er enkel voor wie dat heeft (`logisticsSections`).
+    key: "theokot",
+    label: { nl: "Theokot", en: "Theokot" },
+    permission: "logistiek.theokot",
+    links: [
+      { key: "theokotRequests", href: "/beheer/theokot/aanvragen", nl: "Aanvragen", en: "Requests" },
+      { key: "theokotInventory", href: "/beheer/theokot/inventaris", nl: "Inventaris", en: "Inventory" },
     ],
   },
   {

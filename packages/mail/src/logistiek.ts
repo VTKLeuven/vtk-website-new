@@ -22,8 +22,14 @@ export type UitleenMailLocale = 'nl' | 'en';
 /** Wat Logistiek met een aanvraag deed; elk ervan mailt de aanvrager. */
 export type UitleenMailEvent = 'APPROVED' | 'REJECTED' | 'EDITED' | 'REOPENED';
 
-/** Zoals `NOTIFY_KINDS` in apps/logistiek/lib/uitleen.ts. */
-export type UitleenNotifyKind = 'materiaal' | 'flesserke' | 'transport';
+/** Zoals `MAIL_KINDS` in apps/logistiek/lib/uitleen-notify.ts. */
+export type UitleenNotifyKind = 'materiaal' | 'flesserke' | 'transport' | 'theokot';
+
+/**
+ * Wie de mail stuurt. Het Theokot leent zijn eigen materiaal uit via dezelfde
+ * site; de aanvrager moet zien wie er besliste en bij wie hij terecht kan.
+ */
+export type UitleenMailTeam = 'logistiek' | 'theokot';
 
 export type UitleenMail = { subject: string; text: string };
 
@@ -31,6 +37,13 @@ export type UitleenMail = { subject: string; text: string };
 export type UitleenDigestEntry = { title: string; text: string };
 
 export const UITLEEN_SUBJECT_PREFIX = 'VTK Logistiek';
+const THEOKOT_SUBJECT_PREFIX = 'VTK Theokot';
+
+/** Het team aan het begin van een zin. */
+function teamName(team: UitleenMailTeam, locale: UitleenMailLocale): string {
+  if (team === 'theokot') return locale !== 'en' ? 'Het Theokot' : 'The Theokot';
+  return locale !== 'en' ? 'Logistiek' : 'Logistics';
+}
 
 /**
  * Blokken aan elkaar met een lege regel ertussen. Een blok dat er niet is, valt
@@ -51,15 +64,22 @@ function greeting(name: string, locale: UitleenMailLocale): string | null {
   return locale !== 'en' ? `Dag ${name},` : `Hi ${name},`;
 }
 
-function signOff(locale: UitleenMailLocale): string {
+function signOff(locale: UitleenMailLocale, team: UitleenMailTeam = 'logistiek'): string {
+  if (team === 'theokot') return locale !== 'en' ? 'Groeten,\nTheokot VTK' : 'Regards,\nTheokot VTK';
   return locale !== 'en' ? 'Groeten,\nLogistiek VTK' : 'Regards,\nLogistics VTK';
 }
 
 /** Waar de mail over gaat; bepaalt of we "je aanvraag" of "je rit" schrijven. */
 type MailSubject = 'reservation' | 'trip';
 
-function eventWords(event: UitleenMailEvent, subject: MailSubject, locale: UitleenMailLocale) {
+function eventWords(
+  event: UitleenMailEvent,
+  subject: MailSubject,
+  locale: UitleenMailLocale,
+  team: UitleenMailTeam = 'logistiek'
+) {
   const nl = locale !== 'en';
+  const who = teamName(team, locale);
   const thing = nl
     ? subject === 'trip'
       ? 'je rit'
@@ -79,31 +99,36 @@ function eventWords(event: UitleenMailEvent, subject: MailSubject, locale: Uitle
         : { subject: 'rejected', lead: `${Thing} has been rejected.` };
     case 'EDITED':
       return nl
-        ? { subject: 'aangepast', lead: `Logistiek heeft ${thing} aangepast.` }
-        : { subject: 'changed', lead: `Logistics changed ${thing}.` };
+        ? { subject: 'aangepast', lead: `${who} heeft ${thing} aangepast.` }
+        : { subject: 'changed', lead: `${who} changed ${thing}.` };
     case 'REOPENED':
       return nl
         ? {
             subject: 'terug open',
-            lead: `Logistiek heeft de beslissing over ${thing} teruggedraaid; ze staat weer open.`,
+            lead: `${who} heeft de beslissing over ${thing} teruggedraaid; ze staat weer open.`,
           }
         : {
             subject: 'reopened',
-            lead: `Logistics undid the decision on ${thing}; it is open again.`,
+            lead: `${who} undid the decision on ${thing}; it is open again.`,
           };
   }
 }
 
 /** Ondertekening plus de link naar het overzicht van het lid zelf. */
-function memberFooter(subject: MailSubject, locale: UitleenMailLocale, baseUrl: string): string {
+function memberFooter(
+  subject: MailSubject,
+  locale: UitleenMailLocale,
+  baseUrl: string,
+  team: UitleenMailTeam = 'logistiek'
+): string {
   const nl = locale !== 'en';
   const url = `${baseUrl}${subject === 'trip' ? '/ritten' : '/reservaties'}`;
   if (nl) {
     const what = subject === 'trip' ? 'Je rit bekijken' : 'Je aanvraag bekijken';
-    return `${what}: ${url}\n\n${signOff(locale)}`;
+    return `${what}: ${url}\n\n${signOff(locale, team)}`;
   }
   const what = subject === 'trip' ? 'View your trip' : 'View your request';
-  return `${what}: ${url}\n\n${signOff(locale)}`;
+  return `${what}: ${url}\n\n${signOff(locale, team)}`;
 }
 
 /**
@@ -153,6 +178,8 @@ export type ReservationMailLine = {
  * meegenomen naar het evenement.
  */
 export function reservationDecisionMail(input: {
+  /** Wie besliste; zonder waarde Logistiek. */
+  team?: UitleenMailTeam;
   locale: UitleenMailLocale;
   recipientName: string;
   event: UitleenMailEvent;
@@ -179,7 +206,8 @@ export function reservationDecisionMail(input: {
 }): UitleenMail {
   const { locale } = input;
   const nl = locale !== 'en';
-  const words = eventWords(input.event, 'reservation', locale);
+  const team = input.team ?? 'logistiek';
+  const words = eventWords(input.event, 'reservation', locale, team);
   const teamNote = input.teamNote?.trim();
 
   const lineText = (line: {
@@ -225,11 +253,22 @@ export function reservationDecisionMail(input: {
       ? `${input.lines.length === 0 && flesserke.length > 0 ? (nl ? 'Flesserke' : 'Drinks') : nl ? 'Materiaal' : 'Items'}:\n${items}${refusedBlock}`
       : refusedBlock.trim() || null,
     detailBlock(input.detail, input.event, locale),
-    teamNote ? `${nl ? 'Nota van Logistiek:' : 'Note from Logistics:'} ${teamNote}` : null,
-    memberFooter('reservation', locale, input.baseUrl),
+    teamNote
+      ? `${
+          team === 'theokot'
+            ? nl
+              ? 'Nota van het Theokot:'
+              : 'Note from the Theokot:'
+            : nl
+              ? 'Nota van Logistiek:'
+              : 'Note from Logistics:'
+        } ${teamNote}`
+      : null,
+    memberFooter('reservation', locale, input.baseUrl, team),
   ]);
 
-  return { subject: `${UITLEEN_SUBJECT_PREFIX}: ${input.requestName} ${words.subject}`, text };
+  const prefix = team === 'theokot' ? THEOKOT_SUBJECT_PREFIX : UITLEEN_SUBJECT_PREFIX;
+  return { subject: `${prefix}: ${input.requestName} ${words.subject}`, text };
 }
 
 export type TripMailLeg = {
@@ -521,7 +560,9 @@ export function teamDigestMail(input: {
   const { kind, baseUrl, requests } = input;
   const cancellations = input.cancellations ?? [];
   const changes = input.changes ?? [];
-  const noun = kind === 'transport' ? 'ritaanvraag' : `${kind}aanvraag`;
+  const prefix = kind === 'theokot' ? THEOKOT_SUBJECT_PREFIX : UITLEEN_SUBJECT_PREFIX;
+  const noun =
+    kind === 'transport' ? 'ritaanvraag' : kind === 'theokot' ? 'Theokot-aanvraag' : `${kind}aanvraag`;
   const nouns = noun.replace(/aanvraag$/, 'aanvragen');
   const numbered = (entries: UitleenDigestEntry[], offset: number) =>
     entries.map((entry, index) => `${offset + index + 1}. ${entry.title}\n\n${entry.text}`);
@@ -530,8 +571,8 @@ export function teamDigestMail(input: {
   if (changes.length > 0 && requests.length === 0 && cancellations.length === 0) {
     const subject =
       changes.length === 1
-        ? `${UITLEEN_SUBJECT_PREFIX}: ${noun} aangepast, ${changes[0].title}`
-        : `${UITLEEN_SUBJECT_PREFIX}: ${changes.length} ${nouns} aangepast`;
+        ? `${prefix}: ${noun} aangepast, ${changes[0].title}`
+        : `${prefix}: ${changes.length} ${nouns} aangepast`;
     const text = joinBlocks([
       changes.length === 1
         ? `De aanvrager paste deze ${noun} aan. Zo staat ze er nu:`
@@ -561,7 +602,7 @@ export function teamDigestMail(input: {
       offset += entries.length;
     }
     return {
-      subject: `${UITLEEN_SUBJECT_PREFIX}: ${parts.join(', ')}`,
+      subject: `${prefix}: ${parts.join(', ')}`,
       text: joinBlocks([`Er is beweging in de ${nouns} op ${baseUrl}.`, ...blocks]),
     };
   }
@@ -570,8 +611,8 @@ export function teamDigestMail(input: {
   if (cancellations.length === 0) {
     const subject =
       requests.length === 1
-        ? `${UITLEEN_SUBJECT_PREFIX}: nieuwe ${noun}, ${requests[0].title}`
-        : `${UITLEEN_SUBJECT_PREFIX}: ${requests.length} nieuwe ${nouns}`;
+        ? `${prefix}: nieuwe ${noun}, ${requests[0].title}`
+        : `${prefix}: ${requests.length} nieuwe ${nouns}`;
     const text = joinBlocks([
       requests.length === 1
         ? `Er is een nieuwe ${noun} binnengekomen op ${baseUrl}.`
@@ -585,8 +626,8 @@ export function teamDigestMail(input: {
   if (requests.length === 0) {
     const subject =
       cancellations.length === 1
-        ? `${UITLEEN_SUBJECT_PREFIX}: ${noun} geannuleerd, ${cancellations[0].title}`
-        : `${UITLEEN_SUBJECT_PREFIX}: ${cancellations.length} ${nouns} geannuleerd`;
+        ? `${prefix}: ${noun} geannuleerd, ${cancellations[0].title}`
+        : `${prefix}: ${cancellations.length} ${nouns} geannuleerd`;
     const text = joinBlocks([
       cancellations.length === 1
         ? `De aanvrager heeft deze ${noun} geannuleerd.`
@@ -597,7 +638,7 @@ export function teamDigestMail(input: {
   }
 
   // Allebei: twee kopjes, één nummering zodat "punt 3" in de mail eenduidig is.
-  const subject = `${UITLEEN_SUBJECT_PREFIX}: ${requests.length} nieuwe ${
+  const subject = `${prefix}: ${requests.length} nieuwe ${
     requests.length === 1 ? noun : nouns
   }, ${cancellations.length} geannuleerd`;
   const text = joinBlocks([

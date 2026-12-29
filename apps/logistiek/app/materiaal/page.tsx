@@ -23,7 +23,8 @@ export const generateMetadata = localizedTitle({ nl: copy.nl.navMaterial, en: co
 
 /**
  * De catalogus en het aanvraagformulier. Boven de zoekbalk kies je de bron
- * (D15): de loods (standaard) of het depot van de provincie (`?bron=depot`).
+ * (D15): de loods (standaard), het depot van de provincie (`?bron=depot`) of het
+ * materiaal van het Theokot (`?bron=theokot`).
  * `?artikel=<nummer bij de provincie>` zet dat artikel meteen in de aanvraag:
  * zo komen de knop op het tabblad "Bij de provincie" van een item en het
  * detailvenster van een artikel uit het depot hier terecht.
@@ -69,18 +70,24 @@ export default async function MateriaalPage({
   }
 
   // Het depot van de provincie is er enkel voor posten, werkgroepen en
-  // jaarwerkingen (D14): een externe krijgt die bron niet, en de catalogus wordt
-  // voor hem ook niet opgehaald.
-  const [catalog, depot, content, templates, events] = await Promise.all([
+  // jaarwerkingen (D14), en dat van het Theokot ook: een externe krijgt die
+  // bronnen niet, en de catalogus wordt voor hem ook niet opgehaald.
+  const [catalog, depot, theokot, content, templates, events] = await Promise.all([
     getCatalog(),
     external ? Promise.resolve([]) : depotCatalogue(),
+    external ? Promise.resolve([]) : getCatalog('THEOKOT'),
     getPublicCopy(locale),
     external ? Promise.resolve([]) : requestTemplates(),
     external ? Promise.resolve([]) : selectableEvents(session.groups.map((g) => g.id)),
   ]);
   const sources: CatalogSource[] = [
     { key: 'loods', categories: loodsCatalogToEntries(catalog) },
-    ...(external ? [] : [{ key: 'depot' as const, categories: depot }]),
+    ...(external
+      ? []
+      : [
+          { key: 'depot' as const, categories: depot },
+          { key: 'theokot' as const, categories: loodsCatalogToEntries(theokot, 'theokot') },
+        ]),
   ];
   const preselectedCategory = artikel
     ? depot.find((category) => category.items.some((item) => item.depot?.rentMagicId === artikel))
@@ -95,16 +102,16 @@ export default async function MateriaalPage({
         </>
       }
     >
-      {/* Een externe die een link naar het depot volgde: zeggen waarom hij de
+      {/* Een externe die een link naar een andere bron volgde: zeggen waarom hij de
           loods ziet, in plaats van stil van bron te wisselen. */}
-      {external && source === 'depot' ? (
+      {external && source !== 'loods' ? (
         <div className="mb-[22px]">
-          <Notice tone="info" icon="building">
-            {catalogCopy[locale].externDepot}
+          <Notice tone="info" icon={source === 'depot' ? 'building' : 'cup'}>
+            {source === 'depot' ? catalogCopy[locale].externDepot : catalogCopy[locale].externTheokot}
           </Notice>
         </div>
       ) : null}
-      {catalog.length === 0 && depot.length === 0 ? (
+      {catalog.length === 0 && depot.length === 0 && theokot.length === 0 ? (
         <Empty>
           {locale === 'en' ? 'The catalogue is still empty. Check back later, or email ' : 'De catalogus is nog leeg. Kom later terug, of mail '}
           <a href="mailto:logistiek@vtk.be" className="kit-link">

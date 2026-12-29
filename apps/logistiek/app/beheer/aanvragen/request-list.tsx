@@ -25,12 +25,18 @@ import { ContentsLine, isOverdue, pickupPeriod } from '@/components/request-rows
 import { WeekDownloadButton } from '@/components/week-download-button';
 import { SortChipLinks, nextSortDir, type SortDir } from '@/app/beheer/sort';
 import { decisionProgress, holdsStock } from '@/lib/flesserke-decision';
-import { flesserkeRequestHref, isFlesserkeOnly } from '@/lib/request-href';
+import {
+  beheerRequestHref,
+  FLESSERKE_REQUESTS_PATH,
+  isFlesserkeOnly,
+  MATERIAL_REQUESTS_PATH,
+  THEOKOT_REQUESTS_PATH,
+} from '@/lib/request-href';
 import { reservationGrant } from '@/lib/line-grant';
 import { depotShortNotice } from '@/lib/depot';
 import { tileDay } from '@/lib/kit-dates';
 import { needsPreparing, prepareProgress, PREPARE_WINDOW_DAYS } from '@/lib/prepare-progress';
-import { requireManage } from '@/lib/session';
+import { requireOwnerManage } from '@/lib/session';
 import { chargesRequester, formatEuro, isLastMinute, requesterLabel, todayDateOnly } from '@/lib/uitleen';
 import {
   adminReservationsArchive,
@@ -40,6 +46,7 @@ import {
   conflictingReservationIds,
   depotToOrder,
   getLogistiekSettings,
+  ownerOfKind,
   type AdminReservation,
   type ReservationKind,
 } from '@/lib/uitleen-server';
@@ -126,25 +133,32 @@ export type RequestListParams = {
 const TITLES: Record<ReservationKind, string> = {
   material: 'Materiaalaanvragen',
   flesserke: 'Flesserke-aanvragen',
+  theokot: 'Aanvragen Theokot',
 };
 
 const BASE_PATH: Record<ReservationKind, string> = {
-  material: '/beheer/aanvragen',
-  flesserke: '/beheer/flesserke/aanvragen',
+  material: MATERIAL_REQUESTS_PATH,
+  flesserke: FLESSERKE_REQUESTS_PATH,
+  theokot: THEOKOT_REQUESTS_PATH,
 };
 
 /**
- * De lijst van aanvragen in het beheer, voor materiaal of voor flesserke (M4).
+ * De lijst van aanvragen in het beheer: materiaal, flesserke (M4) of het
+ * materiaal van het Theokot.
  *
- * Eén component voor beide routes: de twee lijsten verschillen enkel in welke
+ * Eén component voor de drie routes: de lijsten verschillen enkel in welke
  * aanvragen erin staan, wat de inhoud van een rij toont en welke bulkactie kan.
  * Daarvoor een kopie bijhouden, zou na de eerste wijziging uit elkaar lopen.
  */
 export async function RequestList({ kind, params }: { kind: ReservationKind; params: RequestListParams }) {
-  await requireManage();
+  const owner = ownerOfKind(kind);
+  await requireOwnerManage(owner);
+  // Alles met lijnen uit een inventaris (de loods of het Theokot): klaarzetten,
+  // en in bulk terug. Flesserke is verbruik en telt per lijn af.
+  const lends = kind !== 'flesserke';
   const { type, sort, dir, jaar, pagina, klaar, toon } = params;
-  // Klaarzetten bestaat enkel voor materiaal: flesserke telt men bij het afhalen.
-  const toPrepareOnly = kind === 'material' && klaar === 'nog';
+  // Klaarzetten bestaat niet voor flesserke: dat telt men bij het afhalen.
+  const toPrepareOnly = lends && klaar === 'nog';
   const view: View = toPrepareOnly
     ? 'prepare'
     : (VIEWS.find((value) => value === toon && value !== 'prepare') ?? 'all');
@@ -154,13 +168,12 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
   // pagina van de materiaalaanvraag; `?lijst=flesserke` zegt haar naar welke
   // lijst "terug" moet.
   const ownPage = (reservation: AdminReservation) =>
-    kind === 'flesserke' && isFlesserkeOnly(reservation)
-      ? flesserkeRequestHref(reservation.id)
-      : `/beheer/aanvragen/${reservation.id}`;
+    kind === 'material' ? `${MATERIAL_REQUESTS_PATH}/${reservation.id}` : beheerRequestHref(reservation);
   const detailHref = (reservation: AdminReservation) =>
     `${ownPage(reservation)}${kind === 'flesserke' && !isFlesserkeOnly(reservation) ? '?lijst=flesserke' : ''}`;
-  // Flesserke is enkel voor interne werking: een tab "Externen" bleef daar altijd leeg.
-  const tabs = kind === 'flesserke' ? TABS.filter((tab) => tab.value !== 'EXTERN') : TABS;
+  // Flesserke en het Theokot zijn enkel voor interne werking: een tab
+  // "Externen" bleef daar altijd leeg.
+  const tabs = kind === 'material' ? TABS : TABS.filter((tab) => tab.value !== 'EXTERN');
   const activeTab = tabs.some((t) => t.value === type) ? type! : 'all';
 
   // Zonder expliciete keuze krijgt elke sectie haar eigen logische volgorde:
@@ -178,9 +191,9 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
   const [reservations, archive, years, settings, conflicting, toOrder] = await Promise.all([
     adminReservationsOpen(requesterType, kind),
     adminReservationsArchive(archiveYear, archivePage, requesterType, kind),
-    adminReservationYears(),
+    adminReservationYears(owner),
     getLogistiekSettings(),
-    conflictingReservationIds(),
+    conflictingReservationIds(owner),
     // Het depot van de provincie (D14) hoort bij materiaal.
     kind === 'material' ? depotToOrder() : Promise.resolve([]),
   ]);
@@ -194,7 +207,7 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
   const unsettled = reservations.filter((r) => r.status === 'RETURNED');
   // Nog klaar te zetten (M8): goedgekeurd, niet alles klaar, af te halen
   // binnen de week (of al voorbij en nog niet afgehaald).
-  const toPrepare = kind === 'material' ? approved.filter((r) => needsPreparing(r, today)) : [];
+  const toPrepare = lends ? approved.filter((r) => needsPreparing(r, today)) : [];
 
   /** De volgorde van een groep: wat het team koos, of anders wat bij die groep hoort. */
   const inOrder = (list: AdminReservation[], fallback: (list: AdminReservation[]) => AdminReservation[]) =>
@@ -260,7 +273,7 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
     const grant =
       reservation.status === 'APPROVED' || reservation.status === 'PICKED_UP' || reservation.status === 'RETURNED'
         ? reservationGrant(
-            kind === 'material' ? [...reservation.lines, ...reservation.depotLines] : reservation.flesserkeLines
+            lends ? [...reservation.lines, ...reservation.depotLines] : reservation.flesserkeLines
           )
         : null;
     // Nog te beslissen of nog niet afgehaald, terwijl de afhaaldag voorbij is.
@@ -290,9 +303,9 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
         tags={
           <>
             <Tag srPrefix="voor ">{requesterLabel(reservation)}</Tag>
-            {/* De gewone termijn gaat over de loods; voor het depot zegt
+            {/* De termijn is een instelling van Logistiek en gaat over de loods; voor het depot zegt
                 "kort dag" het. Een gemengde aanvraag (D15) kan beide hebben. */}
-            {lastMinute && reservation.lines.length > 0 ? <Tag tone="warn">Last minute</Tag> : null}
+            {lastMinute && reservation.lines.length > 0 && kind !== 'theokot' ? <Tag tone="warn">Last minute</Tag> : null}
             {/* Past niet naast wat al goedgekeurd is. Altijd opnieuw berekend:
                 annuleert de andere partij, dan is het weg. */}
             {conflicting.has(reservation.id) ? (
@@ -390,7 +403,7 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
               {grant && grant !== 'full' ? <GrantBadge grant={grant} /> : null}
             </span>
             {/* Klaargezet (M8): enkel zolang er iets klaar te zetten valt. */}
-            {kind === 'material' && reservation.status === 'APPROVED' && prepared.total > 0 ? (
+            {lends && reservation.status === 'APPROVED' && prepared.total > 0 ? (
               <Progress value={prepared.done} total={prepared.total} label="klaargezet" />
             ) : null}
             {/* Hoever het beslissen per lijn staat (M26): wie ze daarna opent,
@@ -448,7 +461,7 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
   const approvedItems = inOrder(approvedShown, byNextPickup).map((r) => item(r, { selectable: true, print: true }));
   // Flesserke kan niet in bulk terug (M4): daar tel je per lijn wat er
   // ongeopend terugkwam, dus daar staan ook geen vakjes.
-  const bulkReturn = kind === 'material';
+  const bulkReturn = lends;
   const pickedUpItems = inOrder(pickedUp, byNextPickup).map((r) => item(r, { selectable: bulkReturn, print: true }));
   const unsettledItems = inOrder(unsettled, byLastTouched).map((r) => item(r));
   const archiveRows = inOrder(archive.rows, byLastTouched);
@@ -489,7 +502,7 @@ export async function RequestList({ kind, params }: { kind: ReservationKind; par
               { key: 'all', label: 'Alles', href: viewLink('all') },
               { key: 'beslissen', label: 'Te beslissen', count: open.length, href: viewLink('beslissen') },
               { key: 'goedgekeurd', label: 'Goedgekeurd', count: approved.length, href: viewLink('goedgekeurd') },
-              ...(kind === 'material'
+              ...(lends
                 ? [
                     {
                       key: 'prepare' as const,

@@ -4,6 +4,7 @@ import { useId, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@vtk/ui';
 import { useToast } from '@vtk/ui/toast';
+import { OWNER_COPY, type Owner } from '@/lib/owner';
 import { UNSENT, unsentGuard } from '@vtk/ui/unsent-guard';
 import {
   addReservationNoteAction,
@@ -35,11 +36,6 @@ import {
  * en leest hij zelf terug.
  */
 
-const LABELS: Record<ReservationNoteVisibility, { nl: string; en: string }> = {
-  TEAM: { nl: 'Enkel Logistiek', en: 'Logistics only' },
-  AANVRAGER: { nl: 'Ook de aanvrager', en: 'Also the requester' },
-};
-
 const HINTS: Record<ReservationNoteVisibility, string> = {
   TEAM: 'Voor het team: schade, wat er mis liep, wat je de volgende keer moet weten.',
   AANVRAGER: 'De aanvrager (en bij een post de leden ervan) ziet ze bij Mijn aanvragen.',
@@ -50,6 +46,7 @@ export function ReservationNotes({
   notes,
   items,
   team,
+  owner = 'LOGISTIEK',
   canWrite = true,
   locale = 'nl',
   as: Heading = 'h3',
@@ -61,12 +58,17 @@ export function ReservationNotes({
   items: NoteItemOption[];
   /** Het team kiest een zichtbaarheid; de aanvrager niet. */
   team: boolean;
+  /** Van wie de aanvraag is: dat team leest de opmerkingen. */
+  owner?: Owner;
   canWrite?: boolean;
   locale?: 'nl' | 'en';
   /** `h2` wanneer het blok rechtstreeks onder de paginatitel staat. */
   as?: 'h2' | 'h3';
 }) {
   const en = locale === 'en';
+  const teamName = OWNER_COPY[owner].name;
+  /** "Logistiek" of "het Theokot", midden in een zin. */
+  const teamInText = owner === 'THEOKOT' ? 'het Theokot' : teamName.nl;
   const router = useRouter();
   const showToast = useToast();
   const formId = useId();
@@ -157,7 +159,7 @@ export function ReservationNotes({
                   className="mt-1 shrink-0"
                 />
                 <span className="min-w-0">
-                  <span className="block font-medium">{LABELS[value].nl}</span>
+                  <span className="block font-medium">{value === 'TEAM' ? `Enkel ${teamInText}` : 'Ook de aanvrager'}</span>
                   <span className="block text-[12.5px] text-vtk-muted">{HINTS[value]}</span>
                 </span>
               </label>
@@ -167,8 +169,8 @@ export function ReservationNotes({
       ) : (
         <Quiet>
           {en
-            ? 'Logistics reads this, and you can read it back here.'
-            : 'Logistiek leest dit, en je leest het hier zelf terug.'}
+            ? `${teamName.en} reads this, and you can read it back here.`
+            : `${owner === 'THEOKOT' ? 'Het Theokot' : teamName.nl} leest dit, en je leest het hier zelf terug.`}
         </Quiet>
       )}
 
@@ -218,7 +220,7 @@ export function ReservationNotes({
                       </span>
                       {team ? (
                         <Tag icon={note.visibility === 'TEAM' ? 'hide' : 'show'}>
-                          {note.visibility === 'TEAM' ? 'enkel Logistiek' : 'ook de aanvrager'}
+                          {note.visibility === 'TEAM' ? `enkel ${teamInText}` : 'ook de aanvrager'}
                         </Tag>
                       ) : null}
                       {note.itemName ? <Tag srPrefix={en ? 'about ' : 'over '}>{note.itemName}</Tag> : null}

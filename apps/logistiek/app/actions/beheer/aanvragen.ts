@@ -1,8 +1,7 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
 import { prisma } from '@vtk/db';
-import { requireManage } from '@/lib/session';
+import { requireLineManage, requireReservationManage } from '@/lib/owner-access';
 import { writeAudit } from '@/lib/audit';
 import { saveError, saveOk, type SaveState } from '@vtk/ui/save-state';
 import { notifyReservation } from '@/lib/uitleen-mail';
@@ -11,7 +10,7 @@ import { runSerializable } from '@/lib/tx';
 import { holdsStock } from '@/lib/flesserke-decision';
 import type { ActionResult } from '@/app/actions/uitleen';
 import { applyAllChecks, applyLineCheck } from '@/lib/uitleen-server/logikot';
-import { BLOCKING_PAYMENT_STATUSES, revalidateBeheer, revalidateLogikot } from './shared';
+import { BLOCKING_PAYMENT_STATUSES, revalidateBeheer, revalidateLogikot, revalidateRequest } from './shared';
 
 // ---------------------------------------------------------------------------
 // Materiaalaanvragen
@@ -21,7 +20,7 @@ export async function approveReservationAction(
   _prev: SaveState,
   formData: FormData
 ): Promise<SaveState> {
-  const session = await requireManage();
+  const session = await requireReservationManage(String(formData.get('reservationId') ?? ''));
 
   const reservationId = String(formData.get('reservationId') ?? '');
   const paymentMode = String(formData.get('paymentMode') ?? '');
@@ -120,7 +119,7 @@ export async function approveReservationAction(
         .join('; '),
       actorId: session.user.id,
     });
-    return { error: null };
+    return { error: null, owner: reservation.owner };
   });
 
   if (outcome.error === 'NOT_FOUND') return saveError('NOT_FOUND');
@@ -134,9 +133,12 @@ export async function approveReservationAction(
   await notifyReservation(
     reservationId,
     'APPROVED',
-    paymentMode === 'ONLINE'
-      ? 'Betalen gebeurt online; je vindt de betaalknop bij je aanvraag.'
-      : 'Betalen gebeurt aan de balie bij het afhalen.',
+    // Het Theokot leent enkel aan de eigen werking uit; daar valt niets te betalen.
+    outcome.owner === 'THEOKOT'
+      ? null
+      : paymentMode === 'ONLINE'
+        ? 'Betalen gebeurt online; je vindt de betaalknop bij je aanvraag.'
+        : 'Betalen gebeurt aan de balie bij het afhalen.',
     { actorId: session.user.id }
   );
 
@@ -148,7 +150,7 @@ export async function rejectReservationAction(
   _prev: SaveState,
   formData: FormData
 ): Promise<SaveState> {
-  const session = await requireManage();
+  const session = await requireReservationManage(String(formData.get('reservationId') ?? ''));
 
   const reservationId = String(formData.get('reservationId') ?? '');
   const adminNote = String(formData.get('adminNote') ?? '').trim();
@@ -196,7 +198,7 @@ export async function setLinePreparedAction(
   lineId: string,
   prepared: boolean
 ): Promise<ActionResult> {
-  const session = await requireManage();
+  const session = await requireLineManage(lineId);
   const outcome = await applyLineCheck(session.user.id, 'loods', lineId, 'klaar', prepared);
   if (outcome.reservationId) revalidateLogikot(outcome.reservationId);
   return outcome.ok ? { ok: true } : { ok: false, error: outcome.error };
@@ -216,7 +218,7 @@ export async function setLinePreparedAction(
  * neemt alle soorten (`setLogikotAllAction`).
  */
 export async function setAllPreparedAction(reservationId: string): Promise<ActionResult> {
-  const session = await requireManage();
+  const session = await requireReservationManage(reservationId);
   const outcome = await applyAllChecks(session.user.id, reservationId, 'klaar', true, ['loods']);
   if (!outcome.ok) return { ok: false, error: outcome.error };
   revalidateLogikot(reservationId);
@@ -243,7 +245,7 @@ export async function saveLineDecisionAction(
   lineId: string,
   input: { lineStatus: 'REQUESTED' | 'APPROVED' | 'REJECTED'; adminNote: string }
 ): Promise<ActionResult> {
-  const session = await requireManage();
+  const session = await requireLineManage(lineId);
 
   const line = await prisma.uitleenReservationLine.findUnique({
     where: { id: lineId },
@@ -303,10 +305,7 @@ export async function saveLineDecisionAction(
     });
   }
 
-  revalidatePath(`/beheer/aanvragen/${reservation.id}`);
-  revalidatePath('/beheer/aanvragen');
-  revalidatePath(`/reservaties/${reservation.id}`);
-  revalidatePath('/reservaties');
+  revalidateRequest(reservation.id);
   return { ok: true, message: lineStatus === 'REJECTED' ? 'Lijn niet toegekend.' : 'Opgeslagen.' };
 }
 
@@ -329,7 +328,7 @@ const MAX_LINE_QUANTITY = 9999;
  * drie kliks op min mogen geen drie mails worden.
  */
 export async function saveLineQuantityAction(lineId: string, quantity: number): Promise<ActionResult> {
-  const session = await requireManage();
+  const session = await requireLineManage(lineId);
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_LINE_QUANTITY) {
     return { ok: false, error: 'Kies een aantal van minstens 1. Wil je niets toekennen, kies dan "Niet toekennen".' };
   }
@@ -417,15 +416,12 @@ export async function saveLineQuantityAction(lineId: string, quantity: number): 
   if (outcome.status === 'APPROVED') {
     await notifyReservation(outcome.reservationId, 'EDITED', outcome.note, { actorId: session.user.id });
   }
-  revalidatePath(`/beheer/aanvragen/${outcome.reservationId}`);
-  revalidatePath('/beheer/aanvragen');
-  revalidatePath(`/reservaties/${outcome.reservationId}`);
-  revalidatePath('/reservaties');
+  revalidateRequest(outcome.reservationId);
   return { ok: true, message: 'Aantal opgeslagen.' };
 }
 
 export async function markPickedUpAction(reservationId: string): Promise<ActionResult> {
-  const session = await requireManage();
+  const session = await requireReservationManage(reservationId);
 
   const reservation = await prisma.uitleenReservation.findUnique({ where: { id: reservationId } });
   if (!reservation) return { ok: false, error: 'Reservatie niet gevonden.' };
@@ -457,7 +453,7 @@ export async function markReturnedAction(
   reservationId: string,
   flesserkeReturned?: Record<string, number>
 ): Promise<ActionResult> {
-  const session = await requireManage();
+  const session = await requireReservationManage(reservationId);
 
   // Statusguard en voorraadafboeking in één Serializable-transactie: twee
   // gelijktijdige "teruggebracht"-clicks mogen de flesserke-stock niet dubbel
@@ -504,7 +500,7 @@ export async function markReturnedAction(
 }
 
 export async function markPaidOfflineAction(reservationId: string): Promise<ActionResult> {
-  const session = await requireManage();
+  const session = await requireReservationManage(reservationId);
 
   const reservation = await prisma.uitleenReservation.findUnique({ where: { id: reservationId } });
   if (!reservation) return { ok: false, error: 'Reservatie niet gevonden.' };
@@ -525,7 +521,7 @@ export async function markPaidOfflineAction(reservationId: string): Promise<Acti
 }
 
 export async function markDepositReturnedAction(reservationId: string): Promise<ActionResult> {
-  const session = await requireManage();
+  const session = await requireReservationManage(reservationId);
 
   const reservation = await prisma.uitleenReservation.findUnique({ where: { id: reservationId } });
   if (!reservation) return { ok: false, error: 'Reservatie niet gevonden.' };
@@ -594,11 +590,16 @@ function bulkMessage(verb: string, succeeded: number, failed: number, skipped: n
   return `${parts.join('; ')}.`;
 }
 
+/** Eén aanvraag van een andere eigenaar ertussen, en er gebeurt niets. */
+async function requireAllManage(reservationIds: string[]): Promise<void> {
+  for (const id of reservationIds) await requireReservationManage(id);
+}
+
 export async function bulkMarkPickedUpAction(reservationIds: string[]): Promise<BulkActionResult> {
-  await requireManage();
   if (reservationIds.length === 0) {
     return { ok: false, succeeded: 0, failed: 0, skipped: 0, message: 'Geen aanvragen geselecteerd.' };
   }
+  await requireAllManage(reservationIds);
   let succeeded = 0;
   let failed = 0;
   for (const id of reservationIds) {
@@ -626,10 +627,10 @@ export async function bulkMarkPickedUpAction(reservationIds: string[]): Promise<
  * individuele aanvraag, afgerekend worden.
  */
 export async function bulkMarkReturnedAction(reservationIds: string[]): Promise<BulkActionResult> {
-  await requireManage();
   if (reservationIds.length === 0) {
     return { ok: false, succeeded: 0, failed: 0, skipped: 0, message: 'Geen aanvragen geselecteerd.' };
   }
+  await requireAllManage(reservationIds);
 
   const withFlesserke = await prisma.uitleenReservation.findMany({
     where: { id: { in: reservationIds }, flesserkeLines: { some: {} } },

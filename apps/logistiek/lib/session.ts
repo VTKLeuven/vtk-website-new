@@ -3,6 +3,7 @@ import { cookies, headers } from 'next/headers';
 import { hasPermission, type SessionPayload } from '@vtk/auth';
 import { fetchSession } from '@vtk/auth/remote';
 import { FORBIDDEN_DIGEST, SIGNED_OUT_DIGEST, recognizableActionError } from '@vtk/ui/action-errors';
+import { OWNER_PERMISSION, OWNERS, type Owner } from './owner';
 import { mayUseTestLogin, testLoginMode } from './test-login-gate';
 import {
   TEST_USER_COOKIE,
@@ -101,6 +102,19 @@ export function canManage(session: SessionPayload): boolean {
 }
 
 /**
+ * Mag deze persoon beslissen over het materiaal van deze eigenaar? Logistiek en
+ * het Theokot hebben elk hun eigen recht; het ene geeft het andere niet.
+ */
+export function canManageOwner(session: SessionPayload, owner: Owner): boolean {
+  return hasPermission(session, OWNER_PERMISSION[owner]);
+}
+
+/** Mag deze persoon het beheer openen, voor minstens één eigenaar? */
+export function canOpenBeheer(session: SessionPayload): boolean {
+  return OWNERS.some((owner) => canManageOwner(session, owner));
+}
+
+/**
  * Mag deze persoon zien wát een rit is, en niet enkel dát het voertuig bezet is?
  *
  * Wie in een praesidiumpost, werkgroep of jaarwerking zit, het team
@@ -127,6 +141,13 @@ export async function requireManage(): Promise<SessionPayload> {
   if (!canManage(session)) {
     throw recognizableActionError(FORBIDDEN_DIGEST);
   }
+  return session;
+}
+
+/** Beheer van één eigenaar; voor een aanvraag of een item, zie `lib/owner-access.ts`. */
+export async function requireOwnerManage(owner: Owner): Promise<SessionPayload> {
+  const session = await requireSession();
+  if (!canManageOwner(session, owner)) throw recognizableActionError(FORBIDDEN_DIGEST);
   return session;
 }
 

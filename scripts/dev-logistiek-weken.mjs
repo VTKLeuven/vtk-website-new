@@ -155,7 +155,8 @@ async function lookups() {
     prisma.group.findMany({ select: { id: true, code: true } }),
     prisma.uitleenVehicle.findMany({ select: { id: true, code: true, pricingMode: true, rateCents: true } }),
     prisma.uitleenItem.findMany({
-      where: { active: true },
+      // De weken gaan over Logistiek; het Theokot heeft eigen aanvragen.
+      where: { active: true, owner: 'LOGISTIEK' },
       select: { id: true, name: true, quantity: true, priceCents: true, depositCents: true },
       orderBy: { quantity: 'desc' },
     }),

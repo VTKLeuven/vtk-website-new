@@ -27,6 +27,8 @@ describe("mailPreviews", () => {
       "uitleen-rit-beslist",
       "uitleen-rit-doorgegeven",
       "uitleen-rit-geannuleerd-chauffeur",
+      "uitleen-theokot-beslist",
+      "uitleen-theokot-team",
       "uitleen-team-nieuw",
       "uitleen-team-geannuleerd",
       "uitleen-team-aangepast",

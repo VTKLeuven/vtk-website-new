@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import { getLocale } from './i18n';
 import type { LogistiekLocale } from './i18n-shared';
-import { canManage, getSession } from './session';
+import { prisma } from '@vtk/db';
+import { canManage, canManageOwner, getSession } from './session';
 
 /**
  * De titel van een tabblad (V1 uit de audit van november 2026).
@@ -36,4 +37,17 @@ export async function manageTitle(
   if (!session || !canManage(session)) return { title: fallback };
   const title = (await load())?.trim();
   return { title: title || fallback };
+}
+
+/** De naam van een aanvraag, voor wie ze beheert: Logistiek of het Theokot. */
+export async function requestTitle(id: string, prefix = ''): Promise<Metadata> {
+  const fallback = prefix ? 'Afdruk van een aanvraag' : 'Aanvraag';
+  const session = await getSession();
+  if (!session) return { title: fallback };
+  const reservation = await prisma.uitleenReservation.findUnique({
+    where: { id },
+    select: { eventName: true, owner: true },
+  });
+  if (!reservation || !canManageOwner(session, reservation.owner)) return { title: fallback };
+  return { title: `${prefix}${reservation.eventName}` };
 }

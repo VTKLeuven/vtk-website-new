@@ -4,6 +4,17 @@ import { AdminNav, type AdminNavNode } from '@vtk/ui';
 import { LogisticsIcon } from '@/components/logistics-icon';
 import { ADMIN_NAV_COLLAPSED_COOKIE } from '@/lib/admin-nav-cookie';
 
+/** Wat het Theokot beheert; staat enkel in de zijbalk van wie `logistiek.theokot` heeft. */
+const theokotNode: AdminNavNode = {
+  type: 'group',
+  key: 'theokot',
+  label: 'Theokot',
+  items: [
+    { key: 'theokotRequests', href: '/beheer/theokot/aanvragen', label: 'Aanvragen' },
+    { key: 'theokotInventory', href: '/beheer/theokot/inventaris', label: 'Inventaris' },
+  ],
+};
+
 const nodes: AdminNavNode[] = [
   {
     type: 'item',
@@ -97,6 +108,9 @@ const icons = {
   drinks: <LogisticsIcon name="bottle" className="h-4 w-4 shrink-0" />,
   drinksStock: <LogisticsIcon name="bottle" className="h-4 w-4 shrink-0" />,
   drinksRequests: <LogisticsIcon name="request" className="h-4 w-4 shrink-0" />,
+  theokot: <LogisticsIcon name="cup" className="h-4 w-4 shrink-0" />,
+  theokotRequests: <LogisticsIcon name="request" className="h-4 w-4 shrink-0" />,
+  theokotInventory: <LogisticsIcon name="cup" className="h-4 w-4 shrink-0" />,
   collectengo: <LogisticsIcon name="basket" className="h-4 w-4 shrink-0" />,
   provincie: <LogisticsIcon name="building" className="h-4 w-4 shrink-0" />,
   trips: <LogisticsIcon name="van" className="h-4 w-4 shrink-0" />,
@@ -122,17 +136,29 @@ function rememberCollapsed(collapsed: boolean) {
  * versie, met drie knoppen voor hetzelfde en een zwevende knop die over de uren
  * van de planning schoof (zie `docs/design-decisions.md`).
  */
+/** Theokot komt na Flesserke: de drie soorten materiaal staan zo bij elkaar. */
+function visibleNodes(logistiek: boolean, theokot: boolean): AdminNavNode[] {
+  if (!logistiek) return theokot ? [theokotNode] : [];
+  if (!theokot) return nodes;
+  const after = nodes.findIndex((node) => node.type === 'group' && node.key === 'drinks') + 1;
+  return [...nodes.slice(0, after), theokotNode, ...nodes.slice(after)];
+}
+
 export function BeheerNav({
+  logistiek,
+  theokot,
   collapsed,
   collapseLabels,
 }: {
+  logistiek: boolean;
+  theokot: boolean;
   collapsed: boolean;
   collapseLabels: { collapse: string; expand: string; shortcut: string };
 }) {
   return (
     <AdminNav
       title="Beheer"
-      nodes={nodes}
+      nodes={visibleNodes(logistiek, theokot)}
       icons={icons}
       collapse={{ initial: collapsed, onChange: rememberCollapsed, labels: collapseLabels }}
     />

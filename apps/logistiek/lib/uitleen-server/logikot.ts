@@ -140,7 +140,7 @@ export const LOGIKOT_STATUSES = ['APPROVED', 'PICKED_UP'] as const;
 
 export async function logikotWeekReservations(monday: Date, nextMonday: Date): Promise<LogikotRequestView[]> {
   const rows = await prisma.uitleenReservation.findMany({
-    where: { pickupDate: { gte: monday, lt: nextMonday }, status: { in: [...LOGIKOT_STATUSES] } },
+    where: { owner: 'LOGISTIEK', pickupDate: { gte: monday, lt: nextMonday }, status: { in: [...LOGIKOT_STATUSES] } },
     select: logikotSelect,
   });
   return rows.map((row) => toRequestView(row)).sort(comparePickupMoment);
@@ -156,7 +156,7 @@ export async function logikotUndecided(
   nextMonday: Date
 ): Promise<Map<string, { total: number; flesserkeOnly: number }>> {
   const rows = await prisma.uitleenReservation.findMany({
-    where: { pickupDate: { gte: monday, lt: nextMonday }, status: 'REQUESTED' },
+    where: { owner: 'LOGISTIEK', pickupDate: { gte: monday, lt: nextMonday }, status: 'REQUESTED' },
     select: {
       pickupDate: true,
       _count: { select: { lines: true, depotLines: true, flesserkeLines: true } },
@@ -177,7 +177,10 @@ export async function logikotUndecided(
 
 /** Eén aanvraag, met de Collect&Go-producten; ook een aanvraag die (nog) niet beslist is. */
 export async function logikotReservation(id: string): Promise<LogikotRequestView | null> {
-  const row = await prisma.uitleenReservation.findUnique({ where: { id }, select: logikotDetailSelect });
+  const row = await prisma.uitleenReservation.findUnique({
+    where: { id, owner: 'LOGISTIEK' },
+    select: logikotDetailSelect,
+  });
   return row ? toRequestView(row) : null;
 }
 
@@ -192,7 +195,7 @@ export async function logikotEventReservations(
   });
   if (!event) return null;
   const rows = await prisma.uitleenReservation.findMany({
-    where: { eventId, pickupDate: day, status: { in: [...LOGIKOT_STATUSES] } },
+    where: { owner: 'LOGISTIEK', eventId, pickupDate: day, status: { in: [...LOGIKOT_STATUSES] } },
     select: logikotDetailSelect,
   });
   return { event, requests: rows.map((row) => toRequestView(row)).sort(comparePickupMoment) };

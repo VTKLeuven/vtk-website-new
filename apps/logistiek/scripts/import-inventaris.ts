@@ -57,7 +57,7 @@ function parseCondition(raw: string): Condition {
 async function upsertCategory(name: string, cache: Map<string, string>): Promise<string> {
   const existingId = cache.get(name.toLowerCase());
   if (existingId) return existingId;
-  const existing = await prisma.uitleenCategory.findFirst({ where: { name } });
+  const existing = await prisma.uitleenCategory.findFirst({ where: { name, owner: 'LOGISTIEK' } });
   const id = existing
     ? existing.id
     : (await prisma.uitleenCategory.create({ data: { name, sortIndex: cache.size } })).id;
@@ -118,7 +118,7 @@ async function importMateriaal(wb: Workbook): Promise<void> {
     const locationShelf = cell(row, 'Schap') || null;
     const locationRack = cell(row, 'Rek') || null;
 
-    const existing = await prisma.uitleenItem.findFirst({ where: { name, categoryId } });
+    const existing = await prisma.uitleenItem.findFirst({ where: { name, categoryId, owner: 'LOGISTIEK' } });
     const data = {
       name,
       description,

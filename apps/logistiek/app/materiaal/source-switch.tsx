@@ -7,7 +7,11 @@ import { LogisticsIcon } from '@/components/logistics-icon';
 import { InfoTip } from '@vtk/ui/info-tip';
 import { catalogCopy } from './catalog-copy';
 
-const ICONS: Record<CatalogSourceKey, 'material' | 'building'> = { loods: 'material', depot: 'building' };
+const ICONS: Record<CatalogSourceKey, 'material' | 'building' | 'cup'> = {
+  loods: 'material',
+  depot: 'building',
+  theokot: 'cup',
+};
 
 /**
  * De keuze boven de zoekbalk: waar het materiaal vandaan komt (D15). Met één

@@ -1617,6 +1617,25 @@ function uitleendienstPreviews(): MailPreview[] {
     detail: "Alle statafels zijn dat weekend al weg.",
     baseUrl: LOGISTIEK_URL,
   });
+  // Het Theokot leent zijn eigen materiaal uit; zelfde mail, met het Theokot als
+  // wie er besliste.
+  const theokotApproved = reservationDecisionMail({
+    locale: "nl",
+    team: "theokot",
+    recipientName: "Wannes",
+    event: "APPROVED",
+    requestName: "Voorbeeldspelavond",
+    pickupDate: "do 8 okt. 2026",
+    returnDate: "vr 9 okt. 2026",
+    lines: [
+      { quantity: 1, name: "Catan" },
+      { quantity: 40, requestedQuantity: 60, name: "Wijnglazen" },
+    ],
+    detail: null,
+    teamNote: "Afhalen kan tijdens de openingsuren.",
+    baseUrl: LOGISTIEK_URL,
+  });
+  const theokotDigest = teamDigestMail({ kind: "theokot", baseUrl: LOGISTIEK_URL, requests: [reservation()] });
   const tripApproved = tripDecisionMail({
     locale: "nl",
     recipientName: "Wannes",
@@ -1719,6 +1738,24 @@ function uitleendienstPreviews(): MailPreview[] {
       file: LOGISTIEK_FILE,
       ...driver,
       notes: ["Meteen en niet in de bundel. Annuleert de chauffeur zijn eigen aanvraag, dan vertrekt er niets."],
+    },
+    {
+      id: "uitleen-theokot-beslist",
+      title: "Aanvraag bij het Theokot goedgekeurd",
+      when: "Zodra het Theokot een aanvraag voor zijn eigen materiaal goedkeurt, afwijst, aanpast of terug openzet.",
+      to: "De aanvrager, en in kopie het extra adres uit de aanvraag",
+      file: LOGISTIEK_FILE,
+      ...theokotApproved,
+      notes: ["Dezelfde mail als bij Logistiek, met het Theokot als afzender en zonder betaalzin."],
+    },
+    {
+      id: "uitleen-theokot-team",
+      title: "Nieuwe aanvraag, aan het Theokot",
+      when: "Hoogstens één keer per uur, en meteen als het binnen het etmaal begint. Ook wanneer een lid zijn aanvraag annuleert.",
+      to: "Wie het recht logistiek.theokot heeft; de rol admin en superadmins niet",
+      file: LOGISTIEK_FILE,
+      ...theokotDigest,
+      notes: ["De gedeelde adressen van Logistiek krijgen deze mail niet, en het Theokot krijgt die van Logistiek niet."],
     },
     {
       id: "uitleen-team-nieuw",

@@ -70,6 +70,11 @@ vi.mock('@/lib/session', async (importOriginal) => {
       if (!p.permissions.includes('logistiek.manage')) throw new Error('FORBIDDEN');
       return p;
     }),
+    requireOwnerManage: vi.fn(async (owner: 'LOGISTIEK' | 'THEOKOT') => {
+      const p = payload();
+      if (!original.canManageOwner(p as never, owner)) throw new Error('FORBIDDEN');
+      return p;
+    }),
   };
 });
 

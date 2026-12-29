@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { LoginGate } from '@/components/login-gate';
 import { ADMIN_NAV_COLLAPSED_COOKIE } from '@/lib/admin-nav-cookie';
-import { canManage, getSession } from '@/lib/session';
+import { canManageOwner, canOpenBeheer, getSession } from '@/lib/session';
 import { BeheerNav } from './beheer-nav';
 import { copy, getLocale } from '@/lib/i18n';
 
@@ -22,13 +22,15 @@ export default async function BeheerLayout({ children }: { children: React.React
   if (!session) {
     return <LoginGate variant="manage" returnTo="/beheer" />;
   }
-  if (!canManage(session)) {
+  // Logistiek en het Theokot beheren elk hun eigen deel; de pagina's zelf kijken
+  // nog eens na of het hun deel is.
+  if (!canOpenBeheer(session)) {
     return (
       <main className="mx-auto grid w-full max-w-5xl flex-1 place-items-center px-5 py-12">
         <section className="w-full max-w-xl rounded-[22px] border border-vtk-navy/10 bg-vtk-surface p-8">
           <h1 className="text-2xl font-semibold tracking-tight text-vtk-ink">{t.noAccess}</h1>
           <p className="mt-3 leading-7 text-vtk-body">
-            Het beheer van de uitleendienst is voorbehouden voor het team van Logistiek. Denk je dat dit een vergissing
+            Het beheer van de uitleendienst is voorbehouden voor het team van Logistiek en dat van het Theokot. Denk je dat dit een vergissing
             is, mail dan logistiek@vtk.be.
           </p>
         </section>
@@ -55,6 +57,8 @@ export default async function BeheerLayout({ children }: { children: React.React
       <div className="logistics-admin-layout">
         <aside data-print="hide">
           <BeheerNav
+            logistiek={canManageOwner(session, 'LOGISTIEK')}
+            theokot={canManageOwner(session, 'THEOKOT')}
             collapsed={collapsed}
             collapseLabels={{ collapse: t.collapseNav, expand: t.expandNav, shortcut: t.collapseNavShortcut }}
           />

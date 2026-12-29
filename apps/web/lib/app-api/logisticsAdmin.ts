@@ -34,7 +34,7 @@ export function canManageLogistics(session: SessionPayload): boolean {
   return hasPermission(session, "logistiek.manage");
 }
 
-export async function logisticsAdmin(locale: AppLocale, now = new Date()): Promise<AppLogisticsAdmin> {
+export async function logisticsAdmin(session: SessionPayload, locale: AppLocale, now = new Date()): Promise<AppLogisticsAdmin> {
   const nl = locale === "nl";
   const site = logistiekUrl();
   const absolute = (path: string) => `${site}${path}`;
@@ -84,13 +84,13 @@ export async function logisticsAdmin(locale: AppLocale, now = new Date()): Promi
       month: "long",
     }).format(today),
     today: [...requests("pickup", agenda.pickups), ...requests("return", agenda.returns), ...rides],
-    sections: logisticsSections(locale, site),
+    sections: logisticsSections(session, locale, site),
   };
 }
 
 /** De zijbalk als lijst voor de app, met absolute adressen. */
-export function logisticsSections(locale: AppLocale, site: string): AppAdminSection[] {
-  return LOGISTICS_NAV.map((group) => ({
+export function logisticsSections(session: SessionPayload, locale: AppLocale, site: string): AppAdminSection[] {
+  return LOGISTICS_NAV.filter((group) => !group.permission || hasPermission(session, group.permission)).map((group) => ({
     key: group.key,
     label: group.label?.[locale] ?? null,
     icon: null,
@@ -118,20 +118,21 @@ async function workCounts(now: Date) {
     await Promise.all([
       // Een gemengde aanvraag telt in beide lijsten; een zonder lijnen bij materiaal.
       prisma.uitleenReservation.count({
-        where: { status: "REQUESTED", OR: [{ lines: { some: {} } }, { flesserkeLines: { none: {} } }] },
+        where: { owner: "LOGISTIEK", status: "REQUESTED", OR: [{ lines: { some: {} } }, { flesserkeLines: { none: {} } }] },
       }),
-      prisma.uitleenReservation.count({ where: { status: "REQUESTED", flesserkeLines: { some: {} } } }),
+      prisma.uitleenReservation.count({ where: { owner: "LOGISTIEK", status: "REQUESTED", flesserkeLines: { some: {} } } }),
       prisma.uitleenTransportBooking.findMany({
         where: { status: "REQUESTED" },
         select: { id: true, tripGroupId: true },
       }),
-      prisma.uitleenReservation.count({ where: { status: "PICKED_UP", returnDate: { lt: today } } }),
+      prisma.uitleenReservation.count({ where: { owner: "LOGISTIEK", status: "PICKED_UP", returnDate: { lt: today } } }),
       prisma.uitleenTransportBooking.count({
         where: { status: "APPROVED", driverId: null, endAt: { gte: now }, vehicle: { needsDriver: true } },
       }),
       // Enkel externen betalen en krijgen een waarborg terug.
       prisma.uitleenReservation.count({
         where: {
+          owner: "LOGISTIEK",
           requesterType: "EXTERN",
           status: { in: ["APPROVED", "PICKED_UP", "RETURNED"] },
           totalPriceCents: { gt: 0 },
@@ -142,7 +143,7 @@ async function workCounts(now: Date) {
         where: { requesterType: "EXTERN", status: { in: ["APPROVED", "COMPLETED"] }, priceCents: { gt: 0 }, ...unpaid },
       }),
       prisma.uitleenReservation.count({
-        where: { requesterType: "EXTERN", status: "RETURNED", totalDepositCents: { gt: 0 }, depositReturnedAt: null },
+        where: { owner: "LOGISTIEK", requesterType: "EXTERN", status: "RETURNED", totalDepositCents: { gt: 0 }, depositReturnedAt: null },
       }),
     ]);
   // Heen en terug zijn twee ritten maar één aanvraag.
@@ -174,12 +175,12 @@ async function todaysAgenda(today: Date) {
 
   const [pickups, returns, vanBookings] = await Promise.all([
     prisma.uitleenReservation.findMany({
-      where: { status: { in: ["APPROVED", "PICKED_UP"] }, pickupDate: today },
+      where: { owner: "LOGISTIEK", status: { in: ["APPROVED", "PICKED_UP"] }, pickupDate: today },
       include,
       orderBy: { createdAt: "asc" },
     }),
     prisma.uitleenReservation.findMany({
-      where: { status: { in: ["APPROVED", "PICKED_UP"] }, returnDate: today },
+      where: { owner: "LOGISTIEK", status: { in: ["APPROVED", "PICKED_UP"] }, returnDate: today },
       include,
       orderBy: { createdAt: "asc" },
     }),

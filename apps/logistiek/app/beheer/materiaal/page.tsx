@@ -6,6 +6,6 @@ export const metadata = { title: 'Inventaris' };
 
 export default async function BeheerMateriaalPage() {
   await requireManage();
-  const { categories, items } = await adminInventory();
-  return <InventoryManager categories={categories} items={items} />;
+  const { categories, items } = await adminInventory('LOGISTIEK');
+  return <InventoryManager owner="LOGISTIEK" categories={categories} items={items} />;
 }

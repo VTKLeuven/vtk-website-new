@@ -83,6 +83,8 @@ import {
 } from '@/lib/uitleen-mail';
 import { inputProblem, isQuantityLine, list, str } from '@/lib/action-input';
 import { openRequestLimitError, templateLimitError } from '@/lib/request-limits';
+import type { Owner } from '@/lib/owner';
+import { mailKindOf } from '@/lib/uitleen-notify';
 
 /**
  * `code` is optioneel en enkel voor een fout waar de client iets méér mee doet
@@ -101,6 +103,8 @@ export type ActionResult =
       warning?: boolean;
       /** Er is bij deze aanvraag een nieuw evenement aangemaakt (F6.14). */
       eventCreated?: boolean;
+      /** Bij wie de aanvraag ligt; twee wanneer ze gesplitst werd. */
+      owners?: Owner[];
     }
   | { ok: false; error: string; code?: string };
 // `ReservationFormInput` NIET her-exporteren vanuit dit `'use server'`-bestand:
@@ -247,6 +251,33 @@ async function openRequestCap(userId: string): Promise<ActionResult | null> {
 }
 
 /**
+ * De gekozen lijnen per eigenaar. De client stuurt één lijst; van wie een item
+ * is, zegt de databank. Een id dat niet bestaat, blijft bij Logistiek, zodat
+ * `buildReservationData` de gewone melding geeft. Zonder lijnen is er één deel,
+ * om dezelfde reden.
+ */
+async function linesByOwner(input: ReservationFormInput) {
+  const lines = list(input.lines);
+  const ids = lines.filter(isQuantityLine).map((line) => line.itemId);
+  const theokotIds = new Set(
+    ids.length
+      ? (
+          await prisma.uitleenItem.findMany({ where: { id: { in: ids }, owner: 'THEOKOT' }, select: { id: true } })
+        ).map((item) => item.id)
+      : []
+  );
+  const theokot = lines.filter((line) => isQuantityLine(line) && theokotIds.has(line.itemId));
+  const loods = lines.filter((line) => !theokot.includes(line));
+  const depotLines = list(input.depotLines);
+  const parts: Array<{ owner: Owner; lines: typeof lines; depotLines: typeof depotLines }> = [];
+  if (loods.length > 0 || depotLines.length > 0 || theokot.length === 0) {
+    parts.push({ owner: 'LOGISTIEK', lines: loods, depotLines });
+  }
+  if (theokot.length > 0) parts.push({ owner: 'THEOKOT', lines: theokot, depotLines: [] });
+  return parts;
+}
+
+/**
  * Een aanvraag voor materiaal: uit de loods, uit het depot van de provincie, of
  * allebei in één aanvraag (D15). De lijnen van de loods gaan langs de gewone
  * controle op onze voorraad; die van het depot langs die van het depot (het
@@ -256,36 +287,58 @@ async function openRequestCap(userId: string): Promise<ActionResult | null> {
  * Logistiek keurt goed en bestelt het daarna zelf. Wie later dan drie weken op
  * voorhand aanvraagt, mag dat; het formulier waarschuwt en het team ziet "kort
  * dag" (`depotShortNotice`).
+ *
+ * Staat er ook materiaal van het Theokot in, dan worden het twee aanvragen: het
+ * Theokot beslist over zijn eigen materiaal, en een aanvraag heeft één team dat
+ * ze goedkeurt, klaarzet en terugneemt. Ze worden samen geschreven of geen van
+ * beide, en hangen aan hetzelfde evenement.
  */
 async function createReservationActionImpl(input: ReservationFormInput): Promise<ActionResult> {
   const session = await requireSession();
   const blocked = (await externalGate(session)) ?? (await openRequestCap(session.user.id));
   if (blocked) return blocked;
   const requester = await deriveMemberRequester(session, input.groupId ?? undefined);
-  const built = await buildReservationData(
-    { ...input, ...requester, flesserkeLines: [] },
-    session.groups.map((g) => g.id),
-    await getLocale()
-  );
-  if (!built.ok) return built;
-  const orderNumber = parseCollectGoOrderField(input.collectGoOrderNumber, await getLocale());
+  const groupIds = session.groups.map((g) => g.id);
+  const locale = await getLocale();
+
+  const byOwner = await linesByOwner(input);
+  const parts: Array<{ owner: Owner; data: Extract<Awaited<ReturnType<typeof buildReservationData>>, { ok: true }> }> =
+    [];
+  for (const { owner, lines, depotLines } of byOwner) {
+    const built = await buildReservationData(
+      { ...input, ...requester, lines, depotLines, flesserkeLines: [] },
+      groupIds,
+      locale,
+      { owner }
+    );
+    if (!built.ok) return built;
+    parts.push({ owner, data: built });
+  }
+  const orderNumber = parseCollectGoOrderField(input.collectGoOrderNumber, locale);
   if (!orderNumber.ok) return orderNumber;
 
   const outcome = await runSerializable(async (tx) => {
-    const event = await resolveEventId(tx, session, input, built.scalars.groupId);
+    const event = await resolveEventId(tx, session, input, parts[0].data.scalars.groupId);
     if (!event.ok) return event;
-    const created = await tx.uitleenReservation.create({
-      data: {
-        userId: session.user.id,
-        ...built.scalars,
-        eventId: event.eventId,
-        collectGoOrderNumber: orderNumber.value ?? null,
-        lines: { create: built.lineCreates },
-        depotLines: { create: built.depotLineCreates },
-      },
-      select: { id: true },
-    });
-    await linkOrdersToReservation(tx, created.id, orderNumber.value ?? null);
+    const created: Array<{ id: string; owner: Owner }> = [];
+    for (const { owner, data } of parts) {
+      // Boodschappen horen bij Logistiek, niet bij het Theokot.
+      const collectGo = owner === 'LOGISTIEK' ? (orderNumber.value ?? null) : null;
+      const row = await tx.uitleenReservation.create({
+        data: {
+          userId: session.user.id,
+          owner,
+          ...data.scalars,
+          eventId: event.eventId,
+          collectGoOrderNumber: collectGo,
+          lines: { create: data.lineCreates },
+          depotLines: { create: data.depotLineCreates },
+        },
+        select: { id: true },
+      });
+      if (owner === 'LOGISTIEK') await linkOrdersToReservation(tx, row.id, collectGo);
+      created.push({ id: row.id, owner });
+    }
     return { ok: true as const, event, created };
   });
   if (!outcome.ok) return { ok: false, error: outcome.error };
@@ -296,15 +349,22 @@ async function createReservationActionImpl(input: ReservationFormInput): Promise
   // De teammelding vertrekt gebundeld, hoogstens één keer per uur (R4); enkel
   // een aanvraag die binnen 24 uur begint, gaat meteen door. Zie
   // `notifyTeamIfUrgent` en `sendTeamDigests`.
-  await notifyTeamIfUrgent('materiaal', created.id);
-  // M21: wie van het team zelf koos wat hij krijgt, op "Mijn meldingen".
-  await noticeTeam('materiaal', 'NEW', created.id);
+  for (const request of created) {
+    await notifyTeamIfUrgent(mailKindOf(request.owner), request.id);
+    // M21: wie van het team zelf koos wat hij krijgt, op "Mijn meldingen". Dat
+    // scherm is van Logistiek; het Theokot krijgt enkel de gebundelde mail.
+    if (request.owner === 'LOGISTIEK') await noticeTeam('materiaal', 'NEW', request.id);
+  }
 
   revalidateMember();
   return {
     ok: true,
-    message: 'Aanvraag ingediend. Je vindt de status bij Mijn aanvragen.',
+    message:
+      created.length > 1
+        ? 'Twee aanvragen ingediend: een bij Logistiek en een bij het Theokot. Je vindt ze bij Mijn aanvragen.'
+        : 'Aanvraag ingediend. Je vindt de status bij Mijn aanvragen.',
     eventCreated: event.created,
+    owners: created.map((request) => request.owner),
   };
 }
 
@@ -331,6 +391,15 @@ async function editReservationActionImpl(
   });
   const orderedIds = new Set(lockedLines.map((line) => line.provincieItemId));
 
+  // Van wie de aanvraag is, ligt vast sinds het indienen: bewerken kan er geen
+  // materiaal van het andere team bij zetten.
+  const owned = await prisma.uitleenReservation.findFirst({
+    where: { id: reservationId, userId: session.user.id },
+    select: { owner: true },
+  });
+  if (!owned) return { ok: false, error: 'Reservatie niet gevonden.' };
+  const { owner } = owned;
+
   const requester = await deriveMemberRequester(session, input.groupId ?? undefined);
   const built = await buildReservationData(
     {
@@ -341,10 +410,13 @@ async function editReservationActionImpl(
     },
     session.groups.map((g) => g.id),
     await getLocale(),
-    { keptLineCount: orderedIds.size }
+    { keptLineCount: orderedIds.size, owner }
   );
   if (!built.ok) return built;
-  const orderNumber = parseCollectGoOrderField(input.collectGoOrderNumber, await getLocale());
+  const orderNumber = parseCollectGoOrderField(
+    owner === 'LOGISTIEK' ? input.collectGoOrderNumber : undefined,
+    await getLocale()
+  );
   if (!orderNumber.ok) return orderNumber;
 
   // Statusguard en writes horen bij elkaar: een gelijktijdige goedkeuring mag
@@ -429,7 +501,13 @@ async function editReservationActionImpl(
   });
   if (outcome === 'NOT_FOUND') return { ok: false, error: 'Reservatie niet gevonden.' };
   if (outcome === 'LOCKED') {
-    return { ok: false, error: 'Deze aanvraag is al afgehaald; bewerken kan niet meer. Neem contact op met Logistiek.' };
+    return {
+      ok: false,
+      error:
+        owner === 'THEOKOT'
+          ? 'Deze aanvraag is al afgehaald; bewerken kan niet meer. Neem contact op met het Theokot.'
+          : 'Deze aanvraag is al afgehaald; bewerken kan niet meer. Neem contact op met Logistiek.',
+    };
   }
   if (typeof outcome === 'object') {
     return {
@@ -440,7 +518,7 @@ async function editReservationActionImpl(
 
   revalidateMember();
   // M21: enkel naar wie op "Mijn meldingen" om aanpassingen vroeg.
-  await noticeTeam('materiaal', 'CHANGED', reservationId);
+  if (owner === 'LOGISTIEK') await noticeTeam('materiaal', 'CHANGED', reservationId);
   if (outcome === 'REOPENED') {
     // Buiten de transactie: een mail over een wijziging die door een rollback
     // niet doorging, is erger dan geen mail.
@@ -452,7 +530,10 @@ async function editReservationActionImpl(
     );
     return {
       ok: true,
-      message: 'Aanvraag bijgewerkt. Logistiek moet ze opnieuw goedkeuren.',
+      message:
+        owner === 'THEOKOT'
+          ? 'Aanvraag bijgewerkt. Het Theokot moet ze opnieuw goedkeuren.'
+          : 'Aanvraag bijgewerkt. Logistiek moet ze opnieuw goedkeuren.',
     };
   }
   return { ok: true, message: 'Aanvraag bijgewerkt.' };
@@ -567,7 +648,7 @@ async function editFlesserkeReservationActionImpl(
     // Een depotaanvraag (D14) bewerk je niet via dit formulier: het zou haar
     // artikels van de provincie laten staan naast materiaal van VTK.
     const existing = await tx.uitleenReservation.findFirst({
-      where: { id: reservationId, userId: session.user.id, depotLines: { none: {} } },
+      where: { id: reservationId, owner: 'LOGISTIEK', userId: session.user.id, depotLines: { none: {} } },
       select: {
         status: true,
         flesserkeLines: {
@@ -678,7 +759,7 @@ async function createTemplateFromSelectionActionImpl(input: {
   // wijst, zou bij elk gebruik stilzwijgend een lijn overslaan.
   const items = loodsInput.length
     ? await prisma.uitleenItem.findMany({
-        where: { id: { in: loodsInput.map((line) => line.id) }, active: true },
+        where: { id: { in: loodsInput.map((line) => line.id) }, active: true, owner: 'LOGISTIEK' },
         select: { id: true },
       })
     : [];
@@ -940,6 +1021,7 @@ async function cancelReservationActionImpl(reservationId: string): Promise<Actio
         payments: { none: { status: 'SUCCEEDED' } },
       },
       select: {
+        owner: true,
         status: true,
         teamNotifiedAt: true,
         lines: { select: { id: true }, take: 1 },
@@ -967,7 +1049,8 @@ async function cancelReservationActionImpl(reservationId: string): Promise<Actio
         actorId: session.user.id,
       }
     );
-    const kinds: Array<'materiaal' | 'flesserke'> = [];
+    if (current.owner === 'THEOKOT') return { tellTeam, kinds: ['theokot' as const] };
+    const kinds: Array<'materiaal' | 'flesserke' | 'theokot'> = [];
     // Een depotaanvraag (D14) loopt mee in de meldingen van materiaal.
     if (current.lines.length > 0 || current.depotLines.length > 0) kinds.push('materiaal');
     if (current.flesserkeLines.length > 0) kinds.push('flesserke');
@@ -980,13 +1063,16 @@ async function cancelReservationActionImpl(reservationId: string): Promise<Actio
   revalidateMember();
   revalidatePath('/beheer');
   revalidatePath('/beheer/aanvragen');
+  revalidatePath('/beheer/theokot', 'layout');
   // Begint ze binnen het etmaal, dan meteen; anders in de uurlijkse bundel.
   if (outcome.tellTeam) {
     for (const kind of outcome.kinds) await notifyTeamIfUrgent(kind, reservation.id);
   }
   // De persoonlijke wachtrij altijd: wie de aanvraag nog niet zag, krijgt er
   // ook de annulatie niet van (zie `instantRecipients` en `digestPlan`).
-  for (const kind of outcome.kinds) await noticeTeam(kind, 'CANCELLED', reservation.id);
+  for (const kind of outcome.kinds) {
+    if (kind !== 'theokot') await noticeTeam(kind, 'CANCELLED', reservation.id);
+  }
   return { ok: true, message: 'Aanvraag geannuleerd.' };
 }
 

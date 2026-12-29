@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@vtk/db';
-import { canManage, requireSession } from '@/lib/session';
+import { canManageOwner, requireSession } from '@/lib/session';
 import { getLocale } from '@/lib/i18n';
 import { localizeActionResult } from '@/lib/action-translations';
 import { inputProblem } from '@/lib/action-input';
@@ -14,7 +14,7 @@ import {
   type NoteInput,
 } from '@/lib/reservation-notes';
 import type { ActionResult } from '@/app/actions/uitleen';
-import { flesserkeRequestHref } from '@/lib/request-href';
+import { flesserkeRequestHref, theokotRequestHref } from '@/lib/request-href';
 
 /**
  * Opmerkingen bij een aanvraag (M18): het team op de detailpagina en in het
@@ -33,6 +33,7 @@ async function noteReservation(session: SessionLike, reservationId: string) {
     where: { id: reservationId },
     select: {
       id: true,
+      owner: true,
       userId: true,
       requesterType: true,
       groupId: true,
@@ -41,7 +42,7 @@ async function noteReservation(session: SessionLike, reservationId: string) {
     },
   });
   if (!reservation) return null;
-  const isTeam = canManage(session);
+  const isTeam = canManageOwner(session, reservation.owner);
   // Dezelfde kring als `reservationForMember`: de aanvrager, en bij een interne
   // aanvraag de leden van die post.
   const postIds = session.groups.filter((group) => group.type === 'PRAESIDIUM').map((group) => group.id);
@@ -56,6 +57,7 @@ function revalidateNotes(reservationId: string) {
   revalidatePath(`/beheer/aanvragen/${reservationId}`);
   // Een aanvraag met enkel flesserke heeft een eigen pagina (M26).
   revalidatePath(flesserkeRequestHref(reservationId));
+  revalidatePath(theokotRequestHref(reservationId));
   revalidatePath(`/reservaties/${reservationId}`);
 }
 

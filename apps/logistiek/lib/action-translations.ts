@@ -20,6 +20,12 @@ const EN: Record<string, string> = {
     'Give the event a name, or untick "Make this a new event".',
   'Aanvraag ingediend. Je vindt de status bij Mijn aanvragen.':
     'Request submitted. You can follow its status under My requests.',
+  'Twee aanvragen ingediend: een bij Logistiek en een bij het Theokot. Je vindt ze bij Mijn aanvragen.':
+    'Two requests submitted: one to Logistics and one to Theokot. You can find them under My requests.',
+  'Aanvraag bijgewerkt. Het Theokot moet ze opnieuw goedkeuren.':
+    'Request updated. Theokot has to approve it again.',
+  'Deze aanvraag is al afgehaald; bewerken kan niet meer. Neem contact op met het Theokot.':
+    'This request has already been picked up; it can no longer be edited. Please contact Theokot.',
   'Reservatie niet gevonden.': 'Reservation not found.',
   'Deze aanvraag is al afgehaald; bewerken kan niet meer. Neem contact op met Logistiek.':
     'This request has already been picked up; it can no longer be edited. Please contact Logistics.',

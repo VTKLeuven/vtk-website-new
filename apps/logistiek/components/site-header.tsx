@@ -1,6 +1,6 @@
 import Image from 'next/image';
 import Link from '@vtk/ui/link';
-import { canManage, canUseTestLogin, getSession } from '@/lib/session';
+import { canManage, canOpenBeheer, canUseTestLogin, getSession } from '@/lib/session';
 import { copy, getLocale } from '@/lib/i18n';
 import { bezettingOpensPlanning } from '@/lib/uitleen-server';
 import { HeaderMenu } from './header-menu';
@@ -104,7 +104,7 @@ export async function SiteHeader() {
           {session ? (
             <ProfileMenu
               name={session.user.name}
-              canManage={canManage(session)}
+              canManage={canOpenBeheer(session)}
               mainUrl={MAIN_URL}
               testLoginHref={testMode ? '/test-login' : undefined}
               labels={{

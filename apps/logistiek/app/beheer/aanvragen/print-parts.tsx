@@ -40,10 +40,13 @@ export function SheetLogo({ className = '' }: { className?: string }) {
 
 /** Logo, soort blad en kenmerk; daaronder de titel met de gele lijn. */
 export function SheetMasthead({
+  brand = 'Logistiek',
   kind,
   title,
   reference,
 }: {
+  /** Wie het blad gebruikt: Logistiek of het Theokot. */
+  brand?: string;
   kind: string;
   title: string;
   reference?: string;
@@ -53,7 +56,7 @@ export function SheetMasthead({
       <div className="sheet-letterhead">
         <span className="sheet-brand">
           <SheetLogo className="sheet-logo" />
-          <span className="sheet-brand-name">Logistiek</span>
+          <span className="sheet-brand-name">{brand}</span>
         </span>
         <span className="sheet-kind">
           <span className="sheet-kind-label">{kind}</span>

@@ -58,6 +58,8 @@ const ERRORS = {
 
 /** De zin onder de keuze van de bron, voor wie een sjabloon opstelt in plaats van aanvraagt. */
 const SOURCE_LEAD: Record<CatalogSourceKey, string> = {
+  // Sjablonen zijn van Logistiek: de editor krijgt het Theokot niet als bron.
+  theokot: '',
   loods: 'Materiaal van VTK, uit onze loods.',
   depot: 'Van de provincie, hoogstens het maximum per aanvraag. Een externe krijgt ze niet: het depot is enkel voor posten, werkgroepen en jaarwerkingen.',
 };

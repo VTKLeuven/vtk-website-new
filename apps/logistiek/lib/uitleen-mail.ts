@@ -36,15 +36,18 @@ import { logistiekBaseUrl } from './payments';
 import { memberFlesserkeLines } from './flesserke-decision';
 import { beheerRequestHref } from './request-href';
 import {
+  MAIL_KINDS,
   digestPlan,
   instantRecipients,
   listRecipients,
   sendDigestPlans,
+  type MailKind,
   type NotifyEvent,
   type PendingNotice,
   type TeamRecipient,
 } from './uitleen-notify';
-import { teamRecipients } from './uitleen-server/meldingen';
+import { OWNER_COPY, type Owner } from './owner';
+import { teamRecipients, theokotRecipients } from './uitleen-server/meldingen';
 
 /**
  * Mails naar de aanvrager wanneer Logistiek iets aan zijn aanvraag doet.
@@ -109,14 +112,22 @@ function recipientOf(
  * `sendMail` geeft `false` bij een mislukking en gooit niet; een server zonder
  * SMTP logt het bericht en telt als geslaagd, want daar valt niets te herhalen.
  */
-async function deliver(recipient: Recipient, subject: string, text: string): Promise<boolean> {
+async function deliver(
+  recipient: Recipient,
+  subject: string,
+  text: string,
+  owner: Owner = 'LOGISTIEK'
+): Promise<boolean> {
   try {
     return await sendMail({
       to: recipient.to,
       cc: recipient.cc,
       subject,
       text,
-      from: process.env.LOGISTIEK_MAIL_FROM || 'Logistiek VTK <logistiek@vtk.be>',
+      from:
+        owner === 'THEOKOT'
+          ? `Theokot VTK <${OWNER_COPY.THEOKOT.mail}>`
+          : process.env.LOGISTIEK_MAIL_FROM || 'Logistiek VTK <logistiek@vtk.be>',
     });
   } catch (err) {
     // sendMail vangt zelf al; dit is de vangnetlaag voor alles ervoor.
@@ -164,6 +175,7 @@ export async function notifyReservation(
       where: { id: reservationId },
       select: {
         userId: true,
+        owner: true,
         eventName: true,
         pickupDate: true,
         returnDate: true,
@@ -218,6 +230,7 @@ export async function notifyReservation(
     // anders is "afgewezen" alles wat de aanvrager weet.
     const reason = event === 'REJECTED' ? note ?? reservation.adminNote : note;
     const mail = reservationDecisionMail({
+      team: reservation.owner === 'THEOKOT' ? 'theokot' : 'logistiek',
       locale: recipient.locale,
       recipientName: recipient.name,
       event,
@@ -260,7 +273,7 @@ export async function notifyReservation(
       teamNote: event === 'APPROVED' ? reservation.adminNote : null,
       baseUrl: logistiekBaseUrl(),
     });
-    await deliver(recipient, mail.subject, mail.text);
+    await deliver(recipient, mail.subject, mail.text, reservation.owner);
   } catch (err) {
     console.error('[uitleen-mail] reservatiemail mislukt:', err);
   }
@@ -564,7 +577,7 @@ async function recentTeamMailsFor(userId: string, now: Date): Promise<number> {
   return new Set([...reservations, ...trips].map((row) => row.teamNotifiedAt!.getTime())).size;
 }
 
-async function requesterOf(kind: NotifyKind, id: string): Promise<string | null> {
+async function requesterOf(kind: MailKind, id: string): Promise<string | null> {
   const row =
     kind === 'transport'
       ? await prisma.uitleenTransportBooking.findUnique({ where: { id }, select: { userId: true } })
@@ -575,14 +588,14 @@ async function requesterOf(kind: NotifyKind, id: string): Promise<string | null>
 /** Waar staat wanneer er voor het laatst een bundel vertrok, per soort. */
 const DIGEST_SETTINGS_KEY = 'logistiek.teamDigest';
 
-type DigestState = Partial<Record<NotifyKind, string>>;
+type DigestState = Partial<Record<MailKind, string>>;
 
 async function readDigestState(): Promise<DigestState> {
   const row = await prisma.setting.findUnique({ where: { key: DIGEST_SETTINGS_KEY } });
   const value = (row?.value ?? null) as Record<string, unknown> | null;
   if (!value) return {};
   return Object.fromEntries(
-    NOTIFY_KINDS.flatMap((kind) =>
+    MAIL_KINDS.flatMap((kind) =>
       typeof value[kind] === 'string' ? [[kind, value[kind] as string]] : []
     )
   );
@@ -616,7 +629,7 @@ const CANCELLED_BY_REQUESTER = {
 } as const;
 
 /** De aanvragen van deze soort die nog gemeld moeten worden, oudste eerst. */
-async function pendingFor(kind: NotifyKind): Promise<PendingEntry[]> {
+async function pendingFor(kind: MailKind): Promise<PendingEntry[]> {
   if (kind === 'transport') {
     const rows = await prisma.uitleenTransportBooking.findMany({
       where: {
@@ -649,6 +662,8 @@ async function pendingFor(kind: NotifyKind): Promise<PendingEntry[]> {
       // het is, volgt uit de lijnen die eraan hangen. Een aanvraag met allebei
       // hoort in allebei de bundels, want er kijken twee mensen naar.
       // Een depotaanvraag (D14) hoort bij materiaal.
+      // Wat bij het Theokot ligt, is een eigen soort.
+      owner: kind === 'theokot' ? 'THEOKOT' : 'LOGISTIEK',
       ...(kind === 'flesserke'
         ? { flesserkeLines: { some: {} } }
         : { AND: [{ OR: [{ lines: { some: {} } }, { depotLines: { some: {} } }] }] }),
@@ -661,7 +676,7 @@ async function pendingFor(kind: NotifyKind): Promise<PendingEntry[]> {
 }
 
 /** Zet `teamNotifiedAt`; welke tabel hangt af van de soort. */
-async function markNotified(kind: NotifyKind, ids: string[], at: Date): Promise<void> {
+async function markNotified(kind: MailKind, ids: string[], at: Date): Promise<void> {
   if (ids.length === 0) return;
   if (kind === 'transport') {
     // Ook de andere helft van een heen-en-terugaanvraag: die staat in dezelfde
@@ -685,14 +700,14 @@ async function markNotified(kind: NotifyKind, ids: string[], at: Date): Promise<
   });
 }
 
-async function summaryFor(kind: NotifyKind, entry: PendingEntry): Promise<UitleenDigestEntry | null> {
+async function summaryFor(kind: MailKind, entry: PendingEntry): Promise<UitleenDigestEntry | null> {
   return kind === 'transport'
     ? transportSummary(entry.id, entry.cancelled)
     : reservationSummary(entry.id, entry.cancelled);
 }
 
 /** De samenvattingen van deze wachtrij, nieuw en geannuleerd apart. */
-async function digestBodies(kind: NotifyKind, entries: PendingEntry[]) {
+async function digestBodies(kind: MailKind, entries: PendingEntry[]) {
   const bodies = await Promise.all(
     entries.map(async (entry) => ({ entry, body: await summaryFor(kind, entry) }))
   );
@@ -706,14 +721,26 @@ async function digestBodies(kind: NotifyKind, entries: PendingEntry[]) {
 }
 
 async function deliverDigest(
-  kind: NotifyKind,
+  kind: MailKind,
   to: string[],
   bodies: { requests: UitleenDigestEntry[]; cancellations: UitleenDigestEntry[] }
 ): Promise<boolean> {
   const mail = teamDigestMail({ kind, baseUrl: logistiekBaseUrl(), ...bodies });
   // Naar één adres met de rest in kopie: drie losse mails naar dezelfde mailbox
   // lezen als drie aanvragen.
-  return deliver({ to: to[0], cc: to.slice(1), name: '', locale: 'nl' }, mail.subject, mail.text);
+  return deliver({ to: to[0], cc: to.slice(1), name: '', locale: 'nl' }, mail.subject, mail.text, kind === 'theokot' ? 'THEOKOT' : 'LOGISTIEK');
+}
+
+/** Het teamadres (of de adressen) voor een soort. */
+async function teamAddresses(
+  kind: MailKind,
+  settings: Awaited<ReturnType<typeof getLogistiekSettings>>,
+  members: TeamRecipient[]
+): Promise<string[]> {
+  if (kind === 'theokot') return theokotRecipients();
+  // Wie voor deze soort zelf koos op "Mijn meldingen", valt uit de lijst (M21):
+  // zijn eigen keuze beslist, en zo krijgt hij niets twee keer.
+  return listRecipients(kind, settings.notifyEmails[kind] ?? [], members);
 }
 
 /**
@@ -725,8 +752,8 @@ async function deliverDigest(
  */
 export async function sendTeamDigests(
   now = new Date()
-): Promise<Partial<Record<NotifyKind, number>>> {
-  const sent: Partial<Record<NotifyKind, number>> = {};
+): Promise<Partial<Record<MailKind, number>>> {
+  const sent: Partial<Record<MailKind, number>> = {};
   try {
     const [settings, state, members] = await Promise.all([
       getLogistiekSettings(),
@@ -736,7 +763,7 @@ export async function sendTeamDigests(
     const next: DigestState = { ...state };
     let changed = false;
 
-    for (const kind of NOTIFY_KINDS) {
+    for (const kind of MAIL_KINDS) {
       const pending = await pendingFor(kind);
       if (pending.length === 0) continue;
 
@@ -744,9 +771,7 @@ export async function sendTeamDigests(
       const due = !Number.isFinite(last) || now.getTime() - last >= DIGEST_INTERVAL_MS;
       if (!due) continue;
 
-      // Wie voor deze soort zelf koos op "Mijn meldingen", valt uit de lijst
-      // (M21): zijn eigen keuze beslist, en zo krijgt hij niets twee keer.
-      const to = listRecipients(kind, settings.notifyEmails[kind] ?? [], members);
+      const to = await teamAddresses(kind, settings, members);
       if (to.length === 0) {
         // Geen adres ingesteld is een geldige keuze, maar de wachtrij mag er niet
         // eeuwig door blijven groeien.
@@ -792,7 +817,7 @@ export async function sendTeamDigests(
  * opnieuw. Falen mag de aanvraag nooit doen falen: het lid dat "er ging iets mis"
  * te zien krijgt, dient opnieuw in en dan staan er twee.
  */
-export async function notifyTeamIfUrgent(kind: NotifyKind, id: string): Promise<void> {
+export async function notifyTeamIfUrgent(kind: MailKind, id: string): Promise<void> {
   try {
     const pending = await pendingFor(kind);
     const entry = pending.find((row) => row.id === id);
@@ -804,7 +829,7 @@ export async function notifyTeamIfUrgent(kind: NotifyKind, id: string): Promise<
     if (userId && (await recentTeamMailsFor(userId, new Date())) >= URGENT_PER_REQUESTER_PER_HOUR) return;
 
     const [settings, members] = await Promise.all([getLogistiekSettings(), teamRecipients()]);
-    const to = listRecipients(kind, settings.notifyEmails[kind] ?? [], members);
+    const to = await teamAddresses(kind, settings, members);
     const bodies = await digestBodies(kind, [entry]);
     if (bodies.requests.length + bodies.cancellations.length === 0) return;
 
@@ -822,6 +847,7 @@ async function reservationSummary(id: string, cancelled: boolean): Promise<Uitle
   const reservation = await prisma.uitleenReservation.findUnique({
     where: { id },
     select: {
+      owner: true,
       eventName: true,
       pickupDate: true,
       returnDate: true,

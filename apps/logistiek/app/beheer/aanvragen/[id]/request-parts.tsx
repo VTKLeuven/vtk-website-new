@@ -67,7 +67,7 @@ export function RequestHead({
       back={
         <span className="flex flex-wrap items-center gap-x-5 gap-y-1">
           <BackLink href={list.href}>{list.label}</BackLink>
-          {reservation.event ? (
+          {reservation.event && reservation.owner === 'LOGISTIEK' ? (
             <BackLink href={`/beheer/evenementen#${reservation.event.id}`}>
               {/* Meestal heet de aanvraag zoals het evenement; dan staat de naam al in de titel. */}
               {reservation.event.name === reservation.eventName ? 'Evenement' : reservation.event.name}
@@ -86,7 +86,8 @@ export function RequestHead({
       actions={
         <>
           {/* Het blad om aan te tikken, met Klaar en Mee per lijn (Logikot, M28). */}
-          {reservation.status === 'APPROVED' || reservation.status === 'PICKED_UP' ? (
+          {reservation.owner === 'LOGISTIEK' &&
+          (reservation.status === 'APPROVED' || reservation.status === 'PICKED_UP') ? (
             <IconLink icon="checklist" href={`/beheer/logikot/${reservation.id}`} label="Digitale lijst" />
           ) : null}
           {printHref ? <IconLink icon="print" href={printHref} label="Printblad" /> : null}
@@ -104,7 +105,8 @@ export function RequestFacts({
   showTeamNote = true,
 }: {
   reservation: AdminReservation;
-  events: Awaited<ReturnType<typeof selectableEvents>>;
+  /** De evenementen om aan te koppelen; `null` voor wie niets kan koppelen (het Theokot). */
+  events: Awaited<ReturnType<typeof selectableEvents>> | null;
   /** Huurprijs, waarborg en betaling; enkel bij wie betaalt (R4). */
   money?: Parameters<typeof Facts>[0]['items'];
   showTeamNote?: boolean;
@@ -132,6 +134,9 @@ export function RequestFacts({
               value: formatDateWithPart(reservation.returnDate, reservation.returnPart),
             },
             { icon: 'person', label: 'Namens', value: requester, note: type === requester ? undefined : type },
+            !events && reservation.event && reservation.event.name !== reservation.eventName
+              ? { icon: 'event', label: 'Evenement', value: reservation.event.name }
+              : null,
             reservation.eventLocation ? { icon: 'pin', label: 'Locatie', value: reservation.eventLocation } : null,
             reservation.eventStart
               ? { icon: 'clock', label: 'Startuur', value: formatDateTime(reservation.eventStart) }
@@ -168,11 +173,13 @@ export function RequestFacts({
               />
             ) : null}
           </People>
-          <EventLink
-            target={{ kind: 'reservation', id: reservation.id }}
-            events={eventOptions(events)}
-            current={reservation.event}
-          />
+          {events ? (
+            <EventLink
+              target={{ kind: 'reservation', id: reservation.id }}
+              events={eventOptions(events)}
+              current={reservation.event}
+            />
+          ) : null}
         </div>
       </div>
       {notes.length > 0 ? (
@@ -238,6 +245,7 @@ export function RequestExtras({
             reservationId={reservation.id}
             notes={notes.map(({ createdAtDate: _createdAt, ...note }) => note)}
             items={noteItems}
+            owner={reservation.owner}
             team
           />
         </Section>

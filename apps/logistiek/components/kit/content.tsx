@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { LogisticsIcon, type IconName } from '@/components/logistics-icon';
 import { Avatar } from '@/components/person-avatar';
+import { OWNER_COPY, type Owner } from '@/lib/owner';
 import type { LogistiekLocale } from '@/lib/i18n-shared';
 import { driverColorVar } from '@/lib/driver-colors';
 import { IconAnchor } from './actions';
@@ -303,12 +304,21 @@ export function MapsButton({ pickup, destination }: { pickup: string | null; des
 }
 
 /** De boodschap van Logistiek: geen voetnoot, maar het gele vlak. */
-export function LogisticsNote({ locale = 'nl', children }: { locale?: LogistiekLocale; children: ReactNode }) {
+export function LogisticsNote({
+  locale = 'nl',
+  owner = 'LOGISTIEK',
+  children,
+}: {
+  locale?: LogistiekLocale;
+  /** Wie de nota schreef; bij een aanvraag bij het Theokot is dat het Theokot. */
+  owner?: Owner;
+  children: ReactNode;
+}) {
   return (
     <div className="kit-logistics-note">
       <span className="kit-logistics-note-title">
         <LogisticsIcon name="alert" className="h-3.5 w-3.5" strokeWidth={2.8} />
-        {locale === 'en' ? 'Logistics' : 'Logistiek'}
+        {OWNER_COPY[owner].name[locale]}
       </span>
       <span>{children}</span>
     </div>

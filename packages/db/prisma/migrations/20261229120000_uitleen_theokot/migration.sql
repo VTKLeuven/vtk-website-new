@@ -8,9 +8,6 @@
 -- CreateEnum
 CREATE TYPE "UitleenOwner" AS ENUM ('LOGISTIEK', 'THEOKOT');
 
--- AlterEnum
-ALTER TYPE "UitleenNotifyKind" ADD VALUE 'theokot';
-
 -- AlterTable
 ALTER TABLE "UitleenCategory" ADD COLUMN     "owner" "UitleenOwner" NOT NULL DEFAULT 'LOGISTIEK';
 

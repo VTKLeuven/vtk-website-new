@@ -29,6 +29,7 @@ export async function getWeekDownloadFormat(): Promise<WeekDownloadFormat> {
  */
 function weekWhere(monday: Date, nextMonday: Date) {
   return {
+    owner: 'LOGISTIEK' as const,
     pickupDate: { gte: monday, lt: nextMonday },
     status: { in: ['APPROVED' as const, 'PICKED_UP' as const] },
   };

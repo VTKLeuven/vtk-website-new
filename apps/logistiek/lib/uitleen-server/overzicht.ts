@@ -47,6 +47,7 @@ export async function memberStartOverview(userId: string, groupIds: string[] = [
         returnDate: true,
         pickupPart: true,
         returnPart: true,
+        owner: true,
         // Dezelfde rij als op "Mijn aanvragen": voor wie, en wat erin zit.
         group: { select: { nameNl: true, nameEn: true } },
         lines: { select: { quantity: true, itemName: true } },
@@ -97,7 +98,8 @@ export async function memberStartOverview(userId: string, groupIds: string[] = [
  *
  * Het overzicht telde "teruggebracht", "uitgevoerd" en "niet doorgegaan" sinds
  * het begin: getallen die enkel groeien en niets vragen. Dit zijn de dingen die
- * iemand nu moet doen. Enkel externen betalen en krijgen een waarborg terug
+ * iemand nu moet doen. Enkel het werk van Logistiek: het Theokot heeft zijn eigen
+ * lijst met aanvragen. Enkel externen betalen en krijgen een waarborg terug
  * (`chargesRequester`), dus enkel zij tellen voor geld.
  */
 export async function adminWorkCounts(now = new Date()) {
@@ -113,12 +115,13 @@ export async function adminWorkCounts(now = new Date()) {
         where: { status: 'REQUESTED' },
         select: { id: true, tripGroupId: true },
       }),
-      prisma.uitleenReservation.count({ where: { status: 'PICKED_UP', returnDate: { lt: today } } }),
+      prisma.uitleenReservation.count({ where: { owner: 'LOGISTIEK', status: 'PICKED_UP', returnDate: { lt: today } } }),
       prisma.uitleenTransportBooking.count({
         where: { status: 'APPROVED', driverId: null, endAt: { gte: now }, vehicle: { needsDriver: true } },
       }),
       prisma.uitleenReservation.count({
         where: {
+          owner: 'LOGISTIEK',
           requesterType: 'EXTERN',
           status: { in: ['APPROVED', 'PICKED_UP', 'RETURNED'] },
           totalPriceCents: { gt: 0 },
@@ -129,7 +132,7 @@ export async function adminWorkCounts(now = new Date()) {
         where: { requesterType: 'EXTERN', status: { in: ['APPROVED', 'COMPLETED'] }, priceCents: { gt: 0 }, ...unpaid },
       }),
       prisma.uitleenReservation.count({
-        where: { requesterType: 'EXTERN', status: 'RETURNED', totalDepositCents: { gt: 0 }, depositReturnedAt: null },
+        where: { owner: 'LOGISTIEK', requesterType: 'EXTERN', status: 'RETURNED', totalDepositCents: { gt: 0 }, depositReturnedAt: null },
       }),
     ]);
   // Heen en terug zijn twee ritten maar één aanvraag.
@@ -158,12 +161,12 @@ export async function adminAgenda(from: Date, to: Date) {
 
   const [pickups, returns, vanBookings] = await Promise.all([
     prisma.uitleenReservation.findMany({
-      where: { status: { in: ['APPROVED', 'PICKED_UP'] }, pickupDate: { gte: from, lte: to } },
+      where: { owner: 'LOGISTIEK', status: { in: ['APPROVED', 'PICKED_UP'] }, pickupDate: { gte: from, lte: to } },
       include: agendaReservationInclude,
       orderBy: { pickupDate: 'asc' },
     }),
     prisma.uitleenReservation.findMany({
-      where: { status: { in: ['APPROVED', 'PICKED_UP'] }, returnDate: { gte: from, lte: to } },
+      where: { owner: 'LOGISTIEK', status: { in: ['APPROVED', 'PICKED_UP'] }, returnDate: { gte: from, lte: to } },
       include: agendaReservationInclude,
       orderBy: { returnDate: 'asc' },
     }),
@@ -218,6 +221,7 @@ export async function weekOverview(monday: Date, sunday: Date) {
 
   const reservations = await prisma.uitleenReservation.findMany({
     where: {
+      owner: 'LOGISTIEK',
       status: { in: ['REQUESTED', 'APPROVED', 'PICKED_UP', 'RETURNED'] },
       pickupDate: { lte: sunday },
       returnDate: { gte: monday },

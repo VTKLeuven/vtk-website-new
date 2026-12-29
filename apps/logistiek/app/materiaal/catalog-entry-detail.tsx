@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { CategoryIcon } from '@/components/category-thumb';
+import { TheokotThumb } from '@/components/theokot-drawing';
 import { ButtonAnchor, Section, Tag, Tile } from '@/components/kit';
 import type { CatalogEntry } from '@/lib/catalog-entry';
 import { ItemGallery } from './[id]/item-gallery';
@@ -61,15 +62,23 @@ export function CatalogEntryBody({
   const t = catalogCopy[locale];
   // Een naam en een tekst van de provincie zijn Nederlandstalig.
   const theirs = entry.source === 'depot' && locale === 'en' ? 'nl-BE' : undefined;
+  const drawn = entry.source === 'theokot' && entry.photos.length === 0;
   return (
     <div className="grid min-w-0 content-start gap-[22px]">
       <section className="kit-card overflow-hidden p-0!">
         <ItemGallery name={entry.name} photos={entry.photos} cutout={entry.source === 'depot'} locale={locale} />
+        {/* Het Theokot heeft per item een eigen tekening, en die zegt wel iets
+            over het item: ze staat dus op de plaats van de foto. */}
+        {drawn ? (
+          <div className="aspect-[16/7] w-full">
+            <TheokotThumb name={entry.name} categoryName={categoryName} />
+          </div>
+        ) : null}
         <div className="grid gap-3 p-5">
           <div className="flex flex-wrap items-center gap-2">
             {/* Zonder foto de tekening van de categorie, klein: een leeg vlak van
                 een half scherm hoog zegt niets over het item. */}
-            {entry.photos.length === 0 ? (
+            {entry.photos.length === 0 && !drawn ? (
               <Tile>
                 <CategoryIcon categoryName={categoryName} />
               </Tile>

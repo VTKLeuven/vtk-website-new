@@ -6,6 +6,7 @@
  */
 
 import { revalidatePath } from 'next/cache';
+import { MATERIAL_REQUESTS_PATH, materialRequestHref } from '@/lib/request-href';
 
 export function revalidateBeheer() {
   revalidatePath('/beheer');
@@ -19,6 +20,8 @@ export function revalidateBeheer() {
   // De pagina van één flesserke-aanvraag (M26): elke actie op een aanvraag
   // (afgehaald, teruggebracht, terugdraaien) raakt ze ook.
   revalidatePath('/beheer/flesserke/aanvragen/[id]', 'page');
+  // Aanvragen en inventaris van het Theokot, met hun detailpagina's.
+  revalidatePath('/beheer/theokot', 'layout');
   revalidatePath('/beheer/evenementen');
   revalidatePath('/beheer/kalender');
   revalidatePath('/beheer/logikot', 'layout');
@@ -38,7 +41,20 @@ export function revalidateLogikot(reservationId: string) {
   revalidatePath('/beheer/logikot', 'layout');
   revalidatePath(`/beheer/aanvragen/${reservationId}`);
   revalidatePath('/beheer/aanvragen');
+  revalidatePath('/beheer/theokot', 'layout');
   revalidatePath('/beheer/kalender');
+}
+
+/**
+ * Na een wijziging aan één aanvraag die enkel die aanvraag raakt (een lijn, een
+ * aantal). Beide detailroutes, want de actie weet niet van wie de aanvraag is.
+ */
+export function revalidateRequest(reservationId: string) {
+  revalidatePath(materialRequestHref(reservationId));
+  revalidatePath(MATERIAL_REQUESTS_PATH);
+  revalidatePath('/beheer/theokot', 'layout');
+  revalidatePath(`/reservaties/${reservationId}`);
+  revalidatePath('/reservaties');
 }
 
 export function parseEuroToCents(raw: FormDataEntryValue | null): number | null {

@@ -61,6 +61,7 @@ import { ReservationEditor } from './edit-form';
 import { loodsCatalogToEntries, type CatalogSource } from '@/lib/catalog-entry';
 import { catalogCopy } from '@/app/materiaal/catalog-copy';
 import { FlesserkeEditor } from '@/app/flesserke/edit-form';
+import { OWNER_COPY } from '@/lib/owner';
 import { localizedTitle } from '@/lib/page-title';
 import { CollectGoOrderLines } from '@/components/collectgo-order-lines';
 import { collectGoOrdersForReservation } from '@/lib/collectgo-link';
@@ -93,6 +94,9 @@ export default async function ReservatieDetailPage({
   let reservation = await reservationForMember(id, session.user.id, postIds);
   if (!reservation) notFound();
   const isOwner = reservation.user.id === session.user.id;
+  // Een aanvraag bij het Theokot: zij beslissen, dus zij staan ook in de zinnen.
+  const theokot = reservation.owner === 'THEOKOT';
+  const team = OWNER_COPY[reservation.owner];
 
   // Terug van de checkout: haal de status meteen bij de provider op, want in
   // dev bereikt de webhook localhost niet en ook live kan hij nog onderweg zijn.
@@ -131,7 +135,7 @@ export default async function ReservatieDetailPage({
   // Het depot is er niet voor externen. Wie depotlijnen heeft en intussen bij
   // geen post meer hoort (de reset van 15 juli), ziet ze in het formulier als
   // vast; de actie laat ze dan ook staan.
-  const depotSource = editable && !isFlesserke && session.groups.length > 0;
+  const depotSource = editable && !theokot && !isFlesserke && session.groups.length > 0;
   const orderedDepotLines = reservation.depotLines.filter((line) => line.orderedAt !== null || !depotSource);
   const openDepotLines = reservation.depotLines.filter((line) => !orderedDepotLines.includes(line));
 
@@ -151,14 +155,17 @@ export default async function ReservatieDetailPage({
 
   const [catalog, depot, flesserkeCatalog, settings] = editable
     ? await Promise.all([
-        isFlesserke ? Promise.resolve([]) : getCatalog(),
+        isFlesserke ? Promise.resolve([]) : getCatalog(reservation.owner),
         depotSource ? depotCatalogue() : Promise.resolve([]),
         isFlesserke ? getFlesserkeCatalog() : Promise.resolve([]),
         getLogistiekSettings(),
       ])
     : [[], [], [], { showRentPrices: false, lastMinuteDays: DEFAULT_LAST_MINUTE_DAYS }];
+  // Bewerken blijft bij dezelfde eigenaar: een aanvraag bij het Theokot krijgt
+  // geen materiaal van Logistiek erbij, en omgekeerd.
+  const own = theokot ? 'theokot' : 'loods';
   const sources: CatalogSource[] = [
-    { key: 'loods', categories: loodsCatalogToEntries(catalog) },
+    { key: own, categories: loodsCatalogToEntries(catalog, own) },
     ...(depotSource ? [{ key: 'depot' as const, categories: depot }] : []),
   ];
 
@@ -173,18 +180,18 @@ export default async function ReservatieDetailPage({
         ) : null}
         {line.adminNote ? (
           <Meta icon="alert" tone="warn">
-            {en ? 'Logistics' : 'Logistiek'}: {line.adminNote}
+            {team.name[locale]}: {line.adminNote}
           </Meta>
         ) : null}
       </>
     ) : null;
   const refusedReason = (adminNote: string | null) => (
     <Meta icon="alert" tone="warn">
-      {en ? 'Logistics' : 'Logistiek'}:{' '}
+      {team.name[locale]}:{' '}
       {adminNote ??
         (en
-          ? 'No reason given; ask logistiek@vtk.be.'
-          : 'Geen reden opgegeven; vraag het na bij logistiek@vtk.be.')}
+          ? `No reason given; ask ${team.mail}.`
+          : `Geen reden opgegeven; vraag het na bij ${team.mail}.`)}
     </Meta>
   );
   const struck = (text: string) => <span className="line-through">{text}</span>;
@@ -199,7 +206,7 @@ export default async function ReservatieDetailPage({
     reservation.paymentMode === 'ONLINE' &&
     !paid &&
     reservation.totalPriceCents > 0;
-  const collectGoField = !editable && acceptsCollectGoNumber(reservation.status);
+  const collectGoField = !theokot && !editable && acceptsCollectGoNumber(reservation.status);
   const hasCollectGo = Boolean(reservation.collectGoOrderNumber) || collectGoOrders.length > 0 || collectGoField;
   const typeLabel = requesterTypeLabel(reservation.requesterType, locale);
   const overdue = isOverdue(reservation);
@@ -257,11 +264,11 @@ export default async function ReservatieDetailPage({
           >
             <span>
               {en ? 'Bring it back, or mail ' : 'Breng het terug, of mail '}
-              <TextLink href="mailto:logistiek@vtk.be">logistiek@vtk.be</TextLink>.
+              <TextLink href={`mailto:${team.mail}`}>{team.mail}</TextLink>.
             </span>
           </Notice>
         ) : null}
-        {reservation.adminNote ? <LogisticsNote locale={locale}>{reservation.adminNote}</LogisticsNote> : null}
+        {reservation.adminNote ? <LogisticsNote locale={locale} owner={reservation.owner}>{reservation.adminNote}</LogisticsNote> : null}
         {/* Een aanvraag van een collega uit je post: zichtbaar zodat je weet
             wat er al geregeld is, maar niet van jou om aan te passen. */}
         {!isOwner ? (
@@ -273,8 +280,8 @@ export default async function ReservatieDetailPage({
         ) : reservation.status === 'REQUESTED' ? (
           <Quiet>
             {en
-              ? 'The Logistics team is reviewing your request. You will see here as soon as it is decided.'
-              : 'Het team van Logistiek bekijkt je aanvraag. Je ziet hier meteen wanneer ze beslist is.'}
+              ? `${theokot ? 'Theokot' : 'The Logistics team'} is reviewing your request. You will see here as soon as it is decided.`
+              : `${theokot ? 'Het Theokot' : 'Het team van Logistiek'} bekijkt je aanvraag. Je ziet hier meteen wanneer ze beslist is.`}
           </Quiet>
         ) : null}
 
@@ -389,7 +396,7 @@ export default async function ReservatieDetailPage({
                 <GroupTitle
                   id="lijst-loods"
                   // Naast het depot zegt "Materiaal" niet waar het vandaan komt.
-                  title={isDepot ? (en ? 'From the warehouse' : 'Uit de loods') : en ? 'Equipment' : 'Materiaal'}
+                  title={theokot ? (en ? 'From Theokot' : 'Van het Theokot') : isDepot ? (en ? 'From the warehouse' : 'Uit de loods') : en ? 'Equipment' : 'Materiaal'}
                 />
                 <Panel>
                   {grantedLines.map((line) => (
@@ -558,6 +565,7 @@ export default async function ReservatieDetailPage({
                 notes={notes.map(({ createdAtDate: _createdAt, ...note }) => note)}
                 items={noteItemOptions(reservation)}
                 team={false}
+                owner={reservation.owner}
                 locale={locale}
               />
             </Section>
@@ -574,8 +582,8 @@ export default async function ReservatieDetailPage({
             {editable && reservation.status === 'APPROVED' ? (
               <Quiet>
                 {en
-                  ? 'This request is already approved. If you change it, Logistics has to approve it again.'
-                  : 'Deze aanvraag is al goedgekeurd. Pas je ze aan, dan moet Logistiek ze opnieuw goedkeuren.'}
+                  ? `This request is already approved. If you change it, ${team.name.en} has to approve it again.`
+                  : `Deze aanvraag is al goedgekeurd. Pas je ze aan, dan moet ${theokot ? 'het Theokot' : 'Logistiek'} ze opnieuw goedkeuren.`}
               </Quiet>
             ) : null}
             <div className="flex flex-wrap items-start gap-3 [&>div]:mb-4 [&>div]:min-w-0 [&>div]:basis-full">

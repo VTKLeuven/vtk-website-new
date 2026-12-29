@@ -37,6 +37,7 @@ import {
   Toolbar,
   ToolbarGroup,
 } from '@/components/kit';
+import { TheokotDrawing } from '@/components/theokot-drawing';
 import { LogisticsIcon } from '@/components/logistics-icon';
 import { SaveForm } from '@/components/ui/save-form';
 import { InfoTip } from '@vtk/ui/info-tip';
@@ -46,6 +47,7 @@ import { useSort } from '@/app/beheer/sortable-header';
 import { compareText } from '@/app/beheer/sort';
 import { CategoryFilter, FormPart, StockPanel, StockRow } from '@/app/beheer/stock-list';
 import { UnitsEditor } from './units-editor';
+import type { Owner } from '@/lib/owner';
 import { thumbUrl } from '@/lib/photo-url';
 import { ITEM_CONDITION_LABELS } from '@/lib/uitleen';
 import type { AdminInventoryItem } from '@/lib/uitleen-server';
@@ -63,6 +65,7 @@ const ITEM_ERRORS = {
   AMOUNT_INVALID: 'Prijs en waarborg moeten bedragen zijn, bv. 2,50.',
   UNIT_LABEL_REQUIRED: 'Geef elk exemplaar een naam, bv. "Box 3".',
   UNIT_LABEL_TOO_LONG: 'De naam van een exemplaar is te lang.',
+  CATEGORY_GONE: 'Die categorie staat niet meer in de catalogus. Kies een andere.',
   STALE: STALE_MESSAGE,
 };
 
@@ -119,10 +122,13 @@ function SetContentsEditor({ initial }: { initial: SetRow[] }) {
 }
 
 function ItemFields({
+  owner,
   item,
   categories,
   items,
 }: {
+  /** Van wie een nieuw item wordt; bij een bestaand item leest de server de rij zelf. */
+  owner: Owner;
   item?: AdminInventoryItem;
   categories: UitleenCategory[];
   /** Alle items, om alternatieven uit te kiezen. */
@@ -132,6 +138,7 @@ function ItemFields({
   const hasUnits = (item?.units.length ?? 0) > 0;
   return (
     <>
+      <input type="hidden" name="owner" value={owner} />
       {item ? <input type="hidden" name="id" value={item.id} /> : null}
       {item ? <input type="hidden" name="expectedUpdatedAt" value={item.updatedAt.toISOString()} /> : null}
       <PhotosEditor
@@ -422,6 +429,7 @@ function Condition({ item }: { item: AdminInventoryItem }) {
  * kunnen corrigeren vóór je het terugzet, niet erna.
  */
 function ItemList({
+  owner,
   label,
   items,
   allItems,
@@ -432,6 +440,7 @@ function ItemList({
   onToggleEdit,
   archived = false,
 }: {
+  owner: Owner;
   label: string;
   items: AdminInventoryItem[];
   /** De volledige inventaris, om alternatieven uit te kiezen. */
@@ -462,6 +471,11 @@ function ItemList({
             key={item.id}
             name={item.name}
             icon="material"
+            drawing={
+              owner === 'THEOKOT' ? (
+                <TheokotDrawing name={item.name} categoryName={categoryName(item.categoryId)} />
+              ) : undefined
+            }
             photo={item.photoKey ? thumbUrl(item.photoKey) : null}
             dim={archived}
             tags={
@@ -532,7 +546,7 @@ function ItemList({
                       onSuccess={() => onToggleEdit(null)}
                       className="grid gap-5 border-t border-vtk-navy/10 pt-4"
                     >
-                      <ItemFields item={item} categories={categories} items={allItems} />
+                      <ItemFields owner={owner} item={item} categories={categories} items={allItems} />
                     </SaveForm>
                   ) : null}
                 </>
@@ -545,10 +559,17 @@ function ItemList({
   );
 }
 
+/**
+ * De inventaris van Logistiek (de loods) of van het Theokot: dezelfde velden en
+ * dezelfde acties. Een nieuw item of een nieuwe categorie krijgt de eigenaar van
+ * de pagina; alternatieven en categorieën komen enkel uit de eigen inventaris.
+ */
 export function InventoryManager({
+  owner,
   categories,
   items,
 }: {
+  owner: Owner;
   categories: UitleenCategory[];
   items: AdminInventoryItem[];
 }) {
@@ -609,10 +630,16 @@ export function InventoryManager({
   return (
     <Stack>
       <AdminHead
-        title="Inventaris"
+        title={owner === 'THEOKOT' ? 'Inventaris Theokot' : 'Inventaris'}
         info={
           <InfoTip label="Hoe de inventaris werkt">
-            <p>Dit is wat leden kunnen aanvragen. Het aantal pas je in de lijst zelf aan; het potlood opent alle velden.</p>
+            <p>
+              {owner === 'THEOKOT'
+                ? 'Dit is wat posten en werkgroepen bij het Theokot kunnen aanvragen, op het tabblad Theokot van de catalogus.'
+                : 'Dit is wat leden kunnen aanvragen.'}{' '}
+              Het aantal pas je in de lijst zelf aan; het potlood opent alle velden.
+            </p>
+            {owner === 'THEOKOT' ? <p>Zonder foto toont de site een tekening die bij de naam past.</p> : null}
             <p>Wat je uit de catalogus haalt, blijft onderaan staan en kan je terugzetten.</p>
           </InfoTip>
         }
@@ -647,7 +674,7 @@ export function InventoryManager({
             onSuccess={() => setOpenPanel(null)}
             className="grid gap-5"
           >
-            <ItemFields categories={categories} items={items} />
+            <ItemFields owner={owner} categories={categories} items={items} />
           </SaveForm>
         </Section>
       ) : null}
@@ -662,7 +689,8 @@ export function InventoryManager({
               ? `${inactiveCategories.length} categorie(ën) niet meer in de catalogus.`
               : undefined
           }
-          placeholder="Bv. Gereedschap"
+          owner={owner}
+          placeholder={owner === 'THEOKOT' ? 'Bv. Glazen' : 'Bv. Gereedschap'}
           saveAction={saveCategoryAction}
           errorMessages={CATEGORY_ERRORS}
           remove={{
@@ -716,6 +744,7 @@ export function InventoryManager({
           )
         ) : (
           <ItemList
+            owner={owner}
             label="Items in de catalogus"
             items={shown}
             allItems={items}
@@ -740,6 +769,7 @@ export function InventoryManager({
             <Empty>Geen gearchiveerd item voldoet aan je filters.</Empty>
           ) : (
             <ItemList
+              owner={owner}
               label="Items uit de catalogus"
               items={shownInactive}
               allItems={items}

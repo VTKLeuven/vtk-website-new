@@ -1,7 +1,7 @@
 /**
  * Eén vorm voor alles wat je op /materiaal kan aanvragen, ongeacht waar het
- * vandaan komt (D15): materiaal uit onze loods en artikels uit het depot van de
- * provincie. De kaart, de lijstrij, het detailvenster en "Jouw aanvraag" lezen
+ * vandaan komt (D15): materiaal uit onze loods, artikels uit het depot van de
+ * provincie, en het materiaal van het Theokot. De kaart, de lijstrij, het detailvenster en "Jouw aanvraag" lezen
  * enkel deze vorm, zodat een artikel van de provincie eruitziet en werkt zoals
  * een item van VTK, en een volgende bron enkel een eigen omzetting nodig heeft.
  *
@@ -16,7 +16,7 @@ import { mediaUrl, thumbUrl } from './photo-url';
  * De bronnen, in de volgorde van de keuze boven de zoekbalk. Een nieuwe bron
  * (een ander depot) komt hier bij, met een eigen omzetting naar `CatalogEntry`.
  */
-export const CATALOG_SOURCES = ['loods', 'depot'] as const;
+export const CATALOG_SOURCES = ['loods', 'depot', 'theokot'] as const;
 export type CatalogSourceKey = (typeof CATALOG_SOURCES)[number];
 
 /** De standaardbron: ons eigen materiaal. */
@@ -65,7 +65,7 @@ export type CatalogEntry = {
   href: string;
   /** Hoeveel je er hoogstens in één aanvraag zet; `null` = geen grens. */
   max: number | null;
-  /** Wat enkel ons eigen materiaal heeft; `null` bij een andere bron. */
+  /** Wat materiaal van VTK heeft (de loods en het Theokot); `null` bij de provincie. */
   loods: {
     /** Onze voorraad. */
     quantity: number;
@@ -117,11 +117,12 @@ export function bucketPhoto(key: string): CatalogPhoto {
   return { src: mediaUrl(key), thumbSrc: thumbUrl(key), external: false };
 }
 
-export function loodsItemToCatalogEntry(item: LoodsItemRow): CatalogEntry {
+/** Een item van VTK zelf; `source` zegt of het van Logistiek of van het Theokot is. */
+export function loodsItemToCatalogEntry(item: LoodsItemRow, source: 'loods' | 'theokot' = 'loods'): CatalogEntry {
   // De hoofdfoto eerst, dan de rest zonder ze twee keer te tonen.
   const keys = [...(item.photoKey ? [item.photoKey] : []), ...item.photoKeys.filter((key) => key !== item.photoKey)];
   return {
-    source: 'loods',
+    source,
     id: item.id,
     name: item.name,
     subtitle: null,
@@ -143,14 +144,15 @@ export function loodsItemToCatalogEntry(item: LoodsItemRow): CatalogEntry {
   };
 }
 
-/** De loods per categorie (`getCatalog`) als bron voor het formulier. */
+/** De loods of het Theokot per categorie (`getCatalog`) als bron voor het formulier. */
 export function loodsCatalogToEntries(
-  catalog: Array<{ id: string | null; name: string; items: LoodsItemRow[] }>
+  catalog: Array<{ id: string | null; name: string; items: LoodsItemRow[] }>,
+  source: 'loods' | 'theokot' = 'loods'
 ): CatalogEntryCategory[] {
   return catalog.map((category) => ({
     id: category.id ?? 'overig',
     name: category.name,
-    items: category.items.map(loodsItemToCatalogEntry),
+    items: category.items.map((item) => loodsItemToCatalogEntry(item, source)),
   }));
 }
 

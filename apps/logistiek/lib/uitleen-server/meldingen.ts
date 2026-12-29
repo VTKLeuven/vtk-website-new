@@ -1,6 +1,6 @@
 import 'server-only';
 import { prisma } from '@vtk/db';
-import { currentWorkingYear } from '@vtk/auth';
+import { currentWorkingYear, type Permission } from '@vtk/auth';
 import { userHasPermission } from '@vtk/auth/grants';
 import { NOTIFY_KINDS, type NotifyKind } from '@/lib/uitleen';
 import {
@@ -74,6 +74,35 @@ export async function teamRecipients(): Promise<TeamRecipient[]> {
   return recipients;
 }
 
+/** Wie dit werkingsjaar een recht heeft via een rol of een post; zonder de superadmin-bypass. */
+async function permissionHolders(code: Permission, options: { exceptRole?: string } = {}): Promise<Set<string>> {
+  const year = currentWorkingYear();
+  const roles = await prisma.role.findMany({
+    where: {
+      permissions: { some: { permission: { code } } },
+      ...(options.exceptRole ? { code: { not: options.exceptRole } } : {}),
+    },
+    select: { id: true },
+  });
+  const roleIds = roles.map((role) => role.id);
+  const [direct, grants] = await Promise.all([
+    prisma.userRole.findMany({ where: { roleId: { in: roleIds }, year }, select: { userId: true } }),
+    prisma.groupRole.findMany({ where: { roleId: { in: roleIds } }, select: { groupId: true, kind: true } }),
+  ]);
+  const memberships = await prisma.groupMembership.findMany({
+    where: { groupId: { in: grants.map((grant) => grant.groupId) }, year },
+    select: { userId: true, groupId: true, role: true },
+  });
+  const ids = new Set<string>(direct.map((row) => row.userId));
+  for (const membership of memberships) {
+    const kinds = grants.filter((grant) => grant.groupId === membership.groupId).map((grant) => grant.kind);
+    if (kinds.includes('DEFAULT') || (kinds.includes('LEADER') && membership.role === 'LEAD')) {
+      ids.add(membership.userId);
+    }
+  }
+  return ids;
+}
+
 export type TeamMemberPreferences = {
   userId: string;
   name: string;
@@ -91,28 +120,11 @@ export type TeamMemberPreferences = {
  * in de lijst van Logistiek.
  */
 export async function teamPreferences(viewerId: string): Promise<TeamMemberPreferences[]> {
-  const year = currentWorkingYear();
-  const roles = await prisma.role.findMany({
-    where: { permissions: { some: { permission: { code: 'logistiek.manage' } } } },
-    select: { id: true },
-  });
-  const roleIds = roles.map((role) => role.id);
-  const [direct, grants, withRows] = await Promise.all([
-    prisma.userRole.findMany({ where: { roleId: { in: roleIds }, year }, select: { userId: true } }),
-    prisma.groupRole.findMany({ where: { roleId: { in: roleIds } }, select: { groupId: true, kind: true } }),
+  const [holders, withRows] = await Promise.all([
+    permissionHolders('logistiek.manage'),
     prisma.uitleenNotifyPreference.findMany({ distinct: ['userId'], select: { userId: true } }),
   ]);
-  const memberships = await prisma.groupMembership.findMany({
-    where: { groupId: { in: grants.map((grant) => grant.groupId) }, year },
-    select: { userId: true, groupId: true, role: true },
-  });
-  const ids = new Set<string>([viewerId, ...direct.map((row) => row.userId), ...withRows.map((row) => row.userId)]);
-  for (const membership of memberships) {
-    const kinds = grants.filter((grant) => grant.groupId === membership.groupId).map((grant) => grant.kind);
-    if (kinds.includes('DEFAULT') || (kinds.includes('LEADER') && membership.role === 'LEAD')) {
-      ids.add(membership.userId);
-    }
-  }
+  const ids = new Set<string>([viewerId, ...holders, ...withRows.map((row) => row.userId)]);
 
   const users = await prisma.user.findMany({
     where: { id: { in: [...ids] } },
@@ -129,6 +141,25 @@ export async function teamPreferences(viewerId: string): Promise<TeamMemberPrefe
     addresses: addressesOf(user),
     rows: user.uitleenNotifyPreferences,
   }));
+}
+
+/**
+ * Naar wie een aanvraag bij het Theokot gaat: iedereen die dit werkingsjaar
+ * `logistiek.theokot` heeft via een rol of een post, op zijn voorkeursadres.
+ *
+ * Geen adreslijst om bij te houden: wie de rol krijgt of kwijtraakt, volgt
+ * vanzelf, ook na de reset van 15 juli. Geen superadmins en geen rol `admin`:
+ * die hebben het recht om te kunnen helpen, niet om elke aanvraag in hun
+ * mailbox te krijgen.
+ */
+export async function theokotRecipients(): Promise<string[]> {
+  const ids = await permissionHolders('logistiek.theokot', { exceptRole: 'admin' });
+  const users = await prisma.user.findMany({
+    where: { id: { in: [...ids] } },
+    orderBy: { name: 'asc' },
+    select: mailUserSelect,
+  });
+  return users.map(preferredAddress);
 }
 
 /**

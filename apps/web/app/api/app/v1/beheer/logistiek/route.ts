@@ -17,7 +17,7 @@ export async function GET(request: Request) {
     const session = await requireSession();
     if (!canManageLogistics(session)) throw new Error("FORBIDDEN");
     const locale = appLocaleFrom(new URL(request.url).searchParams.get("locale"));
-    return appJson(request, await logisticsAdmin(locale));
+    return appJson(request, await logisticsAdmin(session, locale));
   } catch (error) {
     return appErrorResponse(request, error);
   }

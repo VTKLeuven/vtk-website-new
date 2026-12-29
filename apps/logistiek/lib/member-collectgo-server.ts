@@ -37,7 +37,7 @@ export type EventCollectGoRequest = {
  */
 export async function collectGoNumbersForEvent(eventId: string): Promise<EventCollectGoRequest[]> {
   const reservations = await prisma.uitleenReservation.findMany({
-    where: { eventId, status: { notIn: [...COLLECTGO_NUMBER_CLOSED_STATUSES] } },
+    where: { eventId, owner: 'LOGISTIEK', status: { notIn: [...COLLECTGO_NUMBER_CLOSED_STATUSES] } },
     orderBy: [{ pickupDate: 'asc' }, { createdAt: 'asc' }],
     select: {
       id: true,

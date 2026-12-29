@@ -6,6 +6,7 @@ import { Disclosure } from '@/components/disclosure';
 import { Field, IconButton, Quiet, Section, fieldClass } from '@/components/kit';
 import { ConfirmActionButton } from '@/components/ui/confirm-action-button';
 import { SaveForm } from '@/components/ui/save-form';
+import type { Owner } from '@/lib/owner';
 
 type Category = { id: string; name: string; sortIndex: number; updatedAt: Date };
 
@@ -19,6 +20,7 @@ export function CategoryManager({
   categories,
   itemCount,
   retired,
+  owner,
   placeholder,
   saveAction,
   errorMessages,
@@ -31,6 +33,8 @@ export function CategoryManager({
   itemCount: (categoryId: string) => number;
   /** "2 categorieën staan niet meer in de catalogus." */
   retired?: string;
+  /** Van wie de nieuwe categorie wordt; weggelaten bij flesserke. */
+  owner?: Owner;
   /** Een voorbeeld in het naamveld. */
   placeholder?: string;
   saveAction: ComponentProps<typeof SaveForm>['action'];
@@ -58,6 +62,7 @@ export function CategoryManager({
         errorMessages={errorMessages}
         className="grid gap-4"
       >
+        {owner ? <input type="hidden" name="owner" value={owner} /> : null}
         <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_8rem]">
           <Field label="Nieuwe categorie">
             <input type="text" name="name" placeholder={placeholder} className={fieldClass} />

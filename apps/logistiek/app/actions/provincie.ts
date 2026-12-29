@@ -69,7 +69,7 @@ export async function linkProvincieItemAction(provincieItemId: string, uitleenIt
   if (!provincieItemId || !uitleenItemId) return { ok: false, error: 'Kies eerst een item van ons.' };
   const [provincieItem, item] = await Promise.all([
     prisma.provincieItem.findUnique({ where: { id: provincieItemId }, select: { id: true } }),
-    prisma.uitleenItem.findUnique({ where: { id: uitleenItemId }, select: { id: true, name: true, active: true } }),
+    prisma.uitleenItem.findUnique({ where: { id: uitleenItemId, owner: 'LOGISTIEK' }, select: { id: true, name: true, active: true } }),
   ]);
   if (!provincieItem) return { ok: false, error: 'Dat artikel van de provincie bestaat niet meer.' };
   if (!item || !item.active) return { ok: false, error: 'Dat item staat niet (meer) in onze catalogus.' };

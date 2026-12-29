@@ -229,7 +229,9 @@ describe('buildReservationData — line and stock validation', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     // Only i1 survives; findItems is queried for i1 only.
-    expect(findItems).toHaveBeenCalledWith({ where: { id: { in: ['i1'] }, active: true } });
+    expect(findItems).toHaveBeenCalledWith({
+      where: { id: { in: ['i1'] }, active: true, owner: 'LOGISTIEK' },
+    });
     expect(result.lineCreates).toHaveLength(1);
   });
 
@@ -313,5 +315,32 @@ describe('buildReservationData — field normalisation', () => {
   it('rejects a negative expected attendance', async () => {
     const result = await buildReservationData(baseInput({ expectedAttendance: '-3' }), ALLOWED);
     expect(result.ok).toBe(false);
+  });
+});
+
+describe('buildReservationData voor het Theokot', () => {
+  it('zoekt enkel items van het Theokot en laat depot, flesserke en levering weg', async () => {
+    findItems.mockResolvedValue([item('i1')]);
+    const result = await buildReservationData(
+      baseInput({ lines: [{ itemId: 'i1', quantity: 1 }], delivery: true, deliveryNote: 'zaal 2' }),
+      ALLOWED,
+      'nl',
+      { owner: 'THEOKOT' }
+    );
+    expect(findItems).toHaveBeenCalledWith({
+      where: { id: { in: ['i1'] }, active: true, owner: 'THEOKOT' },
+    });
+    expect(result).toMatchObject({ ok: true, scalars: { delivery: false } });
+  });
+
+  it('weigert een externe', async () => {
+    findItems.mockResolvedValue([item('i1')]);
+    const result = await buildReservationData(
+      baseInput({ requesterType: 'EXTERN', groupId: null, requesterName: 'Iemand', lines: [{ itemId: 'i1', quantity: 1 }] }),
+      ALLOWED,
+      'nl',
+      { owner: 'THEOKOT' }
+    );
+    expect(result).toEqual({ ok: false, error: expect.stringContaining('Theokot') });
   });
 });

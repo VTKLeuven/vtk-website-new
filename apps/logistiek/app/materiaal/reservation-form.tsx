@@ -21,6 +21,7 @@ import {
 import { depotDaysAhead, depotShortNotice } from '@/lib/depot';
 import { shortDay, shortPeriod } from '@/lib/kit-dates';
 import { CategoryIcon } from '@/components/category-thumb';
+import { TheokotDrawing } from '@/components/theokot-drawing';
 import { DateWithDayPart } from '@/components/day-part-select';
 import { EventPicker, type SelectableEvent } from '@/components/event-picker';
 import {
@@ -115,7 +116,9 @@ export type LockedDepotLine = { itemId: string; name: string; quantity: number }
  * Eén catalogus met meer dan één bron (D15): de loods en het depot van de
  * provincie. Boven de zoekbalk kies je de bron (`?bron=depot`); elk item, uit
  * welke bron ook, is dezelfde kaart (`CatalogEntryCard`), en wat je kiest, komt
- * in één "Jouw aanvraag" en één aanvraag terecht.
+ * in één "Jouw aanvraag" terecht. De loods en het depot worden één aanvraag; wat
+ * van het Theokot is, wordt er bij het indienen een aparte van, waarover het
+ * Theokot beslist (`createReservationAction`).
  */
 export function ReservationForm({
   sources,
@@ -142,7 +145,8 @@ export function ReservationForm({
 }: {
   /**
    * De bronnen, in de volgorde van de keuze; de eerste is de loods. Met één
-   * bron staat er geen keuze (een externe, het beheer).
+   * bron staat er geen keuze (een externe, het beheer, een aanvraag bij het
+   * Theokot die je bewerkt).
    */
   sources: CatalogSource[];
   groups: RequesterOption[];
@@ -331,7 +335,7 @@ export function ReservationForm({
       template,
       { quantities, depotQuantities },
       {
-        loodsStock: new Map(items.map((item) => [item.id, item.loods?.quantity ?? 0])),
+        loodsStock: new Map(loodsItems.map((item) => [item.id, item.loods?.quantity ?? 0])),
         depotMax: new Map(depotItems.map((item) => [item.id, item.max])),
         depotAllowed: depotAvailable,
       }
@@ -351,10 +355,13 @@ export function ReservationForm({
     setAppliedTemplate(null);
   }
 
-  /** Wat er nu gekozen is, als sjabloonlijnen (M5), uit de loods en uit het depot. */
+  /**
+   * Wat er nu gekozen is, als sjabloonlijnen (M5), uit de loods en uit het depot.
+   * Sjablonen zijn van Logistiek: wat van het Theokot is, gaat er niet in.
+   */
   function selectedLines(): Array<{ itemId: string; quantity: number }> {
     return Object.entries(quantities)
-      .filter(([, quantity]) => quantity > 0)
+      .filter(([itemId, quantity]) => quantity > 0 && !theokotIds.has(itemId))
       .map(([itemId, quantity]) => ({ itemId, quantity }));
   }
   function selectedDepotLines(): Array<{ itemId: string; quantity: number }> {
@@ -428,11 +435,19 @@ export function ReservationForm({
     setDepotLineNotes(saved.depotLineNotes ?? {});
   }
 
-  // De loods: sjablonen, beschikbaarheid en conflicten gaan enkel daarover.
-  const items = useMemo(
+  // De loods: sjablonen gaan enkel daarover.
+  const loodsItems = useMemo(
     () => (sources.find((source) => source.key === 'loods')?.categories ?? []).flatMap((category) => category.items),
     [sources]
   );
+  const theokotItems = useMemo(
+    () => (sources.find((source) => source.key === 'theokot')?.categories ?? []).flatMap((category) => category.items),
+    [sources]
+  );
+  const theokotIds = useMemo(() => new Set(theokotItems.map((item) => item.id)), [theokotItems]);
+  // Alles met een eigen voorraad, van Logistiek of van het Theokot: dezelfde
+  // aantallen, dezelfde beschikbaarheid en dezelfde conflicten.
+  const items = useMemo(() => [...loodsItems, ...theokotItems], [loodsItems, theokotItems]);
   const itemsById = useMemo(() => new Map(items.map((item) => [item.id, item])), [items]);
   // Het depot van de provincie (D15).
   const depotItems = useMemo(
@@ -582,7 +597,19 @@ export function ReservationForm({
   }, [items, quantities]);
 
   // Wat er uit de loods in "Jouw aanvraag" staat, in de volgorde van de catalogus.
-  const loodsCart = items.filter((item) => quantities[item.id]);
+  const loodsCart = loodsItems.filter((item) => quantities[item.id]);
+  const theokotCart = theokotItems.filter((item) => quantities[item.id]);
+  // Enkel iets van het Theokot: dan gaat er niets naar Logistiek, dus ook geen
+  // levering en geen termijn van Logistiek.
+  const onlyTheokot =
+    sourceKeys.every((key) => key === 'theokot') ||
+    (theokotCart.length > 0 && loodsCart.length === 0 && depotCart.length === 0 && lockedDepotLines.length === 0);
+  const templateCount = loodsCart.reduce((sum, item) => sum + (quantities[item.id] ?? 0), 0) + depotCount;
+  /** Wie een conflict bekijkt: het team van wie de items zijn. */
+  const conflictTeams = {
+    logistiek: conflictLines.some((line) => line.item.source !== 'theokot'),
+    theokot: conflictLines.some((line) => line.item.source === 'theokot'),
+  };
   const showCartGroups = multipleSources || lockedDepotLines.length > 0;
   // Kort dag voor het depot (D14): minder dan drie weken tot het afhalen, op de
   // Brusselse kalender.
@@ -757,10 +784,14 @@ export function ReservationForm({
               />
             </FieldGrid>
             {/* Last minute gaat over de loods; enkel depot zegt "kort dag". */}
-            {lastMinuteDays !== undefined && !(loodsCart.length === 0 && depotCart.length > 0) ? (
+            {lastMinuteDays !== undefined && !onlyTheokot && !(loodsCart.length === 0 && depotCart.length > 0) ? (
               <LastMinuteNotice pickupDate={pickupDate} days={lastMinuteDays} locale={locale} />
             ) : null}
-            <DeliveryFields value={event} onChange={setEvent} locale={locale} />
+            {/* Leveren doet Logistiek, met hun wagen en voor hun materiaal. */}
+            {onlyTheokot ? null : <DeliveryFields value={event} onChange={setEvent} locale={locale} />}
+            {!onlyTheokot && event.delivery && theokotCart.length > 0 ? (
+              <p className="text-[13px] text-vtk-muted">{t.theokotNoDelivery}</p>
+            ) : null}
           </div>
         </Section>
 
@@ -774,7 +805,7 @@ export function ReservationForm({
               // maken, is dan langs de bestaande gepasseerd waar het antwoord
               // misschien al stond. Dat is de hele rem op dertig varianten van
               // "cantus"; rechten staan er niet op, iedereen mag er een maken.
-              templates.length > 0 || mode === 'member' ? (
+              sourceKeys.includes('loods') && (templates.length > 0 || mode === 'member') ? (
                 <SelectPill
                   label={en ? 'Template' : 'Sjabloon'}
                   value=""
@@ -845,13 +876,13 @@ export function ReservationForm({
                 <Field
                   label={en ? 'Name of the template' : 'Naam van het sjabloon'}
                   hint={
-                    totals.count + depotCount === 0
+                    templateCount === 0
                       ? en
                         ? 'First pick what belongs in it below.'
                         : 'Kies hieronder eerst wat erin hoort.'
                       : en
-                        ? `Saves the ${totals.count + depotCount} items you selected. Everyone can use it afterwards.`
-                        : `Bewaart de ${totals.count + depotCount} items die je nu koos. Iedereen kan het daarna gebruiken.`
+                        ? `Saves the ${templateCount} items you selected. Everyone can use it afterwards.`
+                        : `Bewaart de ${templateCount} items die je nu koos. Iedereen kan het daarna gebruiken.`
                   }
                 >
                   <input
@@ -865,7 +896,7 @@ export function ReservationForm({
                 <FormActions>
                   <ActionButton
                     onClick={saveTemplate}
-                    disabled={templatePending || totals.count + depotCount === 0 || !newTemplate.name.trim()}
+                    disabled={templatePending || templateCount === 0 || !newTemplate.name.trim()}
                   >
                     {templatePending
                       ? en
@@ -954,7 +985,11 @@ export function ReservationForm({
                       className="kit-choice pr-3!"
                     >
                       <Tile>
-                        <CategoryIcon categoryName={category.name} />
+                        {activeSource === 'theokot' ? (
+                          <TheokotDrawing name={category.name} />
+                        ) : (
+                          <CategoryIcon categoryName={category.name} />
+                        )}
                       </Tile>
                       <span className="min-w-0">
                         <span lang={theirLang} className="kit-choice-title hyphens-auto [overflow-wrap:anywhere]">
@@ -1122,12 +1157,22 @@ export function ReservationForm({
                     data-field="conflicts"
                     label={
                       en
-                        ? 'Send it anyway. Logistics will contact me to move the dates or find something else.'
-                        : 'Toch indienen. Logistiek neemt contact op om de datums te verschuiven of iets anders te zoeken.'
+                        ? `Send it anyway. ${conflictTeams.theokot ? (conflictTeams.logistiek ? 'Logistics and Theokot' : 'Theokot') : 'Logistics'} will contact me to move the dates or find something else.`
+                        : `Toch indienen. ${
+                            conflictTeams.theokot
+                              ? conflictTeams.logistiek
+                                ? 'Logistiek en het Theokot nemen'
+                                : 'Het Theokot neemt'
+                              : 'Logistiek neemt'
+                          } contact op om de datums te verschuiven of iets anders te zoeken.`
                     }
                   />
                 </div>
               </Notice>
+            ) : null}
+
+            {theokotCart.length > 0 && !onlyTheokot ? (
+              <p className="text-xs leading-5 text-vtk-muted">{t.theokotAndMore}</p>
             ) : null}
 
             <FormError id={errorId}>{error}</FormError>
@@ -1214,6 +1259,29 @@ export function ReservationForm({
               ) : !pickupDate ? (
                 <p className="text-xs leading-5 text-vtk-muted">{t.leadTime}</p>
               ) : null
+            ) : null}
+          </div>
+        ) : null}
+        {theokotCart.length > 0 ? (
+          <div className="grid gap-1">
+            {showCartGroups ? (
+              <h3 className="text-[12.5px] font-semibold text-vtk-muted">{t.cartTheokot}</h3>
+            ) : null}
+            <ul className="divide-y divide-vtk-navy/10">
+              {theokotCart.map((item) => (
+                <CartLine
+                  key={item.id}
+                  name={item.name}
+                  quantity={quantities[item.id] ?? 0}
+                  onRemove={() => setQuantity(item.id, 0)}
+                  note={lineNotes[item.id] ?? ''}
+                  onNote={(value) => setLineNotes((prev) => ({ ...prev, [item.id]: value }))}
+                  locale={locale}
+                />
+              ))}
+            </ul>
+            {showCartGroups && mode === 'member' ? (
+              <p className="text-xs leading-5 text-vtk-muted">{onlyTheokot ? t.theokotOnly : t.theokotSeparate}</p>
             ) : null}
           </div>
         ) : null}

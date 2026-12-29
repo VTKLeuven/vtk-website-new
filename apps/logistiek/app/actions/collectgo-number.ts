@@ -60,6 +60,7 @@ export async function setCollectGoNumberAction(
         requesterType: true,
         groupId: true,
         status: true,
+        owner: true,
         eventId: true,
         collectGoOrderNumber: true,
         event: { select: { groupId: true, createdById: true } },
@@ -70,7 +71,8 @@ export async function setCollectGoNumberAction(
     if (!reservation || !mayPassCollectGoNumber({ userId: session.user.id, groups: session.groups }, reservation)) {
       return { kind: 'REFUSED' as const, code: 'NO_ACCESS' as const };
     }
-    if (!acceptsCollectGoNumber(reservation.status)) return { kind: 'REFUSED' as const, code: 'CLOSED' as const };
+    // Bij het Theokot horen geen boodschappen.
+    if (reservation.owner !== 'LOGISTIEK' || !acceptsCollectGoNumber(reservation.status)) return { kind: 'REFUSED' as const, code: 'CLOSED' as const };
 
     const before = reservation.collectGoOrderNumber;
     if (sameStoredNumber(before, number)) {

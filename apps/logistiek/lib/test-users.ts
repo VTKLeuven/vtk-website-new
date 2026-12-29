@@ -29,10 +29,11 @@ export function testLoginEnabled(): boolean {
 /** Cookie die onthoudt als welke test-gebruiker je bent ingelogd. */
 export const TEST_USER_COOKIE = 'logistiek-test-user';
 
-export type TestUserKey = 'logistiek' | 'it' | 'post' | 'mechanix' | 'beide' | 'student';
+export type TestUserKey = 'logistiek' | 'theokot' | 'it' | 'post' | 'mechanix' | 'beide' | 'student';
 
 export const TEST_USER_KEYS: TestUserKey[] = [
   'logistiek',
+  'theokot',
   'it',
   'post',
   'mechanix',
@@ -61,6 +62,8 @@ type TestPersona = {
 /**
  * De vaste test-profielen. Elk dekt een ander toegangsniveau van de uitleendienst:
  * - logistiek : lid van post LOGISTIEK, heeft `logistiek.manage` -> ziet /beheer.
+ * - theokot   : groco van post THEOKOT, heeft `logistiek.theokot` -> ziet /beheer
+ *               met enkel de aanvragen en de inventaris van het Theokot.
  * - it        : superadmin (post IT) -> ziet alles, bypasst elke check.
  * - post      : gewoon praesidiumlid (random post) -> INTERN aanvragen, geen beheer.
  * - mechanix  : werkgrooplid -> WERKGROEP aanvragen, geen beheer.
@@ -77,6 +80,16 @@ const PERSONAS: Record<TestUserKey, TestPersona> = {
     groups: [group('LOGISTIEK', 'LEAD')],
     permissions: ['logistiek.manage', 'modules.logistiek.access'],
     roleIds: ['test-role-logistiek'],
+  },
+  theokot: {
+    key: 'theokot',
+    name: 'Grace (test Theokot)',
+    descriptionNl: 'Groco van post Theokot: beheert enkel het materiaal van het Theokot (logistiek.theokot).',
+    descriptionEn: 'Head of the Theokot post: only manages equipment from Theokot (logistiek.theokot).',
+    isSuperAdmin: false,
+    groups: [group('THEOKOT', 'LEAD')],
+    permissions: ['logistiek.theokot'],
+    roleIds: ['test-role-theokot'],
   },
   it: {
     key: 'it',

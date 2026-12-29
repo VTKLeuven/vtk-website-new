@@ -25,6 +25,7 @@ import {
 } from '@/lib/uitleen-server';
 import { copy, getLocale } from '@/lib/i18n';
 import type { LogistiekLocale } from '@/lib/i18n-shared';
+import { parseSubmitted, type Owner, type Submitted } from '@/lib/owner';
 import { localizedTitle } from '@/lib/page-title';
 import { RequestList, type RequestGroup, type RequestItem } from './request-list';
 
@@ -86,6 +87,7 @@ function RowNotes({
   adminNote,
   changes = [],
   trip,
+  owner,
   locale,
 }: {
   memberNote: string | null;
@@ -93,6 +95,8 @@ function RowNotes({
   changes?: string[];
   /** De rit die de gevraagde levering doet. */
   trip?: { id: string; startAt: Date };
+  /** Wie de nota schreef; standaard Logistiek. */
+  owner?: Owner;
   locale: LogistiekLocale;
 }): ReactNode {
   const en = locale === 'en';
@@ -117,7 +121,7 @@ function RowNotes({
         </MetaLine>
       ) : null}
       {adminNote || changes.length > 0 ? (
-        <LogisticsNote locale={locale}>
+        <LogisticsNote locale={locale} owner={owner}>
           {changes.length > 0 ? (
             <span className="block">
               {en ? 'Changed in your request: ' : 'Aangepast in je aanvraag: '}
@@ -130,6 +134,22 @@ function RowNotes({
     </div>
   );
 }
+
+/** Wie de aanvraag bekijkt, na het indienen; `beide` wanneer het er twee werden. */
+const SUBMITTED_TEXT: Record<Submitted, Record<LogistiekLocale, string>> = {
+  '1': {
+    nl: 'Het team van Logistiek bekijkt ze; je vindt de status hieronder.',
+    en: 'The Logistics team reviews it; you can follow the status below.',
+  },
+  theokot: {
+    nl: 'Het Theokot bekijkt ze; je vindt de status hieronder.',
+    en: 'Theokot reviews it; you can follow the status below.',
+  },
+  beide: {
+    nl: 'Logistiek en het Theokot beslissen elk over hun deel; je vindt de status van allebei hieronder.',
+    en: 'Logistics and Theokot each decide on their part; you can follow the status of both below.',
+  },
+};
 
 /** Volledig toegekend is geen nieuws in een lijst: goedgekeurd zegt dat al. */
 function listGrant(status: string, lines: Parameters<typeof reservationGrant>[0]) {
@@ -151,6 +171,7 @@ export default async function ReservatiesPage({
 
   const en = locale === 'en';
   const { aangevraagd, evenement } = await searchParams;
+  const submitted = parseSubmitted(aangevraagd);
   // Enkel echte posten delen: een werkgroepaanvraag bewaart geen groupId en
   // blijft dus persoonlijk (zie deriveMemberRequester).
   const postIds = session.groups.filter((group) => group.type === 'PRAESIDIUM').map((g) => g.id);
@@ -263,7 +284,7 @@ export default async function ReservatiesPage({
               />
             </>
           }
-          below={RowNotes({ memberNote: reservation.memberNote, adminNote: reservation.adminNote, trip, locale })}
+          below={RowNotes({ memberNote: reservation.memberNote, adminNote: reservation.adminNote, trip, owner: reservation.owner, locale })}
         />
       ),
     };
@@ -354,21 +375,27 @@ export default async function ReservatiesPage({
       }
     >
       <Stack>
-        {aangevraagd ? (
+        {submitted ? (
           <Notice
             tone="success"
             icon="check"
             role="status"
-            title={en ? 'Your request has been submitted.' : 'Je aanvraag is ingediend.'}
+            title={
+              submitted === 'beide'
+                ? en
+                  ? 'Your two requests have been submitted.'
+                  : 'Je twee aanvragen zijn ingediend.'
+                : en
+                  ? 'Your request has been submitted.'
+                  : 'Je aanvraag is ingediend.'
+            }
             action={
               evenement ? (
                 <TextLink href="/evenementen">{en ? 'The new event' : 'Naar het nieuwe evenement'}</TextLink>
               ) : undefined
             }
           >
-            {en
-              ? 'The Logistics team reviews it; you can follow the status below.'
-              : 'Het team van Logistiek bekijkt ze; je vindt de status hieronder.'}
+            {SUBMITTED_TEXT[submitted][locale]}
           </Notice>
         ) : null}
 

@@ -271,7 +271,7 @@ export async function confirmFlesserkeRequestAction(
 
   const outcome = await runSerializable(async (tx) => {
     const reservation = await tx.uitleenReservation.findUnique({
-      where: { id: reservationId },
+      where: { id: reservationId, owner: 'LOGISTIEK' },
       select: {
         id: true,
         status: true,
@@ -415,7 +415,7 @@ export async function rejectFlesserkeRequestAction(
 
   const outcome = await runSerializable(async (tx) => {
     const reservation = await tx.uitleenReservation.findUnique({
-      where: { id: reservationId },
+      where: { id: reservationId, owner: 'LOGISTIEK' },
       select: { id: true, status: true, _count: { select: { lines: true, depotLines: true } } },
     });
     if (!reservation) return 'NOT_FOUND' as const;

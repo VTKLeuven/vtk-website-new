@@ -147,6 +147,7 @@ export function StockRow({
   name,
   title,
   icon,
+  drawing,
   photo,
   tone,
   tags,
@@ -164,7 +165,9 @@ export function StockRow({
   /** Standaard de naam; Flesserke hangt er de link naar Colruyt aan. */
   title?: ReactNode;
   icon: IconName;
-  /** De thumbnail; zonder foto staat het icoon er. */
+  /** Een eigen tekening in de plaats van het icoon (het Theokot). */
+  drawing?: ReactNode;
+  /** De thumbnail; zonder foto staat de tekening of het icoon er. */
   photo?: string | null;
   tone?: 'danger';
   tags?: ReactNode;
@@ -188,6 +191,8 @@ export function StockRow({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={photo} alt="" loading="lazy" decoding="async" />
           </Tile>
+        ) : drawing ? (
+          <Tile>{drawing}</Tile>
         ) : (
           <Tile icon={icon} tone={tone} />
         )

@@ -561,9 +561,9 @@ export async function adminRead(principal: McpPrincipal, raw: McpAdminReadInput)
       return { resource: input.resource, windows, closures, reservations, limit: take, offset: skip };
     }
     case "logistiek": {
-      const categories = await prisma.uitleenCategory.findMany({ take, skip, orderBy: { sortIndex: "asc" }, include: { items: { orderBy: { name: "asc" }, select: { id: true, name: true, description: true, quantity: true, depositCents: true, priceCents: true, active: true, locationShelf: true, locationRack: true, condition: true } } } });
+      const categories = await prisma.uitleenCategory.findMany({ where: { owner: "LOGISTIEK" }, take, skip, orderBy: { sortIndex: "asc" }, include: { items: { orderBy: { name: "asc" }, select: { id: true, name: true, description: true, quantity: true, depositCents: true, priceCents: true, active: true, locationShelf: true, locationRack: true, condition: true } } } });
       const events = await prisma.uitleenEvent.findMany({ take, skip, orderBy: { startAt: "desc" }, include: { group: { select: { code: true, nameNl: true } }, _count: { select: { reservations: true, transport: true, extraItems: true } } } });
-      const reservations = await prisma.uitleenReservation.findMany({ take, skip, orderBy: { createdAt: "desc" }, select: { id: true, userId: true, status: true, requesterType: true, requesterName: true, eventName: true, eventLocation: true, eventStart: true, pickupDate: true, returnDate: true, totalPriceCents: true, totalDepositCents: true, createdAt: true, user: { select: { name: true, email: true } }, group: { select: { code: true, nameNl: true } }, lines: true } });
+      const reservations = await prisma.uitleenReservation.findMany({ where: { owner: "LOGISTIEK" }, take, skip, orderBy: { createdAt: "desc" }, select: { id: true, userId: true, status: true, requesterType: true, requesterName: true, eventName: true, eventLocation: true, eventStart: true, pickupDate: true, returnDate: true, totalPriceCents: true, totalDepositCents: true, createdAt: true, user: { select: { name: true, email: true } }, group: { select: { code: true, nameNl: true } }, lines: true } });
       return { resource: input.resource, categories, events, reservations, limit: take, offset: skip };
     }
     case "logistiek_catalog": {
@@ -576,6 +576,7 @@ export async function adminRead(principal: McpPrincipal, raw: McpAdminReadInput)
           id: true,
           name: true,
           sortIndex: true,
+          owner: true,
           items: {
             where: { active: true },
             orderBy: { name: "asc" },

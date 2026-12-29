@@ -1,3 +1,4 @@
+import type { Owner } from './owner';
 import type { UitleenRequesterType } from '@prisma/client';
 import { collectGoQuantityLabel, latestCollectGoOrders } from '@/lib/collectgo-order';
 import {
@@ -25,6 +26,8 @@ import { isPickedUp } from '@/lib/logikot';
 
 export type MaterialListReservation = {
   id: string;
+  /** Van wie het materiaal is; staat als naam op het blad. Optioneel voor de tests. */
+  owner?: Owner;
   /** Afgehaald of terug: dan staat alles op Klaar en Mee, zoals in Logikot. Optioneel voor de tests. */
   status?: string;
   eventName: string;
@@ -115,6 +118,7 @@ export function sheetLineChecks(line: LineChecks, status: string | undefined): {
 /** Wat beide printroutes en de weekdownload per aanvraag nodig hebben. */
 export const materialListSelect = {
   id: true,
+  owner: true,
   status: true,
   eventName: true,
   eventLocation: true,
@@ -238,6 +242,8 @@ export type MaterialListSheet = {
   id: string;
   /** Kort kenmerk onderaan het blad: de laatste acht tekens van de id, in hoofdletters. */
   reference: string;
+  /** Van wie het materiaal is; bepaalt de kop boven de tabel. */
+  owner?: Owner;
   title: string;
   /** "di 22 december 2026 (namiddag)": het label (Afhalen, Terugbrengen) zet het blad erbij. */
   pickup: string;
@@ -353,6 +359,7 @@ export function materialListSheet(reservation: MaterialListReservation): Materia
   return {
     id: reservation.id,
     reference: reservation.id.slice(-8).toUpperCase(),
+    owner: reservation.owner,
     title: reservation.eventName,
     pickup: formatDateWithPart(reservation.pickupDate, reservation.pickupPart),
     returns: formatDateWithPart(reservation.returnDate, reservation.returnPart),

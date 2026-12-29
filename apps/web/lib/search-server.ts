@@ -159,6 +159,7 @@ async function materialCandidates(
            ts_headline('dutch'::regconfig, coalesce(i."description", ''), q.query, ${HEADLINE_OPTIONS}) AS headline
     FROM "UitleenItem" i, ${tsQuery(query, "dutch", prefix)} AS q(query)
     WHERE i."active" = true
+      AND i."owner" = 'LOGISTIEK'
       AND i."search" @@ q.query
     ORDER BY "rank" DESC
     LIMIT ${CANDIDATE_LIMIT}
@@ -183,7 +184,9 @@ async function materialResults(candidates: CandidateMap): Promise<SearchResult[]
     // Nog eens `active`, net als bij de pagina's: dit is de query waar de
     // zichtbaarheid van afhangt. Bewust niet op de categorie filteren; de
     // catalogus toont items van een inactieve categorie ook, onder "Overig".
-    where: { id: { in: [...candidates.keys()] }, active: true },
+    // Wel enkel de loods: materiaal van het Theokot is er enkel voor posten, en
+    // deze zoekresultaten ziet iedereen (zoals ook het depot er niet in staat).
+    where: { id: { in: [...candidates.keys()] }, active: true, owner: "LOGISTIEK" },
     select: { id: true, name: true, category: { select: { name: true } } },
   });
 

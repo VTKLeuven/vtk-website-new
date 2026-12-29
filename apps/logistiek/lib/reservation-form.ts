@@ -1,3 +1,4 @@
+import { OWNER_COPY, type Owner } from './owner';
 import 'server-only';
 
 import { prisma } from '@vtk/db';
@@ -192,6 +193,12 @@ export async function buildReservationData(
      * mag de rest leeg zijn.
      */
     keptLineCount?: number;
+    /**
+     * Van wie het materiaal is. Bij het Theokot bestaat de aanvraag enkel uit
+     * eigen items: geen depot, geen flesserke en geen levering, ook niet wanneer
+     * iemand ze meestuurt.
+     */
+    owner?: Owner;
   } = {}
 ): Promise<
   | { ok: false; error: string }
@@ -204,6 +211,8 @@ export async function buildReservationData(
     }
 > {
   const m = FORM_MESSAGES[locale];
+  const owner = options.owner ?? 'LOGISTIEK';
+  const theokot = owner === 'THEOKOT';
   const eventName = str(input.eventName).trim();
   if (!eventName) return { ok: false, error: m.nameActivity };
 
@@ -211,6 +220,7 @@ export async function buildReservationData(
   if (requesterType !== 'INTERN' && requesterType !== 'WERKGROEP' && requesterType !== 'EXTERN') {
     return { ok: false, error: m.chooseRequester };
   }
+  if (theokot && requesterType === 'EXTERN') return { ok: false, error: m.theokotInternal };
   let groupId: string | null = null;
   let requesterName: string | null = null;
   if (requesterType === 'INTERN') {
@@ -244,7 +254,7 @@ export async function buildReservationData(
   if (days > MAX_RESERVATION_DAYS) {
     return {
       ok: false,
-      error: m.reservationTooLong(MAX_RESERVATION_DAYS),
+      error: m.reservationTooLong(MAX_RESERVATION_DAYS, OWNER_COPY[owner].mail),
     };
   }
 
@@ -289,7 +299,7 @@ export async function buildReservationData(
   }
 
   const items = itemIds.length
-    ? await prisma.uitleenItem.findMany({ where: { id: { in: itemIds }, active: true } })
+    ? await prisma.uitleenItem.findMany({ where: { id: { in: itemIds }, active: true, owner } })
     : [];
   if (items.length !== itemIds.length) {
     return { ok: false, error: m.itemGone };
@@ -304,7 +314,7 @@ export async function buildReservationData(
   }
 
   // Flesserke (verbruiksgoederen) enkel voor interne werking.
-  const flesserkeInput = list(input.flesserkeLines).filter(isQuantityLine);
+  const flesserkeInput = theokot ? [] : list(input.flesserkeLines).filter(isQuantityLine);
   if (flesserkeInput.length > 0 && requesterType === 'EXTERN') {
     return { ok: false, error: m.flesserkeInternal };
   }
@@ -330,7 +340,7 @@ export async function buildReservationData(
   // nog in staat, en net als flesserke niet voor externen. Ook wanneer een
   // externe ze rechtstreeks meestuurt: het formulier toont hem die bron niet,
   // maar dat houdt niemand tegen.
-  const depotInput = list(input.depotLines).filter(isQuantityLine);
+  const depotInput = theokot ? [] : list(input.depotLines).filter(isQuantityLine);
   if (depotInput.length > 0 && requesterType === 'EXTERN') {
     return { ok: false, error: m.depotInternal };
   }
@@ -414,8 +424,8 @@ export async function buildReservationData(
       expectedAttendance,
       contactName: trim(input.contactName),
       contactPhone: trim(input.contactPhone),
-      delivery: Boolean(input.delivery),
-      deliveryNote: Boolean(input.delivery) ? trim(input.deliveryNote) : null,
+      delivery: !theokot && Boolean(input.delivery),
+      deliveryNote: !theokot && Boolean(input.delivery) ? trim(input.deliveryNote) : null,
       pickupDate,
       returnDate,
       pickupPart: parseDayPart(input.pickupPart),

@@ -1,6 +1,7 @@
 import 'server-only';
 import { prisma } from '@vtk/db';
 import type { Prisma } from '@prisma/client';
+import type { Owner } from '@/lib/owner';
 import { STOCK_CONSUMING_STATUSES } from '@/lib/uitleen';
 
 export type CatalogItem = {
@@ -81,15 +82,15 @@ const memberItemSelect = {
   alternatives: { select: { alternativeId: true } },
 } satisfies Prisma.UitleenItemSelect;
 
-/** Actieve catalogus, gegroepeerd per categorie; itemloze categorieën vallen weg. */
-export async function getCatalog(): Promise<CatalogCategory[]> {
+/** Actieve catalogus van één eigenaar, per categorie; itemloze categorieën vallen weg. */
+export async function getCatalog(owner: Owner = 'LOGISTIEK'): Promise<CatalogCategory[]> {
   const [categories, items] = await Promise.all([
     prisma.uitleenCategory.findMany({
-      where: { active: true },
+      where: { active: true, owner },
       orderBy: [{ sortIndex: 'asc' }, { name: 'asc' }],
     }),
     prisma.uitleenItem.findMany({
-      where: { active: true },
+      where: { active: true, owner },
       orderBy: { name: 'asc' },
       select: memberItemSelect,
     }),
@@ -143,6 +144,7 @@ export async function itemDetail(id: string) {
     where: { id, active: true },
     select: {
       ...memberItemSelect,
+      owner: true,
       category: { select: { name: true } },
       properties: { orderBy: { sortIndex: 'asc' as const } },
       downloads: { orderBy: { sortIndex: 'asc' as const } },
@@ -153,7 +155,8 @@ export async function itemDetail(id: string) {
 /**
  * De loodsgegevens van een item: waar het ligt en wat het team over de staat
  * noteerde. Een aparte query in plaats van een vlag op `itemDetail`, zodat de
- * kolommen enkel opgehaald worden wanneer de aanroeper `logistiek.manage` heeft
+ * kolommen enkel opgehaald worden wanneer de aanroeper het item beheert
+ * (`canManageOwner`)
  * en er geen pad bestaat waarlangs ze per ongeluk in de ledenrespons belanden.
  */
 export async function itemTeamDetails(id: string) {
@@ -259,10 +262,11 @@ export async function availabilityForRange(
   }));
 }
 
-export async function adminInventory() {
+export async function adminInventory(owner: Owner = 'LOGISTIEK') {
   const [categories, items] = await Promise.all([
-    prisma.uitleenCategory.findMany({ orderBy: [{ sortIndex: 'asc' }, { name: 'asc' }] }),
+    prisma.uitleenCategory.findMany({ where: { owner }, orderBy: [{ sortIndex: 'asc' }, { name: 'asc' }] }),
     prisma.uitleenItem.findMany({
+      where: { owner },
       orderBy: { name: 'asc' },
       include: {
         setContents: { orderBy: { sortIndex: 'asc' } },

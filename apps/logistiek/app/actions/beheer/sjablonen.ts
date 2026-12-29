@@ -44,7 +44,8 @@ export async function saveTemplateFromReservationAction(
   if (!name) return saveError('NAME_REQUIRED');
 
   const reservation = await prisma.uitleenReservation.findUnique({
-    where: { id: reservationId },
+    // Sjablonen zijn er voor de loods en het depot, niet voor het Theokot.
+    where: { id: reservationId, owner: 'LOGISTIEK' },
     select: {
       groupId: true,
       lines: { select: { itemId: true, quantity: true } },
@@ -113,7 +114,7 @@ export async function saveTemplateAction(_prev: SaveState, formData: FormData): 
   // opslag laten falen op een foreign key.
   const known = lines.length
     ? await prisma.uitleenItem.findMany({
-        where: { id: { in: lines.map((line) => line.id) }, active: true },
+        where: { id: { in: lines.map((line) => line.id) }, active: true, owner: 'LOGISTIEK' },
         select: { id: true },
       })
     : [];

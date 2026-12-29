@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { newStorageKey, putObject } from '@vtk/storage';
-import { canManage, getSession } from '@/lib/session';
+import { canOpenBeheer, getSession } from '@/lib/session';
 import { publicUrl } from '@/lib/storage';
 import { thumbKey } from '@/lib/photo-url';
 import { prepareUpload, requestTooLarge, type UploadError } from '@/lib/upload';
@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   // 401 en geen 500: een verlopen sessie is geen serverfout.
   const session = await getSession();
   if (!session) return refuse('unauthenticated', 401);
-  if (!canManage(session)) return refuse('forbidden', 403);
+  if (!canOpenBeheer(session)) return refuse('forbidden', 403);
 
   // Voor `formData()`, want dat leest het hele verzoek in het geheugen.
   if (requestTooLarge(request.headers.get('content-length'))) return refuse('too_large', 413);

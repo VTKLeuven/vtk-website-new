@@ -575,7 +575,7 @@ export async function createMcpRecord(principal: McpPrincipal, raw: McpCreateInp
       }
       case "uitleen_item": {
         const input = schemas.uitleen_item.parse(data);
-        if (input.categoryId) { const category = await prisma.uitleenCategory.findUnique({ where: { id: input.categoryId }, select: { id: true } }); if (!category) throw new McpInputError("CATEGORY_NOT_FOUND", "Uitleencategorie bestaat niet."); }
+        if (input.categoryId) { const category = await prisma.uitleenCategory.findUnique({ where: { id: input.categoryId, owner: "LOGISTIEK" }, select: { id: true } }); if (!category) throw new McpInputError("CATEGORY_NOT_FOUND", "Uitleencategorie bestaat niet."); }
         const row = await prisma.uitleenItem.create({ data: { ...input, description: nullIfEmpty(input.description), locationShelf: nullIfEmpty(input.locationShelf), locationRack: nullIfEmpty(input.locationRack), active: false } });
         await audit(principal, "logistiek", row.id, row.name, "inactief uitleenitem aangemaakt via MCP");
         result = row; break;

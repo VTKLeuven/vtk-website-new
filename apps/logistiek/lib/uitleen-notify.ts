@@ -1,3 +1,4 @@
+import type { Owner } from './owner';
 import { NOTIFY_KINDS, type NotifyKind } from './uitleen';
 
 /**
@@ -21,6 +22,19 @@ import { NOTIFY_KINDS, type NotifyKind } from './uitleen';
  * Alles hier is puur (geen database), zodat de keuze wie wat krijgt in een
  * unit test past. `uitleen-mail.ts` haalt op en verstuurt.
  */
+
+/**
+ * De soorten in de teammail. Bovenop de drie van Logistiek ook het Theokot, dat
+ * geen adreslijst en geen eigen keuzes heeft: zijn aanvragen gaan naar wie het
+ * recht `logistiek.theokot` heeft (`theokotRecipients`).
+ */
+export const MAIL_KINDS = [...NOTIFY_KINDS, 'theokot'] as const;
+export type MailKind = (typeof MAIL_KINDS)[number];
+
+/** De soort voor een materiaalaanvraag van deze eigenaar. */
+export function mailKindOf(owner: Owner): MailKind {
+  return owner === 'THEOKOT' ? 'theokot' : 'materiaal';
+}
 
 export const NOTIFY_EVENTS = ['NEW', 'CHANGED', 'CANCELLED'] as const;
 export type NotifyEvent = (typeof NOTIFY_EVENTS)[number];
