@@ -9,6 +9,7 @@ import {
   STUDY_LOOK_BODIES,
   STUDY_LOOK_ITEMS,
   STUDY_LOOK_MAX_EXTRAS,
+  STUDY_PHOTO_MAX,
   STUDY_MAX_TASKS,
   STUDY_NOTE_FLOWERS,
   STUDY_WALL_BATCH,
@@ -18,6 +19,7 @@ import {
   studyLandmarkSeconds,
   type AppStudyLook,
   type AppStudyLookPart,
+  type AppStudyPhotoRequest,
 } from "./contract";
 
 /**
@@ -231,6 +233,14 @@ export const appStudyLookSchema = z.strictObject({
     .max(STUDY_LOOK_MAX_EXTRAS)
     .refine((extras) => new Set(extras).size === extras.length, "Twee keer hetzelfde."),
 }) satisfies z.ZodType<AppStudyLook>;
+
+/** De groepsfoto: enkel figuren, en per lid hoogstens wie het de hand geeft. */
+export const appStudyPhotoSchema = z.object({
+  members: z
+    .array(z.object({ look: appStudyLookSchema, hand: z.number().int().min(0).max(STUDY_PHOTO_MAX).optional() }))
+    .min(1)
+    .max(STUDY_PHOTO_MAX),
+}) satisfies z.ZodType<AppStudyPhotoRequest>;
 
 export const appStudyLandmarkSchema = z.object({
   landmark: z
