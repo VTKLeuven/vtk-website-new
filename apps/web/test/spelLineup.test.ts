@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { APP_GAMES } from "@/lib/app-api/contract";
-import { boardPeriod, DEFAULT_LINEUP, LINEUP_EPOCH, lineupFor, parseLineup, turnOf, turnStart } from "@/lib/spel/lineup";
+import { boardPeriod, CALCULATION_GAMES, DEFAULT_LINEUP, LINEUP_EPOCH, lineupFor, parseLineup, turnOf, turnStart } from "@/lib/spel/lineup";
 import { attemptSeed } from "@/lib/spel/random";
 
 const ALL = APP_GAMES.map((game) => game.key);
@@ -38,12 +38,38 @@ describe("welke spelletjes de app toont", () => {
   it("komt in een rotatie elk spel even vaak tegen", () => {
     const config = parseLineup({ mode: "rotation", perTurn: 3, days: 1 });
     const seen = new Map<string, number>();
-    // Drie keer de hele kring rond.
+    // De hele kring rond, drie keer.
     for (let turn = 0; turn < ALL.length; turn += 1) {
       for (const key of lineupFor(config, turnStart(turn, 1)).games) seen.set(key, (seen.get(key) ?? 0) + 1);
     }
     expect(seen.size).toBe(ALL.length);
     expect(new Set(seen.values())).toEqual(new Set([3]));
+  });
+
+  it("zet nooit twee rekenspelletjes in een beurt, hoeveel er ook tegelijk staan", () => {
+    const sums = (games: string[]) => games.filter((key) => (CALCULATION_GAMES as readonly string[]).includes(key)).length;
+    for (const perTurn of [1, 2, 3, 4, 6, 10, 30]) {
+      const config = parseLineup({ mode: "rotation", perTurn, days: 1 });
+      const seen = new Set<string>();
+      for (let turn = -20; turn < 200; turn += 1) {
+        const { games } = lineupFor(config, turnStart(turn, 1));
+        expect(games).toHaveLength(perTurn);
+        expect(new Set(games).size).toBe(perTurn);
+        expect(sums(games)).toBeLessThanOrEqual(1);
+        games.forEach((key) => seen.add(key));
+      }
+      expect(seen.size).toBe(ALL.length);
+    }
+  });
+
+  it("houdt ook met enkel een paar spelletjes hoogstens een rekenspel per beurt", () => {
+    const on = ["rekenen", "binair", "matrix", "kraan", "relais"];
+    const config = parseLineup({ mode: "rotation", perTurn: 2, days: 1, games: Object.fromEntries(ALL.map((key) => [key, on.includes(key) ? "on" : "off"])) });
+    for (let turn = 0; turn < 40; turn += 1) {
+      const { games } = lineupFor(config, turnStart(turn, 1));
+      expect(games.filter((key) => (CALCULATION_GAMES as readonly string[]).includes(key))).toHaveLength(1);
+      expect(games).toHaveLength(2);
+    }
   });
 
   it("zet wat altijd staat er elke beurt bij, buiten de telling", () => {

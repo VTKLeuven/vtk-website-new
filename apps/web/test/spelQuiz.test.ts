@@ -187,7 +187,7 @@ describe("spellen", () => {
     expect(betterGameScore("rekenen", 10, 9)).toBe(true);
     expect(betterGameScore("relais", 180, 220)).toBe(true);
     expect(betterGameScore("relais", 220, 180)).toBe(false);
-    expect(APP_GAMES).toHaveLength(31);
+    expect(APP_GAMES).toHaveLength(50);
     expect(new Set(APP_GAMES.map((game) => game.key)).size).toBe(APP_GAMES.length);
   });
 });

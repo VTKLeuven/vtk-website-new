@@ -5386,6 +5386,28 @@ export const APP_GAMES = [
   // zelf afstellen, drie keer zelf de robot zijn), elk 100 punten plus tot 50 voor
   // snelheid of een strakke afstelling.
   { key: "robotica", order: "high", min: 0, max: 1_200 },
+  // 29 december 2026: negentien erbij, over landen, met typen, en een paar losse. `max` is wat
+  // er echt te halen valt: het aantal rondes maal de punten per ronde.
+  { key: "douane", order: "high", min: 0, max: 800 },
+  { key: "puzzelstuk", order: "high", min: 0, max: 800 },
+  { key: "vlaggenverf", order: "high", min: 0, max: 700 },
+  { key: "rij", order: "high", min: 0, max: 15 },
+  { key: "zever", order: "high", min: 0, max: 1_800 },
+  { key: "pintje", order: "high", min: 0, max: 1_500 },
+  { key: "pixelvlag", order: "high", min: 0, max: 500 },
+  { key: "duim", order: "high", min: 0, max: 300 },
+  // In kilometer: zes landen, elk hoogstens een halve wereldbol van Leuven.
+  { key: "ver", order: "high", min: 0, max: 120_100 },
+  { key: "lift", order: "high", min: 0, max: 400 },
+  { key: "lief", order: "high", min: 0, max: 500 },
+  { key: "boor", order: "high", min: 0, max: 600 },
+  { key: "stadland", order: "high", min: 0, max: 405 },
+  { key: "top10", order: "high", min: 0, max: 20 },
+  { key: "kliekjes", order: "high", min: 0, max: 1_000 },
+  { key: "kroegen", order: "high", min: 0, max: 300 },
+  { key: "delen", order: "high", min: 0, max: 600 },
+  { key: "wipper", order: "high", min: 0, max: 640 },
+  { key: "vinger", order: "high", min: 0, max: 600 },
 ] as const;
 
 export type AppGameKey = (typeof APP_GAMES)[number]["key"];

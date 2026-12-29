@@ -9,6 +9,8 @@ import { hashString, shuffled } from "./random";
  * - `all`: elk spel dat aan staat, tegelijk.
  * - `rotation`: `perTurn` spelletjes tegelijk, en elke `days` dagen de volgende.
  *   Een spel op "altijd" staat er elke beurt bij, buiten de telling.
+ *   **In een beurt zit hoogstens een rekenspel** (`CALCULATION_GAMES`, 29 december
+ *   2026, gevraagd door de gebruiker): twee keer rekenen op een dag was te veel.
  *
  * Een spel kan uit staan, aan, of altijd. Wat de admin nooit aanraakte, staat aan:
  * zo verschijnt een nieuw spel vanzelf, ook in een bestaande rotatie.
@@ -72,13 +74,53 @@ export function stateOf(config: SpelLineupConfig, key: AppGameKey): GameState {
 }
 
 /**
- * De volgorde waarin de rotatie de spelletjes afloopt: één keer geschud, zodat
- * twee rekenspelletjes niet na elkaar komen omdat ze in het contract naast elkaar
- * staan. Ze hangt enkel af van welke spelletjes meedoen.
+ * De spelletjes waarin je telt of rekent. In een rotatie staat er per beurt hoogstens
+ * een van deze. Komt er een rekenspel bij, zet het dan hier.
+ */
+export const CALCULATION_GAMES: readonly AppGameKey[] = [
+  "rekenen",
+  "eenheden",
+  "poorten",
+  "binair",
+  "grafiek",
+  "tandwielen",
+  "hefboom",
+  "netwerk",
+  "afgeleiden",
+  "matrix",
+  "complex",
+  "reeksen",
+  "reacties",
+  "katrol",
+];
+
+/** Een keer geschud; hangt enkel af van welke spelletjes meedoen. */
+function shuffledPool(pool: AppGameKey[], salt: string): AppGameKey[] {
+  return shuffled(pool.length, hashString(`spel-rotatie:${salt}${pool.join(",")}`)).map((index) => pool[index]);
+}
+
+/**
+ * De volgorde waarin de rotatie de spelletjes afloopt: geschud, met de rekenspelletjes
+ * gelijk verdeeld over de kring. Tussen twee rekenspelletjes liggen dan minstens
+ * `floor(alles / rekenspelletjes)` plaatsen, ook van het einde terug naar het begin.
  */
 export function rotationOrder(pool: AppGameKey[]): AppGameKey[] {
-  const order = shuffled(pool.length, hashString(`spel-rotatie:${pool.join(",")}`));
-  return order.map((index) => pool[index]);
+  const sums = shuffledPool(pool.filter((key) => CALCULATION_GAMES.includes(key)), "reken:");
+  const rest = shuffledPool(pool.filter((key) => !CALCULATION_GAMES.includes(key)), "");
+  const places = new Set(sums.map((_, index) => Math.floor((index * pool.length) / sums.length)));
+  return pool.map((_, index) => (places.has(index) ? sums.shift() : rest.shift()) as AppGameKey);
+}
+
+/** De spelletjes van een beurt: het volgende stuk van de kring, met hoogstens een rekenspel. */
+function gamesOfTurn(pool: AppGameKey[], perTurn: number, turn: number): AppGameKey[] {
+  const slice = (order: AppGameKey[], count: number) =>
+    Array.from({ length: Math.min(count, order.length) }, (_, index) => order[(((turn * count) % order.length) + order.length + index) % order.length]);
+  const order = rotationOrder(pool);
+  const sums = order.filter((key) => CALCULATION_GAMES.includes(key));
+  if (sums.length === 0 || perTurn <= Math.floor(order.length / sums.length)) return slice(order, perTurn);
+  // Zoveel tegelijk dat er in een stuk van de kring twee zouden zitten: dan elke beurt een
+  // rekenspel en de rest uit de andere. Elk spel komt nog aan bod, maar niet meer even vaak.
+  return [...slice(sums, 1), ...slice(order.filter((key) => !CALCULATION_GAMES.includes(key)), perTurn - 1)];
 }
 
 /** De beurt van een dag: 0 voor de eerste beurt vanaf `LINEUP_EPOCH`. */
@@ -121,10 +163,8 @@ export function lineupFor(config: SpelLineupConfig, date: string): AppGameLineup
     return { games: APP_GAMES.map(({ key }) => key).filter((key) => stateOf(config, key) !== "off"), changesOn: null };
   }
 
-  const order = rotationOrder(on);
   const turn = turnOf(date, config.days);
-  const offset = (((turn * config.perTurn) % order.length) + order.length) % order.length;
-  const rotating = Array.from({ length: config.perTurn }, (_, index) => order[(offset + index) % order.length]);
+  const rotating = gamesOfTurn(on, config.perTurn, turn);
   // Wat nu in de beurt zit, vooraan: dat is het nieuwe.
   return { games: [...rotating, ...always], changesOn: turnStart(turn + 1, config.days) };
 }

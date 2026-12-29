@@ -931,6 +931,8 @@ je hebt. Zonder login enkel het weetje en `lineup`.
 stelt wie `home.edit` heeft in onder Admin › Website › App › Spelletjes (`Setting`
 `spel.lineup`, de regels in `lib/spel/lineup.ts`): alles tegelijk, of een rotatie
 van zoveel spelletjes om de zoveel dagen, geteld vanaf maandag 30 november 2026.
+In een beurt van de rotatie zit hoogstens een spel waarin je telt of rekent
+(`CALCULATION_GAMES`, 29 december 2026); een nieuw rekenspel hoort in die lijst.
 Per spel: uit, aan (in de rotatie), of altijd. Wat nooit ingesteld werd, staat
 aan, dus een nieuw spel verschijnt vanzelf. Het bepaalt enkel wat er getoond
 wordt: een score of uitdaging voor een spel dat net uit de rotatie viel, telt nog,

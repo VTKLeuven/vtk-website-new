@@ -107,7 +107,10 @@ export function SpelLineupForm({
               onChange={(event) => setPerTurn(event.target.value)}
             />
             <p className="mt-1 text-xs text-zinc-500">
-              {t("Zonder de spelletjes die altijd staan.", "Not counting the games that are always shown.")}
+              {t(
+                "Zonder de spelletjes die altijd staan. Er zit nooit meer dan een rekenspel in.",
+                "Not counting the games that are always shown. Never more than one of them is a maths game.",
+              )}
             </p>
           </div>
           <div>
