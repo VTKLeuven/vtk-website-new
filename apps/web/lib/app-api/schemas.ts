@@ -11,6 +11,7 @@ import {
   STUDY_LOOK_MAX_EXTRAS,
   STUDY_MAX_TASKS,
   STUDY_NOTE_FLOWERS,
+  STUDY_WALL_BATCH,
   STUDY_POMODOROS,
   STUDY_VISITORS,
   studyBuildingMinutes,
@@ -321,6 +322,14 @@ export const appStudyNoteSchema = z.object({
   text: z.string().max(400).optional(),
   drawing: z.string().max(1000).optional(),
   flower: z.number().int().min(0).max(STUDY_NOTE_FLOWERS - 1).optional(),
+});
+
+/** Pixels op de muur van een groep; de plaats telt vanaf het midden. */
+export const appStudyWallSchema = z.object({
+  pixels: z
+    .array(z.object({ x: z.number().int().min(-1000).max(1000), y: z.number().int().min(-1000).max(1000), color: z.number().int().min(0).max(99) }))
+    .min(1)
+    .max(STUDY_WALL_BATCH),
 });
 
 export const appStudyActionSchema = z.object({

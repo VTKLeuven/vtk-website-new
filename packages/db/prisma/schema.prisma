@@ -878,6 +878,9 @@ model User {
   almaRatings                    AlmaRating[]
   studyNotesSent                 StudyNote[]                 @relation("StudyNoteFrom")
   studyNotesReceived             StudyNote[]                 @relation("StudyNoteTo")
+  studyRuinCarts                 StudyRuinCart[]             @relation("StudyRuinCartUser")
+  studyWallPixels                StudyWallPixel[]            @relation("StudyWallPixelUser")
+  studyWallMemberships           StudyWallMember[]           @relation("StudyWallMemberUser")
   studyExams                     StudyExam[]                 @relation("StudyExamUser")
   studyExamWishesSent            StudyExamWish[]             @relation("StudyExamWishFrom")
   studyExamRecalls               StudyExamRecall[]           @relation("StudyExamRecallUser")
@@ -9971,6 +9974,9 @@ model StudyBuild {
   /// van `startedAt`. Twee gebouwen wisselen van plaats door dit moment te ruilen, dus het
   /// klopt ook als het eiland groeit. Leeg voor elk gebouw dat nooit verplaatst werd.
   placeAt      DateTime?   @db.Timestamptz(3)
+  /// Hoeveel karren puin deze ruïne is (29 december 2026, `studyRuinCarts`). Leeg tot de
+  /// eerste groepsgenoot een kar neemt; vanaf dan ligt het vast.
+  ruinCarts    Int?
   /// Hoogstens drie taken: `[{ text, done }]`.
   tasks        Json        @default("[]")
   /// Een gebouw uit de overuren van een timer of pomodoro (december 2026): de tijd na het
@@ -9982,11 +9988,68 @@ model StudyBuild {
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 
-  user     User           @relation("StudyBuildUser", fields: [userId], references: [id], onDelete: Cascade)
+  user     User            @relation("StudyBuildUser", fields: [userId], references: [id], onDelete: Cascade)
   sessions StudySession[]
+  carts    StudyRuinCart[]
 
   @@index([userId, startedAt])
   @@index([userId, endedAt])
+}
+
+/// Een kar puin die een groepsgenoot of vriend van een ruïne haalde (29 december 2026). Een per
+/// persoon per ruïne; zijn het er `StudyBuild.ruinCarts`, dan is ze geruimd (`clearedAt`).
+model StudyRuinCart {
+  buildId   String
+  userId    String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  build StudyBuild @relation(fields: [buildId], references: [id], onDelete: Cascade)
+  user  User       @relation("StudyRuinCartUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([buildId, userId])
+  @@index([userId])
+}
+
+/// De muur van een groep in Blokken (29 december 2026): samen één tekening, een pixel per kwartier
+/// studeren (`lib/app-api/studyWall.ts`). `groupId` is een `StudyGroup` of de praesidiumgroep van
+/// een werkingsjaar (`praesidium-2026`), en dus geen relatie; verdwijnt een groep, dan ruimt
+/// `removeStudyWall` op.
+model StudyWall {
+  groupId   String   @id
+  /// Hoe groot (`studyWallScale` in het app-contract); wordt nooit kleiner.
+  scale     Int
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
+/// Eén gekleurde pixel, met zijn plaats vanaf het midden. Eroverheen tekenen vervangt de rij.
+model StudyWallPixel {
+  groupId  String
+  x        Int
+  y        Int
+  /// De plaats in `STUDY_DRAWING_PALETTE` van het app-contract.
+  color    Int
+  /// Wie ze zette; `null` als dat account er niet meer is.
+  userId   String?
+  placedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  user User? @relation("StudyWallPixelUser", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@id([groupId, x, y])
+  @@index([groupId, placedAt])
+  @@index([userId])
+}
+
+/// Hoeveel pixels een lid op de muur van een groep zette, ook wat intussen overtekend werd. Wat het
+/// nog mag, is zijn studietijd in kwartieren min dit.
+model StudyWallMember {
+  groupId String
+  userId  String
+  placed  Int    @default(0)
+
+  user User @relation("StudyWallMemberUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, userId])
+  @@index([userId])
 }
 
 /// Een avatar, thema of stuk van je figuur dat een lid kocht. `price` is wat het

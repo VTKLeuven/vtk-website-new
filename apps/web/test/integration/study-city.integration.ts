@@ -9,8 +9,9 @@ vi.mock('@/lib/app-api/push', () => ({
 
 const { sendPushToUsers } = await import('@/lib/app-api/push');
 const { actionMoment, chooseLandmark, landmarkGain, landmarkStates, setStudyTasks, settleBuilds, startStudySession, stopStudySession, updateStudySession } = await import('@/lib/app-api/study');
-const { StudyShopError, buyFreeDay, buyStudyItem, clearStudyRuin, newAchievements, saveStudyLook, studyCity, studyShop, wearStudyAvatar } =
+const { StudyShopError, buyFreeDay, buyStudyItem, newAchievements, saveStudyLook, studyCity, studyShop, wearStudyAvatar } =
   await import('@/lib/app-api/studyCity');
+const { clearStudyRuin } = await import('@/lib/app-api/studyRuins');
 const { FRIENDS_GROUP_ID, PRAESIDIUM_GROUP_PREFIX, createStudyGroup, inPraesidiumGroup, joinStudyGroup, leaveStudyGroup, memberGroupsOf, rejoinFriendsGroup, studyOverview, updateStudyGroup, visitorsOf } = await import('@/lib/app-api/studyGroups');
 const { findVisitor, visitorsOn } = await import('@/lib/app-api/studyVisitors');
 const { studyGroupBoard, studyMemberStats, studyStats } = await import('@/lib/app-api/studyStats');

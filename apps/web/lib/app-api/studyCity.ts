@@ -26,7 +26,6 @@ import {
   STUDY_LOOK_DEFAULT,
   STUDY_LOOK_SAME,
   STUDY_PARADE_HOURS,
-  STUDY_RUIN_CLEAR_PRICE,
   STUDY_THEMES,
   STUDY_TIERS,
   isStudyDrawing,
@@ -42,9 +41,7 @@ import {
   type AppStudyCityPeriod,
   type AppStudyCollection,
   type AppStudyLook,
-  type AppStudyRuinCleared,
   type AppStudyShop,
-  type AppStudyShopErrorCode,
 } from "@/lib/app-api/contract";
 import { appStudyLookSchema } from "@/lib/app-api/schemas";
 import {
@@ -61,6 +58,9 @@ import {
 } from "@/lib/app-api/study";
 import { getBuildingLocks } from "@/lib/app-api/studyLocks";
 import { studyNotesFor } from "@/lib/app-api/studyNotes";
+import { payStudyCoins } from "@/lib/app-api/studyPurse";
+import { ruinStates } from "@/lib/app-api/studyRuins";
+import { StudyShopError } from "@/lib/app-api/studyShopError";
 import { inPlace } from "@/lib/app-api/studyPlots";
 import { foundVisitors, visitorsToday } from "@/lib/app-api/studyVisitors";
 import {
@@ -191,6 +191,8 @@ export async function studyCity(
     back === 0 && request ? studyNotesFor(request, userId, now) : undefined,
   ]);
 
+  const ruins = request ? await ruinStates(request, builds.filter((build) => !build.completed), userId, now) : new Map();
+
   return {
     period,
     back,
@@ -198,7 +200,10 @@ export async function studyCity(
     to: ymdKey(to),
     // Enkel wat binnen de periode liep; na middernacht telt voor de dag erna (15 december 2026).
     seconds: sessions.reduce((total, session) => total + secondsWithin(session, start, end, now), 0),
-    builds: inPlace(builds.reverse()).map(toAppBuild),
+    builds: inPlace(builds.reverse()).map((build) => ({
+      ...toAppBuild(build),
+      ...(ruins.has(build.id) ? { ruin: ruins.get(build.id) } : {}),
+    })),
     subjects: secondsPerSubject(
       sessions.flatMap((session) => clipSession(session, start, end, now) ?? []),
       now,
@@ -240,14 +245,9 @@ async function paradeOf(userId: string, now: Date): Promise<AppStudyCity["parade
   };
 }
 
-// ── De winkel ───────────────────────────────────────────────────────────────
+export { StudyShopError };
 
-export class StudyShopError extends Error {
-  constructor(readonly code: AppStudyShopErrorCode) {
-    super(code);
-    this.name = "StudyShopError";
-  }
-}
+// ── De winkel ───────────────────────────────────────────────────────────────
 
 const PRICES: ReadonlyMap<string, number> = new Map([
   ...STUDY_AVATARS.map((avatar) => [`avatar:${avatar.key}`, avatar.price] as const),
@@ -374,18 +374,6 @@ export async function studyShop(userId: string, now: Date = new Date()): Promise
   };
 }
 
-/**
- * Muntjes afhouden, enkel wanneer er genoeg zijn. De voorwaarde zit in de update
- * zelf, zodat twee aankopen tegelijk het saldo niet onder nul krijgen.
- */
-async function pay(tx: Prisma.TransactionClient, userId: string, price: number): Promise<void> {
-  const { count } = await tx.studyProfile.updateMany({
-    where: { userId, coins: { gte: price } },
-    data: { coins: { decrement: price } },
-  });
-  if (count === 0) throw new StudyShopError("NOT_ENOUGH_COINS");
-}
-
 const isDuplicate = (error: unknown) => (error as { code?: string } | null)?.code === "P2002";
 
 /**
@@ -408,7 +396,7 @@ export async function buyStudyItem(userId: string, items: string | readonly stri
     // zodat twee lijsten tegelijk elkaar niet vastzetten.
     const bought = await tx.studyItem.createManyAndReturn({ data: rows, skipDuplicates: true, select: { price: true } });
     const total = bought.reduce((sum, row) => sum + row.price, 0);
-    if (total > 0) await pay(tx, userId, total);
+    if (total > 0) await payStudyCoins(tx, userId, total);
   });
 }
 
@@ -548,33 +536,12 @@ export async function buyFreeDay(userId: string, date: string, now: Date = new D
       await tx.studyFreeDay.create({
         data: { userId, date, week: isoWeekKey(day), price: STUDY_FREE_DAY_PRICE },
       });
-      await pay(tx, userId, STUDY_FREE_DAY_PRICE);
+      await payStudyCoins(tx, userId, STUDY_FREE_DAY_PRICE);
     });
   } catch (error) {
     if (isDuplicate(error)) throw new StudyShopError("ONE_PER_WEEK");
     throw error;
   }
-}
-
-/**
- * Een ruïne ruimen: een werf die niet af raakte en die je dus nooit meer afmaakt. Ze
- * verdwijnt van je eiland (en van dat van wie op bezoek komt), maar de rij blijft, want je
- * tijd, de muntjes en je cijfers horen er nog bij. Wie twee keer tikt, betaalt één keer:
- * de voorwaarde `clearedAt: null` zit in de update zelf, in dezelfde transactie als het
- * betalen, dus zonder genoeg bakstenen blijft de ruïne gewoon staan.
- */
-export async function clearStudyRuin(userId: string, id: string, now: Date = new Date()): Promise<AppStudyRuinCleared> {
-  await prisma.$transaction(async (tx) => {
-    const { count } = await tx.studyBuild.updateMany({
-      where: { id, userId, endedAt: { not: null }, completed: false, clearedAt: null },
-      data: { clearedAt: now },
-    });
-    if (count > 0) return pay(tx, userId, STUDY_RUIN_CLEAR_PRICE);
-    const cleared = await tx.studyBuild.count({ where: { id, userId, completed: false, clearedAt: { not: null } } });
-    if (cleared === 0) throw new StudyShopError("NOT_A_RUIN");
-  });
-  const profile = await prisma.studyProfile.findUnique({ where: { userId }, select: { coins: true } });
-  return { coins: profile?.coins ?? 0 };
 }
 
 // ── De verzameling en de prestaties ─────────────────────────────────────────

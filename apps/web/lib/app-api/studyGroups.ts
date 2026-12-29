@@ -242,6 +242,7 @@ export async function leaveStudyGroup(
   const rest = group.members.filter((member) => member.userId !== victim);
   if (rest.length === 0) {
     await prisma.studyGroup.delete({ where: { id: groupId } });
+    await removeStudyWall(prisma, groupId);
     return;
   }
 
@@ -255,6 +256,13 @@ export async function leaveStudyGroup(
       data: { role: "owner" },
     });
   }
+}
+
+/** De muur van een groep die er niet meer is; haar rijen wijzen niet naar de groep zelf (`StudyWall`). */
+export async function removeStudyWall(db: Prisma.TransactionClient, groupId: string): Promise<void> {
+  await db.studyWallPixel.deleteMany({ where: { groupId } });
+  await db.studyWallMember.deleteMany({ where: { groupId } });
+  await db.studyWall.deleteMany({ where: { groupId } });
 }
 
 export async function updateStudyGroup(

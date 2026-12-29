@@ -4,14 +4,17 @@ import { prisma } from "@vtk/db";
 
 import { absoluteMediaUrl } from "@/lib/app-api/media";
 import { inPlace } from "@/lib/app-api/studyPlots";
+import { ruinStates } from "@/lib/app-api/studyRuins";
 import { secretBuildingsOf, veilBuilding } from "@/lib/app-api/studySecretBuildings";
 import {
+  STUDY_KEEPSAKES_MAX,
   STUDY_NOTE_DAYS,
   STUDY_NOTE_FLOWERS,
   STUDY_NOTE_MAX_TEXT,
   currentLandmarkKey,
   isStudyDrawing,
   type AppLocale,
+  type AppStudyKeepsakes,
   type AppStudyMemberIsland,
   type AppStudyNote,
   type AppStudyNoteErrorCode,
@@ -122,6 +125,37 @@ export function studyNotesFor(request: Request, userId: string, now: Date = new 
   return notesOn(request, userId, userId, now);
 }
 
+/**
+ * Alles wat je ooit kreeg, ook wat al lang van je eiland verdween (29 december 2026): voor je
+ * plakboek en je boeket. Een tekening van een oudere app had geen beeld en valt hier weg.
+ */
+export async function studyKeepsakes(request: Request, userId: string): Promise<AppStudyKeepsakes> {
+  const rows = await prisma.studyNote.findMany({
+    where: { toId: userId, removedAt: null, OR: [{ kind: { not: "tekening" } }, { drawing: { not: null } }] },
+    orderBy: { createdAt: "desc" },
+    take: STUDY_KEEPSAKES_MAX,
+    include: { from: { select: { name: true, avatarKey: true, studyProfile: { select: { avatar: true } } } } },
+  });
+  if (rows.length === 0) return { notes: [] };
+  const visitorName = await visitorNames([userId]);
+  return {
+    notes: rows.map((row) => ({
+      id: row.id,
+      kind: row.kind as AppStudyNoteKind,
+      text: row.text,
+      drawing: row.drawing,
+      flower: row.kind === "bloem" ? (row.flower ?? 0) : null,
+      from: {
+        userId: row.fromId,
+        ...visitorName(userId, { id: row.fromId, name: row.from.name }, "Iemand", true),
+        avatar: row.from.studyProfile?.avatar ?? null,
+        avatarUrl: absoluteMediaUrl(request, row.from.avatarKey),
+      },
+      createdAt: row.createdAt.toISOString(),
+    })),
+  };
+}
+
 /** Een groep waar jullie allebei in zitten, ook de praesidiumgroep of die met al je vrienden; anders bestaat de ander hier niet. */
 async function requireFriend(userId: string, groupId: string, memberId: string, locale: AppLocale): Promise<void> {
   const group = await groupMemberIds(userId, groupId, locale);
@@ -147,7 +181,17 @@ export async function studyMemberIsland(
       where: { userId: memberId, endedAt: { not: null }, clearedAt: null },
       orderBy: { startedAt: "desc" },
       take: VISIT_BUILDS,
-      select: { id: true, building: true, completed: true, startedAt: true, placeAt: true },
+      select: {
+        id: true,
+        userId: true,
+        building: true,
+        completed: true,
+        startedAt: true,
+        endedAt: true,
+        placeAt: true,
+        seconds: true,
+        ruinCarts: true,
+      },
     }),
     landmarkStates(memberId, now),
     notesOn(request, memberId, userId, now, names),
@@ -155,6 +199,7 @@ export async function studyMemberIsland(
     secretBuildingsOf(userId),
     names,
   ]);
+  const ruins = await ruinStates(request, builds.filter((build) => !build.completed), userId, now, names);
   // Wat die persoon nu bouwt, zolang het niet af is: op bezoek zie je hoever het staat.
   const chosen = profile?.landmark ? currentLandmarkKey(profile.landmark) : null;
   const building = chosen ? landmarks.find((landmark) => landmark.key === chosen && !landmark.completed) : undefined;
@@ -163,10 +208,11 @@ export async function studyMemberIsland(
     ...visitorName(userId, { id: memberId, name: person.name }, "Iemand"),
     theme: profile?.theme ?? "gewoon",
     // Een verborgen gebouw ziet enkel wie het kent.
-    builds: inPlace(builds.reverse()).map(({ id, building, completed }) => ({
+    builds: inPlace(builds.reverse()).map(({ id, building, completed, seconds }) => ({
       id,
       building: memberId === userId ? building : veilBuilding(building, secret),
       completed,
+      ...(completed ? {} : { seconds: seconds ?? 0, ruin: ruins.get(id) }),
     })),
     landmarks: landmarks.filter((landmark) => landmark.seconds > 0 || landmark.key === building?.key),
     landmark: building?.key ?? null,

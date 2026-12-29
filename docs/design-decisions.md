@@ -9966,6 +9966,28 @@ bakstenen ruim je ze (`DELETE /api/app/v1/studeren/ruines/:id`, `clearedAt` op
 veranderen niet, enkel het eiland (ook dat op bezoek). Laten staan kost niets; het is
 enkel lelijk, en dat mag een reden zijn om je timer uit te zitten.
 
+**Puin ruimen doe je samen** (29 december 2026, `lib/app-api/studyRuins.ts`). Een ruïne is een
+paar karren, en elke groepsgenoot of vriend neemt er op bezoek hoogstens één, voor één
+baksteen. Hoeveel het er zijn (`studyRuinCarts`), volgt uit wie de laatste week studeerde en
+een groep met je deelt of je vriend is, iedereen één keer geteld: 2 bij een stuk of vier, nooit
+meer dan 5. Het totale aantal leden zegt niets, want een groep van vijftig waar niemand nog
+studeert, helpt je niet. Het ligt vast zodra de eerste een kar neemt (`StudyBuild.ruinCarts`).
+De eerste week kan je het zelf niet; daarna wel, voor honderd bakstenen. Wie niemand actief
+heeft, ruimt meteen zelf voor tien, zoals voordien. De app stuurt mee welke prijs ze toonde,
+zodat een oudere app nooit honderd afhoudt op een knop waar tien op stond.
+
+**Elke groep heeft een muur** (29 december 2026, `lib/app-api/studyWall.ts`): één tekening van
+iedereen, een pixel per kwartier studeren, en over een ander tekenen mag. De muur groeit met
+hoeveel leden er studeren, van 64 bij 32 tot 256 bij 128 (`studyWallScale`), zodat vier mensen
+ze vol krijgen en vijftig er plaats op hebben. Ze krimpt nooit, en een plaats telt vanaf het
+midden, dus groeien verschuift niets. Elke pixel is een rij: twee mensen die tegelijk tekenen,
+wissen elkaar niet uit. De groep met al je vrienden heeft er geen, want die is voor iedereen
+een andere.
+
+**Wat je op bezoek kreeg, blijft** (29 december 2026). Het verdwijnt na een paar dagen van je
+eiland, maar `GET /studeren/bezoek` geeft alles terug, voor je plakboek (tekeningen en
+briefjes) en je boeket (bloemen). Wat je zelf weghaalde, is ook daar weg.
+
 **Je eiland mag je herschikken** (26 december 2026, op vraag van twee leden). Twee gebouwen
 wisselen van plaats, een gebouw dat af is wordt een ander dat niet langer duurt dan de tijd
 die je eraan zat, of je breekt het af (`lib/app-api/studyPlots.ts`). Alle drie zijn gratis en
