@@ -146,16 +146,18 @@ describe('samen op Blokken', () => {
     expect(await clearStudyRuin(me, id, NOW, 100)).toEqual({ coins: 20 });
   });
 
-  it('geeft een pixel per kwartier, en laat twee tekenaars elkaars werk staan', async () => {
+  it('geeft een pixel per tien minuten, en laat twee tekenaars elkaars werk staan', async () => {
     const [me, anna, stranger] = [people[0], people[1], people[6]];
     await join(anna);
-    await studied(me, 1.25);
+    // Een deel van de week voor de muur er kwam: die telt mee vanaf maandag 21 december.
+    await studied(me, 0.4);
+    await studied(me, 0.5, new Date('2026-12-21T09:00:00.000Z'));
     await studied(anna, 0.5);
-    // Van voor de muur er was: telt niet.
+    // Van nog vroeger: telt niet.
     await studied(me, 5, new Date('2026-12-20T10:00:00.000Z'));
 
     const wall = await studyWall(me, groupId, 'nl', NOW);
-    expect(wall).toMatchObject({ width: 64, height: 32, left: 5, nextIn: 900, last: null });
+    expect(wall).toMatchObject({ width: 64, height: 32, left: 5, nextIn: 360, last: null });
     expect(wall.pixels).toBe('.'.repeat(64 * 32));
 
     await Promise.all([

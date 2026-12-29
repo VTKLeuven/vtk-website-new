@@ -20,7 +20,7 @@ import { ownTallies } from "@/lib/app-api/studyTallies";
 import { brusselsWallClockMinutes } from "@/lib/brussels";
 
 /**
- * De muur van een groep (29 december 2026): samen één tekening, een pixel per kwartier studeren.
+ * De muur van een groep (29 december 2026): samen één tekening, een pixel per tien minuten studeren.
  *
  * - Iedereen in de groep tekent, ook over wat een ander zette; er is geen volgorde en geen baas.
  * - Je pixels zijn je studietijd sinds je in de groep zit, min wat je al zette. Ook wat intussen
@@ -37,8 +37,11 @@ export class StudyWallError extends Error {
   }
 }
 
-/** De maandag van de week waarin de muur er kwam: studietijd van daarvoor geeft geen pixels. */
-const WALL_FROM = brusselsWallClockMinutes({ year: 2026, month: 12, day: 28 }, 0);
+/**
+ * De maandag voor de week waarin de muur er kwam: studietijd van daarvoor geeft geen pixels. Eerst was het de
+ * maandag van die week zelf, maar dan hadden de meesten nog niets om mee te beginnen.
+ */
+const WALL_FROM = brusselsWallClockMinutes({ year: 2026, month: 12, day: 21 }, 0);
 
 type Wall = { scale: number; earned: number; seconds: number };
 

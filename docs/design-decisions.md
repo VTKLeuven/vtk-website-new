@@ -9977,7 +9977,7 @@ heeft, ruimt meteen zelf voor tien, zoals voordien. De app stuurt mee welke prij
 zodat een oudere app nooit honderd afhoudt op een knop waar tien op stond.
 
 **Elke groep heeft een muur** (29 december 2026, `lib/app-api/studyWall.ts`): één tekening van
-iedereen, een pixel per kwartier studeren, en over een ander tekenen mag. De muur groeit met
+iedereen, een pixel per tien minuten studeren (de eerste uren een kwartier), geteld vanaf maandag 21 december zodat de meesten met een saldo beginnen, en over een ander tekenen mag. De muur groeit met
 hoeveel leden er studeren, van 64 bij 32 tot 256 bij 128 (`studyWallScale`), zodat vier mensen
 ze vol krijgen en vijftig er plaats op hebben. Ze krimpt nooit, en een plaats telt vanaf het
 midden, dus groeien verschuift niets. Elke pixel is een rij: twee mensen die tegelijk tekenen,
