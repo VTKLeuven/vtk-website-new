@@ -10,11 +10,11 @@ import type {
   AppStudyBreakRequest,
   AppStudyBreakErrorCode,
 } from "@/lib/app-api/contract";
-import { senderName } from "@/lib/app-api/memberNames";
 import { usersWantingTopic } from "@/lib/app-api/notificationPrefs";
-import { sendPushToUsers, type PushMessage } from "@/lib/app-api/push";
+import type { PushMessage } from "@/lib/app-api/push";
 import { STUDY_SESSION_BUILD_INCLUDE, isLive, openSessionOf } from "@/lib/app-api/study";
-import { StudyGroupError, groupMemberIds } from "@/lib/app-api/studyGroups";
+import { StudyGroupError, groupMemberIds, visitorNames } from "@/lib/app-api/studyGroups";
+import { sendNamedPush } from "@/lib/app-api/studyNamedPush";
 import { STUDY_BREAK_OPEN_MS, pauseById, pauseGroupId } from "@/lib/app-api/studyPauses";
 import { brusselsMinutesOfDay, brusselsYMD, ymdKey } from "@/lib/brussels";
 
@@ -100,7 +100,6 @@ export async function sendStudyNudge(
   if (group.kind === "allFriends" && input.kind === "pause") throw new StudyNudgeError("NOT_FOUND");
   const others = group.members.filter((id) => id !== userId);
   const sender = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
-  const name = senderName(sender?.name, "Iemand uit je groep");
   const day = ymdKey(brusselsYMD(now));
 
   let receivers: string[];
@@ -158,7 +157,9 @@ export async function sendStudyNudge(
 
   const pauseId = input.kind === "pause" ? nudgeId : undefined;
   const wanting = await usersWantingTopic(receivers, TOPICS[input.kind]);
-  const outcome = await sendPushToUsers(wanting, (receiverLocale) => nudgeMessage(input.kind, name, receiverLocale, pauseId));
+  const outcome = await sendNamedPush(wanting, { id: userId, name: sender?.name }, "Iemand uit je groep", (name, receiverLocale) =>
+    nudgeMessage(input.kind, name, receiverLocale, pauseId),
+  );
   return { sent: outcome.sent > 0 ? wanting.length : 0, ...(pauseId ? { pauseId } : {}) };
 }
 
@@ -185,7 +186,7 @@ async function pauseInGroupOf(userId: string, id: string, locale: AppLocale) {
 /** `GET /studeren/pauzes/:id`. */
 export async function studyPause(userId: string, id: string, locale: AppLocale): Promise<AppStudyBreakRequest> {
   const { group } = await pauseInGroupOf(userId, id, locale);
-  const pause = await pauseById(id, () => group.name);
+  const pause = await pauseById(id, () => group.name, userId, () => visitorNames([userId]));
   if (!pause) throw new StudyPauseError("NOT_FOUND");
   return pause;
 }
@@ -219,12 +220,13 @@ export async function replyToPause(
     }
     if (added) {
       const me = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
-      const name = senderName(me?.name, "Iemand uit je groep");
-      await sendPushToUsers([fromId], (receiverLocale) => comingMessage(name, group.name, id, receiverLocale));
+      await sendNamedPush([fromId], { id: userId, name: me?.name }, "Iemand uit je groep", (name, receiverLocale) =>
+        comingMessage(name, group.name, id, receiverLocale),
+      );
     }
   }
 
-  const pause = await pauseById(id, () => group.name);
+  const pause = await pauseById(id, () => group.name, userId, () => visitorNames([userId]));
   if (!pause) throw new StudyPauseError("NOT_FOUND");
   return pause;
 }

@@ -9915,6 +9915,21 @@ wint altijd dezelfde.
 **Starten stuurt de groep geen bericht meer** (december 2026). Dat bericht vertrok
 één keer per groep per dag, en in een grote groep zette iedereen het uit.
 
+### Hoe een groepsgenoot heet
+
+Op een briefje, een succeswens, een por, een vraag om pauze, een eiland en in de meldingen
+daarover staat enkel de voornaam. De initialen van de achternaam ("Noa VH") komen er pas bij als
+er bij wie het leest meer dan één persoon met die voornaam op bezoek kan komen: iedereen uit zijn
+groepen, ook de praesidiumgroep en die met al zijn vrienden (`visitorNames` in `studyGroups.ts`,
+de regel zelf in `memberNames.ts`). Dezelfde persoon kan dus voor de een "Stan" heten en voor de
+ander "Stan P", en een vraag om pauze vertrekt daarom per naam (`sendNamedPush`). Zijn ook de
+initialen gelijk, dan staat er de volledige naam.
+
+Op 28 december 2026 kwamen de initialen er altijd bij, want met twee Stannen wist je niet wie het
+was (intake #76). Voor wie er maar één kent, voelde dat anoniem aan (intake #77, een dag later).
+Een tik op de naam toont de volledige naam (`fullName`). Wie iemand niet uit een groep of als
+vriend kent, krijgt die niet: op bezoek zie je ook wat een onbekende er achterliet.
+
 ### Samen blokken als pixelstad
 
 In december 2026 kwamen er gebouwen in de plaats van de skyline met verdiepingen. De

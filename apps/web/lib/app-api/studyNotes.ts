@@ -17,11 +17,12 @@ import {
   type AppStudyNoteErrorCode,
   type AppStudyNoteKind,
 } from "@/lib/app-api/contract";
-import { senderName } from "@/lib/app-api/memberNames";
 import { usersWantingTopic } from "@/lib/app-api/notificationPrefs";
-import { sendPushToUsers, type PushMessage } from "@/lib/app-api/push";
+import type { VisitorNames } from "@/lib/app-api/memberNames";
+import type { PushMessage } from "@/lib/app-api/push";
 import { closeAbandonedSessions, landmarkStates } from "@/lib/app-api/study";
-import { groupMemberIds } from "@/lib/app-api/studyGroups";
+import { groupMemberIds, visitorNames } from "@/lib/app-api/studyGroups";
+import { sendNamedPush } from "@/lib/app-api/studyNamedPush";
 import { brusselsYMD, ymdKey } from "@/lib/brussels";
 
 /**
@@ -70,16 +71,27 @@ type NoteRow = {
   from: { name: string; avatarKey: string | null };
 };
 
-async function notesOn(request: Request, toId: string, viewerId: string, now: Date): Promise<AppStudyNote[]> {
+async function notesOn(
+  request: Request,
+  toId: string,
+  viewerId: string,
+  now: Date,
+  /** Als de beller ze al opvroeg; anders pas als er iets ligt. */
+  names?: Promise<VisitorNames>,
+): Promise<AppStudyNote[]> {
   const rows: NoteRow[] = await prisma.studyNote.findMany({
     where: { toId, removedAt: null, expiresAt: { gt: now } },
     orderBy: { createdAt: "asc" },
     include: { from: { select: { name: true, avatarKey: true } } },
   });
-  const profiles = await prisma.studyProfile.findMany({
-    where: { userId: { in: [...new Set(rows.map((row) => row.fromId))] } },
-    select: { userId: true, avatar: true },
-  });
+  if (rows.length === 0) return [];
+  const [profiles, visitorName] = await Promise.all([
+    prisma.studyProfile.findMany({
+      where: { userId: { in: [...new Set(rows.map((row) => row.fromId))] } },
+      select: { userId: true, avatar: true },
+    }),
+    names ?? visitorNames([viewerId]),
+  ]);
   const avatarOf = new Map(profiles.map((profile) => [profile.userId, profile.avatar]));
   return rows.map((row) => {
     const own = viewerId === row.toId || viewerId === row.fromId;
@@ -92,7 +104,8 @@ async function notesOn(request: Request, toId: string, viewerId: string, now: Da
       flower: row.kind === "bloem" ? (row.flower ?? 0) : null,
       from: {
         userId: row.fromId,
-        name: senderName(row.from.name, "Iemand"),
+        // Wie langskomt, kent niet altijd wie hier iets achterliet; de volledige naam is voor wie het kreeg.
+        ...visitorName(viewerId, { id: row.fromId, name: row.from.name }, "Iemand", viewerId === row.toId),
         avatar: avatarOf.get(row.fromId) ?? null,
         avatarUrl: absoluteMediaUrl(request, row.from.avatarKey),
       },
@@ -102,10 +115,6 @@ async function notesOn(request: Request, toId: string, viewerId: string, now: Da
       removable: viewerId === row.toId,
     };
   });
-}
-
-function firstName(name: string): string {
-  return name.trim().split(/\s+/)[0] || "Iemand";
 }
 
 /** Wat er nu op je eigen eiland ligt. */
@@ -130,7 +139,8 @@ export async function studyMemberIsland(
   await requireFriend(userId, groupId, memberId, locale);
   await closeAbandonedSessions(memberId, now);
   const today = ymdKey(brusselsYMD(now));
-  const [person, profile, builds, landmarks, notes, left, secret] = await Promise.all([
+  const names = visitorNames([userId]);
+  const [person, profile, builds, landmarks, notes, left, secret, visitorName] = await Promise.all([
     prisma.user.findUniqueOrThrow({ where: { id: memberId }, select: { name: true } }),
     prisma.studyProfile.findUnique({ where: { userId: memberId }, select: { theme: true, landmark: true } }),
     prisma.studyBuild.findMany({
@@ -140,16 +150,17 @@ export async function studyMemberIsland(
       select: { id: true, building: true, completed: true, startedAt: true, placeAt: true },
     }),
     landmarkStates(memberId, now),
-    notesOn(request, memberId, userId, now),
+    notesOn(request, memberId, userId, now, names),
     prisma.studyNote.findFirst({ where: { fromId: userId, toId: memberId, date: today }, select: { id: true } }),
     secretBuildingsOf(userId),
+    names,
   ]);
   // Wat die persoon nu bouwt, zolang het niet af is: op bezoek zie je hoever het staat.
   const chosen = profile?.landmark ? currentLandmarkKey(profile.landmark) : null;
   const building = chosen ? landmarks.find((landmark) => landmark.key === chosen && !landmark.completed) : undefined;
   return {
     userId: memberId,
-    name: firstName(person.name),
+    ...visitorName(userId, { id: memberId, name: person.name }, "Iemand"),
     theme: profile?.theme ?? "gewoon",
     // Een verborgen gebouw ziet enkel wie het kent.
     builds: inPlace(builds.reverse()).map(({ id, building, completed }) => ({
@@ -237,8 +248,9 @@ export async function leaveStudyNote(
 
   // Ook uit de praesidiumgroep enkel `study.visit`, en niet `study.praesidium` (zie boven).
   const wanting = await usersWantingTopic([memberId], "study.visit");
-  const name = senderName(sender?.name, "Iemand");
-  await sendPushToUsers(wanting, (receiverLocale) => visitMessage(input.kind, name, text, receiverLocale));
+  await sendNamedPush(wanting, { id: userId, name: sender?.name }, "Iemand", (name, receiverLocale) =>
+    visitMessage(input.kind, name, text, receiverLocale),
+  );
   return { id };
 }
 

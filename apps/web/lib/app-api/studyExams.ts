@@ -14,11 +14,11 @@ import type {
 } from "@/lib/app-api/contract";
 import { STUDY_AVATAR_DRAWN, STUDY_EXAMS_AHEAD_DAYS, STUDY_EXAMS_BACK_DAYS, STUDY_EXAM_MESSAGE_MAX } from "@/lib/app-api/contract";
 import { absoluteMediaUrl } from "@/lib/app-api/media";
-import { senderName } from "@/lib/app-api/memberNames";
 import { usersWantingTopic } from "@/lib/app-api/notificationPrefs";
-import { sendPushToUsers, type PushMessage } from "@/lib/app-api/push";
+import type { PushMessage } from "@/lib/app-api/push";
 import { readStudyLook, wornStudyDrawing } from "@/lib/app-api/studyCity";
-import { groupMemberIds, memberGroupsOf } from "@/lib/app-api/studyGroups";
+import { groupMemberIds, memberGroupsOf, visitorNames } from "@/lib/app-api/studyGroups";
+import { sendNamedPush } from "@/lib/app-api/studyNamedPush";
 import { brusselsMinutesOfDay, brusselsYMD, parseYMD, shiftYMD, ymdKey } from "@/lib/brussels";
 
 /**
@@ -202,7 +202,10 @@ export async function examsSoon(
     }),
   ]);
   const open = theirs.filter((row) => !examStarted(row, now)).sort(byMoment);
-  const people = await personsOf(request, [...new Set(open.map((row) => row.userId))]);
+  const [people, visitorName] = await Promise.all([
+    personsOf(request, [...new Set(open.map((row) => row.userId))]),
+    mine.some((row) => row.wishes.length > 0) ? visitorNames([userId]) : null,
+  ]);
 
   return {
     today: days[0],
@@ -212,12 +215,14 @@ export async function examsSoon(
     }),
     mine: mine.sort(byMoment).map((row) => ({
       ...toExam(row, userId),
-      from: row.wishes.map((wish) => ({
-        userId: wish.fromId,
-        name: senderName(wish.from.name, "Iemand uit je groep"),
-        message: wish.message,
-        at: wish.createdAt.toISOString(),
-      })),
+      from: visitorName
+        ? row.wishes.map((wish) => ({
+            userId: wish.fromId,
+            ...visitorName(userId, { id: wish.fromId, name: wish.from.name }, "Iemand uit je groep", true),
+            message: wish.message,
+            at: wish.createdAt.toISOString(),
+          }))
+        : [],
     })),
     shareExams: !hidden.has(userId),
   };
@@ -316,9 +321,10 @@ export async function wishLuck(
   }
 
   const sender = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
-  const name = senderName(sender?.name, "Iemand uit je groep");
   const wanting = await usersWantingTopic([exam.userId], "study.luck");
-  const outcome = await sendPushToUsers(wanting, (receiverLocale) => luckMessage(name, exam, message, receiverLocale, now));
+  const outcome = await sendNamedPush(wanting, { id: userId, name: sender?.name }, "Iemand uit je groep", (name, receiverLocale) =>
+    luckMessage(name, exam, message, receiverLocale, now),
+  );
   return { sent: outcome.sent > 0 };
 }
 
