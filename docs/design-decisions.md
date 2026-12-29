@@ -10078,6 +10078,11 @@ de melding volgt `study.luck`. Een examendag telt als vrije dag voor je reeks
 examen vraagt de app welke vragen je nog weet; ze komen bij de examenvragen van dat vak op
 Burgieclan, die al van iedereen zijn. De keuzes:
 
+- **Standaard uit, en IT zet het aan** (29 december 2026): Admin › IT, onder "Wat vroegen ze?"
+  (superadmins, `studyExamRecallSwitch.ts`, `Setting` `blokken.examenvragen`). Uit bestaat het voor
+  niemand: geen vraag op Home, geen melding en geen schakelaar bij Meldingen. De app en Burgieclan
+  tonen enkel wat vtk.be geeft, dus omzetten werkt meteen en zonder update. Wat al ingestuurd was,
+  gaat nog wel naar Burgieclan en levert zijn bakstenen op.
 - **De server stuurt de melding** (`study.recall`), niet de telefoon: enkel de server kent een
   examen dat je op Burgieclan invulde, weet of je al instuurde en of je ze uitzette. Een uur na
   het einde (begin plus duur, drie uur zonder duur); een examen zonder uur telt als gedaan om

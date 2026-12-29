@@ -25,6 +25,7 @@ import {
   normalisePrivateKey,
   type StoredGoogle,
 } from "@/lib/google/config";
+import { switchExamRecall } from "@/lib/app-api/studyExamRecallSwitch";
 import { saveError, saveOk, type SaveState } from "@/lib/saveState";
 import { logAudit } from "@/lib/audit";
 
@@ -562,4 +563,18 @@ export async function testAiConnectionAction(): Promise<
   if (!cfg.apiUrl) return { ok: false, error: "NOT_CONFIGURED" };
   const translator = new AiTranslator(cfg, { timeoutMs: 45_000 });
   return translator.testConnection();
+}
+
+// ---- "Wat vroegen ze?" ------------------------------------------------------
+
+/** Zet "Wat vroegen ze?" (de examenvragen in de app en op Burgieclan) aan of uit. Geldt meteen. */
+export async function saveExamRecallAction(_prev: SaveState, formData: FormData): Promise<SaveState> {
+  await requireSuperAdmin();
+
+  const on = formData.get("on") === "true";
+  await switchExamRecall(on);
+  await logAudit({ action: "update", entity: "examRecall", target: "Wat vroegen ze?", summary: on ? "aangezet" : "uitgezet" });
+
+  revalidatePath("/[locale]/admin/it", "page");
+  return saveOk();
 }
