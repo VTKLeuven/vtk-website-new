@@ -177,6 +177,47 @@ Nederlands. Drie plekken, elk met een eigen reden (N3 uit de audit van november
 | `ProvincieItem` / `ProvincieItemMatch` | De publieke catalogus van de provinciale uitleendienst (RentMagic), elke nacht gelezen (M24). `missingSince` in plaats van wissen, de foto als link. `...Match` koppelt een artikel aan een `UitleenItem`, veel-op-veel. Zie `docs/provincie-uitleendienst.md`. |
 | `UitleenPayment` / `UitleenPaymentWebhook` | Spiegel van `TicketPayment`; `provider` vrije string; precies één van `reservationId`/`transportBookingId`. |
 
+## Materiaal van het Theokot
+
+Het Theokot leent zijn eigen materiaal uit (glazen, tv en consoles, pooltafel,
+spellen, het Stockot) via dezelfde tabellen, hetzelfde formulier en dezelfde
+acties als Logistiek, maar los ervan. De kringkeuzes staan in
+`docs/design-decisions.md`, "Het Theokot leent zijn eigen materiaal uit".
+
+- **`owner` (`UitleenOwner`: `LOGISTIEK` of `THEOKOT`)** staat op
+  `UitleenCategory`, `UitleenItem` en `UitleenReservation`, met `LOGISTIEK` als
+  default. Een aanvraag heeft precies één eigenaar en enkel zijn items: geen
+  depot, flesserke, levering, Collect&Go, sjabloon, Logikot of weeklijst bij het
+  Theokot. Namen, mailadres en teksten per eigenaar: `lib/owner.ts`.
+- **Een nieuwe query over materiaal of aanvragen kiest een eigenaar.** Zonder
+  `owner` in de `where` toont een lijst van Logistiek ook wat van het Theokot is,
+  en niets waarschuwt daarvoor. `test/integration/theokot.integration.ts` bewaakt
+  de lijsten, de catalogus, de inventaris en de meldingen.
+- **Rechten**: `logistiek.theokot`, los van `logistiek.manage`; het ene geeft het
+  andere niet (een superadmin heeft beide). Een beheeractie leest de eigenaar uit
+  de rij en nooit uit wat de client stuurt: `lib/owner-access.ts`
+  (`requireReservationManage`, `requireLineManage`, `requireItemManage`,
+  `requireCategoryManage`). Een nieuwe actie op een aanvraag of een item
+  gebruikt die, en niet `requireManage`. Een testmock van `@/lib/session` heeft
+  dus ook `requireOwnerManage` nodig.
+- **Rol**: `theokot-materiaal`, aan de post `THEOKOT` voor de groco (LEADER);
+  iemand anders krijgt ze los op vtk.be.
+- **Leden**: `/materiaal?bron=theokot`, de derde bron naast Loods en Depot. Het
+  mandje is gedeeld; bij het indienen maakt `createReservationAction` er in één
+  transactie twee aanvragen van. Kan een van de twee niet, dan wordt er niets
+  bewaard. Enkel voor de interne werking, niet voor externen.
+- **Beheer**: `/beheer/theokot/aanvragen` en `/beheer/theokot/inventaris`, met
+  dezelfde componenten als Logistiek (`RequestDetail`, `RequestPrint`,
+  `InventoryManager`, elk met `owner`). Een link onder de verkeerde eigenaar
+  stuurt door; bouw links met `lib/request-href.ts`.
+- **Melding**: soort `theokot` in de teammelding, naar iedereen met
+  `logistiek.theokot` dit werkingsjaar (`theokotRecipients`), niet naar de rol
+  admin of naar superadmins. Er is geen adreslijst en geen eigen voorkeur.
+- **Tekeningen**: een item zonder foto krijgt een tekening uit
+  `components/theokot-drawing.tsx`, gekozen op de naam, dan op de categorie. Een
+  opgeladen foto gaat voor.
+- De eerste inventaris staat in de migratie `20261229120000_uitleen_theokot`.
+
 ## Een veld toevoegen aan een rit
 
 Wat een nieuwe kolom op `UitleenTransportBooking` doet met de ritten die er al
@@ -268,7 +309,8 @@ beslissing af, niet de uitvoering.
    aan geen enkele groep: dat is ledenbeheer op vtk.be (`/admin/werkgroepen`), niet
    de uitleendienst.
 - **Beheer**: `hasPermission(session, "logistiek.manage")` (`requireManage`). Rol
-   `logistiek` (seed) hangt aan de post `LOGISTIEK` (DEFAULT).
+   `logistiek` (seed) hangt aan de post `LOGISTIEK` (DEFAULT). Het Theokot heeft
+   een eigen recht, `logistiek.theokot`; zie "Materiaal van het Theokot".
 - **Chauffeurs**: geen permissie, maar data. De keuzelijst (`driverOptions()` in
    `lib/uitleen-server.ts`) is de unie van de leden van de post `LOGISTIEK` in het
    huidige werkingsjaar en de rijen in `UitleenDriver`, die het team beheert in

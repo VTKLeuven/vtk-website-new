@@ -17106,3 +17106,27 @@ quiz en Almadle een klassement van iedereen (26 december 2026, op vraag van twee
   staat er met de naam die je al ziet.
 - **Een score is niet na te rekenen.** De spelletjes draaien op de telefoon; de server houdt
   enkel tegen wat buiten de grenzen van het contract valt.
+
+## Het Theokot leent zijn eigen materiaal uit (uitleendienst)
+
+Op vraag van Maxime op 29 december 2026. Het Theokot heeft glazen, consoles, een
+pooltafel, spellen en het Stockot die andere posten mogen gebruiken; dat stond in
+een rekenblad. De techniek staat in `docs/uitleendienst.md`, "Materiaal van het
+Theokot".
+
+- **Een derde tabje naast Loods en Depot, geen aparte pagina.** Wie een
+  activiteit voorbereidt, vult één keer in wanneer en waarvoor, en kiest dan bij
+  wie.
+- **Twee aanvragen, niet één gedeelde.** Zit er materiaal van allebei in het
+  mandje, dan worden het bij het indienen twee aanvragen, en het formulier zegt
+  dat vooraf. Zo kan het Theokot goedkeuren terwijl Logistiek nog twijfelt, en
+  heeft elke aanvraag één status.
+- **Een eigen recht, in twee richtingen.** Wie Logistiek beheert, beslist niet
+  over het Theokot, en omgekeerd. De groco van Theokot krijgt de rol via de post,
+  dus ze gaat elk jaar mee over; een ander lid krijgt ze los.
+- **Enkel voor posten, werkgroepen en jaarwerkingen.** Externen zien het tabje niet.
+- **Geen levering, sjabloon of last-minutetermijn.** Dat zijn diensten en
+  afspraken van Logistiek, over hun eigen materiaal.
+- **Een tekening bij elk item zolang er geen foto is.** Eenenzeventig keer
+  hetzelfde doosje helpt niemand een spel terugvinden. Een foto die het Theokot
+  oplaadt, komt in de plaats.
