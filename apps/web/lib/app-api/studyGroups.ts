@@ -40,6 +40,7 @@ import {
 } from "@/lib/app-api/study";
 import { birdsOf, birdsSince, type BirdSession } from "@/lib/app-api/studyBirds";
 import { lockedBuildingsFor, lockedBuildingsOf } from "@/lib/app-api/studyLocks";
+import { shortNameAmong, type VisitorNames } from "@/lib/app-api/memberNames";
 import { openPausesOf } from "@/lib/app-api/studyPauses";
 import { newYearGift } from "@/lib/app-api/studyNewYear";
 import { secretBuildingsOf, veilBuilding } from "@/lib/app-api/studySecretBuildings";
@@ -504,18 +505,94 @@ export async function praesidiumGroupMembers(
     where: { userId, year, group: { type: "PRAESIDIUM" }, user: { deletedAt: null } },
   });
   if (onPost === 0) return [];
+  const users = await everyoneInPraesidiumGroup(year);
+  return users.has(userId) ? [...users.values()] : [];
+}
+
+/** Iedereen op een post van dat werkingsjaar, min wie uit de praesidiumgroep stapte. */
+async function everyoneInPraesidiumGroup(year: number): Promise<Map<string, { id: string; name: string }>> {
   const memberships = await prisma.groupMembership.findMany({
     where: { year, group: { type: "PRAESIDIUM" }, user: { deletedAt: null } },
     select: { user: { select: { id: true, name: true } } },
   });
   const users = new Map(memberships.map((membership) => [membership.user.id, membership.user]));
-  if (users.size === 0) return [];
+  if (users.size === 0) return users;
   const left = await prisma.studyProfile.findMany({
     where: { userId: { in: [...users.keys()] }, praesidiumLeftYear: year },
     select: { userId: true },
   });
   for (const profile of left) users.delete(profile.userId);
-  return users.has(userId) ? [...users.values()] : [];
+  return users;
+}
+
+/**
+ * Per lid wie er op zijn eiland mag komen: iedereen uit zijn groepen (`memberGroupsOf`), dus ook
+ * uit die met al zijn vrienden en de praesidiumgroep, zonder hemzelf. Voor veel leden tegelijk in
+ * evenveel vragen als voor één: een vraag om pauze gaat naar een hele groep.
+ */
+export async function visitorsOf(userIds: string[]): Promise<Map<string, Set<string>>> {
+  const visitors = new Map(userIds.map((userId) => [userId, new Set<string>()]));
+  if (visitors.size === 0) return visitors;
+  const ids = [...visitors.keys()];
+  const year = currentWorkingYear();
+  const [groups, friendships, onPost] = await Promise.all([
+    prisma.studyGroup.findMany({
+      where: { members: { some: { userId: { in: ids } } } },
+      select: { members: { select: { userId: true } } },
+    }),
+    prisma.planningFriendship.findMany({
+      where: {
+        OR: [{ userAId: { in: ids } }, { userBId: { in: ids } }],
+        userA: { deletedAt: null },
+        userB: { deletedAt: null },
+      },
+      select: { userAId: true, userBId: true },
+    }),
+    // De meeste leden staan op geen post; voor hen hoeft het hele praesidium er niet bij.
+    prisma.groupMembership.count({ where: { userId: { in: ids }, year, group: { type: "PRAESIDIUM" }, user: { deletedAt: null } } }),
+  ]);
+  const [leftFriends, praesidium] = await Promise.all([
+    prisma.studyProfile.findMany({
+      where: {
+        userId: { in: [...new Set(friendships.flatMap((friendship) => [friendship.userAId, friendship.userBId]))] },
+        friendsGroupLeftAt: { not: null },
+      },
+      select: { userId: true },
+    }),
+    onPost > 0 ? everyoneInPraesidiumGroup(year) : new Map<string, unknown>(),
+  ]);
+
+  const together = (members: string[]) => {
+    for (const member of members) {
+      const own = visitors.get(member);
+      if (own) for (const other of members) if (other !== member) own.add(other);
+    }
+  };
+  for (const group of groups) together(group.members.map((member) => member.userId));
+  const left = new Set(leftFriends.map((profile) => profile.userId));
+  for (const { userAId, userBId } of friendships) if (!left.has(userAId) && !left.has(userBId)) together([userAId, userBId]);
+  together([...praesidium.keys()]);
+  return visitors;
+}
+
+/** Hoe deze leden hun groepsgenoten en vrienden te zien krijgen; de regel staat in `memberNames.ts`. */
+export async function visitorNames(viewerIds: string[]): Promise<VisitorNames> {
+  const visitors = await visitorsOf(viewerIds);
+  const everyone = [...new Set([...visitors.values()].flatMap((ids) => [...ids]))];
+  const people = await prisma.user.findMany({
+    where: { id: { in: everyone }, deletedAt: null },
+    select: { id: true, name: true },
+  });
+  const personById = new Map(people.map((person) => [person.id, person]));
+  return (viewerId, person, fallback, known = false) => {
+    const ids = visitors.get(viewerId) ?? new Set<string>();
+    const others = [...ids].flatMap((id) => personById.get(id) ?? []);
+    const mayKnow = known || person.id === viewerId || ids.has(person.id);
+    return {
+      name: shortNameAmong(person, others, fallback),
+      fullName: (mayKnow && person.name?.trim().replace(/\s+/g, " ")) || null,
+    };
+  };
 }
 
 /**
@@ -743,7 +820,7 @@ async function groupStates(
     // Koppels uit de admin, voor de groepsfoto van het praesidium.
     groups.some((group) => group.kind === "praesidium") ? partnersAmong(everyone) : Promise.resolve(new Map<string, string>()),
     // Een lopende vraag om pauze per groep, met wie eraan komt.
-    openPausesOf(groups, now),
+    openPausesOf(groups, now, userId, () => visitorNames([userId])),
   ]);
   const profileOf = new Map(profiles.map((profile) => [profile.userId, profile]));
   const drawingOf = new Map(drawn.map((profile) => [profile.userId, wornStudyDrawing(profile)]));

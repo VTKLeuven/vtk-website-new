@@ -43,6 +43,10 @@ vi.mock("@/lib/app-api/push", () => ({ sendPushToUsers: (...args: unknown[]) => 
 vi.mock("@/lib/app-api/studyGroups", () => ({
   memberGroupsOf: () => db.groups(),
   groupMemberIds: vi.fn(),
+  visitorNames: async () => (_viewer: string, person: { name?: string | null }, fallback: string) => ({
+    name: person.name?.split(" ")[0] ?? fallback,
+    fullName: person.name ?? null,
+  }),
 }));
 vi.mock("@/lib/app-api/studyCity", () => ({ readStudyLook: vi.fn(), wornStudyDrawing: vi.fn() }));
 vi.mock("@/lib/app-api/media", () => ({ absoluteMediaUrl: vi.fn() }));
@@ -134,6 +138,8 @@ describe("wishLuck", () => {
     await expect(wishLuck("u1", { examId: "e1" }, "nl", NOW)).resolves.toEqual({ sent: true });
     expect(db.wishCreate.mock.calls[0][0]).toMatchObject({ data: { examId: "e1", fromId: "u1", message: null } });
     expect(db.push).toHaveBeenCalledWith(["u2"], expect.any(Function));
+    const message = db.push.mock.calls[0][1] as (locale: "nl" | "en") => { title: string };
+    expect(message("nl").title).toBe("Daan wenst je succes 🍀");
   });
 
   it("bewaart een eigen berichtje, zonder witruimte errond", async () => {

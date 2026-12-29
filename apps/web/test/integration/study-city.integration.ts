@@ -11,7 +11,7 @@ const { sendPushToUsers } = await import('@/lib/app-api/push');
 const { actionMoment, chooseLandmark, landmarkGain, landmarkStates, setStudyTasks, settleBuilds, startStudySession, stopStudySession, updateStudySession } = await import('@/lib/app-api/study');
 const { StudyShopError, buyFreeDay, buyStudyItem, clearStudyRuin, newAchievements, saveStudyLook, studyCity, studyShop, wearStudyAvatar } =
   await import('@/lib/app-api/studyCity');
-const { FRIENDS_GROUP_ID, PRAESIDIUM_GROUP_PREFIX, createStudyGroup, inPraesidiumGroup, joinStudyGroup, leaveStudyGroup, memberGroupsOf, rejoinFriendsGroup, studyOverview, updateStudyGroup } = await import('@/lib/app-api/studyGroups');
+const { FRIENDS_GROUP_ID, PRAESIDIUM_GROUP_PREFIX, createStudyGroup, inPraesidiumGroup, joinStudyGroup, leaveStudyGroup, memberGroupsOf, rejoinFriendsGroup, studyOverview, updateStudyGroup, visitorsOf } = await import('@/lib/app-api/studyGroups');
 const { findVisitor, visitorsOn } = await import('@/lib/app-api/studyVisitors');
 const { studyGroupBoard, studyMemberStats, studyStats } = await import('@/lib/app-api/studyStats');
 const { addForgottenBreak, deleteStudySitting, editStudySitting, setSittingSubject, shortenStudySitting } = await import('@/lib/app-api/studySittings');
@@ -19,7 +19,7 @@ const { demolishStudyBuild, swapStudyBuilds } = await import('@/lib/app-api/stud
 const { notificationPreferences, setNotificationPreference } = await import('@/lib/app-api/notificationPrefs');
 const { currentWorkingYear } = await import('@/lib/workingYear');
 const { StudyPauseError, replyToPause, sendStudyNudge, studyPause } = await import('@/lib/app-api/studyNudges');
-const { leaveStudyNote, studyMemberIsland } = await import('@/lib/app-api/studyNotes');
+const { leaveStudyNote, studyMemberIsland, studyNotesFor } = await import('@/lib/app-api/studyNotes');
 const { grantStudySecretBuilding, listStudySecretBuildings, revokeStudySecretBuilding } = await import('@/lib/app-api/studySecretBuildings');
 const { listStudyKringSashes, removeStudyKringSash, setStudyKringSashes } = await import('@/lib/app-api/studyEasterEggs');
 const { addFriend, createFriendLink, friendInvite, friendLink } = await import('@/lib/burgieclan/friends');
@@ -709,8 +709,8 @@ describe('samen blokken als pixelstad', () => {
     await send(daan, { kind: 'cheer', userId: lotte }, after(1));
     const { pauseId } = await send(lotte, { kind: 'pause' }, after(1));
     expect(vi.mocked(sendPushToUsers).mock.lastCall?.[0]).toEqual([daan]);
-    expect(lastPush()).toMatchObject({ title: 'Lotte P vraagt om pauze te nemen', path: `/studies/pauze/${pauseId}` });
-    expect(lastPush('en')).toMatchObject({ title: 'Lotte P asks for a break' });
+    expect(lastPush()).toMatchObject({ title: 'Lotte vraagt om pauze te nemen', path: `/studies/pauze/${pauseId}` });
+    expect(lastPush('en')).toMatchObject({ title: 'Lotte asks for a break' });
     await expect(send(lotte, { kind: 'pause' }, after(2))).rejects.toThrow('TOO_SOON');
   });
 
@@ -727,9 +727,9 @@ describe('samen blokken als pixelstad', () => {
 
     vi.mocked(sendPushToUsers).mockClear();
     const pause = await replyToPause(daan, id, true, 'nl', after(32));
-    expect(pause).toMatchObject({ fromId: lotte, fromName: 'Lotte P', groupName: `Kot ${tag}`, coming: [{ userId: daan, name: 'Daan M' }] });
+    expect(pause).toMatchObject({ fromId: lotte, fromName: 'Lotte', fromFullName: 'Lotte Peeters', groupName: `Kot ${tag}`, coming: [{ userId: daan, name: 'Daan', fullName: 'Daan Maes' }] });
     expect(vi.mocked(sendPushToUsers).mock.lastCall?.[0]).toEqual([lotte]);
-    expect(lastPush()).toMatchObject({ title: 'Daan M komt eraan', path: `/studies/pauze/${id}` });
+    expect(lastPush()).toMatchObject({ title: 'Daan komt eraan', path: `/studies/pauze/${id}` });
 
     // Een tweede tik zegt het niet nog eens.
     await replyToPause(daan, id, true, 'nl', after(33));
@@ -910,8 +910,8 @@ describe('samen blokken als pixelstad', () => {
       await leaveStudyNote(lotte, `${PRAESIDIUM_GROUP_PREFIX}${year}`, noor, { kind: 'bloem', flower: 3 }, 'nl', START);
       expect(sendPushToUsers).toHaveBeenCalledWith([noor], expect.any(Function));
       const message = vi.mocked(sendPushToUsers).mock.calls[0][1] as (locale: 'nl' | 'en') => { title: string };
-      expect(message('en').title).toBe('Lotte P came by');
-      expect(message('nl').title).toBe('Lotte P was op bezoek');
+      expect(message('en').title).toBe('Lotte came by');
+      expect(message('nl').title).toBe('Lotte was op bezoek');
       vi.mocked(sendPushToUsers).mockClear();
 
       // Het telde ook niet mee voor de grens van één per dag.
@@ -921,6 +921,83 @@ describe('samen blokken als pixelstad', () => {
     } finally {
       await prisma.groupMembership.deleteMany({ where: { groupId: post.id } });
       await prisma.group.delete({ where: { id: post.id } });
+    }
+  });
+
+  it('zet enkel initialen bij wie meer dan één naamgenoot op bezoek kan krijgen (intake #77)', async () => {
+    const [lotte, daan, noor] = people;
+    const now = new Date('2026-12-29T11:00:00.000Z');
+    const year = currentWorkingYear();
+    const extra: string[] = [];
+    const person = async (name: string) => {
+      const { id } = await prisma.user.create({ data: { name, email: `${randomUUID()}@example.test` }, select: { id: true } });
+      extra.push(id);
+      return id;
+    };
+    const befriend = (one: string, other: string) => {
+      const [userAId, userBId] = [one, other].sort();
+      return prisma.planningFriendship.create({ data: { userAId, userBId } });
+    };
+    const pushTitle = (userId: string) => {
+      const call = vi.mocked(sendPushToUsers).mock.calls.find(([ids]) => ids.includes(userId));
+      const content = call?.[1];
+      return (typeof content === 'function' ? content('nl') : content)?.title;
+    };
+    const post = await prisma.group.create({
+      data: { code: `NAAM_${tag}`, slug: `naam-${tag}`, nameNl: 'Naam', nameEn: 'Naam', type: 'PRAESIDIUM' },
+      select: { id: true },
+    });
+    let ownGroup = '';
+    try {
+      const daanVH = await person('Daan Van Huele');
+      const vreemde = await person('Daan Claes');
+      await prisma.planningFriendship.deleteMany({ where: { OR: [{ userAId: { in: people } }, { userBId: { in: people } }] } });
+      ownGroup = await createStudyGroup(daan, `Namen ${tag}`);
+      const { code } = await prisma.studyGroup.findUniqueOrThrow({ where: { id: ownGroup } });
+      await joinStudyGroup(lotte, code);
+      await joinStudyGroup(noor, code);
+      // Lotte kent een tweede Daan als vriend, Noor niet.
+      await befriend(lotte, daanVH);
+
+      const { pauseId } = await sendStudyNudge(daan, ownGroup, { kind: 'pause' }, 'nl', now);
+      expect(pushTitle(lotte)).toBe('Daan M vraagt om pauze te nemen');
+      expect(pushTitle(noor)).toBe('Daan vraagt om pauze te nemen');
+      expect(await studyPause(lotte, pauseId!, 'nl')).toMatchObject({ fromName: 'Daan M', fromFullName: 'Daan Maes' });
+      expect(await studyPause(noor, pauseId!, 'nl')).toMatchObject({ fromName: 'Daan', fromFullName: 'Daan Maes' });
+      const asked = async (viewer: string) =>
+        (await studyOverview(request, viewer, now)).groups.find((group) => group.id === ownGroup)?.breakRequest?.fromName;
+      expect([await asked(lotte), await asked(noor)]).toEqual(['Daan M', 'Daan']);
+
+      // Het eiland van Daan heet zoals hij; je eigen naam telt niet mee als naamgenoot.
+      expect(await studyMemberIsland(request, lotte, ownGroup, daan, 'nl', now)).toMatchObject({ name: 'Daan M', fullName: 'Daan Maes' });
+      expect(await studyMemberIsland(request, daanVH, FRIENDS_GROUP_ID, lotte, 'nl', now)).toMatchObject({ name: 'Lotte', fullName: 'Lotte Peeters' });
+
+      // Wat iemand achterliet die je niet kent: enkel de voornaam, zonder de rest.
+      await leaveStudyNote(daanVH, FRIENDS_GROUP_ID, lotte, { kind: 'bloem' }, 'nl', now);
+      const seenBy = async (viewer: string) => (await studyMemberIsland(request, viewer, ownGroup, lotte, 'nl', now)).notes[0]?.from;
+      expect(await seenBy(noor)).toMatchObject({ name: 'Daan VH', fullName: null });
+      expect((await studyNotesFor(request, lotte, now))[0].from).toMatchObject({ name: 'Daan VH', fullName: 'Daan Van Huele' });
+
+      // Een naamgenoot uit de praesidiumgroep telt ook; wie uit de vriendengroep stapte, niet meer.
+      await prisma.groupMembership.createMany({ data: [noor, vreemde].map((userId) => ({ userId, groupId: post.id, year })) });
+      expect(await studyPause(noor, pauseId!, 'nl')).toMatchObject({ fromName: 'Daan M' });
+      await leaveStudyGroup(daanVH, FRIENDS_GROUP_ID);
+      expect(await studyPause(lotte, pauseId!, 'nl')).toMatchObject({ fromName: 'Daan' });
+
+      // `visitorsOf` is precies wie in een van je groepen zit.
+      const everyone = [...people, ...extra];
+      const visitors = await visitorsOf(everyone);
+      for (const viewer of everyone) {
+        const members = new Set((await memberGroupsOf(viewer, 'nl')).flatMap((group) => group.members));
+        members.delete(viewer);
+        expect([...visitors.get(viewer)!].sort()).toEqual([...members].sort());
+      }
+    } finally {
+      await prisma.planningFriendship.deleteMany({ where: { OR: [{ userAId: { in: [...people, ...extra] } }, { userBId: { in: [...people, ...extra] } }] } });
+      if (ownGroup) await prisma.studyGroup.delete({ where: { id: ownGroup } });
+      await prisma.groupMembership.deleteMany({ where: { groupId: post.id } });
+      await prisma.group.delete({ where: { id: post.id } });
+      await prisma.user.deleteMany({ where: { id: { in: extra } } });
     }
   });
 
