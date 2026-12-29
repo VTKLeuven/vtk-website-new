@@ -31,7 +31,7 @@ const { sendPushToUsers } = await import("@/lib/app-api/push");
 const { mirrorExams } = await import("@/lib/app-api/studyExams");
 const { examRecallsFor, sendExamRecall, sendExamRecallPush } = await import("@/lib/app-api/studyExamRecall");
 const { GET, POST } = await import("@/app/api/app/v1/studeren/examens/vragen/[id]/route");
-const { switchExamRecall } = await import("@/lib/app-api/studyExamRecallSwitch");
+const { STUDY_EXAM_RECALL_SETTING, switchExamRecall } = await import("@/lib/app-api/studyExamRecallSwitch");
 
 /** "Wat vroegen ze?" van buitenaf: de route zelf, en wie er bakstenen uit probeert te halen. */
 describe("wat vroegen ze, van buitenaf", () => {
@@ -89,6 +89,7 @@ describe("wat vroegen ze, van buitenaf", () => {
     await prisma.studyProfile.deleteMany({ where });
   });
   afterAll(async () => {
+    await prisma.setting.deleteMany({ where: { key: STUDY_EXAM_RECALL_SETTING } });
     await prisma.user.deleteMany({ where: { id: { in: [ann, bob] } } });
   });
 
