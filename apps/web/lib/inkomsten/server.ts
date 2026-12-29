@@ -2214,7 +2214,7 @@ async function controlAmounts(
   if (linked.length === 0) return wanted.map(() => null);
 
   const dayMs = 86_400_000;
-  const ownWindows = linked.map((item) => kassaControlWindow(item.register, false));
+  const ownWindows = linked.map((item) => kassaControlWindow(item.register));
   const days = [
     ...new Map(
       linked.flatMap((item, index) => {

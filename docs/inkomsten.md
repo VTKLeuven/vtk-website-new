@@ -9,8 +9,8 @@ referentie.
 
 Fase 1, 1b en 3 zijn gebouwd: Payconiq, Mollie, SumUp en Europabank opladen,
 koppelen, Na te kijken, het overzicht per periode, een standaardcode per kanaal,
-de controlelijst met de Mollie-uitbetalingen om af te vinken, het kwartaalblad
-voor de boekhouder en het controlebestand als xlsx, en afsluiten. De
+de controlelijst met de Mollie-uitbetalingen om af te vinken, het blad voor
+de boekhouder en het controlebestand als xlsx, en afsluiten. De
 boekhoudcodes kunnen als CSV opgeladen worden in `/admin/boekhoudcodes`. Van
 fase 2 staan de kassacontrole met de lijst met afwijkingen, de code van een
 kassa en koppelregel 4. Van de verfijningen: het balansrapport van Mollie,
@@ -38,7 +38,7 @@ per rij of voor veel rijen tegelijk.
 | `lib/inkomsten/config.ts` | De instellingen (`income.config`) en wat meetelt (`lineRulesOf`). Puur. |
 | `lib/inkomsten/overview.ts` | Het overzicht als pure som, de rekening op een dag, de dag in Na te kijken (`reviewDay`), per uitbetaling (`groupPayouts`, `payoutState`, `unnumberedBefore`), de controlelijst (`computeIncomeChecks`). |
 | `lib/inkomsten/codeGroups.ts` | De coderijen van het overzicht per hoofdrekening, voor het scherm (`groupOverviewCodes`); open- en dichtklappen in `CodeGroupRows.tsx`. Puur, getest in `test/inkomstenCodeGroups.test.ts`. |
-| `lib/inkomsten/workbook.ts` | Het kwartaalblad en het controlebestand als bladen voor `write-excel-file`. Puur. |
+| `lib/inkomsten/workbook.ts` | Het blad voor de boekhouder en het controlebestand als bladen voor `write-excel-file`. Puur. |
 | `lib/inkomsten/server.ts` | Database: opladen (met voorvertoning), opnieuw koppelen (`rematchOpenTransactions`, met `matchContextsFor` en `matchUpdateOf` die de uitleningen ook gebruiken), Na te kijken, codes met de hand (`changeTransactions`), overzicht, uitbetalingen afvinken, het model voor de xlsx, lijsten. |
 | `lib/inkomsten/transactionFilter.ts` | De filter van Transacties uit de URL (`parseTransactionFilter`) en als Prisma-where (`transactionWhere`). Puur; de lijst en "alles wat aan de filter voldoet" gebruiken dezelfde. |
 | `lib/inkomsten/ticketCodes.ts` | Ticketverkopen: de stand van de code van een verkoop (`ticketCodeState`), de volgorde van beide lijsten (`sortForReview`, `sortApproved`), wat goedkeuren doet (`approvalDecision`), welke code de ticketinstellingen schrijven (`ticketCodeToWrite`), wat er al verkocht is per code (`orderCodeSummary`), wat in Transacties nog te verbeteren is (`paymentsToCorrect`) en de aangevinkte rijen (`parseApprovalItems`). Puur. |
@@ -962,12 +962,11 @@ elke aanvaarde kassa van een werkingsjaar, per toestel een rij.
   Payconiq-rekening, een SumUp-account of Europabank-terminal een
   Bancontact-bakje, met de naam uit de instellingen van de kassa's. Meerdere
   kanalen kunnen één toestel zijn (de twee terminals van Cudi).
-- **Het venster** (`kassaControlWindow`): de uren van de kassa met 2 uur marge
-  ervoor en erna wanneer een andere kassa dat toestel dezelfde dag had (of haar
-  uren of marge het dagvenster van deze kassa raken, bv. vlak na elkaar over
-  middernacht heen), en anders de hele dag, tot het einde van de marge als die
-  voorbij middernacht loopt. Zo leest Beheer af: voor en na een evenement, of
-  het dagtotaal als dat evenement het enige was. Een andere kassa met hetzelfde
+- **Het venster** (`kassaControlWindow`): altijd de uren van de kassa met 2 uur
+  marge ervoor en erna, ook wanneer geen andere kassa dat toestel die dag had.
+  Tot december 2026 telde dan de hele dag, en stond de dagverkoop van een
+  toestel van een post (de terminals van Cudi) als verschil bij het evenement
+  van 's avonds (Dopl WEBSITE-R46). Een andere kassa met hetzelfde
   toestel begrenst de marge (`withKassaMargin`): ligt ze minder dan 4 uur
   ervandaan, dan delen ze het gat in het midden, en sluiten ze op elkaar aan of
   overlappen ze, dan komt er aan die kant geen marge bij. Zo telt een betaling
@@ -1157,16 +1156,21 @@ van Beheer".
 
 Het overzicht heeft twee downloads, beide xlsx met `write-excel-file`:
 
-- **Voor de boekhouder** (`accountantWorkbook`): het kwartaalblad zoals in het
-  rekenblad van Beheer, met dezelfde kleuren en euronotatie (`SHEET_STYLE`,
-  uitgelezen uit het tabblad "4e Kwartaal"). Kolommen per bron en per rekening,
-  in de volgorde van het rekenblad (Europabank, SumUp, Mollie, Payconiq), dan
-  een totaalblok per rekening; rijen per code in de volgorde van het register,
-  dan de kosten (van alle bronnen samen), de reserve, Na te kijken en TOTAAL
-  GEHEEL. Enkel bedragen.
+- **Voor de boekhouder** (`accountantWorkbook`, `accountantSheet`): één tabblad
+  met drie kolommen, de boekhoudcode, de naam en het totaal. Een rij per
+  hoofdrekening, zoals het overzicht op het scherm: het rekent met dezelfde
+  functies (`computeIncomeOverview` en `groupOverviewCodes`). Daaronder wat nog
+  na te kijken is, de kosten, de reserve en het totaal, over alle bronnen en
+  rekeningen samen. De boekhouders vroegen het zo in december 2026 (Dopl
+  WEBSITE-R47).
 - **Het controlebestand** (`controlWorkbook`), voor Beheer: tabbladen die de
-  lagen van het rekenblad volgen. Kwartaalblad (hetzelfde, maar elke cel een
-  `SUMIFS` op Transacties), Transacties (met de kolom Waarom, uit `reasonOf`),
+  lagen van het rekenblad volgen. Kwartaalblad (`quarterSheet`), met de kleuren
+  en de euronotatie van het rekenblad van Beheer (`SHEET_STYLE`, uitgelezen uit
+  het tabblad "4e Kwartaal"): kolommen per bron en per rekening, in de volgorde
+  van het rekenblad (Europabank, SumUp, Mollie, Payconiq), dan een totaalblok
+  per rekening; rijen per code in de volgorde van het register, dan de kosten
+  (van alle bronnen samen), de reserve, Na te kijken en TOTAAL GEHEEL, elke cel
+  een `SUMIFS` op Transacties. Verder Transacties (met de kolom Waarom, uit `reasonOf`),
   een tabblad per bron met regels in de periode (`sourceSheet`), Per groep,
   Per uitbetaling, Na te kijken, Telt niet mee en Bestanden. Het bevat wat
   betalers zelf typten, dus het gaat niet naar de boekhouder.
@@ -1191,9 +1195,9 @@ subcode.
 
 De regel van een transactie in het kwartaalblad is `quarterLineKey` (in
 `lib/inkomsten/lines.ts`), en die sleutel staat ook in kolom I van
-Transacties. Zo geeft elke formule exact het bedrag van het blad voor de
-boekhouder; nagerekend in de preview (18 cellen, geen verschil). Het overzicht
-op het scherm telt met dezelfde functie (`computeIncomeOverview`).
+Transacties. Het overzicht op het scherm en het blad voor de boekhouder tellen
+met dezelfde functie (`computeIncomeOverview`), dus het totaal van het
+kwartaalblad is dat van het blad voor de boekhouder.
 
 **Kosten met een aparte factuur** (Instellingen, `separateFeeSources` in
 `income.config`): een bron waarvan de kosten op een factuur komen die de
@@ -1243,7 +1247,7 @@ de kosten, de reserve en het totaal veranderen niet.
 - De som van een groep linkt niet naar Transacties: daar is een volledige code
   die code en niet haar subcodes (`codeWhere`), dus het totaal bovenaan zou
   verschillen. De regels eronder linken zoals vroeger.
-- Enkel het scherm. Het blad voor de boekhouder, het controlebestand en
+- Het blad voor de boekhouder gebruikt dezelfde groepen. Het controlebestand en
   Transacties houden een regel per code; waarom staat in
   `docs/design-decisions.md`.
 - Open of dicht zit in `CodeGroupRows` (een clientcomponent: per groep twee

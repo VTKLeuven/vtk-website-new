@@ -1247,8 +1247,8 @@ describe("de kassacontrole", () => {
   const startsAt = new Date("2026-10-07T18:00:00Z"); // 20:00
   const endsAt = new Date("2026-10-08T01:00:00Z"); // 03:00 de dag erna
 
-  it("telt de uren van de kassa met 2 uur marge wanneer een andere kassa het toestel dezelfde dag had", () => {
-    expect(kassaControlWindow({ date, startsAt, endsAt }, true)).toEqual({
+  it("telt de uren van de kassa met 2 uur marge, ook wanneer geen andere kassa het toestel die dag had", () => {
+    expect(kassaControlWindow({ date, startsAt, endsAt })).toEqual({
       start: new Date("2026-10-07T16:00:00Z"), // 18:00
       end: new Date("2026-10-08T03:00:00Z"), // 05:00
       wholeDay: false,
@@ -1256,24 +1256,8 @@ describe("de kassacontrole", () => {
     });
   });
 
-  it("telt anders de hele dag, tot het einde van de marge van een kassa die laat eindigt", () => {
-    const night = kassaControlWindow({ date, startsAt, endsAt }, false);
-    expect(night.wholeDay).toBe(true);
-    expect(night.start.toISOString()).toBe("2026-10-06T22:00:00.000Z"); // 00:00 in Brussel
-    expect(night.end.toISOString()).toBe("2026-10-08T03:00:00.000Z"); // 03:00 plus 2 uur
-    // Tot 23:00: de marge loopt tot 01:00, voorbij het einde van de dag.
-    const evening = kassaControlWindow({ date, startsAt, endsAt: new Date("2026-10-07T21:00:00Z") }, false);
-    expect(evening.end.toISOString()).toBe("2026-10-07T23:00:00.000Z");
-    // Tot 18:00: de dag loopt langer dan de marge.
-    const afternoon = kassaControlWindow(
-      { date, startsAt: new Date("2026-10-07T12:00:00Z"), endsAt: new Date("2026-10-07T16:00:00Z") },
-      false,
-    );
-    expect(afternoon.end.toISOString()).toBe("2026-10-07T22:00:00.000Z"); // 24:00 in Brussel
-  });
-
   it("telt een kassa zonder uren altijd de hele dag, zonder marge", () => {
-    const day = kassaControlWindow({ date, startsAt: null, endsAt: null }, true);
+    const day = kassaControlWindow({ date, startsAt: null, endsAt: null });
     expect(day).toMatchObject({ wholeDay: true, hours: null });
     expect(day.start.toISOString()).toBe("2026-10-06T22:00:00.000Z");
     expect(day.end.toISOString()).toBe("2026-10-07T22:00:00.000Z");
@@ -1325,7 +1309,7 @@ describe("de kassacontrole", () => {
       terminal,
     });
 
-    it("telt enkel de uren wanneer een andere kassa hetzelfde toestel die dag had, ook als die de dag ervoor begon", () => {
+    it("begrenst de marge op een andere kassa met hetzelfde toestel, ook als die de dag ervoor begon", () => {
       const placed = deviceWindow(avond, "BANCONTACT", "Evenementen", [use("kassa-avond", "Evenementen"), use("kassa-middag", "Evenementen")]);
       // Een kassa zonder uren begrenst de marge niet.
       expect(placed).toEqual({
@@ -1348,7 +1332,26 @@ describe("de kassacontrole", () => {
       });
     });
 
-    it("telt de hele dag wanneer de andere kassa een ander toestel of een andere dag had", () => {
+    it("telt wat een toestel van een post overdag zonder kassa verkocht niet mee (WEBSITE-R46)", () => {
+      // Zoals IFR Voorronde 1 op een terminal van Cudi: 19:30 tot 23:30, 0 ingetikt.
+      const voorronde = { id: "voorronde", date, startsAt: new Date("2026-10-07T17:30:00Z"), endsAt: new Date("2026-10-07T21:30:00Z") };
+      const placed = deviceWindow(voorronde, "BANCONTACT", "Cudi 1", [
+        { registerId: "voorronde", date, startsAt: voorronde.startsAt, endsAt: voorronde.endsAt, method: "BANCONTACT", terminal: "Cudi 1" },
+      ]);
+      expect(placed.window.wholeDay).toBe(false);
+      const overdag = [
+        { channelId: "terminal-cudi", occurredAt: new Date("2026-10-07T10:00:00Z"), amountCents: 5000 },
+        { channelId: "terminal-cudi", occurredAt: new Date("2026-10-07T14:00:00Z"), amountCents: 3150 },
+      ];
+      const amount = importAmountOf("BANCONTACT", "Cudi 1", placed, ["terminal-cudi"], overdag);
+      expect(amount).toMatchObject({ cents: 0, count: 0 });
+      expect(kassaControlState(0, amount)).toBe("match");
+      // Wat 's avonds op dat toestel betaald werd, telt wel.
+      const evening = [...overdag, { channelId: "terminal-cudi", occurredAt: new Date("2026-10-07T19:00:00Z"), amountCents: 2050 }];
+      expect(importAmountOf("BANCONTACT", "Cudi 1", placed, ["terminal-cudi"], evening)).toMatchObject({ cents: 2050, count: 1 });
+    });
+
+    it("deelt het toestel niet met een kassa op een ander toestel of een andere dag", () => {
       expect(deviceWindow(avond, "BANCONTACT", "Evenementen", [use("kassa-avond", "Evenementen")]).sharedThatDay).toBe(false);
       expect(deviceWindow(avond, "BANCONTACT", "Evenementen", [use("kassa-middag", "Cudi")]).sharedThatDay).toBe(false);
       expect(
@@ -1483,7 +1486,6 @@ describe("de kassacontrole", () => {
       const eveningWin = deviceWindow(evening, "BANCONTACT", "Evenementen", nextMorningUses);
       const morningWin = deviceWindow(morning, "BANCONTACT", "Evenementen", nextMorningUses);
       expect(eveningWin.window.end).toEqual(new Date("2026-10-07T23:00:00Z")); // 01:00 in Brussel
-      expect(morningWin.sharedThatDay).toBe(true);
       expect(morningWin.window.start).toEqual(new Date("2026-10-08T06:00:00Z")); // 08:00 in Brussel
       expect(eveningWin.window.end <= morningWin.window.start).toBe(true);
     });

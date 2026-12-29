@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CellObject } from "write-excel-file/node";
 import {
   SHEET_STYLE,
+  accountantWorkbook,
   columnLetter,
   controlWorkbook,
   quarterSheet,
@@ -64,6 +65,49 @@ const sample = model([
 ]);
 
 const text = (cell: unknown) => (cell && typeof cell === "object" ? (cell as CellObject).value : cell);
+
+describe("het blad voor de boekhouder", () => {
+  const [sheet, ...others] = accountantWorkbook(sample);
+  const rows = sheet.data.map((row) => row.map(text));
+
+  it("is één tabblad met de code, de naam en het totaal (WEBSITE-R47)", () => {
+    expect(others).toEqual([]);
+    expect(rows[1]).toEqual(["Boekhoudcode", "Naam", "Totaal"]);
+    expect(sheet.data.every((row) => row.length === 3)).toBe(true);
+    expect(sheet.columns).toHaveLength(3);
+  });
+
+  it("heeft een rij per hoofdrekening, over alle bronnen en rekeningen samen", () => {
+    expect(rows.slice(2)).toEqual([
+      [700100, "Activiteiten opbrengsten", 58],
+      [700110, "Cultuur opbrengsten", 12],
+      ["", "Na te kijken (nog geen code)", 7.5],
+      [657000, "Financiële kosten", -1.85],
+      ["", "Wijziging dynamische reserve", -2.5],
+      ["", "TOTAAL", 73.15],
+    ]);
+  });
+
+  it("neemt subcodes samen onder hun hoofdrekening", () => {
+    const [grouped] = accountantWorkbook(
+      model([
+        tx({ accountingCode: "700100 10001", accountingCodeName: "Cantussen", amountCents: 5000 }),
+        tx({ accountingCode: "700100", accountingCodeName: "Activiteiten opbrengsten", amountCents: 250 }),
+        tx({ accountingCode: "700100 10002", accountingCodeName: "Fuiven", amountCents: 100, source: "SUMUP" }),
+      ]),
+    );
+    expect(grouped.data.slice(2).map((row) => row.map(text))).toEqual([
+      [700100, "Activiteiten opbrengsten", 53.5],
+      ["", "TOTAAL", 53.5],
+    ]);
+  });
+
+  it("komt op hetzelfde totaal uit als het kwartaalblad, met de euronotatie", () => {
+    const quarterTotal = quarterSheet(sample, { formulas: false }).data.at(-1)!.slice(6).map(text) as number[];
+    expect(rows.at(-1)![2]).toBeCloseTo(quarterTotal.reduce((sum, value) => sum + value, 0));
+    expect(sheet.data[2][2]).toMatchObject({ format: SHEET_STYLE.euro, fontWeight: "bold" });
+  });
+});
 
 describe("het kwartaalblad", () => {
   it("telt enkel wat meetelt, onder de juiste regel", () => {

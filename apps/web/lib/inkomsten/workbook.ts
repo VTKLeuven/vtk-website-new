@@ -2,13 +2,14 @@
  * De Excel-bestanden van /admin/inkomsten, als pure bouwer (de server schrijft
  * ze met `write-excel-file`):
  *
- * - **het kwartaalblad voor de boekhouder**, in de schikking en de kleuren van
- *   het tabblad "4e Kwartaal" van het rekenblad van Beheer: een kolom per bron
- *   en per bankrekening, rechts een groen totaalblok per rekening;
- * - **het controlebestand voor Beheer**: hetzelfde blad, maar elke cel is een
- *   `SUMIFS` op het tabblad Transacties, plus een tabblad per bron en de
- *   tussenstappen (per groep, per uitbetaling, wat na te kijken is, wat niet
- *   meetelt, de bestanden).
+ * - **het blad voor de boekhouder**: per hoofdrekening de code, de naam en het
+ *   totaal, meer niet (`accountantSheet`);
+ * - **het controlebestand voor Beheer**: het kwartaalblad in de schikking en de
+ *   kleuren van het tabblad "4e Kwartaal" van het rekenblad van Beheer (een
+ *   kolom per bron en per bankrekening, rechts een groen totaalblok per
+ *   rekening), met in elke cel een `SUMIFS` op het tabblad Transacties, plus
+ *   een tabblad per bron en de tussenstappen (per groep, per uitbetaling, wat
+ *   na te kijken is, wat niet meetelt, de bestanden).
  *
  * De kleuren komen uit dat tabblad; zie `docs/inkomsten.md`.
  *
@@ -18,9 +19,11 @@
  */
 import type { Cell, CellObject, SheetData } from "write-excel-file/node";
 import { brusselsMinutesOfDay, brusselsYMD } from "@/lib/brussels";
+import { groupOverviewCodes } from "./codeGroups";
 import { postName } from "./labels";
 import { isSeparateFee, quarterLineKey, type LineRules } from "./lines";
 import { codeKey } from "./match";
+import { computeIncomeOverview } from "./overview";
 import type { IncomeKindCode, IncomeSourceCode } from "./parse";
 
 /** De kleuren en de getalnotatie van het kwartaalblad van Beheer. */
@@ -268,8 +271,8 @@ function quarterLayout(model: WorkbookModel): QuarterLayout {
 
 /**
  * Het kwartaalblad. Met `formulas` telt elke cel met een `SUMIFS` op het tabblad
- * Transacties (voor het controlebestand); zonder staan er de bedragen (voor de
- * boekhouder).
+ * Transacties (voor het controlebestand); zonder staan er de bedragen zelf,
+ * waarmee de tests het blad narekenen.
  */
 export function quarterSheet(model: WorkbookModel, options: { formulas: boolean }, layout = quarterLayout(model)): SheetSpec {
   const { nl } = model;
@@ -744,9 +747,72 @@ export function importsSheet(model: WorkbookModel): SheetSpec {
   };
 }
 
-/** Het blad voor de boekhouder: enkel het kwartaalblad, met de bedragen. */
+/**
+ * Het blad voor de boekhouder: per hoofdrekening de boekhoudcode, haar naam en
+ * het totaal over alle bronnen en rekeningen. De boekhouders vroegen het zo in
+ * december 2026 (Dopl WEBSITE-R47): de eerste, tweede en laatste kolom van het
+ * overzicht op het scherm. Het rekent dan ook met dezelfde twee functies
+ * (`computeIncomeOverview`, `groupOverviewCodes`); wat nog na te kijken is, de
+ * kosten en de reserve staan eronder, zodat het totaal dat van het scherm is.
+ */
+export function accountantSheet(model: WorkbookModel): SheetSpec {
+  const { nl, feeCode } = model;
+  const overview = computeIncomeOverview(model.transactions, model.codeOrder, model.lineRules);
+  const groups = groupOverviewCodes(overview.codes, {
+    nameOf: (code) => model.mainNames.get(code),
+    rankOf: (code) => model.codeOrder.get(codeKey(code)),
+  });
+  const lines = [
+    ...groups.map((group) => ({ code: group.code, name: group.name, cents: group.total, count: group.count })),
+    {
+      code: "",
+      name: nl ? "Na te kijken (nog geen code)" : "To review (no code yet)",
+      cents: overview.unassigned.total,
+      count: overview.unassigned.count,
+    },
+    {
+      code: feeCode?.code ?? "",
+      name: feeCode?.name ?? (nl ? "Financiële kosten" : "Financial costs"),
+      cents: overview.fees.total,
+      count: overview.fees.count,
+    },
+    {
+      code: "",
+      name: nl ? "Wijziging dynamische reserve" : "Change in rolling reserve",
+      cents: overview.reserve.total,
+      count: overview.reserve.count,
+    },
+  ].filter((line) => line.count > 0);
+
+  const head: CellStyle = { backgroundColor: SHEET_STYLE.headFill, textColor: SHEET_STYLE.headText, fontWeight: "bold" };
+  const row: CellStyle = { backgroundColor: SHEET_STYLE.rowFill };
+  return {
+    sheet: nl ? "Online inkomsten" : "Online income",
+    data: [
+      [{ value: model.title, ...head, columnSpan: 3 }, null, null],
+      [
+        { value: nl ? "Boekhoudcode" : "Accounting code", ...head },
+        { value: nl ? "Naam" : "Name", ...head },
+        { value: nl ? "Totaal" : "Total", ...head, align: "right" },
+      ],
+      ...lines.map((line): Cell[] => [
+        // Een getal, zoals in het kwartaalblad: Excel klaagt anders over tekst.
+        /^\d+$/.test(line.code)
+          ? { value: Number(line.code), type: Number, align: "left", ...row }
+          : { value: line.code, ...row },
+        { value: line.name, ...row },
+        euro(line.cents, { ...row, fontWeight: "bold" }),
+      ]),
+      [{ value: "", ...head }, { value: nl ? "TOTAAL" : "TOTAL", ...head }, euro(overview.totals.total, head)],
+    ],
+    columns: [16, 44, 18].map((width) => ({ width })),
+    stickyRowsCount: 2,
+  };
+}
+
+/** Het bestand voor de boekhouder: één tabblad. */
 export function accountantWorkbook(model: WorkbookModel): SheetSpec[] {
-  return [quarterSheet(model, { formulas: false })];
+  return [accountantSheet(model)];
 }
 
 /** Het controlebestand voor Beheer: het kwartaalblad met formules, en elke tussenstap. */

@@ -12,8 +12,8 @@ import { intervalsOverlap, registerInterval, timeInputValue, type PaymentMethod 
 import { KASSA_MARGIN_MINUTES } from "./match";
 
 /**
- * `hours`: de uren van de kassa waarrond de marge ligt, om te tonen; null bij
- * de hele dag.
+ * `wholeDay`: een kassa zonder uren, die de hele dag telt. `hours`: de uren van
+ * de kassa waarrond de marge ligt, om te tonen; null bij de hele dag.
  */
 export type ControlWindow = { start: Date; end: Date; wholeDay: boolean; hours?: { start: Date; end: Date } | null };
 
@@ -54,34 +54,32 @@ export type KassaImportAmount = {
   cents: number;
   count: number;
   window: ControlWindow;
-  /** Een andere kassa had dit toestel dezelfde dag. */
+  /** Een andere kassa had dit toestel (met haar marge) binnen dit venster. */
   sharedThatDay: boolean;
 };
 
 /**
- * Over welke tijd de controle een toestel van een kassa optelt. Beheer leest
- * het toestel af voor en na een evenement, of neemt het dagtotaal wanneer dat
- * evenement het enige was die dag. Dus de uren van de kassa met 2 uur marge
- * ervoor en erna (`withKassaMargin`) wanneer een andere kassa dat toestel
- * dezelfde dag had, en anders de hele dag, tot het einde van de marge als de
- * kassa over middernacht loopt. Een kassa zonder uren (van voor oktober 2026)
- * telt altijd de hele dag, zonder marge.
+ * Over welke tijd de controle een toestel van een kassa optelt: de uren van de
+ * kassa met 2 uur marge ervoor en erna (`withKassaMargin`), dezelfde marge als
+ * de koppeling. Ook wanneer geen andere kassa het toestel die dag had: tot
+ * december 2026 telde dan de hele dag, maar een toestel van een post (de
+ * terminals van Cudi) verkoopt overdag gewoon verder zonder kassa, en die
+ * verkoop stond dan als verschil bij het evenement van 's avonds (Dopl
+ * WEBSITE-R46). Een kassa zonder uren (van voor oktober 2026) telt de hele
+ * dag, zonder marge.
  *
  * `others`: de uren van de andere kassa's met hetzelfde toestel, die de marge
  * begrenzen.
  */
 export function kassaControlWindow(
   register: { date: Date; startsAt: Date | null; endsAt: Date | null },
-  sharedThatDay: boolean,
   others: readonly Interval[] = [],
 ): ControlWindow {
-  const hours = register.startsAt && register.endsAt ? { start: register.startsAt, end: register.endsAt } : null;
-  const margin = hours ? withKassaMargin(hours, others) : null;
-  if (sharedThatDay && hours && margin) return { start: margin.start, end: margin.end, wholeDay: false, hours };
-  const day = registerInterval({ date: register.date, startsAt: null, endsAt: null });
-  const start = margin && margin.start < day.start ? margin.start : day.start;
-  const end = margin && margin.end > day.end ? margin.end : day.end;
-  return { start, end, wholeDay: true, hours: null };
+  if (register.startsAt && register.endsAt) {
+    const hours = { start: register.startsAt, end: register.endsAt };
+    return { ...withKassaMargin(hours, others), wholeDay: false, hours };
+  }
+  return { ...registerInterval({ date: register.date, startsAt: null, endsAt: null }), wholeDay: true, hours: null };
 }
 
 export type KassaCheck =
@@ -164,11 +162,10 @@ export function deviceKey(method: PaymentMethod, terminal: string): string {
 
 /**
  * Het venster van één toestel op één kassa. `uses` is elk toestel op elke
- * kassa van die dagen; raakt het interval (of de marge) van een andere kassa
- * met hetzelfde toestel het dagvenster van deze kassa (ook een kassa van de
- * dag ervoor die na middernacht doorloopt, of twee kassa's vlak na elkaar over
- * middernacht heen), dan telt de controle enkel de eigen uren met begrensde
- * marge. Zo telt een betaling nooit bij twee kassa's.
+ * kassa van die dagen: de uren van een andere kassa met hetzelfde toestel
+ * begrenzen de marge, ook die van een kassa van de dag ervoor die na middernacht
+ * doorloopt of van twee kassa's vlak na elkaar over middernacht heen. Zo telt
+ * een betaling nooit bij twee kassa's met uren.
  */
 export function deviceWindow(
   register: ControlRegister,
@@ -184,12 +181,14 @@ export function deviceWindow(
       interval: registerInterval({ date: use.date, startsAt: use.startsAt ?? null, endsAt: use.endsAt ?? null }),
       hasHours: Boolean(use.startsAt && use.endsAt),
     }));
-  const ownWholeDay = kassaControlWindow(register, false);
-  const sharedThatDay = others.some((other) =>
-    intervalsOverlap(ownWholeDay, other.hasHours ? withKassaMargin(other.interval, []) : other.interval),
+  const window = kassaControlWindow(
+    register,
+    others.filter((other) => other.hasHours).map((other) => other.interval),
   );
-  const bounds = others.filter((other) => other.hasHours).map((other) => other.interval);
-  return { window: kassaControlWindow(register, sharedThatDay, bounds), sharedThatDay };
+  const sharedThatDay = others.some((other) =>
+    intervalsOverlap(window, other.hasHours ? withKassaMargin(other.interval, []) : other.interval),
+  );
+  return { window, sharedThatDay };
 }
 
 /**

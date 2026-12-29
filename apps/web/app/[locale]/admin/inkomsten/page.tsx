@@ -140,14 +140,14 @@ export default async function IncomeOverviewPage({
             <a
               href={exportHref("boekhouder")}
               className="font-medium text-vtk-navy underline-offset-2 hover:underline"
-              title={nl ? "Het kwartaalblad zoals in het rekenblad, met de bedragen" : "The quarter sheet as in the spreadsheet, with the amounts"}
+              title={nl ? "Per hoofdrekening de code, de naam en het totaal" : "Per main account the code, the name and the total"}
             >
               {nl ? "Blad voor de boekhouder" : "Sheet for the accountant"}
             </a>
             <a
               href={exportHref("controle")}
               className="font-medium text-vtk-navy underline-offset-2 hover:underline"
-              title={nl ? "Met formules en elke tussenstap; enkel voor Beheer" : "With formulas and every step; for Beheer only"}
+              title={nl ? "Per bron en per rekening, met formules en elke tussenstap; enkel voor Beheer" : "Per source and per account, with formulas and every step; for Beheer only"}
             >
               {nl ? "Controlebestand" : "Check file"}
             </a>
@@ -223,7 +223,7 @@ export default async function IncomeOverviewPage({
                   <th className="px-3 py-2 text-right">{nl ? "Totaal" : "Total"}</th>
                 </tr>
               </thead>
-              {/* Per hoofdrekening (codeGroups.ts); de bestanden houden een regel per code. */}
+              {/* Per hoofdrekening (codeGroups.ts), zoals het blad voor de boekhouder. */}
               {data.codeGroups.map((group) => {
                 if (!hasSubcodes(group)) {
                   return (

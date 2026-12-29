@@ -11,10 +11,11 @@ export const runtime = "nodejs";
 /**
  * De Excel-bestanden van /admin/inkomsten, voor `?van=2026-07&tot=2026-09`:
  *
- * - `?soort=boekhouder`: het kwartaalblad zoals in het rekenblad van Beheer,
- *   met de bedragen. Dit gaat naar de boekhouder.
- * - `?soort=controle`: hetzelfde blad met formules, en de tussenstappen. Dit is
- *   voor Beheer: het bevat de omschrijvingen die betalers zelf typten.
+ * - `?soort=boekhouder`: per hoofdrekening de code, de naam en het totaal. Dit
+ *   gaat naar de boekhouder.
+ * - `?soort=controle`: het kwartaalblad per bron en per rekening met formules,
+ *   en de tussenstappen. Dit is voor Beheer: het bevat de omschrijvingen die
+ *   betalers zelf typten.
  */
 export async function GET(request: Request) {
   try {

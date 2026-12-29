@@ -5,11 +5,11 @@
  * wie wil zien wat alle activiteiten samen opbrachten, telde anders zelf een
  * rij per subcode op.
  *
- * Enkel voor het scherm. Het blad voor de boekhouder en het controlebestand
- * houden een regel per code, want daar boekt de boekhouder op. Het groeperen
- * telt ook niets opnieuw: het telt de rijen van `computeIncomeOverview` op,
- * en die rekent met `quarterLineKey`. Zo is een groep exact de som van haar
- * regels in het blad, en verandert het totaal niet.
+ * Voor het scherm en het blad voor de boekhouder (`accountantSheet`); het
+ * controlebestand houdt een regel per code. Het groeperen telt niets opnieuw:
+ * het telt coderijen op, en die rekenen met `quarterLineKey`. Zo is een groep
+ * exact de som van haar regels in het kwartaalblad, en verandert het totaal
+ * niet.
  */
 import { postName } from "./labels";
 import { INCOME_SOURCES, type OverviewCodeRow, type OverviewLine, type SourceAmounts } from "./overview";

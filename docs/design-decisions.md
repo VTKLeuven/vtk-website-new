@@ -15816,21 +15816,23 @@ had.
   staat er in een eigen kolom bij. "Overal" lezen we als het kwartaalblad en het
   overzicht op het scherm; waar je één transactie ziet of een code kiest, blijft
   de eigen naam van de code, want daar herken je er de subcode aan.
-- **Het scherm telt per hoofdrekening, de bestanden per code.** Beheer vroeg in
+- **Het scherm telt per hoofdrekening, het controlebestand per code.** Beheer vroeg in
   december 2026 om op het overzicht alle codes van dezelfde hoofdrekening samen
   te nemen, "bv. alle activiteiten opbrengsten": wie snel wil zien wat er
   binnenkwam, telde anders zelf twintig rijen met dezelfde Post op. De subcodes
   staan er dichtgeklapt onder, want wie een bedrag wil nakijken, zoekt het nog
-  altijd per code. Het blad voor de boekhouder en het controlebestand groeperen
-  niet: de boekhouder boekt op hoofdrekening én analytische code, en de
-  formules van het controlebestand tellen per regel van het blad. Het scherm
-  telt dezelfde regels op (`quarterLineKey`), dus een groep is altijd exact de
-  som van haar regels in het blad.
-- **De boekhouder krijgt het kwartaalblad, met zijn kleuren.** Hij wil het zoals
-  de Excel: kolommen per bron en per rekening, het totaalblok per rekening, de
-  kleuren en de euronotatie van het tabblad "4e Kwartaal". Dezelfde redenering
-  als bij de rekeningen, waar het blad van billsheet bewust behouden bleef. Het
-  is een xlsx, geen CSV, zodat Beheer er niets meer aan moet opmaken.
+  altijd per code. Het controlebestand groepeert niet: zijn formules tellen per
+  regel van het kwartaalblad. Het scherm telt dezelfde regels op
+  (`quarterLineKey`), dus een groep is altijd exact de som van haar regels in
+  dat blad.
+- **De boekhouder krijgt drie kolommen: code, naam en totaal.** Eerst kreeg hij
+  het kwartaalblad van het rekenblad, met een kolom per bron en per rekening en
+  de analytische code. In december 2026 vroegen de boekhouders via Beheer een
+  makkelijkere layout: enkel de eerste, tweede en laatste kolom van het
+  overzicht op het scherm (Dopl WEBSITE-R47). Dus een rij per hoofdrekening,
+  zonder subcodes, bronnen of rekeningen. Wie die opsplitsing nodig heeft, vindt
+  ze in het kwartaalblad van het controlebestand; dat blijft bij Beheer. Het is
+  een xlsx, geen CSV, zodat Beheer er niets meer aan moet opmaken.
 - **Elke stap blijft controleerbaar, zoals in het rekenblad.** Dat was te
   controleren omdat elke laag zichtbaar was: de export, het overzicht per
   kanaal, het kwartaalblad met formules. Het controlebestand geeft die lagen
@@ -15897,10 +15899,12 @@ had.
   blijft het bedrag van de kassa: de online inkomsten staan ernaast, met een
   waarschuwing bij een verschil (meestal betaalde iemand op een ander
   toestel), en "Overnemen" vult enkel een leeg veld. Zo vroeg Beheer het in
-  oktober 2026. De vergelijking telt over de uren van de kassa wanneer een
-  andere kassa dat toestel dezelfde dag had, en anders over de hele dag, zoals
-  Beheer afleest: voor en na een evenement, of het dagtotaal. Welk kanaal welk
-  toestel is, vult Beheer in; de namen van de toestellen komen uit de
+  oktober 2026. De vergelijking telt over de uren van de kassa met 2 uur marge,
+  zoals de koppeling. Eerst telde ze de hele dag wanneer geen andere kassa dat
+  toestel die dag had, omdat Beheer dan het dagtotaal afleest; maar een toestel
+  van Cudi verkoopt overdag gewoon verder, en die verkoop stond dan als verschil
+  bij het evenement van 's avonds (december 2026, Dopl WEBSITE-R46). Welk kanaal
+  welk toestel is, vult Beheer in; de namen van de toestellen komen uit de
   instellingen van de kassa's, niet uit de code. Een eigen tabblad Controle
   bij de kassa's zet elke kassa met een verschil onder elkaar, zodat Beheer na
   het opladen van een kwartaal niet elke kassa moet openen. Wat daar staat,
