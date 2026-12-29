@@ -123,6 +123,16 @@ function gamesOfTurn(pool: AppGameKey[], perTurn: number, turn: number): AppGame
   return [...slice(sums, 1), ...slice(order.filter((key) => !CALCULATION_GAMES.includes(key)), perTurn - 1)];
 }
 
+/**
+ * Dagen waarop de keuze vastligt. De volgorde hangt af van welke spelletjes meedoen, dus een nieuw spel
+ * in het contract schudt ze meteen, ook midden op een dag waarop mensen al speelden. Zet dan de dag van
+ * de uitrol hier met wat er die ochtend stond (29 december 2026: negentien nieuwe spelletjes 's avonds);
+ * de nieuwe volgorde begint zo pas om middernacht. Een dag die voorbij is, mag weg.
+ */
+export const FIXED_DAYS: Record<string, readonly AppGameKey[]> = {
+  "2026-12-29": ["poorten", "geheugen"],
+};
+
 /** De beurt van een dag: 0 voor de eerste beurt vanaf `LINEUP_EPOCH`. */
 export function turnOf(date: string, days: number): number {
   return Math.floor((dayNumber(date) - dayNumber(LINEUP_EPOCH)) / days);
@@ -164,7 +174,10 @@ export function lineupFor(config: SpelLineupConfig, date: string): AppGameLineup
   }
 
   const turn = turnOf(date, config.days);
-  const rotating = gamesOfTurn(on, config.perTurn, turn);
+  const fixed = FIXED_DAYS[date];
+  // Zette het bestuur intussen een ervan uit, of kiest het een ander aantal, dan gaat dat voor.
+  const holds = fixed?.length === config.perTurn && fixed.every((key) => on.includes(key));
+  const rotating = holds ? fixed : gamesOfTurn(on, config.perTurn, turn);
   // Wat nu in de beurt zit, vooraan: dat is het nieuwe.
   return { games: [...rotating, ...always], changesOn: turnStart(turn + 1, config.days) };
 }

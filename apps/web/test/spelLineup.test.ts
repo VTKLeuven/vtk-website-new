@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { APP_GAMES } from "@/lib/app-api/contract";
-import { boardPeriod, CALCULATION_GAMES, DEFAULT_LINEUP, LINEUP_EPOCH, lineupFor, parseLineup, turnOf, turnStart } from "@/lib/spel/lineup";
+import { boardPeriod, CALCULATION_GAMES, DEFAULT_LINEUP, FIXED_DAYS, LINEUP_EPOCH, lineupFor, parseLineup, turnOf, turnStart } from "@/lib/spel/lineup";
 import { attemptSeed } from "@/lib/spel/random";
 
 const ALL = APP_GAMES.map((game) => game.key);
@@ -139,5 +139,25 @@ describe("het zaadje van een poging", () => {
       expect(seed).toBeGreaterThanOrEqual(0);
       expect(seed).toBeLessThanOrEqual(2_147_483_647);
     }
+  });
+});
+
+describe("een vaste dag", () => {
+  it("houdt de spelletjes van die dag, en wisselt de dag erna", () => {
+    const config = { ...DEFAULT_LINEUP, mode: "rotation" as const, days: 1 };
+    const today = lineupFor(config, "2026-12-29");
+    expect(today).toEqual({ games: ["poorten", "geheugen"], changesOn: "2026-12-30" });
+    const tomorrow = lineupFor(config, "2026-12-30");
+    expect(tomorrow.changesOn).toBe("2026-12-31");
+    expect(tomorrow.games).not.toEqual(today.games);
+    expect(tomorrow.games).toHaveLength(2);
+  });
+
+  it("toont geen spel dat het bestuur uitzette", () => {
+    const config = { ...DEFAULT_LINEUP, mode: "rotation" as const, days: 1, games: { poorten: "off" as const } };
+    const { games } = lineupFor(config, "2026-12-29");
+    expect(games).toHaveLength(2);
+    expect(games).not.toContain("poorten");
+    expect(Object.keys(FIXED_DAYS)).toContain("2026-12-29");
   });
 });
