@@ -67,9 +67,12 @@ export function nudgeMessage(kind: AppStudyNudgeKind, sender: string, locale: Ap
       path: pauseId ? pausePath(pauseId) : path,
     };
   if (kind === "cheer") return { title: en ? `${sender} is cheering you on` : `${sender} moedigt je aan`, body: en ? "Keep going a little longer." : "Nog even volhouden.", path };
+  // `por=1`: de app toont bij de tik eerst de kat ("Lock in bro", 29 december 2026). Een oudere
+  // app kent de parameter niet en opent gewoon Blokken; daarom geen eigen pad.
+  const nudgePath = `${path}&por=1`;
   return en
-    ? { title: "Shouldn't you be studying? 🤨", body: `${sender} is wondering.`, path }
-    : { title: "Zou jij niet moeten studeren? 🤨", body: `Vraagt ${sender} zich af.`, path };
+    ? { title: "Shouldn't you be studying? 🤨", body: `${sender} is wondering.`, path: nudgePath }
+    : { title: "Zou jij niet moeten studeren? 🤨", body: `Vraagt ${sender} zich af.`, path: nudgePath };
 }
 
 /** Naar wie pauze vroeg, zodra iemand "Ik kom eraan!" aanduidt. */

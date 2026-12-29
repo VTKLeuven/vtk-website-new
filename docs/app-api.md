@@ -633,6 +633,7 @@ enkel aan wie ze kent: de app met `?locale=` erbij, of elke andere aanvraag met 
 
 `{ kind: "pause" }` stelt de groep een pauze voor, `{ kind: "cheer" | "nudge", userId }`
 moedigt iemand aan die bezig is of port iemand die dat niet is. Geeft `{ sent }`.
+De melding van een por draagt `por=1` in haar pad: daarop toont de app bij de tik eerst de kat.
 De grenzen staan in `lib/app-api/studyNudges.ts`. Foutcodes: `TOO_SOON`,
 `NOT_STUDYING`, `IS_STUDYING`, `QUIET_HOURS`, `NOT_FOUND`.
 

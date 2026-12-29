@@ -703,7 +703,8 @@ describe('samen blokken als pixelstad', () => {
 
     await send(lotte, { kind: 'nudge', userId: daan }, START);
     expect(vi.mocked(sendPushToUsers).mock.lastCall?.[0]).toEqual([daan]);
-    expect(lastPush()).toMatchObject({ title: 'Zou jij niet moeten studeren? 🤨' });
+    // `por=1` laat de app de kat tonen.
+    expect(lastPush()).toMatchObject({ title: 'Zou jij niet moeten studeren? 🤨', path: '/studies?tab=blokken&por=1' });
     await expect(send(lotte, { kind: 'nudge', userId: daan }, after(60))).rejects.toThrow('TOO_SOON');
 
     await startStudySession(lotte, {}, START);
