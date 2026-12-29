@@ -5493,6 +5493,20 @@ export type AppGameLineup = {
   changesOn: string | null;
 };
 
+/**
+ * Een spel dat op een eigen adres staat, als kaart onder Almadle (29 december 2026). Dat
+ * stelt het bestuur in onder Admin › Website › App › Spelletjes; het eerste is Angela
+ * Unleashed. De app opent `url` in de browser van het toestel en houdt geen score bij.
+ */
+export type AppFeaturedGame = {
+  title: string;
+  text: string;
+  /** Altijd https. */
+  url: string;
+  /** De omslag, of `null`: dan toont de app een icoon. */
+  imageUrl: string | null;
+};
+
 /** `GET /spel`: alles voor de sectie op Home en het scherm Spelen. */
 export type AppSpel = {
   date: string;
@@ -5502,6 +5516,8 @@ export type AppSpel = {
   /** Zonder login leeg. Altijd voor alle spelletjes; wat er getoond wordt, zegt `lineup`. */
   games: AppGameSummary[];
   lineup: AppGameLineup;
+  /** `null` wanneer er geen staat; ontbreekt bij een oudere site en in een oudere cache. */
+  featured?: AppFeaturedGame | null;
   /** Open uitdagingen en die van de laatste week. */
   duels: AppDuel[];
   /** Zonder vrienden is er geen ranglijst en geen uitdaging; de app zegt dan hoe. */

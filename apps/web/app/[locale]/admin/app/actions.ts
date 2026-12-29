@@ -10,6 +10,9 @@ import { APP_LINKS_SETTING, cleanLink } from "@/lib/appLinks";
 import { APP_GAMES } from "@/lib/app-api/contract";
 import { parseLineup, type SpelLineupConfig } from "@/lib/spel/lineup";
 import { saveSpelLineup } from "@/lib/spel/lineupSetting";
+import { cleanGameUrl, parseFeatured } from "@/lib/spel/featured";
+import { getFeaturedGame, saveFeaturedGame } from "@/lib/spel/featuredSetting";
+import { readImageField, resolveImageKey } from "@/lib/imageField";
 import { saveBuildingLocks } from "@/lib/app-api/studyLocks";
 import { parseBuildingLocks } from "@/lib/app-api/studyLockRules";
 import { STUDY_BUILDINGS } from "@/lib/app-api/contract";
@@ -99,6 +102,42 @@ export async function saveSpelLineupAction(_prev: SaveState, formData: FormData)
       config.mode === "rotation"
         ? `rotatie: ${config.perTurn} per ${config.days} dag${config.days === 1 ? "" : "en"}${off ? `, ${off} uit` : ""}`
         : `alles tegelijk${off ? `, ${off} uit` : ""}`,
+  });
+
+  revalidatePath("/[locale]/admin/app/spelletjes", "page");
+  return saveOk();
+}
+
+/**
+ * Het uitgelichte spel onder Almadle (Admin › Website › App › Spelletjes). Ook dit
+ * leest de app mee met `GET /api/app/v1/spel`.
+ */
+export async function saveFeaturedGameAction(_prev: SaveState, formData: FormData): Promise<SaveState> {
+  await requirePermission("home.edit");
+
+  const field = (name: string) => String(formData.get(name) ?? "").trim();
+  const enabled = formData.get("enabled") === "1";
+  const url = field("url");
+  // Uit mag onvolledig blijven; een link die er staat, moet wel altijd kloppen.
+  if (enabled && !field("title")) return saveError("MISSING_TITLE");
+  if (url ? !cleanGameUrl(url) : enabled) return saveError("INVALID_LINK");
+  const image = readImageField(formData);
+  if (image.kind === "invalid") return saveError("INVALID_IMAGE");
+
+  const config = parseFeatured({
+    enabled,
+    title: field("title"),
+    textNl: field("textNl"),
+    textEn: field("textEn"),
+    url,
+    imageKey: resolveImageKey(image, (await getFeaturedGame()).imageKey),
+  });
+  await saveFeaturedGame(config);
+  await logAudit({
+    action: "update",
+    entity: "spelFeatured",
+    target: "Uitgelicht spel in de app",
+    summary: `${enabled ? "aan" : "uit"}${config.title ? `: ${config.title}` : ""}`,
   });
 
   revalidatePath("/[locale]/admin/app/spelletjes", "page");

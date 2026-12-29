@@ -935,6 +935,13 @@ aan, dus een nieuw spel verschijnt vanzelf. Het bepaalt enkel wat er getoond
 wordt: een score of uitdaging voor een spel dat net uit de rotatie viel, telt nog,
 anders verliest wie om middernacht aan het spelen is zijn score.
 
+`featured` (29 december 2026) is het uitgelichte spel onder Almadle: een kaart met naam,
+uitleg, https-link en omslag voor een spel op een eigen adres, of `null`. Dezelfde pagina
+in de admin zet het aan of uit en vervangt het (`Setting` `spel.featured`, `lib/spel/featured.ts`).
+Zolang niemand iets instelde, staat Angela Unleashed er. Haar omslag is een bestand van de
+site (`public/spel/`) en komt dus altijd met het adres van vtk.be zelf: app.vtk.be geeft
+enkel `/api` door. Een oudere app negeert het veld.
+
 ### `GET`/`POST /api/app/v1/spel/quiz` en `POST /spel/quiz/antwoord`
 
 Sinds 12 december 2026 speelt iedereen dezelfde tien vragen (`QUIZ_SERIES` in
