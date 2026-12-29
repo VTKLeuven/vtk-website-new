@@ -58,7 +58,7 @@ describe("je broodje ligt klaar", () => {
     });
     expect(mocks.sendPushToUsers).toHaveBeenCalledWith(
       ["user-1"],
-      expect.objectContaining({ path: "/broodjes" }),
+      expect.objectContaining({ path: expect.stringMatching(/^\/broodjes\?dag=\d{4}-\d{2}-\d{2}$/) }),
     );
     expect(run).toEqual({ users: 1, devices: 1 });
   });

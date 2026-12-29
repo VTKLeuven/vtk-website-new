@@ -435,6 +435,7 @@ export async function processDueShiftReminders(now: Date = new Date()): Promise<
         await sendShiftReminderPush(candidate.userId, {
           name: candidate.shift.name,
           startsSoon: lead.key === 'soon',
+          startTime: candidate.shift.startTime,
         });
       } catch (error) {
         console.error('[shift] pushherinnering mislukt', error);

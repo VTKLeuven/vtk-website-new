@@ -9,6 +9,7 @@ import { usersWantingTopic } from "./notificationPrefs";
 import { dayStart, isLive } from "./study";
 import { sendPushToUsers } from "./push";
 import { eventForMoment } from "@/lib/calendar/moments";
+import { brusselsYMD, ymdKey } from "@/lib/brussels";
 
 /**
  * De pushberichten die vanzelf vertrekken.
@@ -23,7 +24,13 @@ import { eventForMoment } from "@/lib/calendar/moments";
  * `updateMany`, en enkel wie die update wint, verstuurt. Een mislukte verzending
  * zet de markering niet terug: bij twijfel liever geen bericht dan twee. Iemand
  * twee keer wakker maken voor hetzelfde broodje is erger dan het één keer missen.
+ *
+ * **Een tik brengt je naar waar het bericht over gaat**, niet naar de lijst waar het ergens in staat (29
+ * december 2026): de dag van je broodje of je shift gaat als `?dag=` mee. Een oudere app negeert dat.
  */
+
+/** `YYYY-MM-DD` in Brussel, voor `?dag=`. */
+const brusselsDay = (date: Date) => ymdKey(brusselsYMD(date));
 
 export type NotificationRun = {
   /** Hoeveel gebruikers er een bericht kregen. */
@@ -88,7 +95,8 @@ export async function sendTheokotPickupPush(now: Date = new Date()): Promise<Not
   const outcome = await sendPushToUsers(wanting, {
     title: "Je broodje ligt klaar",
     body: "Je kan het nu ophalen aan het Theokot.",
-    path: "/broodjes",
+    // De dag van vandaag klapt open, met je bestelling en tot wanneer je ze kan halen.
+    path: `/broodjes?dag=${brusselsDay(now)}`,
   });
 
   return { users: wanting.length, devices: outcome.sent };
@@ -104,7 +112,7 @@ export async function sendTheokotPickupPush(now: Date = new Date()): Promise<Not
  */
 export async function sendShiftReminderPush(
   userId: string,
-  shift: { name: string; startsSoon: boolean },
+  shift: { name: string; startsSoon: boolean; startTime: Date },
 ): Promise<void> {
   const wanting = await usersWantingTopic([userId], "shift.reminder");
   if (wanting.length === 0) return;
@@ -112,7 +120,7 @@ export async function sendShiftReminderPush(
   await sendPushToUsers(wanting, {
     title: shift.startsSoon ? "Je shift begint zo" : "Morgen sta je ingepland",
     body: shift.name,
-    path: "/shiften",
+    path: `/shiften?dag=${brusselsDay(shift.startTime)}`,
   });
 }
 
@@ -172,7 +180,7 @@ export async function sendTheokotOrderOpenPush(now: Date = new Date()): Promise<
     const outcome = await sendPushToUsers(wanting, {
       title: "De broodjes staan open",
       body: `Bestellen voor ${dayFormat.format(session.date)} kan nu.`,
-      path: "/broodjes",
+      path: `/broodjes?dag=${brusselsDay(session.date)}`,
     });
     sent += outcome.sent;
   }

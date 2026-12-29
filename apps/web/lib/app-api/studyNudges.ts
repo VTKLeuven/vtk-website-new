@@ -63,7 +63,8 @@ export function nudgeMessage(kind: AppStudyNudgeKind, sender: string, locale: Ap
   if (kind === "pause")
     return {
       title: en ? `${sender} asks for a break` : `${sender} vraagt om pauze te nemen`,
-      body: en ? "Tap to let them know you are coming." : "Tik om te laten weten dat je eraan komt.",
+      // Het pauzescherm toont wie er al komt, en daar duid je zelf aan dat je komt.
+      body: en ? "See who is coming." : "Kijk wie er allemaal komt.",
       path: pauseId ? pausePath(pauseId) : path,
     };
   if (kind === "cheer") return { title: en ? `${sender} is cheering you on` : `${sender} moedigt je aan`, body: en ? "Keep going a little longer." : "Nog even volhouden.", path };

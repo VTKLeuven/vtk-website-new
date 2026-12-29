@@ -9124,6 +9124,14 @@ dat wil weten, opent de app. Een bericht dat niets van je vraagt, leert mensen
 alleen om berichten weg te swipen, en dan mist ook het bericht dat er wél toe
 doet.
 
+**Een tik brengt je naar waar het bericht over gaat** (29 december 2026, gevraagd door een lid), en niet
+naar het scherm waar het ergens in staat: puin naar dat gebouw op je eiland, een bezoekje naar het blad met
+de bezoekjes, een vraag om pauze naar het scherm waar je ziet wie er al komt en zelf aanduidt dat je komt,
+een uitdaging naar dat spel, een broodje of een shift naar die dag, een succeswens naar "Voor jou" op Home.
+De tekst hoeft dus niet te zeggen wat je op dat scherm kan doen. Wat er bij het pad komt, is een parameter
+(`?gebouw=`, `?bezoek=1`, `?dag=`, `?duel=`, `?naar=voorjou`): een oudere app negeert die en opent het
+gewone scherm.
+
 Wat er vandaag vanzelf vertrekt:
 
 - **"Je broodje ligt klaar"**, op het moment dat de afhaal bij het Theokot

@@ -221,9 +221,9 @@ export async function studyMemberIsland(
   };
 }
 
-/** In de taal van de app van wie het krijgt, niet van wie het achterliet. */
+/** In de taal van de app van wie het krijgt, niet van wie het achterliet. Een tik opent de bezoekjes op Mijn Leuven. */
 export function visitMessage(kind: AppStudyNoteKind, sender: string, text: string | null, locale: AppLocale): PushMessage {
-  const path = "/leuven";
+  const path = "/studies/leuven?bezoek=1";
   const en = locale === "en";
   const title = en ? `${sender} came by` : `${sender} was op bezoek`;
   if (kind === "briefje") return { title, body: en ? `A note on your door: "${text}"` : `Briefje aan je deur: "${text}"`, path };

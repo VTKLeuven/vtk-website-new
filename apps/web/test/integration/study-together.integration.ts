@@ -113,7 +113,7 @@ describe('samen op Blokken', () => {
 
     const first = await takeRuinCart(request, anna, groupId, me, id, 'nl', NOW);
     expect(first).toMatchObject({ coins: 4, cleared: false, ruin: { carts: 2, canHelp: false, helpers: [{ userId: anna }] } });
-    expect(lastPush()).toEqual({ title: 'Lid1 helpt je puin ruimen', body: 'Nog 1 kar te gaan.', path: '/leuven' });
+    expect(lastPush()).toEqual({ title: 'Lid1 helpt je puin ruimen', body: 'Nog 1 kar te gaan.', path: `/studies/leuven?gebouw=${id}` });
     // Nog eens tikken neemt geen tweede kar en kost niets.
     expect(await takeRuinCart(request, anna, groupId, me, id, 'nl', NOW)).toMatchObject({ coins: 4, cleared: false });
     expect(vi.mocked(sendPushToUsers)).toHaveBeenCalledTimes(1);

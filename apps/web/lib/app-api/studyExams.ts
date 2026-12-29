@@ -285,6 +285,9 @@ const MONTHS_NL = ["januari", "februari", "maart", "april", "mei", "juni", "juli
 const MONTHS_EN = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 /** De melding bij een wens: het standaardbericht, of het berichtje zelf. */
+/** Een tik opent Home bij "Voor jou", waar staat wie je succes wenste. */
+const LUCK_PATH = "/?naar=voorjou";
+
 export function luckMessage(
   sender: string,
   exam: { subjectLabel: string; date: string; time: string | null },
@@ -304,11 +307,11 @@ export function luckMessage(
           ? en ? `on ${MONTHS_EN[day.month - 1]} ${day.day}` : `op ${day.day} ${MONTHS_NL[day.month - 1]}`
           : "";
   const at = exam.time ? (en ? ` at ${shortTime(exam.time)}` : ` om ${shortTime(exam.time)}`) : "";
-  if (message) return { title: `${sender} 🍀`, body: message, path: "/" };
+  if (message) return { title: `${sender} 🍀`, body: message, path: LUCK_PATH };
   return {
     title: en ? `${sender} wishes you good luck 🍀` : `${sender} wenst je succes 🍀`,
     body: en ? `For ${exam.subjectLabel} ${when}${at}.` : `Voor ${exam.subjectLabel} ${when}${at}.`,
-    path: "/",
+    path: LUCK_PATH,
   };
 }
 

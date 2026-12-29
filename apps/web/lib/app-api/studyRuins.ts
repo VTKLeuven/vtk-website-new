@@ -152,20 +152,23 @@ export async function clearStudyRuin(
   return { coins: await purse(userId) };
 }
 
-/** In de taal van de app van wie de ruïne heeft. */
-export function cartMessage(sender: string, left: number, locale: AppLocale): PushMessage {
+/**
+ * In de taal van de app van wie de ruïne heeft. Een tik opent dat gebouw op je eiland, met de karren die er
+ * nog liggen; is het laatste puin weg, dan staat het er niet meer op en opent gewoon je eiland. Met `/studies`
+ * ervoor: het korte `/leuven` is in de app een doorverwijzing die `?gebouw=` verliest.
+ */
+export function cartMessage(sender: string, buildId: string, left: number, locale: AppLocale): PushMessage {
   const en = locale === "en";
-  const path = "/leuven";
   if (left === 0)
     return {
       title: en ? "Your ruin is cleared" : "Je ruïne is geruimd",
       body: en ? `${sender} took the last cart of rubble.` : `${sender} nam de laatste kar puin.`,
-      path,
+      path: "/studies/leuven",
     };
   return {
     title: en ? `${sender} is clearing your rubble` : `${sender} helpt je puin ruimen`,
     body: en ? `${left} more ${left === 1 ? "cart" : "carts"} to go.` : `Nog ${left} ${left === 1 ? "kar" : "karren"} te gaan.`,
-    path,
+    path: `/studies/leuven?gebouw=${encodeURIComponent(buildId)}`,
   };
 }
 
@@ -209,7 +212,7 @@ export async function takeRuinCart(
       usersWantingTopic([memberId], "study.visit"),
     ]);
     await sendNamedPush(wanting, { id: userId, name: sender?.name }, "Iemand", (name, receiverLocale) =>
-      cartMessage(name, left, receiverLocale),
+      cartMessage(name, buildId, left, receiverLocale),
     );
   }
   const row = await prisma.studyBuild.findUniqueOrThrow({

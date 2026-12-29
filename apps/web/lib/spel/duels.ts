@@ -152,7 +152,8 @@ export async function createDuel(
     await sendPushToUsers(wanting, {
       title: `${firstName(row.challenger.name)} daagt je uit`,
       body: "Speel hetzelfde spel en doe beter. Je hebt een week.",
-      path: "/spelen",
+      // Meteen de uitdaging zelf, in plaats van de lijst met alle spelletjes.
+      path: `/spel/${game}?duel=${encodeURIComponent(row.id)}`,
     });
   }
   return toAppDuel(row, userId, friends, now) as AppDuel;

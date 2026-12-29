@@ -115,7 +115,7 @@ describe("luckMessage", () => {
     expect(luckMessage("Daan", { subjectLabel: "Analyse I", date: "2027-01-12", time: "08:30" }, null, "nl", NOW)).toEqual({
       title: "Daan wenst je succes 🍀",
       body: "Voor Analyse I morgen om 8:30.",
-      path: "/",
+      path: "/?naar=voorjou",
     });
     expect(luckMessage("Daan", { subjectLabel: "Chemie", date: "2027-01-22", time: null }, null, "en", NOW).body).toBe(
       "For Chemie on January 22.",
@@ -123,7 +123,7 @@ describe("luckMessage", () => {
   });
 
   it("toont een eigen berichtje zoals het geschreven is", () => {
-    expect(luckMessage("Marie", exam(), "Smijt ze plat!", "nl", NOW)).toEqual({ title: "Marie 🍀", body: "Smijt ze plat!", path: "/" });
+    expect(luckMessage("Marie", exam(), "Smijt ze plat!", "nl", NOW)).toEqual({ title: "Marie 🍀", body: "Smijt ze plat!", path: "/?naar=voorjou" });
   });
 });
 
