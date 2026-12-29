@@ -219,14 +219,16 @@ export async function examsSoon(
   const open = theirs.filter((row) => !examStarted(row, now)).sort(byMoment);
   const [people, visitorName] = await Promise.all([
     personsOf(request, [...new Set(open.map((row) => row.userId))]),
-    mine.some((row) => row.wishes.length > 0) ? visitorNames([userId]) : null,
+    open.length > 0 || mine.some((row) => row.wishes.length > 0) ? visitorNames([userId]) : null,
   ]);
 
   return {
     today: days[0],
     others: open.flatMap((row) => {
       const person = people.get(row.userId);
-      return person ? [{ ...toExam(row, userId), person, groupName: groupOf.get(row.userId) ?? "" }] : [];
+      if (!person) return [];
+      const shortName = visitorName?.(userId, { id: person.userId, name: person.name }, "Iemand uit je groep").name;
+      return [{ ...toExam(row, userId), person, ...(shortName ? { shortName } : {}), groupName: groupOf.get(row.userId) ?? "" }];
     }),
     mine: mine.sort(byMoment).map((row) => ({
       ...toExam(row, userId),

@@ -9920,8 +9920,8 @@ wint altijd dezelfde.
 
 ### Hoe een groepsgenoot heet
 
-Op een briefje, een succeswens, een por, een vraag om pauze, een eiland en in de meldingen
-daarover staat enkel de voornaam. De initialen van de achternaam ("Noa VH") komen er pas bij als
+Op een briefje, een succeswens, een por, een vraag om pauze, een eiland, in de meldingen
+daarover en bij wie op Home examen heeft (`shortName`), staat enkel de voornaam. De initialen van de achternaam ("Noa VH") komen er pas bij als
 er bij wie het leest meer dan één persoon met die voornaam op bezoek kan komen: iedereen uit zijn
 groepen, ook de praesidiumgroep en die met al zijn vrienden (`visitorNames` in `studyGroups.ts`,
 de regel zelf in `memberNames.ts`). Dezelfde persoon kan dus voor de een "Stan" heten en voor de

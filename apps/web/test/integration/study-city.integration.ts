@@ -20,6 +20,7 @@ const { demolishStudyBuild, swapStudyBuilds } = await import('@/lib/app-api/stud
 const { notificationPreferences, setNotificationPreference } = await import('@/lib/app-api/notificationPrefs');
 const { currentWorkingYear } = await import('@/lib/workingYear');
 const { StudyPauseError, replyToPause, sendStudyNudge, studyPause } = await import('@/lib/app-api/studyNudges');
+const { examsSoon } = await import('@/lib/app-api/studyExams');
 const { leaveStudyNote, studyMemberIsland, studyNotesFor } = await import('@/lib/app-api/studyNotes');
 const { grantStudySecretBuilding, listStudySecretBuildings, revokeStudySecretBuilding } = await import('@/lib/app-api/studySecretBuildings');
 const { listStudyKringSashes, removeStudyKringSash, setStudyKringSashes } = await import('@/lib/app-api/studyEasterEggs');
@@ -968,6 +969,14 @@ describe('samen blokken als pixelstad', () => {
       const asked = async (viewer: string) =>
         (await studyOverview(request, viewer, now)).groups.find((group) => group.id === ownGroup)?.breakRequest?.fromName;
       expect([await asked(lotte), await asked(noor)]).toEqual(['Daan M', 'Daan']);
+
+      // Heeft Daan vandaag examen, dan heet hij op Home net zo.
+      const planned = { userId: daan, externalId: tag, subject: 'name:Mechanica', subjectLabel: 'Mechanica', date: '2026-12-29', time: '14:00' };
+      const { id: examId } = await prisma.studyExam.create({ data: planned, select: { id: true } });
+      const onHome = async (viewer: string) => (await examsSoon(request, viewer, 'nl', now)).others.map((entry) => [entry.shortName, entry.person.name]);
+      expect(await onHome(lotte)).toEqual([['Daan M', 'Daan Maes']]);
+      expect(await onHome(noor)).toEqual([['Daan', 'Daan Maes']]);
+      await prisma.studyExam.delete({ where: { id: examId } });
 
       // Het eiland van Daan heet zoals hij; je eigen naam telt niet mee als naamgenoot.
       expect(await studyMemberIsland(request, lotte, ownGroup, daan, 'nl', now)).toMatchObject({ name: 'Daan M', fullName: 'Daan Maes' });
