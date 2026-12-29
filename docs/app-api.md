@@ -933,6 +933,12 @@ stelt wie `home.edit` heeft in onder Admin › Website › App › Spelletjes (`
 van zoveel spelletjes om de zoveel dagen, geteld vanaf maandag 30 november 2026.
 In een beurt van de rotatie zit hoogstens een spel waarin je telt of rekent
 (`CALCULATION_GAMES`, 29 december 2026); een nieuw rekenspel hoort in die lijst.
+Op datzelfde scherm staan de volgende beurten, en kan je er per beurt zelf andere
+spelletjes in zetten (`turns`, op de eerste dag van de beurt); de andere dagen
+veranderen daar niet door. Klopt een keuze niet meer (een spel dat uit staat, een
+ander aantal), dan kiest de rotatie weer.
+Een nieuw spel in het contract schudt de volgorde meteen: zet de dag van de uitrol
+dan in `FIXED_DAYS`, zodat wat mensen spelen pas om middernacht wisselt.
 Per spel: uit, aan (in de rotatie), of altijd. Wat nooit ingesteld werd, staat
 aan, dus een nieuw spel verschijnt vanzelf. Het bepaalt enkel wat er getoond
 wordt: een score of uitdaging voor een spel dat net uit de rotatie viel, telt nog,

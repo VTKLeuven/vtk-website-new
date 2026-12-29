@@ -13,7 +13,7 @@ export async function getSpelLineup(): Promise<SpelLineupConfig> {
 }
 
 export async function saveSpelLineup(config: SpelLineupConfig): Promise<void> {
-  const value = { mode: config.mode, games: config.games, perTurn: config.perTurn, days: config.days };
+  const value = { mode: config.mode, games: config.games, perTurn: config.perTurn, days: config.days, turns: config.turns };
   await prisma.setting.upsert({
     where: { key: SPEL_LINEUP_SETTING },
     create: { key: SPEL_LINEUP_SETTING, value },

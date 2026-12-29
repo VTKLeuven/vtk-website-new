@@ -8,7 +8,8 @@ import { logAudit } from "@/lib/audit";
 import { type SaveState, saveError, saveOk } from "@/lib/saveState";
 import { APP_LINKS_SETTING, cleanLink } from "@/lib/appLinks";
 import { APP_GAMES } from "@/lib/app-api/contract";
-import { parseLineup, type SpelLineupConfig } from "@/lib/spel/lineup";
+import { spelDate } from "@/lib/spel/daily";
+import { liveTurns, parseLineup, type SpelLineupConfig } from "@/lib/spel/lineup";
 import { saveSpelLineup } from "@/lib/spel/lineupSetting";
 import { cleanGameUrl, parseFeatured } from "@/lib/spel/featured";
 import { getFeaturedGame, saveFeaturedGame } from "@/lib/spel/featuredSetting";
@@ -85,27 +86,40 @@ export async function saveSpelLineupAction(_prev: SaveState, formData: FormData)
     const state = formData.get(`game:${key}`);
     if (state === "off" || state === "always") games[key] = state;
   }
-  const config = parseLineup({
+  const parsed = parseLineup({
     mode: formData.get("mode"),
     games,
     perTurn: formData.get("perTurn"),
     days: formData.get("days"),
+    turns: readTurns(formData.get("turns")),
   });
+  const config = { ...parsed, turns: liveTurns(parsed, spelDate(new Date())) };
   await saveSpelLineup(config);
 
   const off = Object.values(games).filter((state) => state === "off").length;
+  const chosen = Object.keys(config.turns).length;
   await logAudit({
     action: "update",
     entity: "spelLineup",
     target: "Spelletjes in de app",
     summary:
       config.mode === "rotation"
-        ? `rotatie: ${config.perTurn} per ${config.days} dag${config.days === 1 ? "" : "en"}${off ? `, ${off} uit` : ""}`
+        ? `rotatie: ${config.perTurn} per ${config.days} dag${config.days === 1 ? "" : "en"}${off ? `, ${off} uit` : ""}${chosen ? `, ${chosen} beurt${chosen === 1 ? "" : "en"} zelf gekozen` : ""}`
         : `alles tegelijk${off ? `, ${off} uit` : ""}`,
   });
 
   revalidatePath("/[locale]/admin/app/spelletjes", "page");
   return saveOk();
+}
+
+/** De zelf gekozen beurten uit het formulier; `parseLineup` kijkt na wat erin staat. */
+function readTurns(raw: FormDataEntryValue | null): unknown {
+  if (typeof raw !== "string") return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
 }
 
 /**

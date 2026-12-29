@@ -3,15 +3,20 @@
 import { useMemo, useState } from "react";
 import { Input, Label } from "@vtk/ui";
 import { SaveForm } from "@/components/ui/SaveForm";
+import { ThemedSelect } from "@/components/ui/ThemedSelect";
 import { ExclusiveChoiceGroup } from "@/components/ui/ExclusiveChoiceGroup";
 import { APP_GAMES, type AppGameKey } from "@/lib/app-api/contract";
 import { GAME_NAMES } from "@/lib/spel/gameNames";
 import {
+  CALCULATION_GAMES,
   MAX_DAYS,
   MAX_PER_TURN,
   lineupFor,
+  liveTurns,
   parseLineup,
   stateOf,
+  turnOf,
+  turnStart,
   type GameState,
   type SpelLineupConfig,
 } from "@/lib/spel/lineup";
@@ -20,7 +25,8 @@ import { saveSpelLineupAction } from "../actions";
 /**
  * Het formulier van Admin › Website › App › Spelletjes. Rekent al tijdens het
  * kiezen uit wat de app de komende beurten toont, met dezelfde functie als de
- * server (`lineupFor`), zodat wat hier staat ook echt is wat er komt.
+ * server (`lineupFor`), zodat wat hier staat ook echt is wat er komt. In een rotatie
+ * kies je per beurt zelf andere spelletjes (`turns`, 29 december 2026).
  */
 export function SpelLineupForm({
   initial,
@@ -41,9 +47,16 @@ export function SpelLineupForm({
     () => Object.fromEntries(APP_GAMES.map(({ key }) => [key, stateOf(initial, key)])) as Record<AppGameKey, GameState>,
   );
 
-  const config = useMemo(() => parseLineup({ mode, perTurn, days, games: states }), [mode, perTurn, days, states]);
-  const preview = useMemo(() => upcoming(config, today), [config, today]);
+  const [turns, setTurns] = useState(initial.turns);
+  const [shown, setShown] = useState(STEP);
+
+  const config = useMemo(() => parseLineup({ mode, perTurn, days, games: states, turns }), [mode, perTurn, days, states, turns]);
+  const preview = useMemo(() => upcoming(config, today, shown), [config, today, shown]);
+  const always = APP_GAMES.map(({ key }) => key).filter((key) => states[key] === "always");
   const name = (key: AppGameKey) => GAME_NAMES[key][locale];
+  const choices = APP_GAMES.map(({ key }) => key)
+    .filter((key) => states[key] === "on")
+    .sort((a, b) => name(a).localeCompare(name(b), locale));
   const counts = { off: 0, on: 0, always: 0 };
   for (const state of Object.values(states)) counts[state] += 1;
 
@@ -186,43 +199,126 @@ export function SpelLineupForm({
         </ul>
       </fieldset>
 
+      {/* Zonder rotatie valt er niets te kiezen, maar wat je koos, blijft bewaard voor als ze terugkomt. */}
+      <input type="hidden" name="turns" value={JSON.stringify(turns)} />
       <section aria-labelledby="lineup-preview" className="rounded-xl bg-zinc-50 p-4">
         <h3 id="lineup-preview" className="text-sm font-semibold">
-          {t("Zo ziet het eruit", "What it looks like")}
+          {config.mode === "rotation" && preview.length > 1 ? t("De volgende dagen", "The next days") : t("Zo ziet het eruit", "What it looks like")}
         </h3>
         {preview.length === 0 || preview[0].games.length === 0 ? (
           <p className="mt-2 text-sm text-zinc-500">
             {t("Alles staat uit: de app toont enkel het weetje en de quiz.", "Everything is off: the app only shows the fact and the quiz.")}
           </p>
+        ) : preview.length === 1 ? (
+          <p className="mt-2 text-sm">
+            <span className="font-medium">{t("Vandaag: ", "Today: ")}</span>
+            {preview[0].games.map(name).join(", ")}
+          </p>
         ) : (
-          <ol className="mt-2 space-y-2">
-            {preview.map((turn, index) => (
-              <li key={turn.from} className="text-sm">
-                <span className="font-medium">
-                  {index === 0 ? t("Vandaag", "Today") : t(`Vanaf ${dayLabel(turn.from, locale)}`, `From ${dayLabel(turn.from, locale)}`)}
-                  {": "}
-                </span>
-                {turn.games.map(name).join(", ")}
-              </li>
-            ))}
-          </ol>
+          <>
+            <p className="mt-1 text-xs text-zinc-500">
+              {t(
+                "De rotatie vult dit in. Kies zelf een ander spelletje waar je wil; de andere dagen veranderen daar niet door. Vergeet niet op te slaan.",
+                "The rotation fills this in. Pick another game wherever you like; the other days do not change. Do not forget to save.",
+              )}
+              {always.length > 0 ? ` ${t("Altijd erbij:", "Always shown too:")} ${always.map(name).join(", ")}.` : ""}
+            </p>
+            <ol className="mt-3 divide-y divide-zinc-200">
+              {preview.map((turn, index) => {
+                const own = turn.start in liveTurns(config, today);
+                const picked = turn.games.slice(0, config.perTurn);
+                const sums = picked.filter((key) => CALCULATION_GAMES.includes(key)).length;
+                const label = index === 0 ? t("Vandaag", "Today") : dayLabel(turn.from, locale);
+                return (
+                  <li key={turn.start} className="py-3">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                      <span className="text-sm font-medium first-letter:uppercase">
+                        {label}
+                        {turn.until > turn.from ? t(` tot en met ${dayLabel(turn.until, locale)}`, ` until ${dayLabel(turn.until, locale)}`) : ""}
+                      </span>
+                      {own ? (
+                        <button
+                          type="button"
+                          className="text-xs font-medium text-vtk-navy underline underline-offset-2"
+                          onClick={() => setTurns((current) => without(current, turn.start))}
+                        >
+                          {t("Zelf gekozen, terug naar de rotatie", "Your choice, back to the rotation")}
+                        </button>
+                      ) : null}
+                    </div>
+                    <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                      {picked.map((key, place) => (
+                        <ThemedSelect
+                          key={place}
+                          name={`turn:${turn.start}:${place}`}
+                          ariaLabel={`${label}, ${t("spelletje", "game")} ${place + 1}`}
+                          value={key}
+                          onChange={(value) => {
+                            const next = picked.map((game, at) => (at === place ? (value as AppGameKey) : game));
+                            setTurns((current) => ({ ...current, [turn.start]: next }));
+                          }}
+                          options={choices.map((game) => ({ value: game, label: name(game), disabled: game !== key && picked.includes(game) }))}
+                        />
+                      ))}
+                    </div>
+                    {sums > 1 ? (
+                      <p className="mt-1.5 text-xs text-zinc-500">
+                        {t("Dit zijn twee rekenspelletjes of meer; de rotatie zet er hoogstens een.", "These are two or more maths games; the rotation picks one at most.")}
+                      </p>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ol>
+            {shown < MAX_SHOWN ? (
+              <button
+                type="button"
+                className="mt-2 text-sm font-medium text-vtk-navy underline underline-offset-2"
+                onClick={() => setShown((current) => Math.min(MAX_SHOWN, current + STEP))}
+              >
+                {t("Verder vooruit", "Further ahead")}
+              </button>
+            ) : null}
+          </>
         )}
       </section>
     </SaveForm>
   );
 }
 
-/** Vandaag en de drie beurten daarna; zonder rotatie enkel vandaag. */
-function upcoming(config: SpelLineupConfig, today: string): { from: string; games: AppGameKey[] }[] {
-  const out: { from: string; games: AppGameKey[] }[] = [];
+/** Zoveel beurten staan er meteen, en zoveel komen er telkens bij. */
+const STEP = 7;
+const MAX_SHOWN = 28;
+
+type Turn = {
+  /** De eerste dag die je nog ziet: vandaag, of de eerste van de beurt. */
+  from: string;
+  /** De eerste dag van de beurt zelf, waaronder een eigen keuze bewaard wordt. */
+  start: string;
+  until: string;
+  games: AppGameKey[];
+};
+
+/** De lopende beurt en die daarna; zonder rotatie enkel vandaag. */
+function upcoming(config: SpelLineupConfig, today: string, count: number): Turn[] {
+  const out: Turn[] = [];
   let date = today;
-  for (let turn = 0; turn < 4; turn += 1) {
+  while (out.length < count) {
     const lineup = lineupFor(config, date);
-    out.push({ from: date, games: lineup.games });
+    const turn = turnOf(date, config.days);
+    out.push({ from: date, start: turnStart(turn, config.days), until: lineup.changesOn ? dayBefore(lineup.changesOn) : date, games: lineup.games });
     if (!lineup.changesOn) break;
     date = lineup.changesOn;
   }
   return out;
+}
+
+function dayBefore(date: string): string {
+  return new Date(Date.parse(`${date}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+}
+
+function without(turns: SpelLineupConfig["turns"], start: string): SpelLineupConfig["turns"] {
+  return Object.fromEntries(Object.entries(turns).filter(([from]) => from !== start));
 }
 
 function dayLabel(date: string, locale: "nl" | "en"): string {

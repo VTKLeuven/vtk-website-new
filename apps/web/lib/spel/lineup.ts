@@ -11,6 +11,7 @@ import { hashString, shuffled } from "./random";
  *   Een spel op "altijd" staat er elke beurt bij, buiten de telling.
  *   **In een beurt zit hoogstens een rekenspel** (`CALCULATION_GAMES`, 29 december
  *   2026, gevraagd door de gebruiker): twee keer rekenen op een dag was te veel.
+ *   Een beurt kan het bestuur ook zelf kiezen (`turns`); die gaat dan voor op de rotatie.
  *
  * Een spel kan uit staan, aan, of altijd. Wat de admin nooit aanraakte, staat aan:
  * zo verschijnt een nieuw spel vanzelf, ook in een bestaande rotatie.
@@ -33,9 +34,11 @@ export type SpelLineupConfig = {
   games: Partial<Record<AppGameKey, GameState>>;
   perTurn: number;
   days: number;
+  /** Zelf gekozen beurten, op hun eerste dag (`yyyy-mm-dd`); wat hier niet staat, kiest de rotatie. */
+  turns: Record<string, AppGameKey[]>;
 };
 
-export const DEFAULT_LINEUP: SpelLineupConfig = { mode: "all", games: {}, perTurn: 2, days: 2 };
+export const DEFAULT_LINEUP: SpelLineupConfig = { mode: "all", games: {}, perTurn: 2, days: 2, turns: {} };
 
 export const MAX_PER_TURN = APP_GAMES.length;
 export const MAX_DAYS = 31;
@@ -60,7 +63,44 @@ export function parseLineup(raw: unknown): SpelLineupConfig {
     games,
     perTurn: clampInt(value.perTurn, 1, MAX_PER_TURN, DEFAULT_LINEUP.perTurn),
     days: clampInt(value.days, 1, MAX_DAYS, DEFAULT_LINEUP.days),
+    turns: parseTurns(value.turns),
   };
+}
+
+/** Meer beurten vooruit bewaren we niet. */
+const MAX_TURNS = 400;
+
+function parseTurns(raw: unknown): Record<string, AppGameKey[]> {
+  const known = new Set<string>(APP_GAMES.map(({ key }) => key));
+  const entries = raw && typeof raw === "object" && !Array.isArray(raw) ? Object.entries(raw) : [];
+  return Object.fromEntries(
+    entries
+      .filter(
+        ([date, games]) =>
+          /^\d{4}-\d{2}-\d{2}$/.test(date) && Array.isArray(games) && games.length > 0 && games.every((key) => known.has(key)) && new Set(games).size === games.length,
+      )
+      .slice(0, MAX_TURNS),
+  );
+}
+
+/**
+ * Wat er van de zelf gekozen beurten nog iets doet vanaf `date`: een beurt die voorbij is, of die niet
+ * meer bestaat omdat het aantal spelletjes of dagen veranderde, valt weg. Zo komt een oude keuze niet
+ * onverwacht terug.
+ */
+export function liveTurns(config: SpelLineupConfig, date: string): SpelLineupConfig["turns"] {
+  if (config.mode !== "rotation") return config.turns;
+  const current = turnStart(turnOf(date, config.days), config.days);
+  return Object.fromEntries(
+    Object.entries(config.turns).filter(
+      ([from]) => from >= current && turnStart(turnOf(from, config.days), config.days) === from && holdsTurn(config, config.turns[from]),
+    ),
+  );
+}
+
+/** Kan deze keuze nog? Een spel dat intussen uit staat (of altijd), of een ander aantal: dan kiest de rotatie weer. */
+function holdsTurn(config: SpelLineupConfig, games: readonly AppGameKey[] | undefined): games is readonly AppGameKey[] {
+  return games?.length === config.perTurn && games.every((key) => stateOf(config, key) === "on");
 }
 
 function clampInt(raw: unknown, min: number, max: number, fallback: number): number {
@@ -174,10 +214,8 @@ export function lineupFor(config: SpelLineupConfig, date: string): AppGameLineup
   }
 
   const turn = turnOf(date, config.days);
-  const fixed = FIXED_DAYS[date];
-  // Zette het bestuur intussen een ervan uit, of kiest het een ander aantal, dan gaat dat voor.
-  const holds = fixed?.length === config.perTurn && fixed.every((key) => on.includes(key));
-  const rotating = holds ? fixed : gamesOfTurn(on, config.perTurn, turn);
+  const chosen = [config.turns[turnStart(turn, config.days)], FIXED_DAYS[date]].find((games) => holdsTurn(config, games));
+  const rotating = chosen ?? gamesOfTurn(on, config.perTurn, turn);
   // Wat nu in de beurt zit, vooraan: dat is het nieuwe.
   return { games: [...rotating, ...always], changesOn: turnStart(turn + 1, config.days) };
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { APP_GAMES } from "@/lib/app-api/contract";
-import { boardPeriod, CALCULATION_GAMES, DEFAULT_LINEUP, FIXED_DAYS, LINEUP_EPOCH, lineupFor, parseLineup, turnOf, turnStart } from "@/lib/spel/lineup";
+import { boardPeriod, CALCULATION_GAMES, DEFAULT_LINEUP, FIXED_DAYS, LINEUP_EPOCH, lineupFor, liveTurns, parseLineup, turnOf, turnStart } from "@/lib/spel/lineup";
 import { attemptSeed } from "@/lib/spel/random";
 
 const ALL = APP_GAMES.map((game) => game.key);
@@ -94,6 +94,7 @@ describe("welke spelletjes de app toont", () => {
       games: {},
       perTurn: 1,
       days: 31,
+      turns: {},
     });
   });
 });
@@ -159,5 +160,40 @@ describe("een vaste dag", () => {
     expect(games).toHaveLength(2);
     expect(games).not.toContain("poorten");
     expect(Object.keys(FIXED_DAYS)).toContain("2026-12-29");
+  });
+});
+
+describe("zelf gekozen beurten", () => {
+  const base = { mode: "rotation" as const, perTurn: 2, days: 1 };
+
+  it("gaan voor op de rotatie, en raken de andere dagen niet", () => {
+    const plain = parseLineup(base);
+    const config = parseLineup({ ...base, turns: { "2027-01-05": ["douane", "wipper"] } });
+    expect(lineupFor(config, "2027-01-05")).toEqual({ games: ["douane", "wipper"], changesOn: "2027-01-06" });
+    for (const date of ["2027-01-04", "2027-01-06", "2027-01-07"]) expect(lineupFor(config, date)).toEqual(lineupFor(plain, date));
+  });
+
+  it("gelden voor de hele beurt", () => {
+    const start = turnStart(turnOf("2027-01-05", 3), 3);
+    const config = parseLineup({ ...base, days: 3, turns: { [start]: ["douane", "wipper"] } });
+    expect(lineupFor(config, "2027-01-05").games).toEqual(["douane", "wipper"]);
+    expect(lineupFor(config, turnStart(turnOf("2027-01-05", 3) + 1, 3)).games).not.toEqual(["douane", "wipper"]);
+  });
+
+  it("vallen terug op de rotatie als een spel uit staat of het aantal verandert", () => {
+    const turns = { "2027-01-05": ["douane", "wipper"] };
+    const off = parseLineup({ ...base, games: { douane: "off" }, turns });
+    expect(lineupFor(off, "2027-01-05").games).not.toContain("douane");
+    expect(lineupFor(off, "2027-01-05").games).toHaveLength(2);
+    expect(lineupFor(parseLineup({ ...base, perTurn: 3, turns }), "2027-01-05").games).toHaveLength(3);
+  });
+
+  it("bewaren enkel wat klopt en nog komt", () => {
+    const config = parseLineup({
+      ...base,
+      turns: { "2027-01-01": ["douane", "wipper"], "2027-01-05": ["douane", "wipper"], "2027-01-06": ["douane"], "2027-01-07": ["bestaat", "niet"], "2027-01-08": ["douane", "douane"], morgen: ["douane", "wipper"] },
+    });
+    expect(Object.keys(liveTurns(config, "2027-01-04"))).toEqual(["2027-01-05"]);
+    expect(parseLineup({ ...base, turns: ["x"] }).turns).toEqual({});
   });
 });
