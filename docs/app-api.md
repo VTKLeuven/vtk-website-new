@@ -696,6 +696,9 @@ hetzelfde tonen en rekenen.
 
 ### `GET`/`POST /api/app/v1/studeren/examens/vragen/[id]`: "Wat vroegen ze?"
 
+Staat standaard uit; IT zet het aan onder Admin › IT. Zolang het uit staat, antwoordt deze route
+`NOT_FOUND`, blijft `recall` hieronder leeg en ontbreekt `study.recall` bij `/mijn/meldingen`.
+
 `[id]` is die van je eigen examen (`AppStudyExam.id`). `GET` zegt hoe het ermee staat
 (`state`: `early`, `open`, `waiting`, `sent`, `refused`, `closed`), wat er al bij het vak staat (`others`,
 `null` als Burgieclan niet antwoordt) en wat je ervoor krijgt; `?vak=<id>` kijkt bij een ander vak,

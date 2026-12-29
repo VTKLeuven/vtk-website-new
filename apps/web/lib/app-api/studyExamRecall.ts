@@ -26,6 +26,7 @@ import { usersWantingTopic } from "@/lib/app-api/notificationPrefs";
 import type { NotificationRun } from "@/lib/app-api/notifications";
 import { sendPushToUsers, type PushMessage } from "@/lib/app-api/push";
 import { storableText } from "@/lib/app-api/storableText";
+import { examRecallSwitchedOn } from "@/lib/app-api/studyExamRecallSwitch";
 import { brusselsMinutesOfDay, brusselsWallClockMinutes, brusselsYMD, parseYMD, shiftYMD, ymdKey } from "@/lib/brussels";
 import { BurgieclanError, burgieclanConfig, burgieclanRequest, type BurgieclanConfig } from "@/lib/burgieclan/client";
 
@@ -33,6 +34,7 @@ import { BurgieclanError, burgieclanConfig, burgieclanRequest, type BurgieclanCo
  * "Wat vroegen ze?" (december 2026): een uur na je examen vraagt de app welke vragen je nog
  * weet, ze komen bij de examenvragen van dat vak op Burgieclan, en je krijgt er bakstenen voor.
  *
+ * - **Staat standaard uit.** IT zet het aan onder Admin › IT (`studyExamRecallSwitch.ts`).
  * - **Een vraag gaat nooit verloren.** Ze staat eerst hier (`StudyExamRecall`) en gaat dan naar
  *   Burgieclan. Antwoordt dat niet, dan zegt de app dat ze onderweg is en probeert de worker het
  *   opnieuw (`retryExamRecalls`). Zodra ze daar staat, wissen we ze hier.
@@ -46,6 +48,11 @@ import { BurgieclanError, burgieclanConfig, burgieclanRequest, type BurgieclanCo
  * - **Een examen is een examen op een dag.** Verplaats je het, dan is de nieuwe dag een nieuw
  *   examen; wis je het en zet je het terug, dan is het nog hetzelfde (`ledger`).
  */
+
+/** Staat het aan, en is er een Burgieclan om de vragen naartoe te brengen? */
+export async function examRecallAvailable(): Promise<boolean> {
+  return burgieclanConfig() !== null && (await examRecallSwitchedOn());
+}
 
 export class StudyExamRecallError extends Error {
   constructor(readonly code: AppStudyExamRecallErrorCode) {
@@ -219,7 +226,7 @@ const toAsk = (exam: ExamRow, coins: number): AppStudyExamRecallAsk => ({
  * Daarbij ook wat er na het wachten niet meer bij kon, want dat beloofden we te zeggen.
  */
 export async function examRecallsFor(userId: string, now: Date = new Date()): Promise<AppStudyExamRecallAsk[]> {
-  if (!burgieclanConfig()) return [];
+  if (!(await examRecallAvailable())) return [];
   const today = brusselsYMD(now);
   const recent = await prisma.studyExam.findMany({
     where: { userId, recallSkippedAt: null, date: { gte: ymdKey(shiftYMD(today, -STUDY_EXAM_RECALL_DAYS - GIVE_UP_DAYS)), lte: ymdKey(today) } },
@@ -250,7 +257,7 @@ export async function skipExamRecall(userId: string, examId: string, now: Date =
 
 async function ownExam(userId: string, examId: string): Promise<ExamRow> {
   const exam = await prisma.studyExam.findUnique({ where: { id: examId }, select: examSelect });
-  if (!exam || exam.userId !== userId || !burgieclanConfig()) throw new StudyExamRecallError("NOT_FOUND");
+  if (!exam || exam.userId !== userId || !(await examRecallAvailable())) throw new StudyExamRecallError("NOT_FOUND");
   return exam;
 }
 
@@ -469,7 +476,7 @@ async function giveUp(id: string): Promise<void> {
   await prisma.studyExamRecall.updateMany({ where: { id, coins: 0 }, data: { eligible: false } });
 }
 
-/** De worker, elke minuut: wat nog onderweg is, opnieuw proberen. */
+/** De worker, elke minuut: wat nog onderweg is, opnieuw proberen. Ook als IT het intussen uitzette. */
 export async function retryExamRecalls(now: Date = new Date()): Promise<{ sent: number; waiting: number }> {
   if (!burgieclanConfig()) return { sent: 0, waiting: 0 };
   const due = await prisma.studyExamRecall.findMany({
@@ -522,7 +529,7 @@ export function recallMessage(exam: { id: string; subjectLabel: string }, locale
 /** De melding, een uur na het einde (`pushAt`). Wie toen al instuurde of niets meer wist, krijgt ze niet. */
 export async function sendExamRecallPush(now: Date = new Date()): Promise<NotificationRun> {
   const run = { users: 0, devices: 0 };
-  if (!burgieclanConfig()) return run;
+  if (!(await examRecallAvailable())) return run;
   const today = brusselsYMD(now);
   const exams = await prisma.studyExam.findMany({
     where: { recallPushedAt: null, recallSkippedAt: null, date: { in: [-2, -1, 0].map((days) => ymdKey(shiftYMD(today, days))) } },

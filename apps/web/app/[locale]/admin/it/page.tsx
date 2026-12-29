@@ -16,6 +16,9 @@ import { getGoogleStatus } from "@/lib/google/config";
 import { AiConfigForm } from "./AiConfigForm";
 import { AiTestButton } from "./AiTestButton";
 import { getAiStatus } from "@/lib/ai/config";
+import { ExamRecallForm } from "./ExamRecallForm";
+import { examRecallSwitchedOn } from "@/lib/app-api/studyExamRecallSwitch";
+import { burgieclanConfig } from "@/lib/burgieclan/client";
 
 // This is an internal, superadmin-only tooling page, so the copy stays in
 // English (technical terms) rather than being localized like the public admin.
@@ -38,13 +41,14 @@ export default async function AdminIT({
     notFound();
   }
 
-  const [s3Status, sentryStatus, doorStatus, vaultStatus, googleStatus, aiStatus] = await Promise.all([
+  const [s3Status, sentryStatus, doorStatus, vaultStatus, googleStatus, aiStatus, examRecallOn] = await Promise.all([
     getS3Status(),
     getSentryStatus(),
     getDoorStatus(),
     getVaultStatus(),
     getGoogleStatus(),
     getAiStatus(),
+    examRecallSwitchedOn(),
   ]);
 
   return (
@@ -250,6 +254,35 @@ export default async function AdminIT({
               </p>
               <AiTestButton />
             </div>
+          </div>
+        </details>
+
+        {/* "Wat vroegen ze?": exam questions, off by default */}
+        <details className="group rounded-2xl border border-vtk-blue/15 bg-white p-5 shadow-sm transition">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-4 select-none">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <h2 className="text-lg font-semibold text-vtk-ink">&ldquo;Wat vroegen ze?&rdquo; (exam questions)</h2>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                    examRecallOn ? "bg-emerald-100 text-emerald-800" : "bg-zinc-100 text-zinc-600"
+                  }`}
+                >
+                  {examRecallOn ? "On" : "Off"}
+                </span>
+              </div>
+              <p className="mt-1 text-sm text-zinc-500 line-clamp-1 group-open:line-clamp-none">
+                After an exam, the app asks which questions people remember and adds them to Burgieclan.
+              </p>
+            </div>
+            <span className="text-zinc-400 group-open:rotate-180 transition-transform duration-200 shrink-0">
+              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+              </svg>
+            </span>
+          </summary>
+          <div className="mt-6 border-t border-vtk-blue/10 pt-5">
+            <ExamRecallForm on={examRecallOn} burgieclan={burgieclanConfig() !== null} />
           </div>
         </details>
       </div>

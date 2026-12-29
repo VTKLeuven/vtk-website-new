@@ -9,7 +9,10 @@ import {
 } from "@/lib/app-api/contract";
 
 const session = vi.hoisted(() => ({ userId: "" }));
-vi.mock("@/lib/session", () => ({ requireMember: async () => ({ user: { id: session.userId } }) }));
+vi.mock("@/lib/session", () => ({
+  requireMember: async () => ({ user: { id: session.userId } }),
+  requireSession: async () => ({ user: { id: session.userId } }),
+}));
 vi.mock("@/lib/app-api/push", () => ({
   sendPushToUsers: vi.fn(async (ids: string[]) => ({ sent: ids.length, removed: 0, failed: 0 })),
 }));
@@ -51,6 +54,8 @@ const { setNotificationPreference } = await import("@/lib/app-api/notificationPr
 const { examRecall, examRecallsFor, retryExamRecalls, sendExamRecall, sendExamRecallPush, skipExamRecall } = await import(
   "@/lib/app-api/studyExamRecall"
 );
+const { STUDY_EXAM_RECALL_SETTING, switchExamRecall } = await import("@/lib/app-api/studyExamRecallSwitch");
+const { GET: getSettings } = await import("@/app/api/app/v1/mijn/meldingen/route");
 
 /** "Wat vroegen ze?" tegen een echte databank, met Burgieclan nagespeeld. */
 describe("wat vroegen ze", () => {
@@ -89,6 +94,7 @@ describe("wat vroegen ze", () => {
     [ann, bob] = users;
   });
   beforeEach(async () => {
+    await switchExamRecall(true);
     vi.mocked(sendPushToUsers).mockClear();
     Object.assign(burgieclan, { configured: true, fail: null, gate: null, stored: [], calls: [] });
     const where = { userId: { in: users } };
@@ -98,7 +104,53 @@ describe("wat vroegen ze", () => {
     await prisma.appNotificationPreference.deleteMany({ where });
   });
   afterAll(async () => {
+    await prisma.setting.deleteMany({ where: { key: STUDY_EXAM_RECALL_SETTING } });
     await prisma.user.deleteMany({ where: { id: { in: users } } });
+  });
+
+  it("staat uit tot IT het aanzet, en dan werkt het meteen", async () => {
+    const [id] = await plan(ann, [exam("a")]);
+    session.userId = ann;
+    const topics = async () =>
+      ((await (await getSettings(new Request("http://x/api/app/v1/mijn/meldingen"))).json()) as { topics: { topic: string }[] }).topics.map(
+        (entry) => entry.topic,
+      );
+
+    // Nooit aangeraakt, uitgezet, of iets dat geen `true` is: alle drie uit.
+    await prisma.setting.deleteMany({ where: { key: STUDY_EXAM_RECALL_SETTING } });
+    for (const value of [null, { on: false }, { on: "true" }, "on"]) {
+      if (value !== null) {
+        await prisma.setting.upsert({ where: { key: STUDY_EXAM_RECALL_SETTING }, create: { key: STUDY_EXAM_RECALL_SETTING, value }, update: { value } });
+      }
+      expect(await examRecallsFor(ann, at("13:30"))).toEqual([]);
+      expect((await examsSoon(new Request("http://x"), ann, "nl", at("13:30"))).recall ?? []).toEqual([]);
+      expect(await sendExamRecallPush(at("13:01"))).toEqual({ users: 0, devices: 0 });
+      await expect(examRecall(ann, id, "nl", null, at("13:30"))).rejects.toMatchObject({ code: "NOT_FOUND" });
+      await expect(sendExamRecall(ann, id, { questions: [Q1] }, "nl", at("13:30"))).rejects.toMatchObject({ code: "NOT_FOUND" });
+      expect(await topics()).not.toContain("study.recall");
+    }
+    expect(burgieclan.calls).toEqual([]);
+    expect(await balance(ann)).toBe(0);
+
+    await switchExamRecall(true);
+    expect(await examRecallsFor(ann, at("13:30"))).toMatchObject([{ id, coins: COINS }]);
+    expect(await topics()).toContain("study.recall");
+    await sendExamRecallPush(at("13:01"));
+    expect(sendPushToUsers).toHaveBeenCalledTimes(1);
+  });
+
+  it("brengt na het uitzetten nog weg wat al ingestuurd was", async () => {
+    const [id] = await plan(ann, [exam("a")]);
+    burgieclan.fail = () => {
+      throw new BurgieclanUnreachableError("weg");
+    };
+    expect((await sendExamRecall(ann, id, { questions: [Q1] }, "nl", at("13:30"))).state).toBe("waiting");
+
+    await switchExamRecall(false);
+    burgieclan.fail = null;
+    expect(await retryExamRecalls(at("13:40"))).toEqual({ sent: 1, waiting: 0 });
+    expect(burgieclan.stored).toEqual([Q1]);
+    expect(await balance(ann)).toBe(COINS);
   });
 
   it("vraagt het een uur na het einde, een keer, en enkel aan wie dat wil", async () => {

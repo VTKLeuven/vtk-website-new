@@ -192,6 +192,7 @@ export const AUDIT_ENTITIES = {
   ssoClient: { nl: "SSO-client", en: "SSO client", group: "sso" },
   ssoPermission: { nl: "SSO-recht", en: "SSO permission", group: "sso" },
   itConfig: { nl: "IT-configuratie", en: "IT configuration", group: "it" },
+  examRecall: { nl: "Wat vroegen ze? (examenvragen)", en: "What did they ask? (exam questions)", group: "it" },
   urenloopDownload: { nl: "24UL-app downloadlijst", en: "24UL app download list", group: "it" },
   appPush: { nl: "Pushbericht", en: "Push notification", group: "it" },
   websiteFeedback: { nl: "Websitefeedback", en: "Website feedback", group: "it" },
