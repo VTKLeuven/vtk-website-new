@@ -131,6 +131,14 @@ voor de handtekening (`VtkAppTest::testRestOfTheApiStaysClosed`).
 **De querystring wordt niet getekend.** Symfony tekent `getPathInfo()` na, zonder
 `?q=...`; `burgieclanRequest` tekent daarom enkel het pad.
 
+**Examenvragen** ("Wat vroegen ze?", december 2026) zijn de tweede schrijfweg daar, naast je
+favorieten: `GET`/`POST /api/vtk_app/courses/{id}/exam-questions`. Burgieclan maakt de
+reconstructie aan als ze er nog niet is en laat zijn collab-server de vragen toevoegen aan het
+lopende document, ook als er net iemand in typt. Een 409 is afgesloten, een 404 een onbekend vak;
+al de rest (ook 503, als de functie daar uit staat) probeert vtk.be later opnieuw. Zie
+`lib/app-api/studyExamRecall.ts`. De schakelaar "Exam reconstructions" in de admin van Burgieclan
+moet dus aan staan.
+
 ## Peilingen
 
 Ook de POC-peilingen staan op Burgieclan, als tab in de zijbalk die er enkel is

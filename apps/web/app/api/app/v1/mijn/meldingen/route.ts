@@ -10,6 +10,7 @@ import {
   notificationPreferences,
   setNotificationPreference,
 } from "@/lib/app-api/notificationPrefs";
+import { examRecallAvailable } from "@/lib/app-api/studyExamRecall";
 import { inPraesidiumGroup } from "@/lib/app-api/studyGroups";
 import { appErrorResponse, appJson, appNotFound, readAppJson } from "@/lib/app-api/respond";
 
@@ -34,10 +35,17 @@ const patchSchema = z.union([
   z.object({ category: z.string().min(1).max(120), follow: z.boolean() }),
 ]);
 
-/** Elke schakelaar die voor dit lid iets doet; die van de praesidiumgroep enkel voor wie erin zit. */
+/**
+ * Elke schakelaar die voor dit lid iets doet: die van de praesidiumgroep enkel voor wie erin zit,
+ * en "Wat vroegen ze?" enkel als IT het aanzette.
+ */
 async function visibleTopics(userId: string) {
-  const [topics, praesidium] = await Promise.all([notificationPreferences(userId), inPraesidiumGroup(userId)]);
-  return praesidium ? topics : topics.filter((entry) => entry.topic !== "study.praesidium");
+  const [topics, praesidium, recall] = await Promise.all([
+    notificationPreferences(userId),
+    inPraesidiumGroup(userId),
+    examRecallAvailable(),
+  ]);
+  return topics.filter(({ topic }) => (topic !== "study.praesidium" || praesidium) && (topic !== "study.recall" || recall));
 }
 
 export async function GET(request: Request) {

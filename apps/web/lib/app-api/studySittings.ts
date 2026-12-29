@@ -13,16 +13,20 @@ import {
   type AppStudySittingErrorCode,
 } from "@/lib/app-api/contract";
 import {
+  awaitsAnswer,
+  clipRow,
   closeAbandonedSessions,
-  cycleOffsetAt,
+  cycleOffsetAfterBreak,
   FINISH_MARGIN_SECONDS,
-  netSeconds,
   pausesOf,
+  rowFrom,
   STUDY_MAX_SECONDS,
   STUDY_MIN_BUILD_SECONDS,
+  STUDY_SESSION_BUILD_INCLUDE,
   type StudySessionRow,
 } from "@/lib/app-api/study";
 import { lockedBuildingsOf } from "@/lib/app-api/studyLocks";
+import { keepNewYearHat } from "@/lib/app-api/studyNewYear";
 import { secretBuildingsOf } from "@/lib/app-api/studySecretBuildings";
 import { buildReward, earnableSeconds } from "@/lib/app-api/studyRewards";
 import { brusselsWallClockMinutes, brusselsYMD } from "@/lib/brussels";
@@ -113,6 +117,7 @@ export async function shortenStudySitting(
   now: Date = new Date(),
 ): Promise<AppStudySittingChange> {
   await closeAbandonedSessions(userId, now);
+  await keepNewYearHat(userId, now);
   const { build, sessions } = await sittingOf(userId, id);
   const current = sessions.reduce((total, session) => total + (session.seconds ?? 0), 0);
   if (target > current) throw new StudySittingError("TOO_LONG");
@@ -182,6 +187,7 @@ export async function shortenStudySitting(
 
 export async function deleteStudySitting(userId: string, id: string, now: Date = new Date()): Promise<AppStudySittingChange> {
   await closeAbandonedSessions(userId, now);
+  await keepNewYearHat(userId, now);
   const { build, sessions } = await sittingOf(userId, id);
   const lost = build?.coins ?? 0;
   const coins = await takeCoins(userId, lost, async (tx) => {
@@ -303,35 +309,6 @@ export async function chooseOvertimeBuilding(userId: string, id: string, buildin
 const EDIT_CLOCK_MARGIN_MS = 60_000;
 
 /**
- * Wat er van een rij overblijft binnen `[from, to]`: de pauzes daarbinnen tellen niet. Weten
- * we niet waar haar pauzes vielen (een rij van voor december 2026), dan valt er naar
- * verhouding pauze af.
- */
-function clipRow(row: StudySessionRow, from: Date, to: Date): StudySessionRow {
-  const start = row.startedAt.getTime();
-  const end = (row.endedAt as Date).getTime();
-  if (from.getTime() <= start && to.getTime() >= end) return row;
-  const inside = pausesOf(row, to)
-    ?.map(([a, b]): [number, number] => [Math.max(a, from.getTime()), Math.min(b, to.getTime())])
-    .filter(([a, b]) => b > a);
-  const paused = Math.round(
-    inside
-      ? inside.reduce((total, [a, b]) => total + (b - a) / 1000, 0)
-      : end > start
-        ? (row.pausedSeconds * (to.getTime() - from.getTime())) / (end - start)
-        : 0,
-  );
-  // Begint de rij later, dan zit een pomodoro op dat moment al verder in zijn cyclus.
-  const cycleOffset = from.getTime() > start ? cycleOffsetAt(row, from) : row.cycleOffset;
-  // Zoals een open rij die nu op `to` stopt: dan rekent `netSeconds` ook een pomodoro juist.
-  const seconds = netSeconds(
-    { ...row, cycleOffset, startedAt: from, endedAt: null, seconds: null, pausedAt: null, pausedSeconds: paused, lastSeenAt: to },
-    to,
-  );
-  return { ...row, cycleOffset, startedAt: from, endedAt: to, seconds, pausedSeconds: paused, pauses: inside ?? row.pauses ?? null };
-}
-
-/**
  * Een vorige keer een ander begin en einde geven. Korter haalt tijd weg en de bakstenen die
  * ze opleverde; langer zet er tijd bij zonder slot en zonder bakstenen. Een keer mag niet
  * over een andere lopen, niet in de toekomst eindigen en niet langer dan `STUDY_MAX_SECONDS`
@@ -344,6 +321,7 @@ export async function editStudySitting(
   now: Date = new Date(),
 ): Promise<AppStudySittingChange> {
   await closeAbandonedSessions(userId, now);
+  await keepNewYearHat(userId, now);
   const { build, sessions } = await sittingOf(userId, id);
   const start = range.startedAt;
   const end = range.endedAt;
@@ -392,7 +370,9 @@ export async function editStudySitting(
   if (!build) {
     const row = kept[0] ?? { ...first, seconds: 0, pausedSeconds: 0, pauses: [] };
     const added = extras.reduce((total, extra) => total + extra.seconds, 0);
-    kept.splice(0, kept.length, { ...row, startedAt: start, endedAt: end, seconds: (row.seconds ?? 0) + added });
+    // Uitgerekt is niet gezeten: zo verdient ze het hoedje van oudejaarsnacht niet (`studyNewYear.ts`).
+    const endedReason = added > 0 ? "edit" : row.endedReason;
+    kept.splice(0, kept.length, { ...row, startedAt: start, endedAt: end, seconds: (row.seconds ?? 0) + added, endedReason });
     removed.length = 0;
     extras = [];
   }
@@ -447,6 +427,7 @@ export async function editStudySitting(
           seconds: session.seconds,
           cycleOffset: session.cycleOffset,
           pausedSeconds: session.pausedSeconds,
+          ...(session.endedReason === "edit" ? { endedReason: "edit" } : {}),
           ...(Array.isArray(session.pauses) ? { pauses: session.pauses as Prisma.InputJsonValue } : {}),
         },
       });
@@ -473,4 +454,80 @@ export async function editStudySitting(
     if (buildWrite) await buildWrite(tx);
   });
   return { seconds: target, coinsLost: lost, coins };
+}
+
+/**
+ * Een vergeten pauze in de keer die nu loopt (28 december 2026, intake #74): een lid liet
+ * tijdens de pauze van zijn pomodoro de teller lopen, en kon dat pas na het stoppen aanpassen,
+ * en dan enkel aan het begin of het einde.
+ *
+ * De tijd tussen `from` en `to` wordt pauze, en al de rest blijft precies wat het was: dit kan
+ * enkel tijd weghalen. Daarom knipt het de rij op `to` in plaats van de pauze er gewoon bij te
+ * zetten; anders schoof bij een pomodoro elke ronde erna mee op. Bakstenen spelen nog niet: die
+ * rekent `settleBuilds` pas bij het stoppen uit de rijen.
+ */
+export async function addForgottenBreak(userId: string, range: { from: Date; to: Date }, now: Date = new Date()): Promise<void> {
+  await closeAbandonedSessions(userId, now);
+  await keepNewYearHat(userId, now);
+  const open = await prisma.studySession.findFirst({
+    where: { userId, endedAt: null },
+    orderBy: { startedAt: "desc" },
+    include: STUDY_SESSION_BUILD_INCLUDE,
+  });
+  if (!open) throw new StudySittingError("NOT_FOUND");
+  if (awaitsAnswer(open, now)) throw new StudySittingError("AWAY");
+  if (range.to.getTime() > now.getTime() + EDIT_CLOCK_MARGIN_MS) throw new StudySittingError("BAD_RANGE");
+
+  const rows: StudySessionRow[] = open.buildId
+    ? await prisma.studySession.findMany({
+        where: { userId, buildId: open.buildId },
+        orderBy: { startedAt: "asc" },
+        include: STUDY_SESSION_BUILD_INCLUDE,
+      })
+    : [open];
+  // Sta je nu op pauze, dan houdt de vergeten pauze op waar deze begon.
+  const from = Math.max(range.from.getTime(), rows[0].startedAt.getTime());
+  const to = Math.min(range.to.getTime(), now.getTime(), open.pausedAt?.getTime() ?? Infinity);
+  if (from >= to) throw new StudySittingError("BAD_RANGE");
+
+  const writes: Prisma.PrismaPromise<unknown>[] = [];
+  for (const row of rows) {
+    const start = row.startedAt.getTime();
+    const end = row.endedAt?.getTime() ?? Infinity;
+    if (start >= to) {
+      // Een ronde die je zelf eindigt en die voor de knip begon, begint nu na de pauze.
+      const round = Math.round((start - to) / 1000);
+      if (!row.endedAt && row.manualBreaks && row.cycleOffset > round) {
+        writes.push(prisma.studySession.update({ where: { id: row.id }, data: { cycleOffset: round } }));
+      }
+      continue;
+    }
+    if (end <= from) continue;
+
+    const breakFrom = Math.max(from, start);
+    const breakTo = Math.min(to, end);
+    const closed: StudySessionRow = { ...row, endedAt: row.endedAt ?? now, pausedAt: null };
+    // Wat ervoor kwam, met de pauze erachter. Zo sluiten de rijen nog altijd op elkaar aan.
+    const before = breakFrom > start ? clipRow(closed, row.startedAt, new Date(breakFrom)) : null;
+    const earlier = before ? (pausesOf(before, now) ?? []) : [];
+    const length = Math.round((breakTo - breakFrom) / 1000);
+    writes.push(
+      prisma.studySession.update({
+        where: { id: row.id },
+        data: {
+          endedAt: new Date(breakTo),
+          pausedAt: null,
+          seconds: before?.seconds ?? 0,
+          pausedSeconds: (before?.pausedSeconds ?? 0) + length,
+          pauses: [...earlier, [breakFrom, breakTo]],
+          ...(end > to ? { endedReason: "break" } : {}),
+        },
+      }),
+    );
+    if (end <= to) continue;
+
+    const cycleOffset = cycleOffsetAfterBreak(row, new Date(to));
+    writes.push(prisma.studySession.create({ data: { ...rowFrom(row, new Date(to), now), lastSeenAt: row.endedAt ? row.lastSeenAt : now, cycleOffset } }));
+  }
+  await prisma.$transaction(writes);
 }

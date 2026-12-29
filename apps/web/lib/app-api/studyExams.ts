@@ -15,9 +15,13 @@ import type {
 import { STUDY_AVATAR_DRAWN, STUDY_EXAMS_AHEAD_DAYS, STUDY_EXAMS_BACK_DAYS, STUDY_EXAM_MESSAGE_MAX } from "@/lib/app-api/contract";
 import { absoluteMediaUrl } from "@/lib/app-api/media";
 import { usersWantingTopic } from "@/lib/app-api/notificationPrefs";
-import { sendPushToUsers, type PushMessage } from "@/lib/app-api/push";
+import type { PushMessage } from "@/lib/app-api/push";
 import { readStudyLook, wornStudyDrawing } from "@/lib/app-api/studyCity";
-import { groupMemberIds, memberGroupsOf } from "@/lib/app-api/studyGroups";
+import { askAt, examRecallsFor } from "@/lib/app-api/studyExamRecall";
+import { storableText } from "@/lib/app-api/storableText";
+import { groupMemberIds, memberGroupsOf, visitorNames } from "@/lib/app-api/studyGroups";
+import { sendNamedPush } from "@/lib/app-api/studyNamedPush";
+import { wrappedReady } from "@/lib/app-api/studyWrappedReady";
 import { brusselsMinutesOfDay, brusselsYMD, parseYMD, shiftYMD, ymdKey } from "@/lib/brussels";
 
 /**
@@ -52,18 +56,20 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** Zet de kopie van iemands examens gelijk met wat Burgieclan net gaf. */
 export async function mirrorExams(userId: string, exams: AppPlanningExam[]): Promise<void> {
-  const clean = new Map<string, { subjectLabel: string; date: string; time: string | null }>();
+  const clean = new Map<string, { subjectLabel: string; date: string; time: string | null; subject: string; duration: number | null }>();
   for (const exam of exams) {
     if (!exam.id || !DATE.test(exam.date) || !parseYMD(exam.date)) continue;
     clean.set(exam.id.slice(0, 100), {
-      subjectLabel: (exam.subjectLabel || exam.subject.replace(/^(course|name):/, "")).trim().slice(0, 200) || "Examen",
+      subjectLabel: storableText((exam.subjectLabel || exam.subject.replace(/^(course|name):/, "")).trim().slice(0, 200)) || "Examen",
       date: exam.date,
       time: exam.time && TIME.test(exam.time) ? exam.time : null,
+      subject: storableText(exam.subject.slice(0, 300)),
+      duration: exam.duration ?? null,
     });
   }
   const stored = await prisma.studyExam.findMany({
     where: { userId },
-    select: { id: true, externalId: true, subjectLabel: true, date: true, time: true },
+    select: { id: true, externalId: true, subjectLabel: true, date: true, time: true, subject: true, duration: true },
   });
   const byExternal = new Map(stored.map((row) => [row.externalId, row]));
   const gone = stored.filter((row) => !clean.has(row.externalId)).map((row) => row.id);
@@ -72,8 +78,16 @@ export async function mirrorExams(userId: string, exams: AppPlanningExam[]): Pro
   for (const [externalId, exam] of clean) {
     const row = byExternal.get(externalId);
     if (!row) writes.push(prisma.studyExam.create({ data: { userId, externalId, ...exam } }));
-    else if (row.subjectLabel !== exam.subjectLabel || row.date !== exam.date || row.time !== exam.time) {
-      writes.push(prisma.studyExam.update({ where: { id: row.id }, data: exam }));
+    else if ((Object.keys(exam) as (keyof typeof exam)[]).some((key) => row[key] !== exam[key])) {
+      // Een andere dag is een ander examen: dan telt het vanaf nu, en komt "Wat vroegen ze?"
+      // opnieuw (`studyExamRecall.ts`). Een later uur op dezelfde dag: enkel de melding opnieuw.
+      const moved =
+        row.date !== exam.date
+          ? { plannedAt: new Date(), recallPushedAt: null, recallSkippedAt: null }
+          : askAt(exam) > new Date()
+            ? { recallPushedAt: null }
+            : {};
+      writes.push(prisma.studyExam.update({ where: { id: row.id }, data: { ...exam, ...moved } }));
     }
   }
   if (writes.length === 0) return;
@@ -187,7 +201,7 @@ export async function examsSoon(
   const hidden = await hiddenAmong([...groupOf.keys(), userId]);
   const others = [...groupOf.keys()].filter((id) => !hidden.has(id));
 
-  const [theirs, mine] = await Promise.all([
+  const [theirs, mine, recall, wrapped] = await Promise.all([
     prisma.studyExam.findMany({ where: { userId: { in: others }, date: { in: days } }, select: examSelect }),
     prisma.studyExam.findMany({
       where: { userId, date: { in: days } },
@@ -199,26 +213,37 @@ export async function examsSoon(
         },
       },
     }),
+    examRecallsFor(userId, now),
+    wrappedReady(userId, now),
   ]);
   const open = theirs.filter((row) => !examStarted(row, now)).sort(byMoment);
-  const people = await personsOf(request, [...new Set(open.map((row) => row.userId))]);
+  const [people, visitorName] = await Promise.all([
+    personsOf(request, [...new Set(open.map((row) => row.userId))]),
+    open.length > 0 || mine.some((row) => row.wishes.length > 0) ? visitorNames([userId]) : null,
+  ]);
 
   return {
     today: days[0],
     others: open.flatMap((row) => {
       const person = people.get(row.userId);
-      return person ? [{ ...toExam(row, userId), person, groupName: groupOf.get(row.userId) ?? "" }] : [];
+      if (!person) return [];
+      const shortName = visitorName?.(userId, { id: person.userId, name: person.name }, "Iemand uit je groep").name;
+      return [{ ...toExam(row, userId), person, ...(shortName ? { shortName } : {}), groupName: groupOf.get(row.userId) ?? "" }];
     }),
     mine: mine.sort(byMoment).map((row) => ({
       ...toExam(row, userId),
-      from: row.wishes.map((wish) => ({
-        userId: wish.fromId,
-        name: firstName(wish.from.name),
-        message: wish.message,
-        at: wish.createdAt.toISOString(),
-      })),
+      from: visitorName
+        ? row.wishes.map((wish) => ({
+            userId: wish.fromId,
+            ...visitorName(userId, { id: wish.fromId, name: wish.from.name }, "Iemand uit je groep", true),
+            message: wish.message,
+            at: wish.createdAt.toISOString(),
+          }))
+        : [],
     })),
     shareExams: !hidden.has(userId),
+    recall,
+    wrapped,
   };
 }
 
@@ -249,10 +274,6 @@ async function personsOf(request: Request, userIds: string[]): Promise<Map<strin
       ];
     }),
   );
-}
-
-function firstName(name: string): string {
-  return name.trim().split(/\s+/)[0] || name;
 }
 
 /** "8:30" in plaats van "08:30", zoals de rest van de app. */
@@ -319,9 +340,10 @@ export async function wishLuck(
   }
 
   const sender = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
-  const name = sender ? firstName(sender.name) : "Iemand uit je groep";
   const wanting = await usersWantingTopic([exam.userId], "study.luck");
-  const outcome = await sendPushToUsers(wanting, (receiverLocale) => luckMessage(name, exam, message, receiverLocale, now));
+  const outcome = await sendNamedPush(wanting, { id: userId, name: sender?.name }, "Iemand uit je groep", (name, receiverLocale) =>
+    luckMessage(name, exam, message, receiverLocale, now),
+  );
   return { sent: outcome.sent > 0 };
 }
 

@@ -1,5 +1,5 @@
 import { corsPreflight } from "@/lib/cors";
-import { requireSession } from "@/lib/session";
+import { requireMember } from "@/lib/session";
 import type { AppAlmadleFinish } from "@/lib/app-api/contract";
 import { appErrorResponse, appJson } from "@/lib/app-api/respond";
 import { finishAlmadle, getAlmadle } from "@/lib/spel/almadle";
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 /** De ranglijst van Almadle van vandaag (of `?date=`) bij jou en je vrienden. */
 export async function GET(request: Request) {
   try {
-    const session = await requireSession();
+    const session = await requireMember();
     const date = new URL(request.url).searchParams.get("date");
     return appJson(request, await getAlmadle(session.user.id, date));
   } catch (error) {
@@ -23,7 +23,7 @@ export async function GET(request: Request) {
 /** Het einde van je spel van die dag: hoeveel beurten en of je het raadde. */
 export async function POST(request: Request) {
   try {
-    const session = await requireSession();
+    const session = await requireMember();
     const body = (await request.json().catch(() => null)) as Partial<AppAlmadleFinish> | null;
     if (!body || typeof body.date !== "string" || typeof body.guesses !== "number" || typeof body.won !== "boolean") {
       throw new SpelError("ALMADLE_CLOSED");

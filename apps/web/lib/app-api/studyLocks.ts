@@ -39,8 +39,9 @@ export async function lockedBuildingsFor(userIds: string[]): Promise<Map<string,
     where: { userId: { in: userIds }, item: { in: priced.map(([key]) => `building:${key}`) } },
     select: { userId: true, item: true },
   });
-  for (const userId of userIds) {
-    const mine = new Set(owned.filter((row) => row.userId === userId).map((row) => row.item));
+  const itemsOf = new Map<string, Set<string>>(userIds.map((userId) => [userId, new Set()]));
+  for (const row of owned) itemsOf.get(row.userId)?.add(row.item);
+  for (const [userId, mine] of itemsOf) {
     out.set(
       userId,
       priced.filter(([key]) => !mine.has(`building:${key}`)).map(([key, price]) => ({ key, price })),

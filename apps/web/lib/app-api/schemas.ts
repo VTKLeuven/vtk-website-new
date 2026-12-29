@@ -4,17 +4,22 @@ import {
   APP_PUSH_TOKEN_PATTERN,
   STUDY_DRAWING_SLOTS,
   STUDY_EXAM_MESSAGE_MAX,
+  STUDY_EXAM_QUESTION_MAX,
+  STUDY_EXAM_RECALL_QUESTIONS,
   STUDY_LOOK_BODIES,
   STUDY_LOOK_ITEMS,
   STUDY_LOOK_MAX_EXTRAS,
+  STUDY_PHOTO_MAX,
   STUDY_MAX_TASKS,
   STUDY_NOTE_FLOWERS,
+  STUDY_WALL_BATCH,
   STUDY_POMODOROS,
   STUDY_VISITORS,
   studyBuildingMinutes,
   studyLandmarkSeconds,
   type AppStudyLook,
   type AppStudyLookPart,
+  type AppStudyPhotoRequest,
 } from "./contract";
 
 /**
@@ -186,6 +191,7 @@ export const appStudyShopSchema = z.union([
     drawing: z.string().max(1000).nullable(),
     slot: z.number().int().min(0).max(STUDY_DRAWING_SLOTS - 1),
   }),
+  z.object({ gift: z.string().max(60), wear: z.boolean() }),
   z.object({ look: z.unknown() }),
 ]);
 
@@ -227,6 +233,14 @@ export const appStudyLookSchema = z.strictObject({
     .max(STUDY_LOOK_MAX_EXTRAS)
     .refine((extras) => new Set(extras).size === extras.length, "Twee keer hetzelfde."),
 }) satisfies z.ZodType<AppStudyLook>;
+
+/** De groepsfoto: enkel figuren, en per lid hoogstens wie het de hand geeft. */
+export const appStudyPhotoSchema = z.object({
+  members: z
+    .array(z.object({ look: appStudyLookSchema, hand: z.number().int().min(0).max(STUDY_PHOTO_MAX).optional() }))
+    .min(1)
+    .max(STUDY_PHOTO_MAX),
+}) satisfies z.ZodType<AppStudyPhotoRequest>;
 
 export const appStudyLandmarkSchema = z.object({
   landmark: z
@@ -300,9 +314,16 @@ export const appStudyExamCopySchema = z.object({
         subjectLabel: z.string().max(200),
         date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
         time: z.string().max(5).nullable(),
+        duration: z.number().int().min(0).max(1440).nullable().optional(),
       }),
     )
     .max(80),
+});
+
+/** "Wat vroegen ze?"; of het echt vragen zijn, zegt `studyExamRecall.ts` met een eigen code. */
+export const appStudyExamRecallSchema = z.object({
+  questions: z.array(z.string().max(STUDY_EXAM_QUESTION_MAX * 10)).min(1).max(STUDY_EXAM_RECALL_QUESTIONS + 5),
+  courseId: z.number().int().positive().max(999_999_999).optional(),
 });
 
 /** Iets achterlaten op het eiland van een groepsgenoot; de tekst enkel bij een briefje. */
@@ -311,6 +332,14 @@ export const appStudyNoteSchema = z.object({
   text: z.string().max(400).optional(),
   drawing: z.string().max(1000).optional(),
   flower: z.number().int().min(0).max(STUDY_NOTE_FLOWERS - 1).optional(),
+});
+
+/** Pixels op de muur van een groep; de plaats telt vanaf het midden. */
+export const appStudyWallSchema = z.object({
+  pixels: z
+    .array(z.object({ x: z.number().int().min(-1000).max(1000), y: z.number().int().min(-1000).max(1000), color: z.number().int().min(0).max(99) }))
+    .min(1)
+    .max(STUDY_WALL_BATCH),
 });
 
 export const appStudyActionSchema = z.object({
@@ -323,6 +352,13 @@ export const appStudyActionSchema = z.object({
   at: z.string().datetime().optional(),
   build: z.string().max(60).optional(),
   ...studyAllowedAppsSchema,
+});
+
+/** Een pauze die je vergat terwijl je teller nog loopt (`AppStudyForgottenBreak`). */
+export const appStudyForgottenBreakSchema = z.object({
+  action: z.literal("forgotBreak"),
+  from: z.string().datetime({ offset: true }),
+  to: z.string().datetime({ offset: true }),
 });
 
 export const appStudyGroupCreateSchema = z.object({ name: z.string().trim().min(2).max(40) });

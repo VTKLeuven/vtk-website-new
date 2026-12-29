@@ -1,5 +1,5 @@
 import { corsPreflight } from "@/lib/cors";
-import { requireSession } from "@/lib/session";
+import { requireMember } from "@/lib/session";
 import type { AppAlmadleStart } from "@/lib/app-api/contract";
 import { appErrorResponse, appJson } from "@/lib/app-api/respond";
 import { startAlmadle } from "@/lib/spel/almadle";
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 /** Het spel van die dag geopend. De klok loopt vanaf de eerste keer; nog eens doet niets. */
 export async function POST(request: Request) {
   try {
-    const session = await requireSession();
+    const session = await requireMember();
     const body = (await request.json().catch(() => null)) as Partial<AppAlmadleStart> | null;
     if (!body || typeof body.date !== "string") throw new SpelError("ALMADLE_CLOSED");
     return appJson(request, await startAlmadle(session.user.id, body.date));

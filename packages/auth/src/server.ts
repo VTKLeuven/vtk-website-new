@@ -19,6 +19,7 @@ export { ApiHandler } from './apiHandlers/apiHandler';
 export {
   getSession,
   getGateUser,
+  getMemberId,
   resolveMcpUserAuthz,
   userGrantsInclude,
   deriveAuthz,

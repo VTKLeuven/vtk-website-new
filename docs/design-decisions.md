@@ -9153,6 +9153,9 @@ Wat er vandaag vanzelf vertrekt:
   verkoop soms binnen het uur op, en dan is dit wél iets wat je moet doen. Eén
   bericht per event, niet bij de voorverkoop, en niets meer wanneer de start al
   meer dan twee uur voorbij is.
+- **"Wat vroegen ze?"**, een uur na je examen (december 2026): welke vragen weet je nog. Een
+  keer per examen, enkel als je het in je blokkalender zette, en niet meer als je al
+  instuurde. Morgen ben je ze vergeten; daarom een bericht en niet enkel de regel op Home.
 - **"Nieuw in een categorie die je volgt."** Dit is de bewuste uitzondering op de
   regel hierboven, want dit ís nieuws. Het mag omdat een lid er zelf om vraagt,
   **per categorie**, en het met één tik weer uit kan. Iemand die "Cantus" volgt,
@@ -9915,6 +9918,21 @@ wint altijd dezelfde.
 **Starten stuurt de groep geen bericht meer** (december 2026). Dat bericht vertrok
 één keer per groep per dag, en in een grote groep zette iedereen het uit.
 
+### Hoe een groepsgenoot heet
+
+Op een briefje, een succeswens, een por, een vraag om pauze, een eiland, in de meldingen
+daarover en bij wie op Home examen heeft (`shortName`), staat enkel de voornaam. De initialen van de achternaam ("Noa VH") komen er pas bij als
+er bij wie het leest meer dan één persoon met die voornaam op bezoek kan komen: iedereen uit zijn
+groepen, ook de praesidiumgroep en die met al zijn vrienden (`visitorNames` in `studyGroups.ts`,
+de regel zelf in `memberNames.ts`). Dezelfde persoon kan dus voor de een "Stan" heten en voor de
+ander "Stan P", en een vraag om pauze vertrekt daarom per naam (`sendNamedPush`). Zijn ook de
+initialen gelijk, dan staat er de volledige naam.
+
+Op 28 december 2026 kwamen de initialen er altijd bij, want met twee Stannen wist je niet wie het
+was (intake #76). Voor wie er maar één kent, voelde dat anoniem aan (intake #77, een dag later).
+Een tik op de naam toont de volledige naam (`fullName`). Wie iemand niet uit een groep of als
+vriend kent, krijgt die niet: op bezoek zie je ook wat een onbekende er achterliet.
+
 ### Samen blokken als pixelstad
 
 In december 2026 kwamen er gebouwen in de plaats van de skyline met verdiepingen. De
@@ -9947,6 +9965,28 @@ bakstenen ruim je ze (`DELETE /api/app/v1/studeren/ruines/:id`, `clearedAt` op
 `StudyBuild`). De rij blijft: je tijd, je muntjes, je statistieken en je prestaties
 veranderen niet, enkel het eiland (ook dat op bezoek). Laten staan kost niets; het is
 enkel lelijk, en dat mag een reden zijn om je timer uit te zitten.
+
+**Puin ruimen doe je samen** (29 december 2026, `lib/app-api/studyRuins.ts`). Een ruïne is een
+paar karren, en elke groepsgenoot of vriend neemt er op bezoek hoogstens één, voor één
+baksteen. Hoeveel het er zijn (`studyRuinCarts`), volgt uit wie de laatste week studeerde en
+een groep met je deelt of je vriend is, iedereen één keer geteld: 2 bij een stuk of vier, nooit
+meer dan 5. Het totale aantal leden zegt niets, want een groep van vijftig waar niemand nog
+studeert, helpt je niet. Het ligt vast zodra de eerste een kar neemt (`StudyBuild.ruinCarts`).
+De eerste week kan je het zelf niet; daarna wel, voor honderd bakstenen. Wie niemand actief
+heeft, ruimt meteen zelf voor tien, zoals voordien. De app stuurt mee welke prijs ze toonde,
+zodat een oudere app nooit honderd afhoudt op een knop waar tien op stond.
+
+**Elke groep heeft een muur** (29 december 2026, `lib/app-api/studyWall.ts`): één tekening van
+iedereen, een pixel per tien minuten studeren (de eerste uren een kwartier), geteld vanaf maandag 21 december zodat de meesten met een saldo beginnen, en over een ander tekenen mag. De muur groeit met
+hoeveel leden er studeren, van 64 bij 32 tot 256 bij 128 (`studyWallScale`), zodat vier mensen
+ze vol krijgen en vijftig er plaats op hebben. Ze krimpt nooit, en een plaats telt vanaf het
+midden, dus groeien verschuift niets. Elke pixel is een rij: twee mensen die tegelijk tekenen,
+wissen elkaar niet uit. De groep met al je vrienden heeft er geen, want die is voor iedereen
+een andere.
+
+**Wat je op bezoek kreeg, blijft** (29 december 2026). Het verdwijnt na een paar dagen van je
+eiland, maar `GET /studeren/bezoek` geeft alles terug, voor je plakboek (tekeningen en
+briefjes) en je boeket (bloemen). Wat je zelf weghaalde, is ook daar weg.
 
 **Je eiland mag je herschikken** (26 december 2026, op vraag van twee leden). Twee gebouwen
 wisselen van plaats, een gebouw dat af is wordt een ander dat niet langer duurt dan de tijd
@@ -10028,8 +10068,8 @@ ziet niemand anders.
 **Wie er over je eiland wandelt, levert een paar muntjes op** (`STUDY_VISITORS`). Elke dag
 lopen er twee van de twaalf rond; de server kiest ze uit het lid en de datum. De eerste
 keer dat je iemand aantikt, krijg je vijf muntjes, daarna één, en hoogstens één keer per
-dag. Dat is de enige manier om muntjes te krijgen zonder te studeren, dus het blijft klein:
-een avatar kost er zestig of meer. Bij een bestaande persoon staat enkel een controleerbaar
+dag. Naast de examenvragen ("Wat vroegen ze?", hieronder) is dat de enige manier om muntjes
+te krijgen zonder te studeren, dus het blijft klein: een avatar kost er zestig of meer. Bij een bestaande persoon staat enkel een controleerbaar
 feit. Wil iemand er niet in, haal dan de sleutel uit de lijst.
 
 **Ook het beheer ziet enkel totalen** (december 2026, Admin › Website › App › Blokken).
@@ -10070,6 +10110,49 @@ bij je volgende planning. Je groepen zien standaard het vak, de dag en het uur
 persoon tot het begint, met het standaardbericht of een eigen berichtje (140 tekens), en
 de melding volgt `study.luck`. Een examendag telt als vrije dag voor je reeks
 (`freeDaysOf`), zonder te kopen: wie die dag niet studeert, faalt niet.
+
+**"Wat vroegen ze?"** (28 december 2026, `lib/app-api/studyExamRecall.ts`). Een uur na je
+examen vraagt de app welke vragen je nog weet; ze komen bij de examenvragen van dat vak op
+Burgieclan, die al van iedereen zijn. De keuzes:
+
+- **Standaard uit, en IT zet het aan** (29 december 2026): Admin › IT, onder "Wat vroegen ze?"
+  (superadmins, `studyExamRecallSwitch.ts`, `Setting` `blokken.examenvragen`). Uit bestaat het voor
+  niemand: geen vraag op Home, geen melding en geen schakelaar bij Meldingen. De app en Burgieclan
+  tonen enkel wat vtk.be geeft, dus omzetten werkt meteen en zonder update. Wat al ingestuurd was,
+  gaat nog wel naar Burgieclan en levert zijn bakstenen op.
+- **De server stuurt de melding** (`study.recall`), niet de telefoon: enkel de server kent een
+  examen dat je op Burgieclan invulde, weet of je al instuurde en of je ze uitzette. Een uur na
+  het einde (begin plus duur, drie uur zonder duur); een examen zonder uur telt als gedaan om
+  18:00. Later dan zes uur te laat vertrekt ze niet meer; op Home blijft de vraag een week staan.
+  Tussen 23:00 en 8:00 vertrekt ze niet, maar de ochtend erna. Ze haalt de drempel van "Wanneer de app een pushbericht stuurt": wat je nu niet noteert,
+  weet je morgen niet meer.
+- **Twaalf bakstenen, een keer per examen**: wat een uur studeren met het slot oplevert. Genoeg
+  om het even te doen, te weinig om er een avatar (zestig of meer) mee te kopen. Pas wanneer de
+  vragen echt op Burgieclan staan.
+- **Tegen verzonnen examens** simpele grenzen, want je vult ze zelf in: het examen stond al in
+  je planning voor het begon (zonder uur: de dag voordien), het duurde minstens dertig minuten
+  (drie uur zonder ingevulde duur), en er zijn hoogstens twee beloningen per dag en tien per
+  examenperiode. Dat houdt niet elke verzinner tegen, maar maakt van twaalf examens van een minuut
+  nul bakstenen en van een hele periode verzinnen hoogstens honderdtwintig. Wat meetelt, ligt vast
+  bij het insturen, zodat de app geen "+12" toont die niet komt. Een vraag insturen kan altijd, ook
+  zonder beloning, en ook een vraag die er al stond telt: dat bevestigt ze.
+- **De controle van een vraag is mild** (`looksLikeExamQuestion`): "ODE 2" of "Taylorreeks" helpt
+  een ander al. Ze weigert enkel wat niets zegt ("ik weet niets meer", "no idea", "asdf"). Wie
+  niets meer weet, heeft een knop die dat zegt: de vraag komt dan niet terug, zonder bakstenen.
+  Of een vraag klopt, beoordeelt niemand.
+- **Een examen is een examen op een dag.** Verhuist het, ook nadat je al instuurde (een
+  herkansing op dezelfde regel), dan is de nieuwe dag een nieuw examen met een eigen melding en
+  beloning. Twee examens van een vak op een dag (theorie en oefeningen) zijn er twee. Wissen en
+  terugzetten levert niets op.
+- **Vroeger klaar** kan enkel als er geen duur bij het examen staat: dan mag je beginnen zodra het
+  anderhalf uur bezig is. De melding wacht altijd tot een uur na het einde.
+- **Namen en nazicht zijn die van Burgieclan**: geen naam bij een vraag, alles staat er meteen,
+  en een moderator ziet in de geschiedenis wie wat toevoegde en zet het terug.
+- **Een vraag gaat niet verloren.** Ze staat eerst in `StudyExamRecall`, gaat dan naar Burgieclan,
+  en de minuutworker probeert het opnieuw (tot veertien dagen). Zodra ze er staat, wist vtk.be de
+  tekst. Alles mag herhaald worden: dezelfde tekst komt daar maar een keer. Kan het intussen niet
+  meer (afgesloten, of veertien dagen onbereikbaar), dan zegt Home dat in een zin en komen er geen
+  bakstenen; daarom belooft het bedankscherm ze enkel "als het lukt".
 
 **Wat er bewust niet in zit:** een VTK-brede ranglijst, betalen voor muntjes, en een
 straf voor wie stopt.
@@ -17106,6 +17189,49 @@ quiz en Almadle een klassement van iedereen (26 december 2026, op vraag van twee
   staat er met de naam die je al ziet.
 - **Een score is niet na te rekenen.** De spelletjes draaien op de telefoon; de server houdt
   enkel tegen wat buiten de grenzen van het contract valt.
+
+## Het hoedje van oudejaarsnacht
+
+Wie op 1 januari om 0:00 in Brussel zat te blokken, krijgt een hoedje voor zijn figuur
+(`STUDY_NEW_YEAR_HAT`, prijs `"nieuwjaar"`, 28 december 2026). Niet te koop, en elk jaar vanzelf.
+
+- **Om middernacht draait er niets.** Of je het verdiende, volgt uit je rijen in `StudySession`
+  op het moment dat de app het vraagt (`lib/app-api/studyNewYear.ts`). Er is dus geen taak die
+  net dan kan mislukken, en dagen later klopt het nog.
+- **Blokken is een teller die om middernacht liep**, de pauze van een pomodoro inbegrepen. Wie in
+  het halfuur ervoor pauzeerde en erna in hetzelfde gebouw verderging, telt mee: die ging naar het
+  vuurwerk kijken. Wie niet verderging, niet.
+- **Een open teller telt tot het laatste levensteken.** Wie zonder netwerk zat of nog moet zeggen of
+  hij vergat te stoppen, weet het zodra de app weer van zich laat horen. Wat de site zelf afsloot,
+  telt tot waar ze het als studietijd telt, zoals op de ranglijst.
+- **Tijd die je er achteraf bij zet, verdient het niet** (rijen met `endedReason: "edit"`). Omgekeerd
+  neemt inkorten of weggooien het niet af: het ligt vast voor de aanpassing gebeurt.
+- **Het cadeau staat als `gift` in het overzicht** tot je het op één toestel opent, hoogstens zestig
+  dagen. Daarna is het hoedje nog altijd van jou, in de kiezer van je figuur.
+
+## Blok Wrapped
+
+Na je laatste examen krijg je je blok als verhaal over het hele scherm: je uren, je langste stuk,
+nachtuil of vroege vogel, het vak met de meeste tijd, je stad die in tien seconden gebouwd wordt, en
+een beeld en een filmpje om te delen (28 december 2026). In de app en op Burgieclan.
+
+- **De server geeft enkel cijfers** (`GET /studeren/wrapped`, `studyWrapped.ts`), uit dezelfde functies
+  als de statistieken, zodat ze overal gelijk zijn. Beeld en filmpje worden op het toestel gemaakt:
+  er gaat niets naar een server en er wordt niets bewaard.
+- **Van het begin van de blok tot het einde van je laatste examen** (`studyWrappedReady.ts`), zes
+  weken lang te bekijken. Een examen zonder uur eindigt om 18:00. Wie geen of maar een examen
+  invulde, krijgt ze op het einde van de examenperiode: met een examen weten we niet of het het
+  laatste is. Wie geen uur studeerde, krijgt niets.
+- **Eens ze er is, blijft ze** (`StudyProfile.wrapped`), ook wie daarna nog een examen invult,
+  verschuift of schrapt: anders verdween ze en kwam ze later met andere cijfers terug.
+- **Het vak met de meeste tijd staat er enkel als dat waar is.** Ging er meer tijd naar geen enkel
+  vak, dan vervalt die kaart.
+- **Geen melding.** Ze staat op Home tot je de laatste kaart zag, en altijd op Mijn Leuven. Op Blokken staat
+  niets.
+- **Nachtuil vanaf 15 procent tussen 22:00 en 4:00, vroege vogel vanaf 15 procent tussen 4:00 en
+  9:00**, en anders overdag. Geen oordeel over hoeveel je deed.
+- **Op wat je deelt, staat geen naam, geen vak en niemand anders.** Een verborgen gebouw staat er
+  als een gewoon gebouw, want het beeld gaat naar mensen die het niet horen te zien.
 
 ## Het Theokot leent zijn eigen materiaal uit (uitleendienst)
 

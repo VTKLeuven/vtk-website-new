@@ -589,7 +589,8 @@ overzicht terug, zodat de app na een tik niets extra hoeft op te halen.
   `build` (wat je bouwde, `null` onder de vijf minuten), `tasks`, `reward` (de muntjes,
   regel per regel) en `achievements` (wat je er net mee haalde).
 
-Het rekenwerk staat in `lib/app-api/study.ts`; de regels erachter (pauzemarge,
+Het rekenwerk staat in `lib/app-api/study.ts`, en wat de databank optelt in
+`lib/app-api/studyTallies.ts` (zie `docs/performance.md`); de regels erachter (pauzemarge,
 maximumduur, aan welke dag een sessie toebehoort) staan in
 `docs/design-decisions.md`.
 
@@ -632,6 +633,7 @@ enkel aan wie ze kent: de app met `?locale=` erbij, of elke andere aanvraag met 
 
 `{ kind: "pause" }` stelt de groep een pauze voor, `{ kind: "cheer" | "nudge", userId }`
 moedigt iemand aan die bezig is of port iemand die dat niet is. Geeft `{ sent }`.
+De melding van een por draagt `por=1` in haar pad: daarop toont de app bij de tik eerst de kat.
 De grenzen staan in `lib/app-api/studyNudges.ts`. Foutcodes: `TOO_SOON`,
 `NOT_STUDYING`, `IS_STUDYING`, `QUIET_HOURS`, `NOT_FOUND`.
 
@@ -678,6 +680,8 @@ hetzelfde tonen en rekenen.
     je spaart; dragen kan pas na `{ buy: "avatar:tekening" }` (`STUDY_DRAWING_PRICE`,
     500). De winkel geeft ze terug als `drawings` (altijd drie, `null` voor een lege) met
     `drawingSlot`, en een groepslid dat er een draagt heeft die als `drawing`.
+  - `{ gift, wear }`: het hoedje van oudejaarsnacht openen (`gift` in het overzicht), en met
+    `wear` meteen opzetten. Wie het niet kreeg, krijgt `NOT_OWNED`.
 
   `owned` bevat de gekochte stukken van je figuur, maar niet de gratis: prijs 0 heeft
   iedereen. Een bewaarde figuur met een stuk dat intussen niet meer bestaat, komt
@@ -690,6 +694,24 @@ hetzelfde tonen en rekenen.
 - `POST /studeren/vrije-dag` met `{ date }`, van gisteren tot veertien dagen vooruit.
   Foutcodes: `DAY_NOT_ALLOWED`, `ONE_PER_WEEK`, `NOT_ENOUGH_COINS`.
 - `PUT /studeren/taken` met `{ buildId, tasks }`: hoogstens drie, de hele lijst.
+
+### `GET`/`POST /api/app/v1/studeren/examens/vragen/[id]`: "Wat vroegen ze?"
+
+Staat standaard uit; IT zet het aan onder Admin › IT. Zolang het uit staat, antwoordt deze route
+`NOT_FOUND`, blijft `recall` hieronder leeg en ontbreekt `study.recall` bij `/mijn/meldingen`.
+
+`[id]` is die van je eigen examen (`AppStudyExam.id`). `GET` zegt hoe het ermee staat
+(`state`: `early`, `open`, `waiting`, `sent`, `refused`, `closed`), wat er al bij het vak staat (`others`,
+`null` als Burgieclan niet antwoordt) en wat je ervoor krijgt; `?vak=<id>` kijkt bij een ander vak,
+voor een examen met een zelf ingetypte naam. `POST { questions, courseId? }` stuurt ze door
+en antwoordt `sent` of `waiting`: in het tweede geval houdt vtk.be ze bij en volgen er `coming`
+bakstenen als het lukt. Opnieuw sturen is altijd veilig. `DELETE` is "ik weet niets meer": de vraag
+komt nergens nog terug. Codes: `NOT_FOUND`, `EARLY`, `CLOSED`, `NO_COURSE`, `NO_QUESTION`,
+`TOO_LONG`, `LOCKED`.
+
+`GET /studeren/examens` geeft in `recall` de examens van de voorbije week waarover je nog niets
+instuurde, voor de regel op Home, en met `refused` wat er na het wachten niet meer bij kon. De melding (`study.recall`) opent `/examenvragen/<id>`. Beide
+en het opnieuw proberen lopen mee met `/api/app/v1/push/maintenance`.
 
 ### `PUT /api/app/v1/studeren/vakken`
 
@@ -913,6 +935,13 @@ Per spel: uit, aan (in de rotatie), of altijd. Wat nooit ingesteld werd, staat
 aan, dus een nieuw spel verschijnt vanzelf. Het bepaalt enkel wat er getoond
 wordt: een score of uitdaging voor een spel dat net uit de rotatie viel, telt nog,
 anders verliest wie om middernacht aan het spelen is zijn score.
+
+`featured` (29 december 2026) is het uitgelichte spel onder Almadle: een kaart met naam,
+uitleg, https-link en omslag voor een spel op een eigen adres, of `null`. Dezelfde pagina
+in de admin zet het aan of uit en vervangt het (`Setting` `spel.featured`, `lib/spel/featured.ts`).
+Zolang niemand iets instelde, staat Angela Unleashed er. Haar omslag is een bestand van de
+site (`public/spel/`) en komt dus altijd met het adres van vtk.be zelf: app.vtk.be geeft
+enkel `/api` door. Een oudere app negeert het veld.
 
 ### `GET`/`POST /api/app/v1/spel/quiz` en `POST /spel/quiz/antwoord`
 

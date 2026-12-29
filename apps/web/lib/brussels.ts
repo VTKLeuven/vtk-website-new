@@ -42,11 +42,33 @@ const HM_DTF = new Intl.DateTimeFormat('en-GB', {
 
 export type YMD = { year: number; month: number; day: number };
 
+const HOUR_MS = 3_600_000;
+/**
+ * De offset per uur UTC. Een klokwissel valt sinds 1970 altijd op een heel uur UTC, dus
+ * binnen zo'n uur is de offset overal dezelfde. Samen blokken rekent per aanvraag duizenden
+ * momenten om, en `Intl` was daar een groot deel van de rekentijd.
+ */
+const offsetByHour = new Map<number, number>();
+const MAX_OFFSETS = 20_000;
+
 /**
  * Offset (minuten toe te voegen aan UTC om Brussel-lokaaltijd te krijgen) op het
  * gegeven instant. Afgeleid via Intl zodat DST automatisch klopt.
  */
 function brusselsOffsetMinutes(instant: Date): number {
+  const time = instant.getTime();
+  // Voor 1970, of geen geldige datum: zonder geheugen, zoals Intl het zegt.
+  if (!(time >= 0)) return intlOffsetMinutes(instant);
+  const hour = Math.floor(time / HOUR_MS);
+  const known = offsetByHour.get(hour);
+  if (known !== undefined) return known;
+  const offset = intlOffsetMinutes(new Date(hour * HOUR_MS));
+  if (offsetByHour.size >= MAX_OFFSETS) offsetByHour.clear();
+  offsetByHour.set(hour, offset);
+  return offset;
+}
+
+function intlOffsetMinutes(instant: Date): number {
   const parts = OFFSET_DTF.formatToParts(instant);
   let year = 0;
   let month = 0;
@@ -69,6 +91,11 @@ function brusselsOffsetMinutes(instant: Date): number {
 
 /** De Brussel-kalenderdatum (jaar/maand/dag) van een instant. */
 export function brusselsYMD(date: Date): YMD {
+  const time = date.getTime();
+  if (time >= 0) {
+    const local = new Date(time + brusselsOffsetMinutes(date) * 60_000);
+    return { year: local.getUTCFullYear(), month: local.getUTCMonth() + 1, day: local.getUTCDate() };
+  }
   const s = YMD_DTF.format(date);
   return {
     year: Number(s.slice(0, 4)),
@@ -79,6 +106,11 @@ export function brusselsYMD(date: Date): YMD {
 
 /** Minuten sinds middernacht op de Brusselse klok, 0 t/m 1439. */
 export function brusselsMinutesOfDay(date: Date): number {
+  const time = date.getTime();
+  if (time >= 0) {
+    const local = new Date(time + brusselsOffsetMinutes(date) * 60_000);
+    return local.getUTCHours() * 60 + local.getUTCMinutes();
+  }
   const s = HM_DTF.format(date);
   const hour = Number(s.slice(0, 2));
   const minute = Number(s.slice(3, 5));

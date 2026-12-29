@@ -54,10 +54,11 @@ import {
   secondsPerSubject,
   studyItemPrice,
 } from "@/lib/app-api/studyCity";
-import { STUDY_KRING_SASH_KEYS } from "@/lib/app-api/studyEasterEggs";
+import { STUDY_KRING_SASH_KEYS, onePerLine } from "@/lib/app-api/studyEasterEggs";
 import { parseBuildingLocks } from "@/lib/app-api/studyLockRules";
 import { buildReward, earnableSeconds, nightSeconds } from "@/lib/app-api/studyRewards";
-import { lengthsOf, longestFocus, longestStretch, rhythmOf, secondsPerHour, sittingBreaks, sittingPauses, sittingsOf } from "@/lib/app-api/studyStats";
+import { lengthsOf, rhythmOf, secondsPerHour, sittingBreaks } from "@/lib/app-api/studyStats";
+import { longestFocus, longestStretch, sittingPauses, sittingsOf } from "@/lib/app-api/studyStretch";
 import { ymdKey } from "@/lib/brussels";
 
 const START = new Date("2026-12-03T10:00:00.000Z");
@@ -515,15 +516,16 @@ describe("je figuur", () => {
     expect(studyLookPrice("top.labojas")).toBe(120);
     expect(studyLookPrice("extras.lint")).toBe("praesidium");
     expect(studyLookPrice("extras.lint_lbk")).toBe("kring");
+    expect(studyLookPrice("head.vuurwerkhoed")).toBe("nieuwjaar");
     expect(studyLookPrice("top.bestaat")).toBeNull();
   });
 
-  it("heeft in elk deel iets gratis, en enkel gehele prijzen, het praesidium of een kring", () => {
+  it("heeft in elk deel iets gratis, en enkel gehele prijzen, het praesidium, een kring of nieuwjaar", () => {
     for (const part of STUDY_LOOK_PARTS) {
-      const prices = Object.values(STUDY_LOOK_ITEMS[part] as Record<string, number | "praesidium" | "kring">);
+      const prices = Object.values(STUDY_LOOK_ITEMS[part] as Record<string, number | "praesidium" | "kring" | "nieuwjaar">);
       if (part !== "head" && part !== "extras") expect(prices).toContain(0);
       for (const price of prices)
-        expect(price === "praesidium" || price === "kring" || (Number.isInteger(price) && price >= 0)).toBe(true);
+        expect(typeof price === "string" ? ["praesidium", "kring", "nieuwjaar"].includes(price) : Number.isInteger(price) && price >= 0).toBe(true);
     }
   });
 
@@ -534,6 +536,19 @@ describe("je figuur", () => {
       .map(([name]) => `extras.${name}`);
     expect([...STUDY_KRING_SASH_KEYS].sort()).toEqual(kring.sort());
     expect(kring.length).toBeGreaterThan(0);
+  });
+
+  it("zet een lijst namen van een kring om naar één persoon per regel", () => {
+    expect(onePerLine("1. Jan Peeters\n- An Janssens\nLotte De Smet, Tom Maes; Wout Claes").split("\n")).toEqual([
+      "Jan Peeters",
+      "An Janssens",
+      "Lotte De Smet",
+      "Tom Maes",
+      "Wout Claes",
+    ]);
+    // Achternaam eerst, een r-nummer of een adres: dat is één persoon.
+    expect(onePerLine("Van Campenhout, Stan")).toBe("Van Campenhout, Stan");
+    expect(onePerLine("Jan Peeters, r0123456")).toBe("Jan Peeters, r0123456");
   });
 
   it("begint met een figuur die kan en niets kost", () => {

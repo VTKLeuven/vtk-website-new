@@ -1,5 +1,5 @@
 import { corsPreflight } from "@/lib/cors";
-import { requireSession } from "@/lib/session";
+import { requireMember } from "@/lib/session";
 import { appErrorResponse, appJson } from "@/lib/app-api/respond";
 import { spelErrorResponse } from "@/lib/spel/overview";
 import { startAttempt } from "@/lib/spel/scores";
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 /** De volgende poging van een minispel: voor iedereen dezelfde puzzel op dezelfde plaats in de reeks. */
 export async function POST(request: Request, context: { params: Promise<{ spel: string }> }) {
   try {
-    const session = await requireSession();
+    const session = await requireMember();
     return appJson(request, await startAttempt(session.user.id, (await context.params).spel));
   } catch (error) {
     return spelErrorResponse(request, error) ?? appErrorResponse(request, error);

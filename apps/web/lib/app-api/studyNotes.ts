@@ -4,23 +4,28 @@ import { prisma } from "@vtk/db";
 
 import { absoluteMediaUrl } from "@/lib/app-api/media";
 import { inPlace } from "@/lib/app-api/studyPlots";
+import { ruinStates } from "@/lib/app-api/studyRuins";
 import { secretBuildingsOf, veilBuilding } from "@/lib/app-api/studySecretBuildings";
 import {
+  STUDY_KEEPSAKES_MAX,
   STUDY_NOTE_DAYS,
   STUDY_NOTE_FLOWERS,
   STUDY_NOTE_MAX_TEXT,
   currentLandmarkKey,
   isStudyDrawing,
   type AppLocale,
+  type AppStudyKeepsakes,
   type AppStudyMemberIsland,
   type AppStudyNote,
   type AppStudyNoteErrorCode,
   type AppStudyNoteKind,
 } from "@/lib/app-api/contract";
 import { usersWantingTopic } from "@/lib/app-api/notificationPrefs";
-import { sendPushToUsers, type PushMessage } from "@/lib/app-api/push";
+import type { VisitorNames } from "@/lib/app-api/memberNames";
+import type { PushMessage } from "@/lib/app-api/push";
 import { closeAbandonedSessions, landmarkStates } from "@/lib/app-api/study";
-import { groupMemberIds } from "@/lib/app-api/studyGroups";
+import { groupMemberIds, visitorNames } from "@/lib/app-api/studyGroups";
+import { sendNamedPush } from "@/lib/app-api/studyNamedPush";
 import { brusselsYMD, ymdKey } from "@/lib/brussels";
 
 /**
@@ -69,16 +74,27 @@ type NoteRow = {
   from: { name: string; avatarKey: string | null };
 };
 
-async function notesOn(request: Request, toId: string, viewerId: string, now: Date): Promise<AppStudyNote[]> {
+async function notesOn(
+  request: Request,
+  toId: string,
+  viewerId: string,
+  now: Date,
+  /** Als de beller ze al opvroeg; anders pas als er iets ligt. */
+  names?: Promise<VisitorNames>,
+): Promise<AppStudyNote[]> {
   const rows: NoteRow[] = await prisma.studyNote.findMany({
     where: { toId, removedAt: null, expiresAt: { gt: now } },
     orderBy: { createdAt: "asc" },
     include: { from: { select: { name: true, avatarKey: true } } },
   });
-  const profiles = await prisma.studyProfile.findMany({
-    where: { userId: { in: [...new Set(rows.map((row) => row.fromId))] } },
-    select: { userId: true, avatar: true },
-  });
+  if (rows.length === 0) return [];
+  const [profiles, visitorName] = await Promise.all([
+    prisma.studyProfile.findMany({
+      where: { userId: { in: [...new Set(rows.map((row) => row.fromId))] } },
+      select: { userId: true, avatar: true },
+    }),
+    names ?? visitorNames([viewerId]),
+  ]);
   const avatarOf = new Map(profiles.map((profile) => [profile.userId, profile.avatar]));
   return rows.map((row) => {
     const own = viewerId === row.toId || viewerId === row.fromId;
@@ -91,7 +107,8 @@ async function notesOn(request: Request, toId: string, viewerId: string, now: Da
       flower: row.kind === "bloem" ? (row.flower ?? 0) : null,
       from: {
         userId: row.fromId,
-        name: firstName(row.from.name),
+        // Wie langskomt, kent niet altijd wie hier iets achterliet; de volledige naam is voor wie het kreeg.
+        ...visitorName(viewerId, { id: row.fromId, name: row.from.name }, "Iemand", viewerId === row.toId),
         avatar: avatarOf.get(row.fromId) ?? null,
         avatarUrl: absoluteMediaUrl(request, row.from.avatarKey),
       },
@@ -103,13 +120,40 @@ async function notesOn(request: Request, toId: string, viewerId: string, now: Da
   });
 }
 
-function firstName(name: string): string {
-  return name.trim().split(/\s+/)[0] || "Iemand";
-}
-
 /** Wat er nu op je eigen eiland ligt. */
 export function studyNotesFor(request: Request, userId: string, now: Date = new Date()): Promise<AppStudyNote[]> {
   return notesOn(request, userId, userId, now);
+}
+
+/**
+ * Alles wat je ooit kreeg, ook wat al lang van je eiland verdween (29 december 2026): voor je
+ * plakboek en je boeket. Een tekening van een oudere app had geen beeld en valt hier weg.
+ */
+export async function studyKeepsakes(request: Request, userId: string): Promise<AppStudyKeepsakes> {
+  const rows = await prisma.studyNote.findMany({
+    where: { toId: userId, removedAt: null, OR: [{ kind: { not: "tekening" } }, { drawing: { not: null } }] },
+    orderBy: { createdAt: "desc" },
+    take: STUDY_KEEPSAKES_MAX,
+    include: { from: { select: { name: true, avatarKey: true, studyProfile: { select: { avatar: true } } } } },
+  });
+  if (rows.length === 0) return { notes: [] };
+  const visitorName = await visitorNames([userId]);
+  return {
+    notes: rows.map((row) => ({
+      id: row.id,
+      kind: row.kind as AppStudyNoteKind,
+      text: row.text,
+      drawing: row.drawing,
+      flower: row.kind === "bloem" ? (row.flower ?? 0) : null,
+      from: {
+        userId: row.fromId,
+        ...visitorName(userId, { id: row.fromId, name: row.from.name }, "Iemand", true),
+        avatar: row.from.studyProfile?.avatar ?? null,
+        avatarUrl: absoluteMediaUrl(request, row.from.avatarKey),
+      },
+      createdAt: row.createdAt.toISOString(),
+    })),
+  };
 }
 
 /** Een groep waar jullie allebei in zitten, ook de praesidiumgroep of die met al je vrienden; anders bestaat de ander hier niet. */
@@ -129,32 +173,46 @@ export async function studyMemberIsland(
   await requireFriend(userId, groupId, memberId, locale);
   await closeAbandonedSessions(memberId, now);
   const today = ymdKey(brusselsYMD(now));
-  const [person, profile, builds, landmarks, notes, left, secret] = await Promise.all([
+  const names = visitorNames([userId]);
+  const [person, profile, builds, landmarks, notes, left, secret, visitorName] = await Promise.all([
     prisma.user.findUniqueOrThrow({ where: { id: memberId }, select: { name: true } }),
     prisma.studyProfile.findUnique({ where: { userId: memberId }, select: { theme: true, landmark: true } }),
     prisma.studyBuild.findMany({
       where: { userId: memberId, endedAt: { not: null }, clearedAt: null },
       orderBy: { startedAt: "desc" },
       take: VISIT_BUILDS,
-      select: { id: true, building: true, completed: true, startedAt: true, placeAt: true },
+      select: {
+        id: true,
+        userId: true,
+        building: true,
+        completed: true,
+        startedAt: true,
+        endedAt: true,
+        placeAt: true,
+        seconds: true,
+        ruinCarts: true,
+      },
     }),
     landmarkStates(memberId, now),
-    notesOn(request, memberId, userId, now),
+    notesOn(request, memberId, userId, now, names),
     prisma.studyNote.findFirst({ where: { fromId: userId, toId: memberId, date: today }, select: { id: true } }),
     secretBuildingsOf(userId),
+    names,
   ]);
+  const ruins = await ruinStates(request, builds.filter((build) => !build.completed), userId, now, names);
   // Wat die persoon nu bouwt, zolang het niet af is: op bezoek zie je hoever het staat.
   const chosen = profile?.landmark ? currentLandmarkKey(profile.landmark) : null;
   const building = chosen ? landmarks.find((landmark) => landmark.key === chosen && !landmark.completed) : undefined;
   return {
     userId: memberId,
-    name: firstName(person.name),
+    ...visitorName(userId, { id: memberId, name: person.name }, "Iemand"),
     theme: profile?.theme ?? "gewoon",
     // Een verborgen gebouw ziet enkel wie het kent.
-    builds: inPlace(builds.reverse()).map(({ id, building, completed }) => ({
+    builds: inPlace(builds.reverse()).map(({ id, building, completed, seconds }) => ({
       id,
       building: memberId === userId ? building : veilBuilding(building, secret),
       completed,
+      ...(completed ? {} : { seconds: seconds ?? 0, ruin: ruins.get(id) }),
     })),
     landmarks: landmarks.filter((landmark) => landmark.seconds > 0 || landmark.key === building?.key),
     landmark: building?.key ?? null,
@@ -236,8 +294,9 @@ export async function leaveStudyNote(
 
   // Ook uit de praesidiumgroep enkel `study.visit`, en niet `study.praesidium` (zie boven).
   const wanting = await usersWantingTopic([memberId], "study.visit");
-  const name = firstName(sender?.name ?? "");
-  await sendPushToUsers(wanting, (receiverLocale) => visitMessage(input.kind, name, text, receiverLocale));
+  await sendNamedPush(wanting, { id: userId, name: sender?.name }, "Iemand", (name, receiverLocale) =>
+    visitMessage(input.kind, name, text, receiverLocale),
+  );
   return { id };
 }
 

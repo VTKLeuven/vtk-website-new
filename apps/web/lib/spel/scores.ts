@@ -99,10 +99,10 @@ async function myBests(userId: string, game: AppGameKey, week: string) {
 /** `GET /spel/scores/:spel`. */
 export async function gameBoard(userId: string, key: string, now = new Date()): Promise<AppGameBoard> {
   const game = requireGame(key);
-  const period = await periodNow(now);
+  const [period, friends] = await Promise.all([periodNow(now), spelFriends(userId)]);
   const week = period.from;
-  const [mine, friends] = await Promise.all([myBests(userId, game, week), spelFriends(userId)]);
-  return { game, ...mine, board: await weekBoard(userId, game, week, friends), period };
+  const [mine, board] = await Promise.all([myBests(userId, game, week), weekBoard(userId, game, week, friends)]);
+  return { game, ...mine, board, period };
 }
 
 /**
@@ -129,7 +129,7 @@ export async function startAttempt(userId: string, key: string, now = new Date()
 export async function submitScore(userId: string, key: string, score: number, now = new Date()): Promise<AppGameScoreResult> {
   const game = requireGame(key);
   requireScore(game, score);
-  const period = await periodNow(now);
+  const [period, friends] = await Promise.all([periodNow(now), spelFriends(userId)]);
   const week = period.from;
   const before = await myBests(userId, game, week);
 
@@ -137,7 +137,7 @@ export async function submitScore(userId: string, key: string, score: number, no
   const record = before.best === null || betterGameScore(game, score, before.best);
   if (weekRecord) await storeWeekBest(userId, game, week, score, now);
 
-  const board = await weekBoard(userId, game, week, await spelFriends(userId));
+  const board = await weekBoard(userId, game, week, friends);
   return {
     game,
     best: record ? score : before.best,

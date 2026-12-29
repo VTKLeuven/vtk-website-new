@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@vtk/db";
+import { resolveMemberLines, type ResolvedEntry } from "@/lib/google/kiesploegMembers";
 import { requirePermission, requireSession } from "@/lib/session";
 import { logAudit } from "@/lib/audit";
 import { type SaveState, saveError, saveOk } from "@/lib/saveState";
@@ -9,6 +10,9 @@ import { APP_LINKS_SETTING, cleanLink } from "@/lib/appLinks";
 import { APP_GAMES } from "@/lib/app-api/contract";
 import { parseLineup, type SpelLineupConfig } from "@/lib/spel/lineup";
 import { saveSpelLineup } from "@/lib/spel/lineupSetting";
+import { cleanGameUrl, parseFeatured } from "@/lib/spel/featured";
+import { getFeaturedGame, saveFeaturedGame } from "@/lib/spel/featuredSetting";
+import { readImageField, resolveImageKey } from "@/lib/imageField";
 import { saveBuildingLocks } from "@/lib/app-api/studyLocks";
 import { parseBuildingLocks } from "@/lib/app-api/studyLockRules";
 import { STUDY_BUILDINGS } from "@/lib/app-api/contract";
@@ -17,7 +21,8 @@ import {
   addStudyCouple,
   removeStudyCouple,
   removeStudyKringSash,
-  setStudyKringSash,
+  onePerLine,
+  setStudyKringSashes,
 } from "@/lib/app-api/studyEasterEggs";
 import { grantStudySecretBuilding, revokeStudySecretBuilding } from "@/lib/app-api/studySecretBuildings";
 import { encryptSecret } from "@/lib/secrets";
@@ -97,6 +102,42 @@ export async function saveSpelLineupAction(_prev: SaveState, formData: FormData)
       config.mode === "rotation"
         ? `rotatie: ${config.perTurn} per ${config.days} dag${config.days === 1 ? "" : "en"}${off ? `, ${off} uit` : ""}`
         : `alles tegelijk${off ? `, ${off} uit` : ""}`,
+  });
+
+  revalidatePath("/[locale]/admin/app/spelletjes", "page");
+  return saveOk();
+}
+
+/**
+ * Het uitgelichte spel onder Almadle (Admin › Website › App › Spelletjes). Ook dit
+ * leest de app mee met `GET /api/app/v1/spel`.
+ */
+export async function saveFeaturedGameAction(_prev: SaveState, formData: FormData): Promise<SaveState> {
+  await requirePermission("home.edit");
+
+  const field = (name: string) => String(formData.get(name) ?? "").trim();
+  const enabled = formData.get("enabled") === "1";
+  const url = field("url");
+  // Uit mag onvolledig blijven; een link die er staat, moet wel altijd kloppen.
+  if (enabled && !field("title")) return saveError("MISSING_TITLE");
+  if (url ? !cleanGameUrl(url) : enabled) return saveError("INVALID_LINK");
+  const image = readImageField(formData);
+  if (image.kind === "invalid") return saveError("INVALID_IMAGE");
+
+  const config = parseFeatured({
+    enabled,
+    title: field("title"),
+    textNl: field("textNl"),
+    textEn: field("textEn"),
+    url,
+    imageKey: resolveImageKey(image, (await getFeaturedGame()).imageKey),
+  });
+  await saveFeaturedGame(config);
+  await logAudit({
+    action: "update",
+    entity: "spelFeatured",
+    target: "Uitgelicht spel in de app",
+    summary: `${enabled ? "aan" : "uit"}${config.title ? `: ${config.title}` : ""}`,
   });
 
   revalidatePath("/[locale]/admin/app/spelletjes", "page");
@@ -291,16 +332,25 @@ export async function removeStudyCoupleAction(_prev: SaveState, formData: FormDa
   return saveOk();
 }
 
-export async function setStudyKringSashAction(_prev: SaveState, formData: FormData): Promise<SaveState> {
+/** Leest een geplakte lijst namen en zegt per regel wie het werd. Bewaart niets. */
+export async function resolveSashPeopleAction(text: string): Promise<ResolvedEntry[] | null> {
   await requireEasterEggAdmin();
-  const userId = String(formData.get("userId") ?? "");
+  if (typeof text !== "string" || text.length > 50_000) return null;
+  return resolveMemberLines({ text: onePerLine(text), domain: "vtk.be" });
+}
+
+/** Iedereen uit de lijst (`userId` per persoon) het lint van één kring (`key`). */
+export async function setStudyKringSashesAction(_prev: SaveState, formData: FormData): Promise<SaveState> {
+  await requireEasterEggAdmin();
+  const userIds = formData.getAll("userId").map(String);
   const key = String(formData.get("key") ?? "");
   try {
-    await setStudyKringSash(userId, key);
+    await setStudyKringSashes(userIds, key);
   } catch (err) {
     return easterEggError(err);
   }
-  await logAudit({ action: "create", entity: "studyEasterEggs", target: await nameOf(userId), summary: key });
+  const people = await prisma.user.findMany({ where: { id: { in: userIds } }, select: { name: true }, orderBy: { name: "asc" } });
+  await logAudit({ action: "create", entity: "studyEasterEggs", target: people.map((user) => user.name).join(", "), summary: key });
   revalidatePath("/[locale]/admin/app/easter-eggs", "page");
   return saveOk();
 }

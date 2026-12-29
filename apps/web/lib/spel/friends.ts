@@ -36,15 +36,19 @@ export class SpelError extends Error {
 }
 
 export async function spelFriends(userId: string): Promise<SpelFriend[]> {
-  const rows = await prisma.planningFriendship.findMany({
-    where: { OR: [{ userAId: userId }, { userBId: userId }] },
-    select: {
-      id: true,
-      userAId: true,
-      userA: { select: { id: true, name: true } },
-      userB: { select: { id: true, name: true } },
-    },
-  });
+  const [rows, praesidium, groupMates] = await Promise.all([
+    prisma.planningFriendship.findMany({
+      where: { OR: [{ userAId: userId }, { userBId: userId }] },
+      select: {
+        id: true,
+        userAId: true,
+        userA: { select: { id: true, name: true } },
+        userB: { select: { id: true, name: true } },
+      },
+    }),
+    praesidiumGroupMembers(userId),
+    studyGroupMates(userId),
+  ]);
   const friends: SpelFriend[] = rows.map((row) => {
     const other = row.userAId === userId ? row.userB : row.userA;
     return { friendId: row.id, userId: other.id, name: other.name };
@@ -57,10 +61,7 @@ export async function spelFriends(userId: string): Promise<SpelFriend[]> {
     friends.push({ friendId: pairFriendId(prefix, userId, member.id), userId: member.id, name: member.name });
   };
 
-  const [praesidium, groupMates] = await Promise.all([praesidiumGroupMembers(), studyGroupMates(userId)]);
-  if (praesidium.some((member) => member.id === userId)) {
-    for (const member of praesidium) add("praesidium", member);
-  }
+  for (const member of praesidium) add("praesidium", member);
   for (const member of groupMates) add("groep", member);
   return friends;
 }

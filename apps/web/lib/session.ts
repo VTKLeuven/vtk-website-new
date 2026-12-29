@@ -1,7 +1,7 @@
 import { cache } from 'react';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { getSession } from '@vtk/auth/server';
+import { getMemberId, getSession } from '@vtk/auth/server';
 import type { Permission } from '@vtk/auth';
 import { NextResponse } from 'next/server';
 import {
@@ -50,6 +50,22 @@ export async function requireSession(redirectTo?: string) {
     throw new Error('UNAUTHENTICATED');
   }
   return session;
+}
+
+/**
+ * Wie er vraagt, zonder zijn rechten: voor de routes van de app die enkel `user.id` nodig
+ * hebben (Samen blokken, Spelen, het gebruiksrapport). Zie `getMemberId`. Bekijkt een
+ * superadmin de site met andere rechten, dan blijft hij zelf wie hij is, dus ook hier klopt het.
+ */
+export async function getCurrentMember(): Promise<{ user: { id: string } } | null> {
+  const id = await getMemberId(await headers());
+  return id ? { user: { id } } : null;
+}
+
+export async function requireMember(): Promise<{ user: { id: string } }> {
+  const member = await getCurrentMember();
+  if (!member) throw new Error('UNAUTHENTICATED');
+  return member;
 }
 
 export async function requirePermission(permission: Permission) {

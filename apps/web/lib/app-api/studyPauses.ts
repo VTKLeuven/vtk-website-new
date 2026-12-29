@@ -2,6 +2,7 @@ import "server-only";
 
 import { prisma } from "@vtk/db";
 
+import type { VisitorNames } from "@/lib/app-api/memberNames";
 import { STUDY_BREAK_OPEN_MINUTES, type AppStudyBreakRequest } from "@/lib/app-api/contract";
 
 /**
@@ -29,33 +30,50 @@ const PAUSE_SELECT = {
   replies: { select: { userId: true, createdAt: true }, orderBy: { createdAt: "asc" as const } },
 };
 
-/** Een naam zoals in een melding: de voornaam. Wie zijn account wiste, is "Iemand". */
-function firstNames(people: { id: string; name: string }[]): Map<string, string> {
-  return new Map(people.map((person) => [person.id, person.name.trim().split(/\s+/)[0] || person.name]));
-}
-
-async function toStates(rows: PauseRow[], groupNameOf: (groupId: string) => string): Promise<AppStudyBreakRequest[]> {
+async function toStates(
+  rows: PauseRow[],
+  groupNameOf: (groupId: string) => string,
+  viewerId: string,
+  namesFor: () => Promise<VisitorNames>,
+): Promise<AppStudyBreakRequest[]> {
   if (rows.length === 0) return [];
   const ids = [...new Set(rows.flatMap((row) => [row.fromId, ...row.replies.map((reply) => reply.userId)]))];
-  const names = firstNames(await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }));
-  const nameOf = (id: string) => names.get(id) ?? "Iemand";
-  return rows.map((row) => ({
-    id: row.id,
-    groupId: row.groupId,
-    groupName: groupNameOf(row.groupId),
-    fromId: row.fromId,
-    fromName: nameOf(row.fromId),
-    at: row.createdAt.toISOString(),
-    openUntil: new Date(row.createdAt.getTime() + STUDY_BREAK_OPEN_MS).toISOString(),
-    coming: row.replies.map((reply) => ({ userId: reply.userId, name: nameOf(reply.userId), at: reply.createdAt.toISOString() })),
-  }));
+  const [people, visitorName] = await Promise.all([
+    prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }),
+    namesFor(),
+  ]);
+  const names = new Map(people.map((person) => [person.id, person.name]));
+  // Wie zijn account wiste, is "Iemand".
+  const nameOf = (id: string) => visitorName(viewerId, { id, name: names.get(id) }, "Iemand");
+  return rows.map((row) => {
+    const from = nameOf(row.fromId);
+    return {
+      id: row.id,
+      groupId: row.groupId,
+      groupName: groupNameOf(row.groupId),
+      fromId: row.fromId,
+      fromName: from.name,
+      fromFullName: from.fullName,
+      at: row.createdAt.toISOString(),
+      openUntil: new Date(row.createdAt.getTime() + STUDY_BREAK_OPEN_MS).toISOString(),
+      coming: row.replies.map((reply) => ({ userId: reply.userId, ...nameOf(reply.userId), at: reply.createdAt.toISOString() })),
+    };
+  });
 }
 
-/** Eén vraag, of `null` als ze niet bestaat. Wie ze mag zien, beslist de beller. */
-export async function pauseById(id: string, groupName: (groupId: string) => string): Promise<AppStudyBreakRequest | null> {
+/**
+ * Eén vraag, of `null` als ze niet bestaat. Wie ze mag zien, beslist de beller, en ook hoe wie
+ * kijkt de anderen noemt (`visitorNames` in `studyGroups.ts`).
+ */
+export async function pauseById(
+  id: string,
+  groupName: (groupId: string) => string,
+  viewerId: string,
+  namesFor: () => Promise<VisitorNames>,
+): Promise<AppStudyBreakRequest | null> {
   const row = await prisma.studyNudge.findFirst({ where: { id, kind: "pause" }, select: PAUSE_SELECT });
   if (!row) return null;
-  return (await toStates([row], groupName))[0] ?? null;
+  return (await toStates([row], groupName, viewerId, namesFor))[0] ?? null;
 }
 
 /** De groep van een vraag, om na te gaan of wie ze opent erin zit. */
@@ -67,6 +85,8 @@ export async function pauseGroupId(id: string): Promise<{ groupId: string; fromI
 export async function openPausesOf(
   groups: { id: string; name: string }[],
   now: Date,
+  viewerId: string,
+  namesFor: () => Promise<VisitorNames>,
 ): Promise<Map<string, AppStudyBreakRequest>> {
   if (groups.length === 0) return new Map();
   const rows = await prisma.studyNudge.findMany({
@@ -81,6 +101,6 @@ export async function openPausesOf(
   const latest = new Map<string, PauseRow>();
   for (const row of rows) if (!latest.has(row.groupId)) latest.set(row.groupId, row);
   const nameOf = new Map(groups.map((group) => [group.id, group.name]));
-  const states = await toStates([...latest.values()], (groupId) => nameOf.get(groupId) ?? "");
+  const states = await toStates([...latest.values()], (groupId) => nameOf.get(groupId) ?? "", viewerId, namesFor);
   return new Map(states.map((state) => [state.groupId, state]));
 }

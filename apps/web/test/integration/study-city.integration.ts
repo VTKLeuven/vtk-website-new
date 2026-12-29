@@ -9,18 +9,21 @@ vi.mock('@/lib/app-api/push', () => ({
 
 const { sendPushToUsers } = await import('@/lib/app-api/push');
 const { actionMoment, chooseLandmark, landmarkGain, landmarkStates, setStudyTasks, settleBuilds, startStudySession, stopStudySession, updateStudySession } = await import('@/lib/app-api/study');
-const { StudyShopError, buyFreeDay, buyStudyItem, clearStudyRuin, newAchievements, saveStudyLook, studyCity, studyShop, wearStudyAvatar } =
+const { StudyShopError, buyFreeDay, buyStudyItem, newAchievements, saveStudyLook, studyCity, studyShop, wearStudyAvatar } =
   await import('@/lib/app-api/studyCity');
-const { FRIENDS_GROUP_ID, PRAESIDIUM_GROUP_PREFIX, createStudyGroup, inPraesidiumGroup, joinStudyGroup, leaveStudyGroup, memberGroupsOf, rejoinFriendsGroup, studyOverview, updateStudyGroup } = await import('@/lib/app-api/studyGroups');
+const { clearStudyRuin } = await import('@/lib/app-api/studyRuins');
+const { FRIENDS_GROUP_ID, PRAESIDIUM_GROUP_PREFIX, createStudyGroup, inPraesidiumGroup, joinStudyGroup, leaveStudyGroup, memberGroupsOf, rejoinFriendsGroup, studyOverview, updateStudyGroup, visitorsOf } = await import('@/lib/app-api/studyGroups');
 const { findVisitor, visitorsOn } = await import('@/lib/app-api/studyVisitors');
 const { studyGroupBoard, studyMemberStats, studyStats } = await import('@/lib/app-api/studyStats');
-const { deleteStudySitting, editStudySitting, setSittingSubject, shortenStudySitting } = await import('@/lib/app-api/studySittings');
+const { addForgottenBreak, deleteStudySitting, editStudySitting, setSittingSubject, shortenStudySitting } = await import('@/lib/app-api/studySittings');
 const { demolishStudyBuild, swapStudyBuilds } = await import('@/lib/app-api/studyPlots');
 const { notificationPreferences, setNotificationPreference } = await import('@/lib/app-api/notificationPrefs');
 const { currentWorkingYear } = await import('@/lib/workingYear');
 const { StudyPauseError, replyToPause, sendStudyNudge, studyPause } = await import('@/lib/app-api/studyNudges');
-const { leaveStudyNote, studyMemberIsland } = await import('@/lib/app-api/studyNotes');
+const { examsSoon } = await import('@/lib/app-api/studyExams');
+const { leaveStudyNote, studyMemberIsland, studyNotesFor } = await import('@/lib/app-api/studyNotes');
 const { grantStudySecretBuilding, listStudySecretBuildings, revokeStudySecretBuilding } = await import('@/lib/app-api/studySecretBuildings');
+const { listStudyKringSashes, removeStudyKringSash, setStudyKringSashes } = await import('@/lib/app-api/studyEasterEggs');
 const { addFriend, createFriendLink, friendInvite, friendLink } = await import('@/lib/burgieclan/friends');
 
 /**
@@ -61,6 +64,148 @@ describe('samen blokken als pixelstad', () => {
   afterAll(async () => {
     await prisma.studyGroup.deleteMany({ where: { id: groupId } });
     await prisma.user.deleteMany({ where: { id: { in: people } } });
+  });
+
+  it('telt de rest van je sessie voor je volgende bouwwerk zodra het vorige af is (intake #75)', async () => {
+    const [lotte] = people;
+    const seconds = async (at: Date) =>
+      Object.fromEntries((await landmarkStates(lotte, at)).filter((state) => state.seconds > 0).map((state) => [state.key, state]));
+    // De bib vraagt 50 uur, en er ontbreekt nog een half uur.
+    await prisma.studySession.create({
+      data: { userId: lotte, landmark: 'bib', startedAt: after(-9000), endedAt: after(-6000), lastSeenAt: after(-6000), seconds: (50 * 60 - 30) * 60 },
+    });
+    await chooseLandmark(lotte, 'bib', after(-1));
+    await startStudySession(lotte, { mode: 'pomodoro', pomodoro: 0, manualBreaks: true, building: 'cba', subject: 'Analyse' }, START);
+    await updateStudySession(lotte, { action: 'heartbeat', subject: 'Mechanica' }, after(40));
+    expect((await studyOverview(request, lotte, after(45))).landmark).toBeNull();
+
+    // Op minuut 30 was de bib af; wat erna kwam, gaat mee, ook over de wissel van vak heen.
+    await chooseLandmark(lotte, 'imec', after(45));
+    const chosen = await studyOverview(request, lotte, after(45));
+    expect(chosen).toMatchObject({ landmark: 'imec', session: { subject: 'Mechanica', build: { seconds: 45 * 60, pomodoro: { position: 45 * 60 } } } });
+    let states = await seconds(after(45));
+    expect(states.bib.completed).toBe(true);
+    expect(Math.abs(states.imec.seconds - 15 * 60)).toBeLessThanOrEqual(2);
+    states = await seconds(after(60));
+    expect(Math.abs(states.imec.seconds - 30 * 60)).toBeLessThanOrEqual(2);
+
+    // Van gedacht veranderen verhuist enkel wat niet van de bib is.
+    await chooseLandmark(lotte, 'kasteel', after(60));
+    states = await seconds(after(60));
+    expect(Object.keys(states).sort()).toEqual(['bib', 'kasteel']);
+
+    const stopped = await stopStudySession(lotte, after(70));
+    expect(Math.abs(stopped!.seconds - 70 * 60)).toBeLessThanOrEqual(2);
+    // Bij het stoppen vier je wat af raakte.
+    expect(await landmarkGain(lotte, stopped!.settled!.id, after(70))).toMatchObject({ key: 'bib', completed: true });
+    expect((await studyStats(lotte, 'dag', 0, after(75))).sittings).toHaveLength(1);
+  });
+
+  it('knipt een gepauzeerde sessie voor het volgende bouwwerk zonder dat er tijd bijkomt', async () => {
+    const [lotte] = people;
+    await prisma.studySession.create({
+      data: { userId: lotte, landmark: 'bib', startedAt: after(-9000), endedAt: after(-6000), lastSeenAt: after(-6000), seconds: (50 * 60 - 30) * 60 },
+    });
+    await chooseLandmark(lotte, 'bib', after(-1));
+    await startStudySession(lotte, { mode: 'timer', building: 'cba' }, START);
+    await updateStudySession(lotte, { action: 'pause' }, after(50));
+    const before = (await studyOverview(request, lotte, after(60))).session;
+    await chooseLandmark(lotte, 'imec', after(60));
+    const session = (await studyOverview(request, lotte, after(60))).session;
+    expect(session).toMatchObject({ paused: true });
+    expect(Math.abs(session!.build!.seconds - before!.build!.seconds)).toBeLessThanOrEqual(1);
+    const states = await landmarkStates(lotte, after(60));
+    expect(states.find((state) => state.key === 'bib')?.completed).toBe(true);
+    expect(Math.abs((states.find((state) => state.key === 'imec')?.seconds ?? 0) - 21 * 60)).toBeLessThanOrEqual(2);
+  });
+
+  it('geeft een hele lijst mensen in één keer het lint van een kring, en vervangt een ander lint', async () => {
+    const [lotte, daan, noor] = people;
+    const mine = async () =>
+      Object.fromEntries((await listStudyKringSashes()).filter((row) => people.includes(row.user.id)).map((row) => [row.user.id, row.key]));
+    await setStudyKringSashes([lotte], 'extras.lint_lbk');
+    await setStudyKringSashes([lotte, daan, noor, daan], 'extras.lint_apolloon');
+    expect(await mine()).toEqual({ [lotte]: 'extras.lint_apolloon', [daan]: 'extras.lint_apolloon', [noor]: 'extras.lint_apolloon' });
+    // Eén onbekende in de lijst: dan verandert er niets.
+    await expect(setStudyKringSashes([lotte, 'bestaat-niet'], 'extras.lint_lbk')).rejects.toMatchObject({ code: 'INVALID_USER' });
+    await expect(setStudyKringSashes([], 'extras.lint_lbk')).rejects.toMatchObject({ code: 'NOTHING_SELECTED' });
+    await expect(setStudyKringSashes([lotte], 'extras.koffie')).rejects.toMatchObject({ code: 'INVALID_SASH' });
+    await removeStudyKringSash(daan);
+    expect(Object.keys(await mine()).sort()).toEqual([lotte, noor].sort());
+    for (const id of people) await removeStudyKringSash(id);
+  });
+
+  it('zet een vergeten pauze in een pomodoro die nog loopt, zonder de rondes te verschuiven (intake #74)', async () => {
+    const [lotte] = people;
+    await startStudySession(lotte, { mode: 'pomodoro', pomodoro: 0, building: 'cba' }, START);
+    await prisma.studySession.updateMany({ where: { userId: lotte }, data: { focusSeconds: 50 * 60, breakSeconds: 10 * 60 } });
+    await updateStudySession(lotte, { action: 'heartbeat' }, after(95));
+    // Pauze van minuut 45 tot 80, terwijl de pomodoro er zelf maar een nam van 50 tot 60.
+    await addForgottenBreak(lotte, { from: after(45), to: after(80) }, after(95));
+
+    const rows = await prisma.studySession.findMany({ where: { userId: lotte }, orderBy: { startedAt: 'asc' } });
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ seconds: 45 * 60, endedReason: 'break', endedAt: after(80), pausedSeconds: 35 * 60 });
+    // De tweede ronde begon op minuut 60 en blijft dat doen: haar pauze valt nog altijd op 110.
+    expect(rows[1]).toMatchObject({ endedAt: null, startedAt: after(80), cycleOffset: 20 * 60 });
+
+    // Nog eens hetzelfde sturen verandert niets.
+    await addForgottenBreak(lotte, { from: after(45), to: after(80) }, after(95));
+    expect(await prisma.studySession.count({ where: { userId: lotte } })).toBe(2);
+
+    const [sitting] = (await studyStats(lotte, 'dag', 0, after(95))).sittings ?? [];
+    expect(sitting).toMatchObject({ endedAt: null, seconds: 60 * 60, breaks: [] });
+    expect(sitting.pauses).toEqual([{ from: after(45).toISOString(), to: after(80).toISOString() }]);
+
+    await updateStudySession(lotte, { action: 'heartbeat' }, after(115));
+    const stopped = await stopStudySession(lotte, after(125));
+    // 45 minuten, dan van 80 tot 110, en na de pauze van 110 tot 120 nog vijf.
+    expect(stopped?.seconds).toBe((45 + 30 + 5) * 60);
+  });
+
+  it('begint na een vergeten pauze een nieuwe ronde voor wie zelf pauze neemt, ook over een wissel van vak heen', async () => {
+    const [lotte] = people;
+    await startStudySession(lotte, { mode: 'pomodoro', pomodoro: 0, manualBreaks: true, building: 'cba', subject: 'Analyse' }, START);
+    await updateStudySession(lotte, { action: 'heartbeat', subject: 'Mechanica' }, after(40));
+    await addForgottenBreak(lotte, { from: after(30), to: after(50) }, after(60));
+    const overview = await studyOverview(request, lotte, after(60));
+    expect(overview.session?.build).toMatchObject({ seconds: 40 * 60, pomodoro: { position: 10 * 60, manual: true } });
+    const rows = await prisma.studySession.findMany({ where: { userId: lotte }, orderBy: { startedAt: 'asc' } });
+    expect(rows.map((row) => [row.subject, row.seconds])).toEqual([['Analyse', 30 * 60], ['Mechanica', 0], ['Mechanica', null]]);
+
+    // Een pauze voor de wissel van vak: de ronde telt nog altijd vanaf het einde van die pauze.
+    await prisma.studySession.deleteMany({ where: { userId: lotte } });
+    await prisma.studyBuild.deleteMany({ where: { userId: lotte } });
+    await startStudySession(lotte, { mode: 'pomodoro', pomodoro: 0, manualBreaks: true, building: 'cba', subject: 'Analyse' }, START);
+    await updateStudySession(lotte, { action: 'heartbeat', subject: 'Mechanica' }, after(40));
+    await addForgottenBreak(lotte, { from: after(10), to: after(20) }, after(50));
+    expect((await studyOverview(request, lotte, after(50))).session?.build).toMatchObject({ seconds: 40 * 60, pomodoro: { position: 30 * 60 } });
+  });
+
+  it('laat een vergeten pauze aansluiten op de pauze van nu, en haalt er nooit tijd bij', async () => {
+    const [lotte] = people;
+    await startStudySession(lotte, { mode: 'timer', building: 'cba' }, START);
+    await updateStudySession(lotte, { action: 'pause' }, after(20));
+    await updateStudySession(lotte, { action: 'resume' }, after(26));
+    await updateStudySession(lotte, { action: 'pause' }, after(60));
+    // Je was al om 50 weg, en koos als einde nu.
+    await addForgottenBreak(lotte, { from: after(50), to: after(70) }, after(70));
+    const paused = await studyOverview(request, lotte, after(75));
+    // 20 minuten, de marge van een minuut, en van 26 tot 50.
+    expect(paused.session).toMatchObject({ paused: true, build: { seconds: 45 * 60 } });
+    await updateStudySession(lotte, { action: 'resume' }, after(80));
+    const stopped = await stopStudySession(lotte, after(90));
+    expect(stopped?.seconds).toBe(55 * 60);
+  });
+
+  it('weigert een vergeten pauze die niet kan', async () => {
+    const [lotte] = people;
+    await expect(addForgottenBreak(lotte, { from: START, to: after(5) }, after(10))).rejects.toThrow('NOT_FOUND');
+    await startStudySession(lotte, { mode: 'timer', building: 'cba' }, START);
+    await expect(addForgottenBreak(lotte, { from: after(5), to: after(5) }, after(30))).rejects.toThrow('BAD_RANGE');
+    await expect(addForgottenBreak(lotte, { from: after(20), to: after(40) }, after(30))).rejects.toThrow('BAD_RANGE');
+    await expect(addForgottenBreak(lotte, { from: after(-20), to: after(-5) }, after(30))).rejects.toThrow('BAD_RANGE');
+    await expect(addForgottenBreak(lotte, { from: after(5), to: after(10) }, after(5 * 60))).rejects.toThrow('AWAY');
   });
 
   it('knipt een pomodoro waarvan je een pauze overslaat, en toont elke pauze apart (intake #68)', async () => {
@@ -328,6 +473,30 @@ describe('samen blokken als pixelstad', () => {
     expect((await studyCity(lotte, 'dag', 2, after(831))).landmarks).toEqual([]);
   });
 
+  it('laat geen werf staan van een bouwwerk waar je enkel naar keek', async () => {
+    const [lotte] = people;
+    await chooseLandmark(lotte, 'bib', START);
+    await startStudySession(lotte, { locked: true, mode: 'timer', building: 'cba' }, after(1));
+    await chooseLandmark(lotte, 'imec', after(20));
+    // Het slot gaat open: de sessie wordt geknipt terwijl imec gekozen is.
+    await updateStudySession(lotte, { action: 'heartbeat', locked: false }, after(25));
+    await chooseLandmark(lotte, 'bib', after(30));
+    await stopStudySession(lotte, after(61));
+    expect((await landmarkStates(lotte, after(62))).filter((state) => state.seconds > 0)).toEqual([
+      { key: 'bib', seconds: 3600, completed: false },
+    ]);
+
+    // Een kwartier voor imec van vroeger: enkel een werf zolang imec je keuze is.
+    await prisma.studySession.create({
+      data: { userId: lotte, landmark: 'imec', startedAt: after(70), endedAt: after(85), lastSeenAt: after(85), seconds: 900 },
+    });
+    expect((await studyCity(lotte, 'dag', 0, after(90))).landmarks).toMatchObject([{ key: 'bib' }]);
+    await chooseLandmark(lotte, 'imec', after(91));
+    expect((await studyCity(lotte, 'dag', 0, after(92))).landmarks).toMatchObject([{ key: 'bib' }, { key: 'imec' }]);
+    await chooseLandmark(lotte, null, after(93));
+    expect((await studyCity(lotte, 'dag', 0, after(94))).landmarks).toMatchObject([{ key: 'bib' }]);
+  });
+
   it('toont een pomodoro in zijn pauze als pauze, en slaat ze over als je dat vraagt', async () => {
     const [lotte, daan] = people;
     await startStudySession(lotte, { locked: true, mode: 'pomodoro', building: 'cba', pomodoro: 0 }, START);
@@ -534,7 +703,8 @@ describe('samen blokken als pixelstad', () => {
 
     await send(lotte, { kind: 'nudge', userId: daan }, START);
     expect(vi.mocked(sendPushToUsers).mock.lastCall?.[0]).toEqual([daan]);
-    expect(lastPush()).toMatchObject({ title: 'Zou jij niet moeten studeren? 🤨' });
+    // `por=1` laat de app de kat tonen.
+    expect(lastPush()).toMatchObject({ title: 'Zou jij niet moeten studeren? 🤨', path: '/studies?tab=blokken&por=1' });
     await expect(send(lotte, { kind: 'nudge', userId: daan }, after(60))).rejects.toThrow('TOO_SOON');
 
     await startStudySession(lotte, {}, START);
@@ -560,7 +730,7 @@ describe('samen blokken als pixelstad', () => {
 
     vi.mocked(sendPushToUsers).mockClear();
     const pause = await replyToPause(daan, id, true, 'nl', after(32));
-    expect(pause).toMatchObject({ fromId: lotte, fromName: 'Lotte', groupName: `Kot ${tag}`, coming: [{ userId: daan, name: 'Daan' }] });
+    expect(pause).toMatchObject({ fromId: lotte, fromName: 'Lotte', fromFullName: 'Lotte Peeters', groupName: `Kot ${tag}`, coming: [{ userId: daan, name: 'Daan', fullName: 'Daan Maes' }] });
     expect(vi.mocked(sendPushToUsers).mock.lastCall?.[0]).toEqual([lotte]);
     expect(lastPush()).toMatchObject({ title: 'Daan komt eraan', path: `/studies/pauze/${id}` });
 
@@ -754,6 +924,91 @@ describe('samen blokken als pixelstad', () => {
     } finally {
       await prisma.groupMembership.deleteMany({ where: { groupId: post.id } });
       await prisma.group.delete({ where: { id: post.id } });
+    }
+  });
+
+  it('zet enkel initialen bij wie meer dan één naamgenoot op bezoek kan krijgen (intake #77)', async () => {
+    const [lotte, daan, noor] = people;
+    const now = new Date('2026-12-29T11:00:00.000Z');
+    const year = currentWorkingYear();
+    const extra: string[] = [];
+    const person = async (name: string) => {
+      const { id } = await prisma.user.create({ data: { name, email: `${randomUUID()}@example.test` }, select: { id: true } });
+      extra.push(id);
+      return id;
+    };
+    const befriend = (one: string, other: string) => {
+      const [userAId, userBId] = [one, other].sort();
+      return prisma.planningFriendship.create({ data: { userAId, userBId } });
+    };
+    const pushTitle = (userId: string) => {
+      const call = vi.mocked(sendPushToUsers).mock.calls.find(([ids]) => ids.includes(userId));
+      const content = call?.[1];
+      return (typeof content === 'function' ? content('nl') : content)?.title;
+    };
+    const post = await prisma.group.create({
+      data: { code: `NAAM_${tag}`, slug: `naam-${tag}`, nameNl: 'Naam', nameEn: 'Naam', type: 'PRAESIDIUM' },
+      select: { id: true },
+    });
+    let ownGroup = '';
+    try {
+      const daanVH = await person('Daan Van Huele');
+      const vreemde = await person('Daan Claes');
+      await prisma.planningFriendship.deleteMany({ where: { OR: [{ userAId: { in: people } }, { userBId: { in: people } }] } });
+      ownGroup = await createStudyGroup(daan, `Namen ${tag}`);
+      const { code } = await prisma.studyGroup.findUniqueOrThrow({ where: { id: ownGroup } });
+      await joinStudyGroup(lotte, code);
+      await joinStudyGroup(noor, code);
+      // Lotte kent een tweede Daan als vriend, Noor niet.
+      await befriend(lotte, daanVH);
+
+      const { pauseId } = await sendStudyNudge(daan, ownGroup, { kind: 'pause' }, 'nl', now);
+      expect(pushTitle(lotte)).toBe('Daan M vraagt om pauze te nemen');
+      expect(pushTitle(noor)).toBe('Daan vraagt om pauze te nemen');
+      expect(await studyPause(lotte, pauseId!, 'nl')).toMatchObject({ fromName: 'Daan M', fromFullName: 'Daan Maes' });
+      expect(await studyPause(noor, pauseId!, 'nl')).toMatchObject({ fromName: 'Daan', fromFullName: 'Daan Maes' });
+      const asked = async (viewer: string) =>
+        (await studyOverview(request, viewer, now)).groups.find((group) => group.id === ownGroup)?.breakRequest?.fromName;
+      expect([await asked(lotte), await asked(noor)]).toEqual(['Daan M', 'Daan']);
+
+      // Heeft Daan vandaag examen, dan heet hij op Home net zo.
+      const planned = { userId: daan, externalId: tag, subject: 'name:Mechanica', subjectLabel: 'Mechanica', date: '2026-12-29', time: '14:00' };
+      const { id: examId } = await prisma.studyExam.create({ data: planned, select: { id: true } });
+      const onHome = async (viewer: string) => (await examsSoon(request, viewer, 'nl', now)).others.map((entry) => [entry.shortName, entry.person.name]);
+      expect(await onHome(lotte)).toEqual([['Daan M', 'Daan Maes']]);
+      expect(await onHome(noor)).toEqual([['Daan', 'Daan Maes']]);
+      await prisma.studyExam.delete({ where: { id: examId } });
+
+      // Het eiland van Daan heet zoals hij; je eigen naam telt niet mee als naamgenoot.
+      expect(await studyMemberIsland(request, lotte, ownGroup, daan, 'nl', now)).toMatchObject({ name: 'Daan M', fullName: 'Daan Maes' });
+      expect(await studyMemberIsland(request, daanVH, FRIENDS_GROUP_ID, lotte, 'nl', now)).toMatchObject({ name: 'Lotte', fullName: 'Lotte Peeters' });
+
+      // Wat iemand achterliet die je niet kent: enkel de voornaam, zonder de rest.
+      await leaveStudyNote(daanVH, FRIENDS_GROUP_ID, lotte, { kind: 'bloem' }, 'nl', now);
+      const seenBy = async (viewer: string) => (await studyMemberIsland(request, viewer, ownGroup, lotte, 'nl', now)).notes[0]?.from;
+      expect(await seenBy(noor)).toMatchObject({ name: 'Daan VH', fullName: null });
+      expect((await studyNotesFor(request, lotte, now))[0].from).toMatchObject({ name: 'Daan VH', fullName: 'Daan Van Huele' });
+
+      // Een naamgenoot uit de praesidiumgroep telt ook; wie uit de vriendengroep stapte, niet meer.
+      await prisma.groupMembership.createMany({ data: [noor, vreemde].map((userId) => ({ userId, groupId: post.id, year })) });
+      expect(await studyPause(noor, pauseId!, 'nl')).toMatchObject({ fromName: 'Daan M' });
+      await leaveStudyGroup(daanVH, FRIENDS_GROUP_ID);
+      expect(await studyPause(lotte, pauseId!, 'nl')).toMatchObject({ fromName: 'Daan' });
+
+      // `visitorsOf` is precies wie in een van je groepen zit.
+      const everyone = [...people, ...extra];
+      const visitors = await visitorsOf(everyone);
+      for (const viewer of everyone) {
+        const members = new Set((await memberGroupsOf(viewer, 'nl')).flatMap((group) => group.members));
+        members.delete(viewer);
+        expect([...visitors.get(viewer)!].sort()).toEqual([...members].sort());
+      }
+    } finally {
+      await prisma.planningFriendship.deleteMany({ where: { OR: [{ userAId: { in: [...people, ...extra] } }, { userBId: { in: [...people, ...extra] } }] } });
+      if (ownGroup) await prisma.studyGroup.delete({ where: { id: ownGroup } });
+      await prisma.groupMembership.deleteMany({ where: { groupId: post.id } });
+      await prisma.group.delete({ where: { id: post.id } });
+      await prisma.user.deleteMany({ where: { id: { in: extra } } });
     }
   });
 

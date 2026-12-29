@@ -24,6 +24,7 @@ const STATUS = {
   OVERLAP: 409,
   BAD_RANGE: 400,
   NO_OVERTIME: 400,
+  AWAY: 409,
 } as const;
 
 /**

@@ -20,7 +20,7 @@ export const STUDY_KRING_SASH_KEYS: readonly string[] = Object.entries(STUDY_LOO
 );
 
 export class StudyEasterEggError extends Error {
-  constructor(readonly code: "INVALID_USER" | "SAME_USER" | "ALREADY_COUPLED" | "INVALID_SASH" | "INVALID_BUILDING") {
+  constructor(readonly code: "INVALID_USER" | "SAME_USER" | "ALREADY_COUPLED" | "INVALID_SASH" | "INVALID_BUILDING" | "NOTHING_SELECTED") {
     super(code);
   }
 }
@@ -105,12 +105,37 @@ export async function removeStudyCouple(userId: string): Promise<void> {
   await prisma.studyCouple.deleteMany({ where: { OR: [{ userId }, { partnerId: userId }] } });
 }
 
-/** Iemand het lint van een kring geven; een ander lint dat die al had, vervangt het. */
-export async function setStudyKringSash(userId: string, key: string): Promise<void> {
+/**
+ * Mensen het lint van een kring geven, in één keer. Iedereen heeft er hoogstens één: wie al dat
+ * van een andere kring had, krijgt dit in de plaats.
+ */
+export async function setStudyKringSashes(userIds: readonly string[], key: string): Promise<void> {
   if (!STUDY_KRING_SASH_KEYS.includes(key)) throw new StudyEasterEggError("INVALID_SASH");
-  const user = await prisma.user.count({ where: { id: userId } });
-  if (!user) throw new StudyEasterEggError("INVALID_USER");
-  await prisma.studyKringSash.upsert({ where: { userId }, update: { key }, create: { userId, key } });
+  const ids = [...new Set(userIds)];
+  if (ids.length === 0) throw new StudyEasterEggError("NOTHING_SELECTED");
+  const users = await prisma.user.count({ where: { id: { in: ids } } });
+  if (users !== ids.length) throw new StudyEasterEggError("INVALID_USER");
+  await prisma.$transaction([
+    prisma.studyKringSash.updateMany({ where: { userId: { in: ids } }, data: { key } }),
+    prisma.studyKringSash.createMany({ data: ids.map((userId) => ({ userId, key })), skipDuplicates: true }),
+  ]);
+}
+
+/**
+ * Een lijst namen zoals een kring ze doorstuurt, met één persoon per regel: zonder streepjes of
+ * nummers ervoor, en "Jan Peeters, An Janssens" op één regel uit elkaar. "Peeters, Jan" blijft
+ * één persoon, net als een regel met een adres of een r-nummer.
+ */
+export function onePerLine(text: string): string {
+  return text
+    .split(/\r?\n/)
+    .flatMap((raw) => {
+      const line = raw.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "");
+      if (/[@\d]/.test(line)) return [line];
+      const names = line.split(/[,;]/).map((name) => name.trim()).filter(Boolean);
+      return names.length > 1 && names.every((name) => name.includes(" ")) ? names : [line];
+    })
+    .join("\n");
 }
 
 export async function removeStudyKringSash(userId: string): Promise<void> {

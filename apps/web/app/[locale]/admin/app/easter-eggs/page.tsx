@@ -3,21 +3,26 @@ import { hasLocale } from "@/lib/locale";
 import { requirePermission } from "@/lib/session";
 import { listStudyCouples, listStudyKringSashes, STUDY_KRING_SASH_KEYS } from "@/lib/app-api/studyEasterEggs";
 import { listStudySecretBuildings } from "@/lib/app-api/studySecretBuildings";
-import { CoupleForm, KringSashForm, RemoveButton, SecretBuildingForm } from "./EasterEggForms";
+import { CoupleForm, RemoveButton, SecretBuildingForm } from "./EasterEggForms";
+import { KringSashCard } from "./KringSashCard";
 
 /** Hoe een kringlint in de admin heet: de kring zelf. */
 const KRING_NAMES: Record<string, string> = {
   "extras.lint_farmaceutica": "Farmaceutica",
   "extras.lint_lbk": "LBK",
   "extras.lint_industria": "Industria",
+  "extras.lint_apolloon": "Apolloon",
 };
 const kringName = (key: string) => KRING_NAMES[key] ?? key.replace(/^extras\.lint_/, "");
 
 /**
  * De easter eggs van Blokken die bij een persoon horen (december 2026): koppels die op de
- * groepsfoto van de praesidiumgroep hand in hand vooraan staan, en het lint van een andere
- * kring voor zijn praeses, en wie buiten het praesidium het Triflexkot ziet. Ze staan hier en niet in de code, zodat er geen namen in GitHub
- * staan. Je zoekt mensen op naam, dus naast `home.edit` ook `users.search`.
+ * groepsfoto van de praesidiumgroep hand in hand vooraan staan, het lint van een andere kring,
+ * en wie buiten het praesidium het Triflexkot ziet. Ze staan hier en niet in de code, zodat er
+ * geen namen in GitHub staan. Je zoekt mensen op naam, dus naast `home.edit` ook `users.search`.
+ *
+ * Alles onder elkaar en als lijst, niet als tabel: naast elkaar was een kaart smaller dan haar
+ * tabel, en stak die er rechts uit.
  */
 export default async function AdminAppEasterEggs({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
@@ -29,10 +34,10 @@ export default async function AdminAppEasterEggs({ params }: { params: Promise<{
   const dateFormat = new Intl.DateTimeFormat(nl ? "nl-BE" : "en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/Brussels" });
   const [couples, sashes, secrets] = await Promise.all([listStudyCouples(), listStudyKringSashes(), listStudySecretBuildings()]);
   const triflex = secrets.filter((row) => row.key === "triflexkot");
-  const kringOptions = STUDY_KRING_SASH_KEYS.map((key) => ({ key, name: kringName(key) }));
+  const wearers = Object.fromEntries(sashes.map((sash) => [sash.user.id, kringName(sash.key)]));
 
   return (
-    <div className="grid max-w-5xl gap-8 lg:grid-cols-2">
+    <div className="max-w-4xl space-y-10">
       <section className="space-y-3" aria-labelledby="easter-koppels">
         <div>
           <h2 id="easter-koppels" className="text-lg font-semibold">
@@ -47,28 +52,19 @@ export default async function AdminAppEasterEggs({ params }: { params: Promise<{
         </div>
         <div className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-5">
           {couples.length > 0 ? (
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-left text-zinc-500">
-                  <th className="pb-2 font-medium">{t("Koppel", "Couple")}</th>
-                  <th className="pb-2 font-medium">{t("Sinds", "Since")}</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {couples.map((couple) => (
-                  <tr key={couple.a.id} className="border-t border-zinc-100">
-                    <td className="py-2 font-medium">
+            <ul className="divide-y divide-zinc-100 text-sm">
+              {couples.map((couple) => (
+                <li key={couple.a.id} className="flex items-center justify-between gap-4 py-2.5">
+                  <span className="min-w-0">
+                    <span className="block font-medium">
                       {couple.a.name} {t("en", "and")} {couple.b.name}
-                    </td>
-                    <td className="py-2 text-zinc-500">{dateFormat.format(couple.createdAt)}</td>
-                    <td className="py-2 text-right">
-                      <RemoveButton kind="couple" userId={couple.a.id} nl={nl} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    </span>
+                    <span className="block text-xs text-zinc-500">{t(`sinds ${dateFormat.format(couple.createdAt)}`, `since ${dateFormat.format(couple.createdAt)}`)}</span>
+                  </span>
+                  <RemoveButton kind="couple" userId={couple.a.id} nl={nl} />
+                </li>
+              ))}
+            </ul>
           ) : (
             <p className="text-sm text-zinc-500">{t("Nog geen koppels.", "No couples yet.")}</p>
           )}
@@ -85,41 +81,22 @@ export default async function AdminAppEasterEggs({ params }: { params: Promise<{
           </h2>
           <p className="mt-1 text-sm text-zinc-500">
             {t(
-              "De praeses van een andere kring krijgt het lint van zijn kring voor zijn figuur, gratis in de winkel van Blokken. Gekoppeld aan de gebruiker, niet aan de naam. Haal je iemand weg, dan kan die het lint niet meer opnieuw aandoen; wie het al draagt, houdt het tot hij zijn figuur bewaart.",
-              "The president of another faculty gets the sash of their faculty for their figure, free in the Blokken shop. Linked to the user, not the name. Remove someone and they can no longer put the sash on; whoever wears it keeps it until they save their figure.",
+              "Wie je bij een kring zet, krijgt het lint van die kring voor zijn figuur, gratis in de winkel van Blokken. Iemand heeft hoogstens één kringlint. Haal je iemand weg, dan kan die het lint niet meer opnieuw aandoen; wie het al draagt, houdt het tot hij zijn figuur bewaart.",
+              "Whoever you add to a faculty gets its sash for their figure, free in the Blokken shop. Someone has at most one faculty sash. Remove someone and they can no longer put the sash on; whoever wears it keeps it until they save their figure.",
             )}
           </p>
         </div>
-        <div className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-5">
-          {sashes.length > 0 ? (
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-left text-zinc-500">
-                  <th className="pb-2 font-medium">{t("Wie", "Who")}</th>
-                  <th className="pb-2 font-medium">{t("Lint", "Sash")}</th>
-                  <th className="pb-2 font-medium">{t("Draagt het", "Wears it")}</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {sashes.map((sash) => (
-                  <tr key={sash.user.id} className="border-t border-zinc-100">
-                    <td className="py-2 font-medium">{sash.user.name}</td>
-                    <td className="py-2">{kringName(sash.key)}</td>
-                    <td className="py-2 text-zinc-500">{sash.wearing ? t("ja", "yes") : t("nee", "no")}</td>
-                    <td className="py-2 text-right">
-                      <RemoveButton kind="sash" userId={sash.user.id} nl={nl} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <p className="text-sm text-zinc-500">{t("Nog niemand.", "Nobody yet.")}</p>
-          )}
-          <div className="border-t border-zinc-100 pt-4">
-            <KringSashForm nl={nl} options={kringOptions} />
-          </div>
+        <div className="grid items-start gap-4 md:grid-cols-2">
+          {STUDY_KRING_SASH_KEYS.map((key) => (
+            <KringSashCard
+              key={key}
+              nl={nl}
+              sash={key}
+              kring={kringName(key)}
+              people={sashes.filter((sash) => sash.key === key).map((sash) => ({ ...sash.user, wearing: sash.wearing }))}
+              wearers={wearers}
+            />
+          ))}
         </div>
       </section>
 
@@ -137,26 +114,17 @@ export default async function AdminAppEasterEggs({ params }: { params: Promise<{
         </div>
         <div className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-5">
           {triflex.length > 0 ? (
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-left text-zinc-500">
-                  <th className="pb-2 font-medium">{t("Wie", "Who")}</th>
-                  <th className="pb-2 font-medium">{t("Sinds", "Since")}</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {triflex.map((row) => (
-                  <tr key={row.user.id} className="border-t border-zinc-100">
-                    <td className="py-2 font-medium">{row.user.name}</td>
-                    <td className="py-2 text-zinc-500">{dateFormat.format(row.createdAt)}</td>
-                    <td className="py-2 text-right">
-                      <RemoveButton kind="building" userId={row.user.id} building={row.key} nl={nl} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <ul className="divide-y divide-zinc-100 text-sm">
+              {triflex.map((row) => (
+                <li key={row.user.id} className="flex items-center justify-between gap-4 py-2.5">
+                  <span className="min-w-0">
+                    <span className="block font-medium">{row.user.name}</span>
+                    <span className="block text-xs text-zinc-500">{t(`sinds ${dateFormat.format(row.createdAt)}`, `since ${dateFormat.format(row.createdAt)}`)}</span>
+                  </span>
+                  <RemoveButton kind="building" userId={row.user.id} building={row.key} nl={nl} />
+                </li>
+              ))}
+            </ul>
           ) : (
             <p className="text-sm text-zinc-500">{t("Nog niemand buiten het praesidium.", "Nobody outside the praesidium yet.")}</p>
           )}

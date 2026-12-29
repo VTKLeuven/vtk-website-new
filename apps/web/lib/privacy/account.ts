@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "@vtk/db";
 import { deleteObject } from "@vtk/storage";
+import { removeStudyWall } from "@/lib/app-api/studyGroups";
 import { enqueueBotTask } from "@/lib/discord/botQueue";
 import { removeDiscordRoles } from "@/lib/discord/pocAccess";
 import { rolePayload } from "@/lib/discord/roleCatalog";
@@ -337,6 +338,10 @@ async function exportAppData(userId: string) {
     studyNudges,
     studyExams,
     studyExamWishes,
+    studyExamRecalls,
+    studyNotes,
+    studyRuinCarts,
+    studyWallPixels,
     quizAttempts,
     gameScores,
     gameDuels,
@@ -426,6 +431,24 @@ async function exportAppData(userId: string) {
       select: { message: true, createdAt: true, exam: { select: { subjectLabel: true, date: true } } },
       orderBy: { createdAt: "asc" },
     }),
+    // Vragen die je na een examen instuurde; de tekst staat hier enkel tot Burgieclan ze heeft.
+    prisma.studyExamRecall.findMany({
+      ...own,
+      select: { courseId: true, date: true, questions: true, delivered: true, coins: true, createdAt: true },
+      orderBy: { createdAt: "asc" },
+    }),
+    // Wat je op een eiland achterliet of kreeg, de karren puin die je nam, en wat je op een muur tekende.
+    prisma.studyNote.findMany({
+      where: { OR: [{ fromId: userId }, { toId: userId }] },
+      select: { fromId: true, kind: true, text: true, drawing: true, flower: true, createdAt: true, removedAt: true },
+      orderBy: { createdAt: "asc" },
+    }),
+    prisma.studyRuinCart.findMany({ ...own, select: { createdAt: true }, orderBy: { createdAt: "asc" } }),
+    prisma.studyWallPixel.findMany({
+      ...own,
+      select: { groupId: true, x: true, y: true, color: true, placedAt: true },
+      orderBy: { placedAt: "asc" },
+    }),
     prisma.spelQuizAttempt.findMany({
       ...own,
       select: { date: true, correct: true, startedAt: true, finishedAt: true },
@@ -511,6 +534,10 @@ async function exportAppData(userId: string) {
       })),
       exams: studyExams,
       luckWishesSent: studyExamWishes,
+      examQuestions: studyExamRecalls,
+      islandNotes: studyNotes.map(({ fromId, ...note }) => ({ direction: fromId === userId ? "sent" : "received", ...note })),
+      rubbleCarts: studyRuinCarts,
+      wallPixels: studyWallPixels,
     },
     games: {
       quizzes: quizAttempts,
@@ -689,6 +716,7 @@ export async function eraseUserData(userId: string) {
         });
         if (!next) {
           await tx.studyGroup.delete({ where: { id: groupId } });
+          await removeStudyWall(tx, groupId);
         } else {
           const moved = await tx.studyGroup.updateMany({
             where: { id: groupId, ownerId: userId },
@@ -701,12 +729,17 @@ export async function eraseUserData(userId: string) {
       }
       await tx.studyGroup.updateMany({ where: { ownerId: userId }, data: { ownerId: null } });
       await tx.studyNudge.deleteMany({ where: { OR: [{ fromId: userId }, { toId: userId }] } });
+      await tx.studyRuinCart.deleteMany({ where: { userId } });
+      await tx.studyWallMember.deleteMany({ where: { userId } });
+      // Wat dit lid op een muur tekende, blijft van de groep, zonder naam.
+      await tx.studyWallPixel.updateMany({ where: { userId }, data: { userId: null } });
       await tx.studySession.deleteMany({ where: { userId } });
       await tx.studyBuild.deleteMany({ where: { userId } });
       await tx.studyItem.deleteMany({ where: { userId } });
       await tx.studyFreeDay.deleteMany({ where: { userId } });
       await tx.studyExamWish.deleteMany({ where: { fromId: userId } });
       await tx.studyExam.deleteMany({ where: { userId } });
+      await tx.studyExamRecall.deleteMany({ where: { userId } });
       await tx.studyAchievement.deleteMany({ where: { userId } });
       await tx.studyVisitorFind.deleteMany({ where: { userId } });
       await tx.studyProfile.deleteMany({ where: { userId } });
