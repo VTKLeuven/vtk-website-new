@@ -446,6 +446,19 @@ async function main() {
   await setRolePermissions(logistiekRole.id, ["logistiek.manage", "modules.logistiek.access"]);
   await grantRoleToGroup("LOGISTIEK", logistiekRole.id, "DEFAULT");
 
+  // theokot-materiaal: het materiaal van het Theokot op logistiek.vtk.be. Een
+  // eigen rol, zodat je ze ook aan één persoon buiten de groco kan geven.
+  const theokotMateriaalRole = await upsertRole(
+    "theokot-materiaal",
+    "Theokot-materiaal",
+    "Theokot equipment",
+    11,
+    "Het materiaal van het Theokot uitlenen op logistiek.vtk.be: inventaris en aanvragen.",
+    "Lend out Theokot equipment on logistiek.vtk.be: inventory and requests.",
+  );
+  await setRolePermissions(theokotMateriaalRole.id, ["logistiek.theokot"]);
+  await grantRoleToGroup("THEOKOT", theokotMateriaalRole.id, "LEADER");
+
   // Eén rol per post, met de postnaam, toegekend aan die post zelf (elk lid).
   // Meestal een lege container om er later rechten aan te hangen; enkele posten
   // krijgen meteen hun vaste, postspecifieke recht(en) mee (zie postRolePerms).

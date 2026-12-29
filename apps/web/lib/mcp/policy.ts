@@ -126,6 +126,7 @@ export const MCP_PERMISSION_POLICY = {
   "urenloop.manage": { reads: [], creates: [], blocked: ["change 24-hour run dates or overwrite live race stats"] },
   "logistiek.manage": { reads: ["logistiek"], creates: ["app_create:uitleen_category", "app_create:uitleen_item", "app_create:uitleen_event"], blocked: ["reserve stock, approve requests, move money or plan transport"] },
   "logistiek.helpers": { reads: [], creates: [], blocked: ["add or remove trip passengers"] },
+  "logistiek.theokot": { reads: [], creates: [], blocked: ["change Theokot inventory or decide on Theokot equipment requests"] },
   "door.open": { reads: [], creates: [], blocked: ["open doors"] },
   "door.remoteOpen": { reads: [], creates: [], blocked: ["open doors remotely"] },
   "door.manage": { reads: ["door"], creates: [], blocked: ["grant access, create shortcut tokens or open doors"] },

@@ -181,6 +181,9 @@ export const PERMISSIONS = [
   // bijrijders over alle posten heen regelt, hoeft daarvoor de inventaris en de
   // beslisknoppen niet te krijgen. Zie docs/design-decisions.md.
   { code: "logistiek.helpers", labelNl: "Bijrijders van elke rit aanpassen in de transportplanning", labelEn: "Edit the passengers of any trip in the transport planning", category: "logistiek" },
+  // Het materiaal van het Theokot staat op dezelfde site, maar Theokot beslist er
+  // zelf over. Los van `logistiek.manage`: het ene recht geeft het andere niet.
+  { code: "logistiek.theokot", labelNl: "Materiaal van het Theokot uitlenen (inventaris en aanvragen)", labelEn: "Lend out Theokot equipment (inventory and requests)", category: "logistiek" },
 
   // Deurtoegang (KU Leuven-kaartscanner op de deur)
   { code: "door.open", labelNl: "Deur openen met studentenkaart", labelEn: "Open the door with a student card", category: "door" },

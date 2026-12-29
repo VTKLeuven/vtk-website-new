@@ -5462,29 +5462,42 @@ model PianoReservation {
 // gesnapshot zodat catalogswijzigingen bestaande reservaties niet herschrijven.
 // -----------------------------------------------------------------------------
 
+/// Van wie het materiaal is, en dus wie erover beslist: Logistiek (de loods) of
+/// het Theokot. Zelfde tabellen en zelfde flow, maar twee teams met elk hun
+/// eigen recht (`logistiek.manage` en `logistiek.theokot`). Een aanvraag heeft
+/// één eigenaar en enkel items van die eigenaar; vraagt een lid van allebei
+/// iets, dan worden het twee aanvragen.
+enum UitleenOwner {
+  LOGISTIEK
+  THEOKOT
+}
+
 model UitleenCategory {
-  id        String   @id @default(cuid())
+  id        String       @id @default(cuid())
+  owner     UitleenOwner @default(LOGISTIEK)
   name      String
-  sortIndex Int      @default(0)
-  active    Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  sortIndex Int          @default(0)
+  active    Boolean      @default(true)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
 
   items UitleenItem[]
 }
 
 model UitleenItem {
-  id           String  @id @default(cuid())
+  id           String       @id @default(cuid())
+  /// Van wie dit item is; gelijk aan die van de categorie.
+  owner        UitleenOwner @default(LOGISTIEK)
   categoryId   String?
   name         String
   description  String?
   photoKey     String?
   // Aantal fysieke exemplaren; beschikbaarheid = quantity min overlappende
   // APPROVED/PICKED_UP-reservaties in de gevraagde periode.
-  quantity     Int     @default(1)
-  depositCents Int     @default(0) // waarborg per stuk
-  priceCents   Int     @default(0) // huurprijs per stuk per reservatie; 0 = gratis
-  active       Boolean @default(true) // soft-delete: uit de catalogus, historiek blijft
+  quantity     Int          @default(1)
+  depositCents Int          @default(0) // waarborg per stuk
+  priceCents   Int          @default(0) // huurprijs per stuk per reservatie; 0 = gratis
+  active       Boolean      @default(true) // soft-delete: uit de catalogus, historiek blijft
 
   // Een set is een fysiek samengestelde bundel met eigen voorraad; de inhoud
   // (setContents) is louter beschrijvend en koppelt niet aan andere items.
@@ -5528,6 +5541,7 @@ model UitleenItem {
   search Unsupported("tsvector")?
 
   @@index([categoryId, active])
+  @@index([owner, active])
   @@index([search], type: Gin)
 }
 
@@ -5810,6 +5824,8 @@ enum UitleenNotifyKind {
   materiaal
   flesserke
   transport
+  /// Materiaal van het Theokot; gaat naar wie `logistiek.theokot` heeft.
+  theokot
 }
 
 /// Wat er met een aanvraag gebeurde: de aanvrager diende ze in, paste ze aan of
@@ -5890,6 +5906,9 @@ model UitleenTeamNotice {
 
 model UitleenReservation {
   id     String                   @id @default(cuid())
+  /// Wie over deze aanvraag beslist. Bij THEOKOT staan er enkel items van het
+  /// Theokot in: geen depot, geen flesserke, geen levering.
+  owner  UitleenOwner             @default(LOGISTIEK)
   userId String
   status UitleenReservationStatus @default(REQUESTED)
 
@@ -5996,6 +6015,7 @@ model UitleenReservation {
   @@index([userId])
   @@index([collectGoOrderNumber])
   @@index([status, pickupDate])
+  @@index([owner, status])
   @@index([pickupDate, returnDate])
   @@index([requesterType, status])
   @@index([eventId])
