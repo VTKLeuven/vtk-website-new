@@ -674,7 +674,8 @@ hetzelfde tonen en rekenen.
     tekenblad gekocht en op die plaats een tekening, anders `NOT_OWNED` of `NO_DRAWING`).
     Een andere stijl van een avatar (`panda.bamboe`, `STUDY_AVATAR_VARIANTS`) koop je sinds
     30 december 2026 apart (`{ buy: "avatar:panda.bamboe" }`, `STUDY_AVATAR_VARIANT_PRICE`), en
-    pas wanneer je de gewone hebt of ze in dezelfde lijst koopt; anders `NOT_OWNED`.
+    pas wanneer je de gewone hebt of ze in dezelfde lijst koopt; anders `NOT_OWNED`. Ook een
+    verdiende avatar heeft stijlen te koop (31 december 2026), voor wie hem verdiend heeft.
   - `{ theme }`.
   - `{ look }`: je figuur bewaren (`AppStudyLook`). Elk stuk erin dat iets kost, moet
     van jou zijn (`NOT_OWNED`); een stuk dat niet bestaat of in het verkeerde deel

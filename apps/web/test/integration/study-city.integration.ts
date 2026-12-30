@@ -556,6 +556,13 @@ describe('samen blokken als pixelstad', () => {
     await prisma.studyProfile.update({ where: { userId: lotte }, data: { coins: 320 } });
     await buyStudyItem(lotte, ['avatar:eend.piraat', 'avatar:eend']);
     expect((await studyShop(lotte)).coins).toBe(0);
+    // Bij een verdiende avatar koop je de stijlen pas als je hem verdiend hebt.
+    await prisma.studyProfile.update({ where: { userId: lotte }, data: { coins: 200 } });
+    await expect(buyStudyItem(lotte, 'avatar:bibliothecaris.kar')).rejects.toThrow(new StudyShopError('NOT_OWNED'));
+    await prisma.studyItem.create({ data: { userId: lotte, item: 'avatar:bibliothecaris', price: 0 } });
+    await buyStudyItem(lotte, 'avatar:bibliothecaris.kar');
+    await wearStudyAvatar(lotte, 'bibliothecaris.kar');
+    expect(await studyShop(lotte)).toMatchObject({ coins: 0, avatar: 'bibliothecaris.kar' });
 
     await wearStudyAvatar(lotte, 'uil');
     const overview = await studyOverview(request, people[1], START);

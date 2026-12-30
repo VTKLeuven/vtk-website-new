@@ -12,6 +12,7 @@ import {
   STUDY_AVATARS,
   STUDY_AVATAR_VARIANT_PRICE,
   STUDY_AVATAR_VARIANTS,
+  STUDY_EARNED_AVATARS,
   STUDY_BUILDINGS,
   STUDY_BUILDINGS_BEFORE_2026_12_18,
   STUDY_DRAWING_EMPTY,
@@ -706,15 +707,17 @@ describe("varianten van een avatar", () => {
     expect(studyAvatarBase("panda.draak")).toBeNull();
     expect(studyAvatarBase("raket.bamboe")).toBeNull();
     expect(studyAvatarVariants("panda")).toEqual(["panda", "panda.bamboe", "panda.gluurt"]);
-    expect(studyAvatarVariants("raket")).toEqual(["raket"]);
+    expect(studyAvatarVariants("raket")).toEqual(["raket", "raket.maan", "raket.start", "raket.karton"]);
+    expect(studyAvatarVariants("bestaat-niet")).toEqual(["bestaat-niet"]);
     expect(studyAvatarBase("eend.cowboy")).toBe("eend");
     expect(studyAvatarBase("eendvrouw.koning")).toBe("eendvrouw");
     expect(studyAvatarBase("woerd.cowboy")).toBeNull();
   });
 
-  it("heeft enkel varianten van avatars die te koop zijn", () => {
-    const keys = new Set<string>(STUDY_AVATARS.map((avatar) => avatar.key));
-    for (const base of Object.keys(STUDY_AVATAR_VARIANTS)) expect(keys.has(base)).toBe(true);
+  it("heeft bij elke avatar andere stijlen, ook bij de verdiende, en van geen andere", () => {
+    const keys = [...STUDY_AVATARS, ...STUDY_EARNED_AVATARS].map((avatar) => avatar.key as string);
+    expect(Object.keys(STUDY_AVATAR_VARIANTS).sort()).toEqual([...keys].sort());
+    for (const styles of Object.values(STUDY_AVATAR_VARIANTS)) expect(new Set(styles).size).toBe(styles.length);
   });
 
   it("verkoopt elke stijl apart, voor dezelfde prijs, en de gewone voor haar eigen prijs", () => {
@@ -724,6 +727,9 @@ describe("varianten van een avatar", () => {
     expect(STUDY_AVATAR_VARIANT_PRICE).toBe(200);
     expect(studyItemPrice("avatar:panda")).toBe(150);
     expect(studyItemPrice("avatar:panda.draak")).toBeNull();
+    // Van een verdiende avatar koop je enkel de stijlen.
+    expect(studyItemPrice("avatar:bibliothecaris")).toBeNull();
+    expect(studyItemPrice("avatar:bibliothecaris.kar")).toBe(STUDY_AVATAR_VARIANT_PRICE);
   });
 
   it("heeft elke avatar maar een keer", () => {
