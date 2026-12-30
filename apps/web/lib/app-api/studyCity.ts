@@ -11,7 +11,10 @@ import {
   currentLandmarkKey,
   STUDY_AVATARS,
   studyAvatarBase,
+  studyAvatarVariants,
   STUDY_AVATAR_DRAWN,
+  STUDY_AVATAR_VARIANT_PRICE,
+  STUDY_AVATAR_VARIANTS,
   STUDY_AVATAR_FIGURE,
   STUDY_DRAWING_PRICE,
   STUDY_DRAWING_SLOTS,
@@ -249,8 +252,13 @@ export { StudyShopError };
 
 // ── De winkel ───────────────────────────────────────────────────────────────
 
+/** Elke stijl naast de gewone avatar: `panda.bamboe`, `eend.piraat`. */
+const AVATAR_STYLES = Object.keys(STUDY_AVATAR_VARIANTS).flatMap((base) => studyAvatarVariants(base).slice(1));
+
 const PRICES: ReadonlyMap<string, number> = new Map([
   ...STUDY_AVATARS.map((avatar) => [`avatar:${avatar.key}`, avatar.price] as const),
+  // Elke andere stijl van een avatar is een eigen aankoop (`avatar:panda.bamboe`).
+  ...AVATAR_STYLES.map((style) => [`avatar:${style}`, STUDY_AVATAR_VARIANT_PRICE] as const),
   [`avatar:${STUDY_AVATAR_DRAWN}`, STUDY_DRAWING_PRICE] as const,
   ...STUDY_THEMES.map((theme) => [`theme:${theme.key}`, theme.price] as const),
 ]);
@@ -379,7 +387,8 @@ const isDuplicate = (error: unknown) => (error as { code?: string } | null)?.cod
 /**
  * Kopen, één ding of een lijst. Een lijst koopt alles of niets, voor de som; wat
  * niets kost of wat je al hebt, slaat ze over. Kopen wat je al hebt, kost dus niets
- * en is geen fout: twee keer tikken mag.
+ * en is geen fout: twee keer tikken mag. Een stijl van een avatar kan pas wie de gewone
+ * heeft, of ze in dezelfde lijst koopt; anders is het `NOT_OWNED` en gaat er niets af.
  */
 export async function buyStudyItem(userId: string, items: string | readonly string[]): Promise<void> {
   const rows: { userId: string; item: string; price: number }[] = [];
@@ -390,14 +399,26 @@ export async function buyStudyItem(userId: string, items: string | readonly stri
     if (price > 0) rows.push({ userId, item, price });
   }
   if (rows.length === 0) return;
+  const bases = [...new Set(rows.flatMap(({ item }) => styleBaseItem(item) ?? []))].filter((item) => !FREE_ITEMS.includes(item));
   await prisma.$transaction(async (tx) => {
     // Wat er al staat, ook wat een aankoop tegelijk net kocht, slaat de databank
     // over, en betaald wordt enkel wat er echt bijkwam. Altijd in dezelfde volgorde,
     // zodat twee lijsten tegelijk elkaar niet vastzetten.
     const bought = await tx.studyItem.createManyAndReturn({ data: rows, skipDuplicates: true, select: { price: true } });
+    if (bases.length > 0 && (await tx.studyItem.count({ where: { userId, item: { in: bases } } })) < bases.length) {
+      throw new StudyShopError("NOT_OWNED");
+    }
     const total = bought.reduce((sum, row) => sum + row.price, 0);
     if (total > 0) await payStudyCoins(tx, userId, total);
   });
+}
+
+/** De gewone avatar bij een stijl, als aankoop: `avatar:panda` voor `avatar:panda.bamboe`, en niets voor de rest. */
+function styleBaseItem(item: string): string | null {
+  if (!item.startsWith("avatar:")) return null;
+  const key = item.slice("avatar:".length);
+  const base = studyAvatarBase(key);
+  return base !== null && base !== key ? `avatar:${base}` : null;
 }
 
 async function requireOwned(userId: string, item: string): Promise<void> {
@@ -410,7 +431,7 @@ async function requireOwned(userId: string, item: string): Promise<void> {
 /**
  * `null` is je profielfoto; `figuur` je figuur, en die moet er dan al zijn; `tekening`
  * de tekening op plaats `slot`, met het tekenblad gekocht; `panda.bamboe` een andere
- * tekening van een avatar die je hebt (`STUDY_AVATAR_VARIANTS`).
+ * stijl van een avatar (`STUDY_AVATAR_VARIANTS`), die je apart kocht.
  */
 export async function wearStudyAvatar(userId: string, avatar: string | null, slot = 0): Promise<void> {
   if (avatar === STUDY_AVATAR_FIGURE) {
@@ -427,10 +448,9 @@ export async function wearStudyAvatar(userId: string, avatar: string | null, slo
     return;
   }
   if (avatar !== null) {
-    // Een variant (`panda.bamboe`) mag wie de gewone heeft.
-    const base = studyAvatarBase(avatar);
-    if (base === null) throw new StudyShopError("NOT_OWNED");
-    await requireOwned(userId, `avatar:${base}`);
+    // Een stijl die niet bestaat (`panda.draak`), is er ook geen die van jou kan zijn.
+    if (studyAvatarBase(avatar) === null) throw new StudyShopError("NOT_OWNED");
+    await requireOwned(userId, `avatar:${avatar}`);
   }
   await prisma.studyProfile.upsert({ where: { userId }, update: { avatar }, create: { userId, avatar } });
 }

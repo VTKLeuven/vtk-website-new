@@ -537,12 +537,25 @@ describe('samen blokken als pixelstad', () => {
     await buyStudyItem(lotte, bought);
     expect((await studyShop(lotte)).coins).toBe(40);
 
-    // Een andere tekening van de panda mag pas wie de panda heeft, en een verzonnen variant nooit.
+    // Elke stijl koop je apart, en pas met de gewone erbij. Zonder gaat er niets af.
+    await prisma.studyProfile.update({ where: { userId: lotte }, data: { coins: 600 } });
+    await expect(buyStudyItem(lotte, 'avatar:panda.bamboe')).rejects.toThrow(new StudyShopError('NOT_OWNED'));
+    expect((await studyShop(lotte)).coins).toBe(600);
+    await buyStudyItem(lotte, 'avatar:panda');
     await expect(wearStudyAvatar(lotte, 'panda.bamboe')).rejects.toThrow(new StudyShopError('NOT_OWNED'));
-    await prisma.studyItem.create({ data: { userId: lotte, item: 'avatar:panda', price: 0 } });
+    await buyStudyItem(lotte, 'avatar:panda.bamboe');
+    await buyStudyItem(lotte, 'avatar:panda.bamboe');
+    expect((await studyShop(lotte)).coins).toBe(250);
     await wearStudyAvatar(lotte, 'panda.bamboe');
     expect((await studyShop(lotte)).avatar).toBe('panda.bamboe');
+    await expect(wearStudyAvatar(lotte, 'panda.gluurt')).rejects.toThrow(new StudyShopError('NOT_OWNED'));
     await expect(wearStudyAvatar(lotte, 'panda.draak')).rejects.toThrow(new StudyShopError('NOT_OWNED'));
+    await expect(buyStudyItem(lotte, 'avatar:panda.draak')).rejects.toThrow(new StudyShopError('UNKNOWN_ITEM'));
+    // Samen in een lijst mag ook, maar enkel als het saldo voor allebei volstaat.
+    await expect(buyStudyItem(lotte, ['avatar:eend', 'avatar:eend.piraat'])).rejects.toThrow(new StudyShopError('NOT_ENOUGH_COINS'));
+    await prisma.studyProfile.update({ where: { userId: lotte }, data: { coins: 320 } });
+    await buyStudyItem(lotte, ['avatar:eend.piraat', 'avatar:eend']);
+    expect((await studyShop(lotte)).coins).toBe(0);
 
     await wearStudyAvatar(lotte, 'uil');
     const overview = await studyOverview(request, people[1], START);

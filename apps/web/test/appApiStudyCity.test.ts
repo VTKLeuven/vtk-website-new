@@ -10,6 +10,7 @@ vi.mock("@vtk/db", () => ({ prisma: {} }));
 
 import {
   STUDY_AVATARS,
+  STUDY_AVATAR_VARIANT_PRICE,
   STUDY_AVATAR_VARIANTS,
   STUDY_BUILDINGS,
   STUDY_BUILDINGS_BEFORE_2026_12_18,
@@ -698,7 +699,7 @@ describe("je figuur", () => {
 });
 
 describe("varianten van een avatar", () => {
-  it("draagt een variant op de avatar die je kocht, en kent geen verzonnen variant", () => {
+  it("kent bij elke stijl de gewone avatar, en geen verzonnen stijl", () => {
     expect(studyAvatarBase("panda")).toBe("panda");
     expect(studyAvatarBase("panda.bamboe")).toBe("panda");
     expect(studyAvatarBase("panda.gluurt")).toBe("panda");
@@ -714,5 +715,18 @@ describe("varianten van een avatar", () => {
   it("heeft enkel varianten van avatars die te koop zijn", () => {
     const keys = new Set<string>(STUDY_AVATARS.map((avatar) => avatar.key));
     for (const base of Object.keys(STUDY_AVATAR_VARIANTS)) expect(keys.has(base)).toBe(true);
+  });
+
+  it("verkoopt elke stijl apart, voor dezelfde prijs, en de gewone voor haar eigen prijs", () => {
+    for (const base of Object.keys(STUDY_AVATAR_VARIANTS)) {
+      for (const style of studyAvatarVariants(base).slice(1)) expect(studyItemPrice(`avatar:${style}`)).toBe(STUDY_AVATAR_VARIANT_PRICE);
+    }
+    expect(STUDY_AVATAR_VARIANT_PRICE).toBe(200);
+    expect(studyItemPrice("avatar:panda")).toBe(150);
+    expect(studyItemPrice("avatar:panda.draak")).toBeNull();
+  });
+
+  it("heeft elke avatar maar een keer", () => {
+    expect(new Set(STUDY_AVATARS.map((avatar) => avatar.key)).size).toBe(STUDY_AVATARS.length);
   });
 });
