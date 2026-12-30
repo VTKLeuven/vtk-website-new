@@ -9887,6 +9887,11 @@ jouwe niet. De ranglijst en het eiland gaan terug zoals bij elke groep: tot de g
 dat is hier je eerste vriendschap met iemand die erin zit. Overal waar je vriend wordt, staat dat
 het ook over je studietijd gaat.
 
+**Een groepsgenoot vraag je als vriend waar je hem ziet** (30 december 2026): lang drukken op
+zijn avatar in de ranglijst geeft naast porren ook een vriendschapsverzoek. Het blijft een verzoek,
+want een groep delen is nog geen toestemming om iemands lessen te zien. Dat kan enkel bij wie nu in
+je groep zit (`askGroupMember` in `studyFriends.ts`).
+
 **De teller loopt door buiten de app** (november 2026; tot dan was weg uit de
 app pauze). Wie gaat studeren, legt zijn telefoon weg, en een teller die dan
 stilvalt meet net het studeren niet. Een pauze neem je nu met de knop, en een

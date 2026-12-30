@@ -204,6 +204,39 @@ const MAX_OPEN_REQUESTS = 30;
 
 const searchable = { active: true, deletedAt: null, onboardedAt: { not: null } } satisfies Prisma.UserWhereInput;
 
+/** Hoe je tot een ander lid staat; bij `received` staat ook het verzoek dat op je wacht. */
+type Standing = Pick<AppFriendCandidate, "status" | "requestId">;
+
+/** Hoe je tot elk van deze leden staat. Een verzoek dat je weigerde, telt niet als `received`. */
+export async function friendStandings(userId: string, ids: string[]): Promise<Map<string, Standing>> {
+  const [friendships, requests] = await Promise.all([
+    prisma.planningFriendship.findMany({
+      where: { AND: [mine(userId), { OR: [{ userAId: { in: ids } }, { userBId: { in: ids } }] }] },
+      select: { userAId: true, userBId: true },
+    }),
+    prisma.planningFriendRequest.findMany({
+      where: {
+        OR: [
+          { fromId: userId, toId: { in: ids } },
+          { toId: userId, fromId: { in: ids }, declinedAt: null },
+        ],
+      },
+      select: { id: true, fromId: true, toId: true },
+    }),
+  ]);
+  const friends = new Set(friendships.map((row) => (row.userAId === userId ? row.userBId : row.userAId)));
+  const sent = new Set(requests.filter((row) => row.fromId === userId).map((row) => row.toId));
+  const received = new Map(requests.filter((row) => row.toId === userId).map((row) => [row.fromId, row.id]));
+  return new Map(
+    ids.map((id): [string, Standing] => {
+      if (friends.has(id)) return [id, { status: "friend" }];
+      const requestId = received.get(id);
+      if (requestId) return [id, { status: "received", requestId }];
+      return [id, { status: sent.has(id) ? "sent" : "none" }];
+    }),
+  );
+}
+
 /** Leden waarvan elk woord van de zoekopdracht in de naam staat, met hoe je tot hen staat. */
 export async function searchFriendCandidates(
   userId: string,
@@ -224,34 +257,13 @@ export async function searchFriendCandidates(
   });
   if (users.length === 0) return [];
 
-  const ids = users.map((user) => user.id);
-  const [friendships, requests] = await Promise.all([
-    prisma.planningFriendship.findMany({
-      where: { AND: [mine(userId), { OR: [{ userAId: { in: ids } }, { userBId: { in: ids } }] }] },
-      select: { userAId: true, userBId: true },
-    }),
-    prisma.planningFriendRequest.findMany({
-      where: {
-        OR: [
-          { fromId: userId, toId: { in: ids } },
-          { toId: userId, fromId: { in: ids }, declinedAt: null },
-        ],
-      },
-      select: { id: true, fromId: true, toId: true },
-    }),
-  ]);
-  const friends = new Set(friendships.map((row) => (row.userAId === userId ? row.userBId : row.userAId)));
-  const sent = new Set(requests.filter((row) => row.fromId === userId).map((row) => row.toId));
-  const received = new Map(requests.filter((row) => row.toId === userId).map((row) => [row.fromId, row.id]));
+  const standings = await friendStandings(userId, users.map((user) => user.id));
   const expiresAt = new Date(now.getTime() + REF_TTL_MS);
-
-  return users.map((user): AppFriendCandidate => {
-    const ref = createFriendRefToken(user.id, expiresAt);
-    if (friends.has(user.id)) return { ref, name: user.name, status: "friend" };
-    const requestId = received.get(user.id);
-    if (requestId) return { ref, name: user.name, status: "received", requestId };
-    return { ref, name: user.name, status: sent.has(user.id) ? "sent" : "none" };
-  });
+  return users.map((user): AppFriendCandidate => ({
+    ref: createFriendRefToken(user.id, expiresAt),
+    name: user.name,
+    ...standings.get(user.id)!,
+  }));
 }
 
 /** Je verzoeken: wat op jouw antwoord wacht, en wat jij stuurde. */
@@ -282,14 +294,25 @@ export async function friendsPayload(userId: string, added?: AppFriend): Promise
   return { friends, ...requests, ...(added ? { added } : {}) };
 }
 
-/**
- * Een verzoek sturen aan wie je vond. Vroeg die jou al (ook als je dat weigerde),
- * dan zijn jullie meteen vrienden en geeft dit die vriend terug; anders `null`.
- */
+/** Een verzoek sturen aan wie je bij het zoeken vond (`ref`); zie `requestFriend`. */
 export async function sendFriendRequest(userId: string, ref: string, now = new Date()): Promise<AppFriend | null> {
   const verified = verifyFriendRefToken(ref, now);
   if (!verified.ok) throw new FriendCodeError(verified.reason === "PASS_EXPIRED" ? "CODE_EXPIRED" : "CODE_INVALID");
-  const targetId = verified.userId;
+  return requestFriend(userId, verified.userId, now);
+}
+
+/** Mag dit lid een verzoek krijgen? Dezelfde regel als `searchable`, op een rij die je al hebt. */
+export function canBeAsked(user: { active: boolean; deletedAt: Date | null; onboardedAt: Date | null }): boolean {
+  return user.active && user.deletedAt === null && user.onboardedAt !== null;
+}
+
+/**
+ * Een verzoek sturen. Vroeg de ander jou al (ook als je dat weigerde), dan zijn jullie
+ * meteen vrienden en geeft dit die vriend terug; anders `null`. **De aanroeper bewijst dat
+ * je dit account mag kennen**: met een `ref` uit het zoeken, of omdat het in je groep zit
+ * (`askGroupMember` in `lib/app-api/studyFriends.ts`).
+ */
+export async function requestFriend(userId: string, targetId: string, now = new Date()): Promise<AppFriend | null> {
   if (targetId === userId) throw new FriendCodeError("OWN_CODE");
   const [target, me] = await Promise.all([
     prisma.user.findFirst({ where: { id: targetId, ...searchable }, select: { name: true } }),

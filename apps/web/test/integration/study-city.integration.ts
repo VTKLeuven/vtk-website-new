@@ -25,6 +25,7 @@ const { leaveStudyNote, studyMemberIsland, studyNotesFor } = await import('@/lib
 const { grantStudySecretBuilding, listStudySecretBuildings, revokeStudySecretBuilding } = await import('@/lib/app-api/studySecretBuildings');
 const { listStudyKringSashes, removeStudyKringSash, setStudyKringSashes } = await import('@/lib/app-api/studyEasterEggs');
 const { addFriend, createFriendLink, friendInvite, friendLink } = await import('@/lib/burgieclan/friends');
+const { askGroupMember } = await import('@/lib/app-api/studyFriends');
 
 /**
  * Samen blokken als pixelstad tegen een echte databank: een gebouw dat een wissel
@@ -1025,6 +1026,35 @@ describe('samen blokken als pixelstad', () => {
     await expect(addFriend(noor, first)).rejects.toThrow('CODE_INVALID');
     await prisma.planningFriendLink.update({ where: { userId: lotte }, data: { expiresAt: new Date(0) } });
     await expect(addFriend(noor, second)).rejects.toThrow('CODE_EXPIRED');
+  });
+
+  it('vraagt een groepsgenoot als vriend, en zegt in de ranglijst hoe je tot hem staat', async () => {
+    const [lotte, daan, noor] = people;
+    const pair = { OR: [{ userAId: { in: people } }, { userBId: { in: people } }] };
+    await prisma.planningFriendship.deleteMany({ where: pair });
+    const standing = async (userId: string, otherId: string) =>
+      (await studyOverview(request, userId, START)).groups
+        .find((entry) => entry.id === groupId)
+        ?.members.find((member) => member.userId === otherId)?.friendship;
+    try {
+      // Wie de site nog nooit opende, kan geen verzoek krijgen.
+      expect(await standing(lotte, daan)).toBeUndefined();
+      await prisma.user.updateMany({ where: { id: { in: people } }, data: { onboardedAt: START } });
+      expect(await standing(lotte, daan)).toBe('none');
+      expect(await standing(lotte, lotte)).toBeUndefined();
+
+      await expect(askGroupMember(lotte, groupId, noor, 'nl')).rejects.toThrow('NOT_FOUND');
+      await expect(askGroupMember(noor, groupId, daan, 'nl')).rejects.toThrow('NOT_FOUND');
+
+      expect((await askGroupMember(lotte, groupId, daan, 'nl')).added).toBeUndefined();
+      expect([await standing(lotte, daan), await standing(daan, lotte)]).toEqual(['sent', 'received']);
+      expect((await askGroupMember(daan, groupId, lotte, 'nl')).added?.name).toBe('Lotte Peeters');
+      expect([await standing(lotte, daan), await standing(daan, lotte)]).toEqual(['friend', 'friend']);
+    } finally {
+      await prisma.planningFriendRequest.deleteMany({ where: { fromId: { in: people } } });
+      await prisma.planningFriendship.deleteMany({ where: pair });
+      await prisma.user.updateMany({ where: { id: { in: people } }, data: { onboardedAt: null } });
+    }
   });
 
   it('zet je vrienden vanzelf in een groep, voor iedereen een andere, tot je eruit stapt', async () => {

@@ -3829,6 +3829,13 @@ export type AppStudyMemberState = {
    * staan vooraan, naast elkaar. Afwezig: niemand, of een oudere server.
    */
   holdsHandWith?: string;
+  /**
+   * Hoe jij tot dit lid staat (30 december 2026): bij `none` kan je een verzoek sturen en bij
+   * `received` het zijne aanvaarden, allebei met `POST /studeren/groepen/:id/leden/:userId/vriend`
+   * (geeft `AppFriends`). Afwezig bij jezelf, bij wie geen verzoek kan krijgen en bij een
+   * oudere server; bied het dan niet aan.
+   */
+  friendship?: AppFriendCandidate["status"];
   isYou: boolean;
 };
 

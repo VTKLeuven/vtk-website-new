@@ -49,6 +49,7 @@ import { studyPeriod } from "@/lib/app-api/studyPeriods";
 import { wrappedReady } from "@/lib/app-api/studyWrappedReady";
 import { partnersAmong } from "@/lib/app-api/studyEasterEggs";
 import { isAppRequest } from "@/lib/app-api/usage";
+import { canBeAsked, friendStandings } from "@/lib/burgieclan/friends";
 import { SETTLED, ownTallies, settledSeconds, straddling } from "@/lib/app-api/studyTallies";
 import { brusselsYMD, shiftYMD, ymdKey } from "@/lib/brussels";
 import { currentWorkingYear, formatWorkingYear, workingYearStart } from "@/lib/workingYear";
@@ -807,10 +808,10 @@ async function groupStates(
 
   // Eén vraag voor alle groepen samen. Per groep vragen zou betekenen dat wie in
   // vijf groepen zit vijf keer dezelfde rijen ophaalt.
-  const [people, times, profiles, drawn, lockedOf, partnerOf, pauses] = await Promise.all([
+  const [people, times, profiles, drawn, lockedOf, partnerOf, pauses, standings] = await Promise.all([
     prisma.user.findMany({
       where: { id: { in: everyone } },
-      select: { id: true, name: true, avatarKey: true },
+      select: { id: true, name: true, avatarKey: true, active: true, deletedAt: true, onboardedAt: true },
     }),
     memberTimes(everyone, now, periodFrom),
     // De figuur in dezelfde vraag: wie er een heeft, staat op de groepsfoto, ook met zijn foto als
@@ -829,6 +830,8 @@ async function groupStates(
     groups.some((group) => group.kind === "praesidium") ? partnersAmong(everyone) : Promise.resolve(new Map<string, string>()),
     // Een lopende vraag om pauze per groep, met wie eraan komt.
     openPausesOf(groups, now, userId, () => visitorNames([userId])),
+    // Of je vrienden bent, zodat de app kan voorstellen om iemand uit de groep te vragen.
+    friendStandings(userId, everyone.filter((memberId) => memberId !== userId)),
   ]);
   const profileOf = new Map(profiles.map((profile) => [profile.userId, profile]));
   const drawingOf = new Map(drawn.map((profile) => [profile.userId, wornStudyDrawing(profile)]));
@@ -868,6 +871,7 @@ async function groupStates(
         weekSeconds: week,
         todaySeconds: today,
         periodSeconds: period,
+        ...(memberId !== userId && person && canBeAsked(person) ? { friendship: standings.get(memberId)!.status } : {}),
         isYou: memberId === userId,
       } satisfies AppStudyMemberState;
       return [memberId, state] as const;

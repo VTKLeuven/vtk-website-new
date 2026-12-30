@@ -637,6 +637,14 @@ De melding van een por draagt `por=1` in haar pad: daarop toont de app bij de ti
 De grenzen staan in `lib/app-api/studyNudges.ts`. Foutcodes: `TOO_SOON`,
 `NOT_STUDYING`, `IS_STUDYING`, `QUIET_HOURS`, `NOT_FOUND`.
 
+### `POST /api/app/v1/studeren/groepen/[id]/leden/[userId]/vriend`
+
+Een groepsgenoot een vriendschapsverzoek sturen, zonder hem op naam te zoeken (30 december
+2026). Geeft `AppFriends`, zoals `POST /vrienden/verzoeken` en met dezelfde regels en
+foutcodes: vroeg die jou al, dan zijn jullie meteen vrienden (`added`). Wie niet met jou in de
+groep zit, geeft `NOT_FOUND`. `friendship` op elk lid in het overzicht zegt hoe je tot hem
+staat; ontbreekt dat, dan kan hij geen verzoek krijgen.
+
 ### `PATCH /api/app/v1/studeren/doel`
 
 `{ dailyGoalMinutes?, weeklyGoalMinutes? }`; wat ontbreekt, blijft staan. Het dagdoel

@@ -19,8 +19,18 @@ vi.mock("@vtk/db", () => ({ prisma: db }));
 const push = vi.hoisted(() => ({ sendPushToUsers: vi.fn(), usersWantingTopic: vi.fn() }));
 vi.mock("@/lib/app-api/push", () => ({ sendPushToUsers: push.sendPushToUsers }));
 vi.mock("@/lib/app-api/notificationPrefs", () => ({ usersWantingTopic: push.usersWantingTopic }));
+const groups = vi.hoisted(() => ({ groupMemberIds: vi.fn() }));
+vi.mock("@/lib/app-api/studyGroups", () => ({
+  groupMemberIds: groups.groupMemberIds,
+  StudyGroupError: class StudyGroupError extends Error {
+    constructor(readonly code: string) {
+      super(code);
+    }
+  },
+}));
 
 import type { AppFriendSession } from "@/lib/app-api/contract";
+import { askGroupMember } from "@/lib/app-api/studyFriends";
 import {
   createFriendRefToken,
   createFriendToken,
@@ -302,5 +312,38 @@ describe("zoeken op naam en verzoeken", () => {
     db.planningFriendRequest.deleteMany.mockResolvedValue({ count: 0 });
     await expect(withdrawFriendRequest("eve", "r1")).rejects.toMatchObject({ code: "REQUEST_NOT_FOUND" });
     expect(db.planningFriendRequest.deleteMany).toHaveBeenCalledWith({ where: { id: "r1", fromId: "eve" } });
+  });
+});
+
+describe("een groepsgenoot als vriend vragen", () => {
+  beforeEach(() => {
+    groups.groupMemberIds.mockResolvedValue({ kind: "friends", name: "Kot", members: ["ada", "bob"] });
+    db.user.findFirst.mockResolvedValue({ name: "Ada" });
+    db.user.findUnique.mockResolvedValue({ name: "Bob" });
+    db.planningFriendship.findUnique.mockResolvedValue(null);
+    db.planningFriendship.findMany.mockResolvedValue([]);
+    db.planningFriendship.count.mockResolvedValue(0);
+    db.planningFriendRequest.findUnique.mockResolvedValue(null);
+    db.planningFriendRequest.findMany.mockResolvedValue([]);
+    db.planningFriendRequest.count.mockResolvedValue(0);
+  });
+
+  it("stuurt een verzoek aan wie in je groep zit", async () => {
+    expect(await askGroupMember("bob", "g1", "ada", "nl")).not.toHaveProperty("added");
+    expect(groups.groupMemberIds).toHaveBeenCalledWith("bob", "g1", "nl");
+    expect(db.planningFriendRequest.create).toHaveBeenCalledWith({ data: expect.objectContaining({ fromId: "bob", toId: "ada" }) });
+    expect(push.sendPushToUsers).toHaveBeenCalledWith(["ada"], expect.any(Function));
+  });
+
+  it("maakt meteen vrienden als die jou al vroeg", async () => {
+    db.planningFriendRequest.findUnique.mockResolvedValueOnce({ id: "r1" });
+    db.planningFriendship.upsert.mockResolvedValue({ id: "f1" });
+    expect(await askGroupMember("bob", "g1", "ada", "nl")).toMatchObject({ added: { id: "f1", name: "Ada" } });
+  });
+
+  it("kent niemand buiten de groep, en jezelf niet", async () => {
+    await expect(askGroupMember("bob", "g1", "eve", "nl")).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(askGroupMember("bob", "g1", "bob", "nl")).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(db.planningFriendRequest.create).not.toHaveBeenCalled();
   });
 });
