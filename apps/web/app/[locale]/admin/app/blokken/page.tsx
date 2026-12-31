@@ -23,6 +23,7 @@ import { requirePermission } from "@/lib/session";
 import { brusselsDay } from "@/lib/app-usage-series";
 import { SUBJECT_MIN_MEMBERS, type StudyStats } from "@/lib/study-stats";
 import { studyStatsCache, warmAppAdmin } from "@/lib/appAdminCache";
+import { BLOKKEN_STATS_SINCE } from "@/lib/statsSince";
 import { DailyChart } from "@/components/admin/DailyChart";
 import { AdminMetric } from "@/components/ticketing/admin/AdminMetric";
 import { formatNumber, formatPercent } from "@/components/ticketing/admin/format";
@@ -213,7 +214,7 @@ export default async function AdminAppBlokken({
       );
     }
 
-    const measuredLater = requestedFrom === null || s.measuringSince > requestedFrom;
+    const measuredLater = requestedFrom === null || requestedFrom < BLOKKEN_STATS_SINCE;
     const totalSocial = s.social.cheers + s.social.nudges + s.social.pauses + s.social.flowers + s.social.drawings + s.social.letters;
 
     return (
@@ -221,8 +222,8 @@ export default async function AdminAppBlokken({
         {measuredLater ? (
           <p className="ticket-admin-help">
             {t(
-              `De eerste studiesessie was op ${dayLabel(brusselsDay(s.measuringSince), true)}; de periode begint daar.`,
-              `The first study session was on ${dayLabel(brusselsDay(s.measuringSince), true)}; the period starts there.`,
+              `De cijfers tellen vanaf ${dayLabel(brusselsDay(BLOKKEN_STATS_SINCE), true)}, toen de app publiek werd. Wat testers ervoor studeerden, telt niet mee.`,
+              `The figures count from ${dayLabel(brusselsDay(BLOKKEN_STATS_SINCE), true)}, when the app went public. What testers studied before that is left out.`,
             )}
           </p>
         ) : null}

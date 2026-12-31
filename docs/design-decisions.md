@@ -802,6 +802,10 @@ bouwstenen als de ticketstatistieken (`DailyChart`, de kengetal-tegels, de
 tabellen met een balkje), zodat de twee één familie zijn. De regels staan in
 `lib/theokot-stats.ts`, puur en getest.
 
+- **De cijfers beginnen op 20 september 2026** (`THEOKOT_STATS_SINCE` in
+  `lib/statsSince.ts`), het begin van het academiejaar. De verkoopdagen in de zomer
+  ervoor waren testen. Dat geldt enkel voor 26-27, ook wanneer je dat jaar later
+  terugkijkt; een volgend werkingsjaar begint gewoon op 15 juli.
 - **Verkocht is opgehaald**, zoals op het overzicht per dag. **Besteld** is
   alles wat nog een bestelling is; een annulatie wist de bestelling en bestaat
   dus niet in de cijfers.

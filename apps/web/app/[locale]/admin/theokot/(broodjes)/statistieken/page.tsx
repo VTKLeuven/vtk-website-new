@@ -22,6 +22,7 @@ import type { Locale } from "@vtk/i18n";
 import { currentWorkingYear, formatWorkingYear, workingYearStart } from "@/lib/workingYear";
 import { loadTheokotStats } from "@/lib/theokot-stats-server";
 import type { ProductStats } from "@/lib/theokot-stats";
+import { THEOKOT_STATS_SINCE } from "@/lib/statsSince";
 import { DailyChart } from "@/components/admin/DailyChart";
 import { AdminMetric } from "@/components/ticketing/admin/AdminMetric";
 import {
@@ -124,6 +125,8 @@ export default async function TheokotStatsPage({
           : { from: null, to: now };
   const stats = await loadTheokotStats(range);
   const { totals } = stats;
+  // De periode begint vroeger dan de cijfers: zeg dat de testverkopen niet meetellen.
+  const startsLater = range.to > THEOKOT_STATS_SINCE && (range.from === null || range.from < THEOKOT_STATS_SINCE);
 
   const n = (value: number) => formatNumber(value, locale);
   const n1 = (value: number) => formatNumber(Math.round(value * 10) / 10, locale);
@@ -256,6 +259,14 @@ export default async function TheokotStatsPage({
           </Link>
         ))}
       </nav>
+
+      {startsLater ? (
+        <p className="ticket-admin-help">
+          {nl
+            ? "De cijfers tellen vanaf 20 september 2026, het begin van het academiejaar. De testverkopen van de zomer ervoor tellen niet mee."
+            : "The figures count from 20 September 2026, the start of the academic year. The test sales of the summer before are left out."}
+        </p>
+      ) : null}
 
       {totals.saleDays === 0 || totals.orders === 0 ? (
         <p className="ticket-admin-help">

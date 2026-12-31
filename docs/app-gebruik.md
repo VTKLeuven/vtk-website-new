@@ -156,6 +156,11 @@ de app gebruikt wordt. **Enkel totalen, nooit wie**: geen namen, geen lijst per
 lid, ook niet van wie het meest studeerde (zie "Samen blokken" in
 `docs/design-decisions.md`).
 
+- **Elke periode begint ten vroegste op 13 december 2026**, toen de app publiek
+  werd (`BLOKKEN_STATS_SINCE` in `lib/statsSince.ts`). Ervoor studeerden enkel
+  testers, en die dagen trokken elk gemiddelde naar beneden. Wat "ooit" of "nu"
+  zegt (leden die ooit studeerden, groepen, saldo, prestaties in totaal), telt hen
+  wel mee. Het tabblad Statistieken heeft deze grens niet.
 - **Tegelijk aan het studeren** (`lib/study-concurrency.ts`): per lid de stukken
   waarin een sessie liep, zonder de pauzes met de knop. Een sessie die aan het
   slot geknipt werd en twee toestellen tellen één keer. Per kwartier staat het

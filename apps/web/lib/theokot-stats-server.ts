@@ -2,19 +2,21 @@ import "server-only";
 
 import { prisma } from "@vtk/db";
 import { computeTheokotStats, type StatsOrderStatus, type TheokotStats } from "./theokot-stats";
+import { THEOKOT_STATS_SINCE, statsFrom } from "./statsSince";
 
 /**
  * Leest de verkoopdagen van een periode met hun aanbod en bestellingen, en
  * rekent de statistieken uit (`computeTheokotStats`). Enkel dagen die open
  * waren en al begonnen zijn: een dag van volgende week zou elk gemiddelde naar
- * beneden trekken.
+ * beneden trekken. Ook nooit een dag van voor 20 september 2026: dat waren
+ * testverkopen (`lib/statsSince.ts`).
  */
 export async function loadTheokotStats(range: { from: Date | null; to: Date }): Promise<TheokotStats> {
   const sessions = await prisma.theokotSession.findMany({
     where: {
       isOpen: true,
       pickupStart: { lte: range.to },
-      ...(range.from ? { date: { gte: range.from } } : {}),
+      date: { gte: statsFrom(range.from, THEOKOT_STATS_SINCE) },
     },
     select: {
       id: true,

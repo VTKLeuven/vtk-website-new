@@ -12,6 +12,7 @@ import {
   weekdayHourGrid,
   type Interval,
 } from "./study-concurrency";
+import { BLOKKEN_STATS_SINCE, statsFrom } from "./statsSince";
 
 /**
  * De statistieken van Blokken (studeren in de app) voor Admin › Website › App ›
@@ -28,6 +29,10 @@ import {
  * De dagen zijn dagen in Brussel. Uren per dag volgen de regel van de app (een
  * sessie hoort bij de dag waarop ze begon); "tegelijk" kijkt naar wanneer er echt
  * gestudeerd werd (`lib/study-concurrency.ts`).
+ *
+ * Elke periode begint ten vroegste op 13 december 2026, toen de app publiek werd
+ * (`lib/statsSince.ts`). Enkel wat "ooit" of "nu" zegt (leden die ooit studeerden,
+ * groepen, saldo, prestaties in totaal) telt ook de testers van ervoor.
  */
 
 /** Zo weinig leden moeten een vak noemen voor het in de lijst staat. */
@@ -64,11 +69,14 @@ export const DAY_BUCKETS = [
 ] as const;
 
 export async function loadStudyStats(range: StudyRange, now = new Date()) {
-  const first = await prisma.studySession.aggregate({ _min: { startedAt: true } });
+  const first = await prisma.studySession.aggregate({
+    _min: { startedAt: true },
+    where: { startedAt: { gte: BLOKKEN_STATS_SINCE } },
+  });
   const measuringSince = first._min.startedAt;
   if (!measuringSince) return null;
 
-  const from = range.from && range.from > measuringSince ? range.from : measuringSince;
+  const from = statsFrom(range.from, measuringSince);
   const to = range.to;
   const fromDay = brusselsDay(from);
   const toDay = brusselsDay(to);
