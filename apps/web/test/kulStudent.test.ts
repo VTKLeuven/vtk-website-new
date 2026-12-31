@@ -17,6 +17,37 @@ describe("kulStudentFromProfile", () => {
     expect(kulStudentFromProfile(student, "voornaam.naam@student.kuleuven.be")).toBe(true);
   });
 
+  it("accepts an s-number account with a student.kuleuven.be address", () => {
+    expect(kulStudentFromProfile({ sub: "s0215517@kuleuven.be" }, "voornaam.naam@student.kuleuven.be")).toBe(true);
+  });
+
+  it("accepts a verified FirW student with an r-number and partner student address", () => {
+    expect(
+      kulStudentFromProfile(student, "voornaam.naam@student.uhasselt.be", { firwStudent: true }),
+    ).toBe(true);
+    expect(
+      kulStudentFromProfile(student, "voornaam.naam@student.thomasmore.be", { firwStudent: true }),
+    ).toBe(true);
+  });
+
+  it("refuses non-FirW association students whose address is not on student.kuleuven.be", () => {
+    expect(
+      kulStudentFromProfile(student, "voornaam.naam@student.uhasselt.be", { firwStudent: false }),
+    ).toBe(false);
+    expect(
+      kulStudentFromProfile(student, "voornaam.naam@student.ucll.be", { firwStudent: false }),
+    ).toBe(false);
+  });
+
+  it("still refuses staff even when firwStudent is true", () => {
+    expect(
+      kulStudentFromProfile({ sub: "u0012345@kuleuven.be" }, "prof@kuleuven.be", { firwStudent: true }),
+    ).toBe(false);
+    expect(
+      kulStudentFromProfile(student, "medewerker@kuleuven.be", { firwStudent: true }),
+    ).toBe(false);
+  });
+
   it("is case-insensitive on the account name and the address", () => {
     expect(kulStudentFromProfile({ sub: "R0939342@KULEUVEN.BE" }, "Voornaam.Naam@Student.KULeuven.be")).toBe(true);
   });

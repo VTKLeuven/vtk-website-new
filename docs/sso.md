@@ -157,8 +157,10 @@ niet.
 
 `User.kulStudent` wordt bij elke KU Leuven-login gezet
 (`packages/auth/src/logins/kul-student.ts`): waar wanneer de accountnaam (`sub`,
-`uid` of `preferred_username`, enkel wat op `x0000000` lijkt) een r-nummer is
-en het adres op `student.kuleuven.be` staat. Een u-nummer in één van die claims
+`uid` of `preferred_username`, enkel wat op `x0000000` lijkt) een r- of s-nummer
+is en het adres op `student.kuleuven.be` staat, óf wanneer `firwStudent` waar is
+en het adres geen personeelsadres op `kuleuven.be` is (voor FirW-studenten met
+een partneradres zoals `student.uhasselt.be`). Een u-nummer in één van die claims
 maakt het onwaar. Lees het r-nummer daarvoor niet met `profileRNumber`: die
 scant elke claim en zegt dus niet met welk account iemand inlogde.
 

@@ -5,10 +5,14 @@
  * (Burgieclan). Twee voorwaarden, allebei uit wat KU Leuven bij elke login
  * meestuurt:
  *
- *   1. de accountnaam is een r-nummer (`r` en zeven cijfers). Personeel en
- *      proffen hebben een u-nummer en vallen hier dus af;
- *   2. het adres staat op `student.kuleuven.be`. Personeel heeft een adres op
- *      `kuleuven.be`.
+ *   1. de accountnaam is een r- of s-nummer (`r`/`s` en zeven cijfers).
+ *      Personeel en proffen hebben een u-nummer en vallen hier dus af;
+ *   2. het adres staat op `student.kuleuven.be`, óf `eduPersonOrgUnitDN`
+ *      bevestigt de Faculteit Ingenieurswetenschappen (`firwStudent`) en het
+ *      adres is geen personeelsadres op `kuleuven.be`. Zo raken FirW-studenten
+ *      met een partneradres (bv. `student.uhasselt.be` of `student.thomasmore.be`)
+ *      wel binnen, terwijl niet-KU Leuven-studenten uit de Associatie en
+ *      personeel buiten blijven.
  *
  * Wat dit níét kan: een doctoraatsonderzoeker die met een r-nummer inlogt, is
  * aan deze twee niet van een andere student te onderscheiden. Daarvoor zou de
@@ -20,6 +24,7 @@ import { prisma } from "@vtk/db";
 import type { Prisma } from "@prisma/client";
 
 export const KUL_STUDENT_EMAIL_DOMAIN = "student.kuleuven.be";
+export const KUL_STAFF_EMAIL_DOMAIN = "kuleuven.be";
 
 /** Een KU Leuven-accountnaam: een letter en zeven cijfers (r0123456, u0012345). */
 const KUL_ACCOUNT_NAME = /^[a-z]\d{7}$/i;
@@ -27,6 +32,16 @@ const STUDENT_ACCOUNT_NAME = /^[rs]\d{7}$/i;
 
 /** De claims die de accountnaam van de login dragen; `sub` is `r0123456@kuleuven.be`. */
 const ACCOUNT_CLAIMS = ["sub", "uid", "preferred_username"] as const;
+
+export type KulStudentOptions = {
+  /**
+   * Of KU Leuven userinfo via `eduPersonOrgUnitDN` de Faculteit
+   * Ingenieurswetenschappen bevestigde. Laat FirW-studenten met een r-/s-nummer
+   * en een partneradres (bv. `student.uhasselt.be`) door zonder Associatie-
+   * studenten van andere faculteiten binnen te laten.
+   */
+  firwStudent?: boolean;
+};
 
 function accountNames(profile: Record<string, unknown>): string[] {
   const names: string[] = [];
@@ -43,19 +58,33 @@ function accountNames(profile: Record<string, unknown>): string[] {
 }
 
 /**
- * `true` enkel wanneer de login een r-nummer is en het adres op
- * student.kuleuven.be staat. Noemt één van de accountclaims een u-nummer, dan
- * is het geen studentenaccount, ook als een andere claim een r-nummer draagt.
+ * `true` enkel wanneer de login een r- of s-nummer is én het adres op
+ * `student.kuleuven.be` staat (of `firwStudent` waar is en het geen
+ * personeelsadres op `kuleuven.be` betreft). Noemt één van de accountclaims
+ * een u-nummer, dan is het geen studentenaccount, ook als een andere claim een
+ * r-nummer draagt.
  *
  * @param email het adres van de login zoals `kul.ts` het leest (kleine letters).
  */
 export function kulStudentFromProfile(
   profile: Record<string, unknown>,
   email: string | undefined,
+  options?: KulStudentOptions,
 ): boolean {
-  if (!email || !email.toLowerCase().endsWith(`@${KUL_STUDENT_EMAIL_DOMAIN}`)) return false;
   const names = accountNames(profile);
-  return names.length > 0 && names.every((name) => STUDENT_ACCOUNT_NAME.test(name));
+  if (names.length === 0 || !names.every((name) => STUDENT_ACCOUNT_NAME.test(name))) {
+    return false;
+  }
+
+  const normalizedEmail = email?.trim().toLowerCase();
+  if (!normalizedEmail) return false;
+  if (normalizedEmail.endsWith(`@${KUL_STUDENT_EMAIL_DOMAIN}`)) return true;
+
+  // Personeelsadres op kuleuven.be blijft geweigerd, ook wanneer eduPersonOrgUnitDN
+  // FirW vermeldt.
+  if (normalizedEmail.endsWith(`@${KUL_STAFF_EMAIL_DOMAIN}`)) return false;
+
+  return options?.firwStudent === true;
 }
 
 /**

@@ -254,10 +254,13 @@ export function kulOAuthConfig() {
       const hasUserInfo = wasKulUserInfoFetched(profile);
       const firwStudent = hasUserInfo ? firwStudentFromProfile(profile) : undefined;
       const firwStudentChangedAt = firwStudent === undefined ? undefined : new Date();
-      // Uit de accountnaam en het adres, die ook in het ID-token staan: dit hoeft
-      // dus niet op userinfo te wachten, anders dan de faculteit.
-      const kulStudent = kulStudentFromProfile(profile, email);
-      const kulStudentChangedAt = new Date();
+      // Een r-/s-nummer met `@student.kuleuven.be` is al uit het ID-token zeker;
+      // voor een FirW-student met een partneradres (bv. `@student.uhasselt.be`)
+      // telt `firwStudent` uit userinfo mee. Faalde userinfo tijdelijk, dan
+      // overschrijven we een bestaande `kulStudent`-status niet.
+      const kulStudent = kulStudentFromProfile(profile, email, { firwStudent });
+      const kulStudentKnown = kulStudent || hasUserInfo;
+      const kulStudentChangedAt = kulStudentKnown ? new Date() : undefined;
 
       // Het account waarop deze login landt, en het adres waarmee better-auth
       // het moet zoeken. Dat laatste is het adres van het account dat dit
@@ -289,7 +292,7 @@ export function kulOAuthConfig() {
       if (syncStatus && link?.userId && firwStudent !== undefined && firwStudentChangedAt) {
         await syncFirwStudent(link.userId, firwStudent, firwStudentChangedAt);
       }
-      if (syncStatus && link?.userId) {
+      if (syncStatus && link?.userId && kulStudentChangedAt) {
         await syncKulStudent(link.userId, kulStudent, kulStudentChangedAt);
       }
 
@@ -305,8 +308,7 @@ export function kulOAuthConfig() {
         ...(firwStudent !== undefined && firwStudentChangedAt
           ? { firwStudent, firwStudentChangedAt }
           : {}),
-        kulStudent,
-        kulStudentChangedAt,
+        ...(kulStudentChangedAt ? { kulStudent, kulStudentChangedAt } : {}),
       };
     },
   };
