@@ -14,7 +14,7 @@ name: vtk-dev
 
 services:
   postgres:
-    image: postgres:16@sha256:3950ad7c3148ca2175ef1b6c36c9efbf78957ae8fbe8b3a5d7c35af50500382f
+    image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
     container_name: vtk-dev-postgres
     restart: unless-stopped
     environment:
