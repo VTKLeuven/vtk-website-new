@@ -10106,6 +10106,15 @@ niet bewaard werd. Een open werf zonder levensteken staat er niet, want of ze af
 niemand tot dat lid terugkomt. Hoogstens `STUDY_GROUP_CITY_MAX` (120) gebouwen, de nieuwste, en
 een werf van nu altijd. Dezelfde grens als de ranglijst: niets van voor de groep bestond.
 
+**Heel Leuven** (2 januari 2027, `GET /studeren/heel-leuven`, `studyAllLeuven.ts`) is het eerste in
+Blokken dat verder kijkt dan je groepen en je vrienden: één eiland met wat alle leden vandaag bouwden,
+dat elke dag leeg begint. Het bestuur zet het tijdelijk aan onder Admin › Website › App › Blokken, met een
+laatste dag als het wil; het staat standaard uit. Omdat iedereen het ziet, krijgt de app enkel initialen
+("M.V.I."), het gebouw en hoever het staat in stappen van 5%. Geen naam, geen account-id, niet het echte id
+van een gebouw (een groepsgenoot kent dat uit zijn groep) en niet hoelang iemand studeerde: een VTK-brede
+ranglijst komt er dus niet. Hoogstens 1600 gebouwen, een werf van nu altijd. Het rekenwerk is voor
+iedereen hetzelfde en blijft twintig seconden in het geheugen.
+
 **Overuren als gebouw** (14 december 2026, op vraag van een gebruiker): na een timer of
 pomodoro loopt de tijd door, maar wat je langer zat, werd nergens iets. Nu kies je na het
 stoppen een tweede gebouw uit alles wat niet langer duurt dan je overuren (`{ overtime }` op

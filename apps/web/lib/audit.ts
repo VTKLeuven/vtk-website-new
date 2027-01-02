@@ -81,6 +81,7 @@ export const AUDIT_ENTITIES = {
   appLinks: { nl: "Links naar de app", en: "App links", group: "home" },
   spelLineup: { nl: "Spelletjes in de app", en: "Games in the app", group: "home" },
   spelFeatured: { nl: "Uitgelicht spel in de app", en: "Featured game in the app", group: "home" },
+  studyAllLeuven: { nl: "Heel Leuven in Blokken", en: "All of Leuven in Blokken", group: "home" },
   studyBuildingLocks: { nl: "Vergrendelde gebouwen in Blokken", en: "Locked buildings in Blokken", group: "home" },
   studyEasterEggs: { nl: "Easter eggs in Blokken", en: "Easter eggs in Blokken", group: "home" },
   appRelease: { nl: "App-release", en: "App release", group: "home" },

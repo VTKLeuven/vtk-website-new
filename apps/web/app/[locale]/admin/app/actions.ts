@@ -25,6 +25,9 @@ import {
   onePerLine,
   setStudyKringSashes,
 } from "@/lib/app-api/studyEasterEggs";
+import { saveAllLeuvenConfig } from "@/lib/app-api/studyAllLeuven";
+import { cleanDay } from "@/lib/app-api/studyAllLeuvenRules";
+import { brusselsYMD, ymdKey } from "@/lib/brussels";
 import { grantStudySecretBuilding, revokeStudySecretBuilding } from "@/lib/app-api/studySecretBuildings";
 import { encryptSecret } from "@/lib/secrets";
 import {
@@ -155,6 +158,31 @@ export async function saveFeaturedGameAction(_prev: SaveState, formData: FormDat
   });
 
   revalidatePath("/[locale]/admin/app/spelletjes", "page");
+  return saveOk();
+}
+
+/**
+ * Heel Leuven aan of uit, met een laatste dag (Admin › Website › App › Blokken). De app
+ * leest het mee met het overzicht van Blokken, dus het werkt zonder update.
+ */
+export async function saveAllLeuvenAction(_prev: SaveState, formData: FormData): Promise<SaveState> {
+  await requirePermission("home.edit");
+
+  const on = formData.get("on") === "1";
+  const raw = String(formData.get("until") ?? "").trim();
+  const until = raw ? cleanDay(raw) : null;
+  if (raw && !until) return saveError("INVALID_DATE");
+  // Uitzetten mag altijd, ook met een oude datum die er nog stond.
+  if (on && until && until < ymdKey(brusselsYMD(new Date()))) return saveError("PAST_DATE");
+  await saveAllLeuvenConfig({ on, until });
+  await logAudit({
+    action: "update",
+    entity: "studyAllLeuven",
+    target: "Heel Leuven in Blokken",
+    summary: on ? (until ? `aan tot en met ${until}` : "aan") : "uit",
+  });
+
+  revalidatePath("/[locale]/admin/app/blokken", "page");
   return saveOk();
 }
 

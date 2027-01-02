@@ -3624,6 +3624,38 @@ export const STUDY_GROUP_CITY_MAX = 120;
 /** Zoveel stuurt de site er hoogstens met `alle=1`. */
 export const STUDY_GROUP_CITY_ALL = 2000;
 
+/**
+ * `GET /studeren/heel-leuven` (2 januari 2027): wat iedereen vandaag bouwde, samen op één eiland. Het
+ * bestuur zet het aan op de site; staat het uit, dan antwoordt de route `NOT_FOUND` en ontbreekt
+ * `AppStudyOverview.allLeuven`. Wie iets bouwde, staat er enkel met zijn initialen: geen naam, geen
+ * account, en niet hoelang.
+ */
+export type AppStudyAllLeuven = {
+  /** De dag in Brussel, `yyyy-mm-dd`. */
+  day: string;
+  /** Hoeveel gebouwen er vandaag zijn; in `builds` staan er hoogstens `STUDY_ALL_LEUVEN_MAX`. */
+  total: number;
+  /** Zoveel daarvan zijn nu in aanbouw. */
+  live: number;
+  /** Oudste eerst. Zijn het er te veel, dan vallen de oudste die af zijn weg, nooit een werf van nu. */
+  builds: AppStudyAllLeuvenBuild[];
+};
+export type AppStudyAllLeuvenBuild = {
+  /** Enkel om dit gebouw terug te vinden op dit eiland, vandaag; nergens anders hetzelfde. */
+  id: string;
+  /** "M.V.I." */
+  initials: string;
+  building: string;
+  /** Hoever het staat, van 0 tot 1, in stappen van 0,05. Enkel een gebouw dat af is, staat op 1. */
+  progress: number;
+  /** Er wordt nu aan gebouwd. Niet op 1 en niet `live` is een ruïne. */
+  live: boolean;
+  /** Dit is van jou. */
+  mine?: true;
+};
+/** Zoveel percelen heeft het grootste plan in de app (`plans-groot.json`). */
+export const STUDY_ALL_LEUVEN_MAX = 1600;
+
 // -----------------------------------------------------------------------------
 // Examens in Samen blokken (december 2026)
 // -----------------------------------------------------------------------------
@@ -4244,6 +4276,8 @@ export type AppStudyOverview = {
   lockedBuildings?: { key: string; price: number }[];
   /** De verborgen gebouwen die jij mag bouwen (`STUDY_SECRET_BUILDINGS`). Afwezig: geen. */
   secretBuildings?: string[];
+  /** Hoeveel gebouwen er vandaag op het eiland van iedereen staan (`GET /studeren/heel-leuven`). Afwezig: het staat uit. */
+  allLeuven?: { total: number; live: number };
   /**
    * Een stuk voor je figuur dat je net kreeg en nog niet opende (28 december 2026): het hoedje van
    * wie op 1 januari om middernacht blokte, met het jaar dat toen begon. Openen doe je met

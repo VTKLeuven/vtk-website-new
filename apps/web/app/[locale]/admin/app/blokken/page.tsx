@@ -23,12 +23,15 @@ import { requirePermission } from "@/lib/session";
 import { brusselsDay } from "@/lib/app-usage-series";
 import { SUBJECT_MIN_MEMBERS, type StudyStats } from "@/lib/study-stats";
 import { studyStatsCache, warmAppAdmin } from "@/lib/appAdminCache";
+import { getAllLeuvenConfig } from "@/lib/app-api/studyAllLeuven";
+import { brusselsYMD, ymdKey } from "@/lib/brussels";
 import { BLOKKEN_STATS_SINCE } from "@/lib/statsSince";
 import { DailyChart } from "@/components/admin/DailyChart";
 import { AdminMetric } from "@/components/ticketing/admin/AdminMetric";
 import { formatNumber, formatPercent } from "@/components/ticketing/admin/format";
 import { PeriodNav, SectionHead, periodFrom, periodStart } from "../StatsParts";
 import { StudyDayChart } from "./StudyDayChart";
+import { AllLeuvenForm } from "./AllLeuvenForm";
 
 import "@/app/design/vtk-ticket-admin.css";
 
@@ -61,6 +64,7 @@ export default async function AdminAppBlokken({
   const { value: stats, computedAt: now } = await studyStatsCache.get(period);
   warmAppAdmin("study", period, locale);
   const requestedFrom = periodStart(period, now);
+  const allLeuven = await getAllLeuvenConfig();
 
   return (
     <div className="space-y-6">
@@ -70,6 +74,7 @@ export default async function AdminAppBlokken({
           "How Blokken is used: how many members study at once, how much and when, in which way, and what happens around studying. Totals only: who studied how much is shown nowhere, just as the app has no VTK-wide leaderboard.",
         )}
       </p>
+      <AllLeuvenForm initial={allLeuven} today={ymdKey(brusselsYMD(new Date()))} locale={locale} />
       <PeriodNav period={period} href={`${base}/admin/app/blokken`} nl={nl} now={now} updatedAt={now} />
       {stats ? (
         <div className="ticket-admin space-y-5">{body(stats)}</div>

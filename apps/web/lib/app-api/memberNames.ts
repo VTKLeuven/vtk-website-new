@@ -46,3 +46,12 @@ export function shortNameAmong(person: NamedPerson, others: Iterable<NamedPerson
   if (namesakes.some((other) => initialsOf(other.name) === initials)) return words.join(" ");
   return `${words[0]} ${initials}`;
 }
+
+/**
+ * "M.V.I." voor Maxime Van Insberghe: op Heel Leuven, waar iedereen elkaars gebouwen ziet en niemand
+ * met zijn naam staat. Elk woord telt, ook "van". Zonder naam: "?".
+ */
+export function dottedInitials(name: string | null | undefined): string {
+  const letters = wordsOf(name).flatMap((word) => word.match(/\p{L}/u)?.[0]?.toUpperCase() ?? []);
+  return letters.length > 0 ? `${letters.join(".")}.` : "?";
+}
